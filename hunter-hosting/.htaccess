@@ -1,0 +1,14 @@
+# Hunter Hosting — root .htaccess
+# Use this when the web server document root is the project folder itself (typical shared hosting: public_html).
+# If you can point the document root to the "public" folder, you do not need this file.
+Options -Indexes
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+    # Never serve internal folders / files
+    RewriteRule ^(app|config|database|storage|lang|cron|bin|tests|docs)(/|$) - [F,L]
+    RewriteRule ^(\.git|\.env|composer\.(json|lock)|README\.md|CHANGELOG\.md|phpunit.*) - [F,L]
+    # Route everything else into /public
+    RewriteCond %{REQUEST_URI} !^/public/
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
