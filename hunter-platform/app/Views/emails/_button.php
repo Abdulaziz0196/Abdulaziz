@@ -1,0 +1,1 @@
+<p style="margin:22px 0"><a href="<?= e($link) ?>" style="display:inline-block;background:#8b5cf6;color:#fff;text-decoration:none;padding:12px 22px;border-radius:12px;font-weight:bold"><?= e($label) ?></a></p>
