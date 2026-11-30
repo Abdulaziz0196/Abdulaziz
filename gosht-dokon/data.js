@@ -12,7 +12,13 @@ const DEFAULTS = {
     telegram: "",            // do'kon Telegram username (@ belgisisiz) — buyurtmalar shu yerga keladi
     address: "Manzilni admin panel → Sozlamalar'da yozing",
     hours: "08:00 – 21:00",
-    delivery: false,         // dostavka hozircha o'chiq — keyin admin panelda yoqiladi
+    delivery: true,          // yetkazib berish yoqilgan (admin panelda o'chirib qo'yish mumkin)
+    deliveryFee: 15000,      // yetkazib berish narxi (so'm)
+    perKm: 0,                // har km uchun qo'shimcha (0 = yo'q)
+    freeFrom: 300000,        // shu summadan oshsa — yetkazib berish bepul (0 = hech qachon)
+    maxKm: 15,               // eng uzoq yetkazib berish masofasi, km (0 = cheklanmagan)
+    lat: 41.311081,          // do'kon joylashuvi (admin → Sozlamalar → xaritada belgilanadi)
+    lng: 69.240562,
     pin: "1234",             // admin panelga kirish PIN-kodi (albatta o'zgartiring)
     adminName: "Admin",
     heroImg: "img/hero.jpg"  // bosh sahifadagi katta rasm (admin panelda almashtiriladi)
@@ -21,22 +27,29 @@ const DEFAULTS = {
     { id: "mol", name: "Mol go'shti", img: "img/mol.jpg" },
     { id: "qoy", name: "Qo'y go'shti", img: "img/qoy.jpg" },
     { id: "tovuq", name: "Tovuq go'shti", img: "img/tovuq.jpg" },
-    { id: "qiyma", name: "Qiyma go'sht", img: "img/qiyma.jpg" }
+    { id: "qiyma", name: "Qiyma go'sht", img: "img/qiyma.jpg" },
+    { id: "suyak", name: "Suyaklar", img: "img/suyak.svg" }
   ],
   products: [
-    { id: 1, cat: "mol", name: "Mol go'shti (son)", price: 89000, old: 110000, img: "img/hero.jpg", stock: 40, desc: "Yumshoq, yog'siz — qovurish va dimlama uchun", active: true },
-    { id: 2, cat: "mol", name: "Mol go'shti (lahm)", price: 95000, old: 0, img: "img/t1.jpg", stock: 30, desc: "Sof lahm, suyaksiz", active: true },
-    { id: 3, cat: "mol", name: "Mol qovurg'asi", price: 78000, old: 0, img: "img/t2.jpg", stock: 25, desc: "Sho'rva va shashlik uchun", active: true },
-    { id: 4, cat: "qoy", name: "Qo'y go'shti (sof)", price: 95000, old: 0, img: "img/t2.jpg", stock: 30, desc: "Palov va shashlik uchun", active: true },
-    { id: 5, cat: "qoy", name: "Qo'y qovurg'asi", price: 85000, old: 0, img: "img/t1.jpg", stock: 20, desc: "Dimlama va tandir uchun", active: true },
-    { id: 6, cat: "tovuq", name: "Tovuq go'shti", price: 45000, old: 0, img: "img/t3.jpg", stock: 50, desc: "Yangi, tozalangan", active: true },
-    { id: 7, cat: "tovuq", name: "Tovuq filesi", price: 55000, old: 0, img: "img/t3.jpg", stock: 35, desc: "Yog'siz, dietaga mos", active: true },
-    { id: 8, cat: "qiyma", name: "Mol qiymasi", price: 92000, old: 0, img: "img/qiyma.jpg", stock: 25, desc: "Yangi tortilgan — kotlet, manti uchun", active: true }
+    { id: 1, cat: "mol", name: "Mol go'shti (son)", price: 89000, old: 110000, img: "img/hero.jpg", stock: 40, desc: "Yumshoq, yog'siz — qovurish va dimlama uchun", active: true, cuts: ["Butun", "Bo'laklab", "Qiyma qilib", "Shashlikbop"] },
+    { id: 2, cat: "mol", name: "Mol go'shti (lahm)", price: 95000, old: 0, img: "img/t1.jpg", stock: 30, desc: "Sof lahm, suyaksiz", active: true, cuts: ["Butun", "Bo'laklab", "Qiyma qilib", "Shashlikbop"] },
+    { id: 3, cat: "mol", name: "Mol qovurg'asi", price: 78000, old: 0, img: "img/t2.jpg", stock: 25, desc: "Sho'rva va shashlik uchun", active: true, cuts: ["Butun", "Bo'laklab"] },
+    { id: 4, cat: "qoy", name: "Qo'y go'shti (sof)", price: 95000, old: 0, img: "img/t2.jpg", stock: 30, desc: "Palov va shashlik uchun", active: true, cuts: ["Butun", "Bo'laklab", "Palovbop", "Shashlikbop"] },
+    { id: 5, cat: "qoy", name: "Qo'y qovurg'asi", price: 85000, old: 0, img: "img/t1.jpg", stock: 20, desc: "Dimlama va tandir uchun", active: true, cuts: ["Butun", "Bo'laklab"] },
+    { id: 6, cat: "tovuq", name: "Tovuq go'shti", price: 45000, old: 0, img: "img/t3.jpg", stock: 50, desc: "Yangi, tozalangan", active: true, cuts: ["Butun", "Bo'laklab"] },
+    { id: 7, cat: "tovuq", name: "Tovuq filesi", price: 55000, old: 0, img: "img/t3.jpg", stock: 35, desc: "Yog'siz, dietaga mos", active: true, cuts: [] },
+    { id: 8, cat: "qiyma", name: "Mol qiymasi", price: 92000, old: 0, img: "img/qiyma.jpg", stock: 25, desc: "Yangi tortilgan — kotlet, manti uchun", active: true, cuts: [] },
+    { id: 9, cat: "suyak", name: "Mol ilik suyagi", price: 30000, old: 0, img: "img/suyak.svg", stock: 20, desc: "Sho'rva va xolodets uchun — ilikli", active: true, cuts: ["Butun", "Maydalab"] },
+    { id: 10, cat: "suyak", name: "Sho'rvabop go'shtli suyak", price: 48000, old: 0, img: "img/suyak.svg", stock: 25, desc: "Go'shtli, sho'rva va qaynatma uchun", active: true, cuts: ["Butun", "Maydalab"] },
+    { id: 11, cat: "suyak", name: "Qo'y suyagi", price: 38000, old: 0, img: "img/suyak.svg", stock: 15, desc: "Shurpa va lag'mon sho'rvasi uchun", active: true, cuts: ["Butun", "Maydalab"] }
   ],
   promo: { pid: 1 },         // Aksiyada ko'rsatiladigan mahsulot
   orders: [],
-  seq: 1000
+  seq: 1000,
+  ver: 2
 };
+
+const PAYMENTS = { naqd: "Naqd pul", karta: "Karta (Click / Payme)" };
 
 const STATUSES = {
   yangi: "Yangi", jarayonda: "Jarayonda", tayyor: "Tayyor", berildi: "Berildi", bekor: "Bekor"
@@ -49,6 +62,15 @@ const DB = {
     try { d = JSON.parse(localStorage.getItem(this.KEY)); } catch (e) {}
     if (!d) d = JSON.parse(JSON.stringify(DEFAULTS));
     d.shop = Object.assign({}, DEFAULTS.shop, d.shop);
+    if ((d.ver || 1) < 2) {   // eski saqlangan ma'lumotga yangi bo'lim va mahsulotlarni qo'shish
+      DEFAULTS.cats.forEach(c => { if (!d.cats.some(x => x.id === c.id)) d.cats.push({ ...c }); });
+      DEFAULTS.products.forEach(p => {
+        const ex = d.products.find(x => x.id === p.id);
+        if (!ex) d.products.push({ ...p }); else if (!ex.cuts) ex.cuts = p.cuts.slice();
+      });
+      d.shop.delivery = true; d.ver = 2;
+    }
+    d.products.forEach(p => { if (!Array.isArray(p.cuts)) p.cuts = []; });
     return d;
   },
   set(d) {
@@ -124,9 +146,70 @@ const I = {
   phone: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>',
   camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
   image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
+  heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/>',
+  pin: '<path d="M12 22s8-7.5 8-13a8 8 0 0 0-16 0c0 5.5 8 13 8 13z"/><circle cx="12" cy="9" r="3"/>',
+  nav: '<path d="M3 11 22 2l-9 19-2-8z"/>',
+  locate: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2"/>',
+  truck: '<path d="M1 4h14v12H1zM15 9h4l3 3v4h-7"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
+  card: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>',
+  repeat: '<path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
+  knife: '<path d="M3 21 15.5 8.5"/><path d="M14 4l6 6-4.5 4.5c-1.5-.5-3-2-4-3S10 9 9.5 7.5z"/>',
   logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>'
 };
 const ico = (n, cls = "") => `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true">${I[n] || ""}</svg>`;
+
+/* Xarita (Leaflet + OpenStreetMap) */
+const MapKit = {
+  ok() { return typeof L !== "undefined"; },
+  make(el, lat, lng, o = {}) {
+    if (!this.ok()) { el.innerHTML = '<div class="map-off">Xarita yuklanmadi — internetni tekshiring</div>'; return null; }
+    const st = !!o.static;
+    const m = L.map(el, { zoomControl: !st, dragging: !st, touchZoom: !st, doubleClickZoom: !st, scrollWheelZoom: false, boxZoom: false, keyboard: !st, tap: !st })
+      .setView([lat, lng], o.z || 15);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap" }).addTo(m);
+    m.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
+    setTimeout(() => m.invalidateSize(), 300);
+    return m;
+  },
+  icon(kind) {
+    const c = kind === "shop" ? "#e10600" : "#2f6bff";
+    const inner = kind === "shop" ? '<path d="M8 10h8v5H8z" fill="#fff"/><path d="M7 10l1.2-3h7.6L17 10z" fill="#fff"/>' : '<circle cx="12" cy="10" r="3.2" fill="#fff"/>';
+    return L.divIcon({ className: "pin", iconSize: [38, 46], iconAnchor: [19, 44],
+      html: `<svg viewBox="0 0 24 29" width="38" height="46"><path d="M12 28s9-8.3 9-16a9 9 0 0 0-18 0c0 7.7 9 16 9 16z" fill="${c}" stroke="#fff" stroke-width="1.6"/>${inner}</svg>` });
+  },
+  km(a, b) {
+    const R = 6371, r = x => x * Math.PI / 180, dLa = r(b[0] - a[0]), dLo = r(b[1] - a[1]);
+    const h = Math.sin(dLa / 2) ** 2 + Math.cos(r(a[0])) * Math.cos(r(b[0])) * Math.sin(dLo / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h)) * 1.25;   // yo'l to'g'ri chiziqdan ~25% uzunroq
+  },
+  async address(lat, lng) {
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&accept-language=uz,ru`);
+      const j = await r.json(), a = j.address || {};
+      const parts = [a.road || a.pedestrian || a.neighbourhood, a.house_number, a.suburb || a.city_district || a.quarter, a.city || a.town || a.village].filter(Boolean);
+      return parts.join(", ") || j.display_name || "";
+    } catch (e) { return ""; }
+  },
+  yandex: (lat, lng) => `https://yandex.uz/maps/?rtext=~${lat},${lng}&rtt=auto`,
+  google: (lat, lng) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`,
+  view: (lat, lng) => `https://yandex.uz/maps/?pt=${lng},${lat}&z=17&l=map`,
+  locate() {
+    return new Promise((ok, fail) => {
+      if (!navigator.geolocation) return fail(new Error("Telefoningiz joylashuvni aniqlay olmaydi"));
+      navigator.geolocation.getCurrentPosition(p => ok([p.coords.latitude, p.coords.longitude]),
+        e => fail(new Error(e.code === 1 ? "Joylashuvga ruxsat bering (brauzer sozlamalarida)" : "Joylashuv aniqlanmadi — xaritadan belgilang")),
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+    });
+  }
+};
+
+/* Yetkazib berish narxi: [narx, km, ruxsat] */
+function deliveryCost(shop, sum, pos) {
+  const km = pos ? MapKit.km([shop.lat, shop.lng], pos) : 0;
+  if (shop.maxKm && km > shop.maxKm) return { fee: 0, km, ok: false };
+  if (shop.freeFrom && sum >= shop.freeFrom) return { fee: 0, km, ok: true };
+  return { fee: Math.round((shop.deliveryFee + shop.perKm * km) / 500) * 500, km, ok: true };
+}
 
 /* Telefondan tanlangan rasmni kichraytirib (max 900px), siqib, saqlashga tayyorlaydi */
 function pickImage(file, max = 900) {

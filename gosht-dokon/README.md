@@ -8,3 +8,9 @@
 Hozircha ma'lumotlar har bir qurilmaning o'z brauzerida saqlanadi, shuning uchun
 boshqa telefondan berilgan buyurtmalar admin panelga kelmaydi — ular Telegram orqali keladi
 (admin → Sozlamalar → Telegram username). Keyingi qadam: ma'lumotlar bazasini ulash.
+
+## Xarita va yetkazib berish
+- Xarita: Leaflet (`vendor/leaflet`, BSD-2 litsenziya) + OpenStreetMap. Manzil nomi Nominatim orqali avtomatik topiladi.
+- Admin → Sozlamalar → **Do'kon joylashuvi**: do'konni xaritada belgilang (masofa va "yo'l ko'rsatish" shu nuqtadan).
+- Admin → Sozlamalar: dostavka narxi, har km narxi, bepul yetkazish chegarasi, eng uzoq masofa.
+- Mijoz savatda xaritadan joy tanlaydi yoki "Joylashuvimni aniqlash" bosadi; admin buyurtmada xarita va Yandex/Google yo'l tugmalarini ko'radi.
