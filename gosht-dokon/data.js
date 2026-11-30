@@ -14,7 +14,8 @@ const DEFAULTS = {
     hours: "08:00 – 21:00",
     delivery: false,         // dostavka hozircha o'chiq — keyin admin panelda yoqiladi
     pin: "1234",             // admin panelga kirish PIN-kodi (albatta o'zgartiring)
-    adminName: "Admin"
+    adminName: "Admin",
+    heroImg: "img/hero.jpg"  // bosh sahifadagi katta rasm (admin panelda almashtiriladi)
   },
   cats: [
     { id: "mol", name: "Mol go'shti", img: "img/mol.jpg" },
@@ -50,7 +51,10 @@ const DB = {
     d.shop = Object.assign({}, DEFAULTS.shop, d.shop);
     return d;
   },
-  set(d) { try { localStorage.setItem(this.KEY, JSON.stringify(d)); } catch (e) {} },
+  set(d) {
+    try { localStorage.setItem(this.KEY, JSON.stringify(d)); return true; }
+    catch (e) { toast("Xotira to'ldi — eski rasmlarni o'chiring yoki kichikroq rasm yuklang"); return false; }
+  },
   reset() { try { localStorage.removeItem(this.KEY); } catch (e) {} }
 };
 
@@ -118,6 +122,27 @@ const I = {
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
   trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
   phone: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>',
+  camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
+  image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
   logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>'
 };
 const ico = (n, cls = "") => `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true">${I[n] || ""}</svg>`;
+
+/* Telefondan tanlangan rasmni kichraytirib (max 900px), siqib, saqlashga tayyorlaydi */
+function pickImage(file, max = 900) {
+  return new Promise((ok, fail) => {
+    if (!file || !file.type.startsWith("image/")) return fail(new Error("Rasm emas"));
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      const g = c.getContext("2d"); g.imageSmoothingQuality = "high";
+      g.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      ok(c.toDataURL("image/jpeg", 0.8));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); fail(new Error("Rasmni o'qib bo'lmadi")); };
+    img.src = url;
+  });
+}
