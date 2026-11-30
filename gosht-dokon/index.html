@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Go'shtBor — sifatli go'sht onlayn</title>
+<meta name="description" content="Go'shtBor — yangi, toza va ishonchli mol, qo'y, tovuq go'shti va qiyma. Onlayn buyurtma bering.">
+<meta name="theme-color" content="#e10600">
+<link rel="icon" href="img/logo.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap">
+<link rel="stylesheet" href="style.css">
+<script src="data.js"></script>
+<script>Theme.init("light")</script>
+</head>
+<body>
+<div class="app">
+
+  <header class="top">
+    <div class="brand">
+      <img src="img/logo.png" alt="">
+      <div><b id="shopName">Go'shtBor</b><small id="slogan"></small></div>
+    </div>
+    <button class="ibtn" id="themeBtn" aria-label="Kunduzgi / tungi rejim"></button>
+    <button class="ibtn" id="bellBtn" aria-label="Xabarlar"><span id="bellIco"></span><span class="dot" id="bellDot"></span></button>
+    <button class="ibtn" data-go="cart" aria-label="Savat"><span id="cartIco"></span><span class="dot" id="cartDot"></span></button>
+  </header>
+
+  <!-- BOSH SAHIFA -->
+  <section class="page on" id="p-home">
+    <div class="hero">
+      <img src="img/hero.jpg" alt="Yangi mol go'shti">
+      <div class="tx">
+        <h1>Eng sifatli go'sht endi <em>onlayn!</em></h1>
+        <p>Yangi, toza va ishonchli</p>
+        <button class="btn" data-go="catalog">Buyurtma berish <span id="arrowIco"></span></button>
+      </div>
+    </div>
+    <div class="feats" id="feats"></div>
+
+    <div class="sec"><h2>Kategoriyalar</h2><button class="link" data-go="catalog">Barchasi <span class="arr"></span></button></div>
+    <div class="cats" id="homeCats"></div>
+
+    <div class="sec"><h2><span id="fireIco" style="color:var(--red)"></span>Aksiyalar <span class="timer"><span id="clockIco"></span><span id="timer">00:00:00</span></span></h2><button class="link" data-go="catalog" data-sale="1">Barchasi <span class="arr"></span></button></div>
+    <div id="promo"></div>
+
+    <div class="sec"><h2>Ommabop</h2></div>
+    <div class="grid" id="popular"></div>
+  </section>
+
+  <!-- KATALOG -->
+  <section class="page" id="p-catalog">
+    <h1 class="pg-title">Katalog</h1>
+    <div style="margin:0 16px 12px"><input id="search" type="search" placeholder="Qidirish: mol, qo'y, tovuq..."></div>
+    <div class="chips" id="chips"></div>
+    <div class="grid" id="catGrid"></div>
+  </section>
+
+  <!-- SAVAT -->
+  <section class="page" id="p-cart">
+    <h1 class="pg-title">Savat</h1>
+    <div id="cartBox"></div>
+  </section>
+
+  <!-- BUYURTMALAR -->
+  <section class="page" id="p-orders">
+    <h1 class="pg-title">Buyurtmalarim</h1>
+    <div id="ordersBox"></div>
+  </section>
+
+  <!-- PROFIL -->
+  <section class="page" id="p-profile">
+    <h1 class="pg-title">Profil</h1>
+    <div class="card fld">
+      <div class="lbl">Ismingiz</div><input id="pfName" placeholder="Ism">
+      <div class="lbl">Telefon</div><input id="pfPhone" type="tel" placeholder="+998 90 123 45 67">
+      <button class="btn block" id="pfSave">Saqlash</button>
+    </div>
+    <div class="card">
+      <div class="kv" style="align-items:center"><b>Tungi rejim</b><button class="switch" id="themeSw" aria-label="Tungi rejim"></button></div>
+    </div>
+    <div class="card" id="shopInfo"></div>
+  </section>
+</div>
+
+<nav class="nav" id="nav">
+  <button data-go="home" class="on"><span data-i="home"></span>Bosh sahifa</button>
+  <button data-go="catalog"><span data-i="grid"></span>Katalog</button>
+  <button data-go="cart"><span data-i="cart"></span>Savat<span class="dot" id="navCartDot"></span></button>
+  <button data-go="orders"><span data-i="bag"></span>Buyurtmalar</button>
+  <button data-go="profile"><span data-i="user"></span>Profil</button>
+</nav>
+
+<div class="ov" id="ov"></div>
+<div class="sheet" id="sheet"></div>
+
+<script>
+let D = DB.get();
+let cart = {}; try { cart = JSON.parse(localStorage.getItem("goshtbor_cart")) || {}; } catch (e) {}
+let my = []; try { my = JSON.parse(localStorage.getItem("goshtbor_my")) || []; } catch (e) {}
+let me = {}; try { me = JSON.parse(localStorage.getItem("goshtbor_me")) || {}; } catch (e) {}
+let curCat = "all", onlySale = false;
+
+const P = id => D.products.find(p => p.id == id);
+const catName = id => (D.cats.find(c => c.id === id) || {}).name || "";
+const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+
+/* --- statik ikonlar --- */
+$("#bellIco").innerHTML = ico("bell"); $("#cartIco").innerHTML = ico("cart");
+$("#arrowIco").innerHTML = ico("arrow"); $("#fireIco").innerHTML = ico("fire");
+$("#clockIco").innerHTML = ico("clock");
+$$(".arr").forEach(e => e.innerHTML = ico("arrow").replace('class="ico ', 'style="width:18px;height:18px" class="ico '));
+$$("[data-i]").forEach(e => e.innerHTML = ico(e.dataset.i));
+
+function paintTheme() {
+  $("#themeBtn").innerHTML = ico(Theme.isDark() ? "sun" : "moon");
+  $("#themeSw").classList.toggle("on", Theme.isDark());
+}
+$("#themeBtn").onclick = $("#themeSw").onclick = () => { Theme.toggle(); paintTheme(); };
+
+/* --- navigatsiya --- */
+function go(page) {
+  $$(".page").forEach(p => p.classList.toggle("on", p.id === "p-" + page));
+  $$("#nav button").forEach(b => b.classList.toggle("on", b.dataset.go === page));
+  if (page === "cart") renderCart();
+  if (page === "orders") renderOrders();
+  if (page === "catalog") renderCatalog();
+  scrollTo({ top: 0, behavior: "smooth" });
+}
+document.addEventListener("click", e => {
+  const g = e.target.closest("[data-go]");
+  if (g) {
+    if (g.dataset.cat) curCat = g.dataset.cat;
+    onlySale = !!g.dataset.sale;
+    if (g.dataset.go === "catalog" && !g.dataset.cat && !g.dataset.sale && g.closest("#nav")) curCat = "all";
+    go(g.dataset.go);
+  }
+  const a = e.target.closest("[data-add]");
+  if (a) { add(+a.dataset.add, 1); toast("Savatga qo'shildi ✅"); }
+});
+
+/* --- mahsulot kartasi --- */
+function card(p) {
+  const out = p.stock <= 0;
+  const off = p.old > p.price ? Math.round((1 - p.price / p.old) * 100) : 0;
+  return `<div class="pc ${out ? "out" : ""}">
+    ${off ? `<span class="tag">-${off}%</span>` : ""}
+    <img src="${esc(p.img)}" alt="${esc(p.name)}" loading="lazy">
+    <div class="b"><h3>${esc(p.name)}</h3><small>${esc(p.desc || catName(p.cat))}</small>
+      ${p.old > p.price ? `<span class="old">${som(p.old)}</span>` : ""}
+      <div class="row"><span class="now">${som(p.price)}<small> /kg</small></span>
+      ${out ? `<small>Tugagan</small>` : `<button class="add" data-add="${p.id}" aria-label="Savatga qo'shish">${ico("plus")}</button>`}</div>
+    </div></div>`;
+}
+const active = () => D.products.filter(p => p.active);
+
+function renderHome() {
+  $("#shopName").textContent = D.shop.name;
+  $("#slogan").textContent = D.shop.slogan;
+  document.title = D.shop.name + " — sifatli go'sht onlayn";
+  const f = [["shield", "Sifat<br>kafolati"], ["bolt", D.shop.delivery ? "Tez yetkazib<br>berish" : "Tez<br>tayyorlash"], ["head", "24/7<br>qo'llab-quvvatlash"], ["star", "Ishonchli<br>xizmat"]];
+  $("#feats").innerHTML = f.map(([i, t]) => `<div class="feat">${ico(i)}${t}</div>`).join("");
+  $("#homeCats").innerHTML = D.cats.map(c => `<button class="cat" data-go="catalog" data-cat="${c.id}"><img src="${esc(c.img)}" alt="">${esc(c.name)}</button>`).join("");
+  const pr = P(D.promo.pid);
+  $("#promo").innerHTML = pr && pr.active ? `<div class="promo">
+      <div class="tx">${pr.old > pr.price ? `<span class="tag">-${Math.round((1 - pr.price / pr.old) * 100)}%</span>` : ""}
+        <h3>${esc(pr.name)}<br><small style="color:var(--muted);font-weight:600">(1 kg)</small></h3>
+        <span class="now">${som(pr.price)}</span>${pr.old > pr.price ? `<span class="old">${som(pr.old)}</span>` : ""}
+        <button class="btn" style="margin-top:6px;padding:9px 14px;font-size:14px" data-add="${pr.id}">${ico("cart")} Savatga</button>
+      </div><img src="${esc(pr.img)}" alt=""></div>` : "";
+  $("#popular").innerHTML = active().slice(0, 4).map(card).join("");
+}
+
+function renderCatalog() {
+  $("#chips").innerHTML = [{ id: "all", name: "Hammasi" }, ...D.cats].map(c =>
+    `<button class="chip ${c.id === curCat && !onlySale ? "on" : ""}" data-c="${c.id}">${esc(c.name)}</button>`).join("")
+    + `<button class="chip ${onlySale ? "on" : ""}" data-c="sale">🔥 Aksiya</button>`;
+  $$("#chips .chip").forEach(b => b.onclick = () => { onlySale = b.dataset.c === "sale"; if (!onlySale) curCat = b.dataset.c; renderCatalog(); });
+  const q = $("#search").value.trim().toLowerCase();
+  const list = active().filter(p => (onlySale ? p.old > p.price : (curCat === "all" || p.cat === curCat)) && (!q || (p.name + " " + catName(p.cat)).toLowerCase().includes(q)));
+  $("#catGrid").innerHTML = list.length ? list.map(card).join("") : `<div class="empty" style="grid-column:1/-1">${ico("box")}Hech narsa topilmadi</div>`;
+}
+$("#search").oninput = renderCatalog;
+
+/* --- savat --- */
+function add(id, d) {
+  const p = P(id); if (!p) return;
+  const q = Math.round(((cart[id] || 0) + d) * 10) / 10;
+  if (q > p.stock) { toast("Omborda faqat " + kg(p.stock) + " qoldi"); return; }
+  if (q <= 0) delete cart[id]; else cart[id] = q;
+  store("goshtbor_cart", cart); badges();
+  if ($("#p-cart").classList.contains("on")) renderCart();
+}
+const cartTotal = () => Object.entries(cart).reduce((s, [id, q]) => s + (P(id) ? P(id).price * q : 0), 0);
+
+function renderCart() {
+  Object.keys(cart).forEach(id => { if (!P(id) || !P(id).active) delete cart[id]; });
+  const ids = Object.keys(cart);
+  if (!ids.length) { $("#cartBox").innerHTML = `<div class="empty">${ico("cart")}Savat bo'sh<br><br><button class="btn" data-go="catalog">Go'sht tanlash</button></div>`; return; }
+  $("#cartBox").innerHTML = `<div class="card">${ids.map(id => { const p = P(id), q = cart[id];
+      return `<div class="ci"><img src="${esc(p.img)}" alt=""><div class="m"><b>${esc(p.name)}</b><small>${som(p.price)} /kg · ${som(p.price * q)}</small></div>
+      <div class="qty"><button data-q="${id}" data-d="-0.5">−</button><span>${kg(q)}</span><button data-q="${id}" data-d="0.5">+</button></div></div>`; }).join("")}</div>
+    <form class="card fld" id="orderForm">
+      <div class="sum"><span>Jami:</span><span>${som(cartTotal())}</span></div>
+      <div class="lbl">Ismingiz</div><input name="name" required value="${esc(me.name || "")}" placeholder="Ism">
+      <div class="lbl">Telefon</div><input name="phone" type="tel" required value="${esc(me.phone || "")}" placeholder="+998 90 123 45 67">
+      <div class="lbl">Qabul qilish usuli</div>
+      <div class="seg">
+        <label><input type="radio" name="type" value="pickup" checked> Olib ketaman</label>
+        <label class="${D.shop.delivery ? "" : "dis"}"><input type="radio" name="type" value="delivery" ${D.shop.delivery ? "" : "disabled"}> <span>Yetkazib berish${D.shop.delivery ? "" : "<br><small>(tez orada)</small>"}</span></label>
+      </div>
+      <div id="addrBox" style="display:none" class="fld"><div class="lbl">Manzil</div><input name="address" placeholder="Ko'cha, uy, xonadon"></div>
+      <div class="lbl">Izoh</div><textarea name="note" rows="2" placeholder="Masalan: bo'laklab bering, soat 18:00 da olaman"></textarea>
+      <button class="btn block" type="submit">Buyurtma berish · ${som(cartTotal())}</button>
+    </form>`;
+  $$("[data-q]").forEach(b => b.onclick = () => add(+b.dataset.q, +b.dataset.d));
+  const f = $("#orderForm");
+  $$('input[name="type"]', f).forEach(r => r.onchange = () => $("#addrBox").style.display = f.querySelector('input[name="type"]:checked').value === "delivery" ? "grid" : "none");
+  f.onsubmit = e => { e.preventDefault(); placeOrder(new FormData(f)); };
+}
+
+function placeOrder(fd) {
+  D = DB.get();
+  const items = Object.entries(cart).map(([id, q]) => { const p = P(id); return { pid: p.id, name: p.name, qty: q, price: p.price, img: p.img }; });
+  for (const it of items) { const p = P(it.pid); if (!p || p.stock < it.qty) { toast(it.name + ": omborda yetarli emas"); return; } }
+  const type = fd.get("type") || "pickup";
+  const o = { id: ++D.seq, items, total: items.reduce((s, i) => s + i.price * i.qty, 0), name: fd.get("name").trim(), phone: fd.get("phone").trim(),
+    type, address: type === "delivery" ? (fd.get("address") || "").trim() : "", note: (fd.get("note") || "").trim(), status: "yangi", at: Date.now() };
+  items.forEach(i => P(i.pid).stock = Math.round((P(i.pid).stock - i.qty) * 10) / 10);
+  D.orders.unshift(o); DB.set(D);
+  me = { name: o.name, phone: o.phone }; store("goshtbor_me", me);
+  my.unshift(o.id); store("goshtbor_my", my);
+  cart = {}; store("goshtbor_cart", cart); badges();
+  if (D.shop.telegram) {
+    const msg = `🥩 Yangi buyurtma #${o.id}\n` + items.map(i => `• ${i.name} — ${kg(i.qty)} = ${som(i.price * i.qty)}`).join("\n") +
+      `\n\nJami: ${som(o.total)}\n👤 ${o.name}\n📞 ${o.phone}\n${o.type === "delivery" ? "🚚 Yetkazib berish: " + o.address : "🛍️ Olib ketadi"}\n📝 ${o.note || "-"}`;
+    window.open("https://t.me/" + D.shop.telegram.replace(/^@/, "") + "?text=" + encodeURIComponent(msg), "_blank");
+  }
+  toast("Buyurtma #" + o.id + " qabul qilindi! Tez orada qo'ng'iroq qilamiz 📞");
+  go("orders");
+}
+
+/* --- buyurtmalarim --- */
+function myOrders() { D = DB.get(); return my.map(id => D.orders.find(o => o.id === id)).filter(Boolean); }
+function renderOrders() {
+  const list = myOrders();
+  $("#ordersBox").innerHTML = list.length ? list.map(o => `<div class="card">
+      <div class="kv" style="border:0;padding-top:0"><b>#${o.id}</b><span class="st ${o.status}">${STATUSES[o.status]}</span></div>
+      ${o.items.map(i => `<div class="ci"><img src="${esc(i.img)}" alt=""><div class="m"><b>${esc(i.name)}</b><small>${kg(i.qty)} · ${som(i.price * i.qty)}</small></div></div>`).join("")}
+      <div class="kv"><span>${dmy(o.at)} ${hhmm(o.at)} · ${o.type === "delivery" ? "Yetkazib berish" : "Olib ketish"}</span><b>${som(o.total)}</b></div></div>`).join("")
+    : `<div class="empty">${ico("bag")}Hali buyurtma yo'q</div>`;
+}
+
+/* --- xabarlar --- */
+$("#bellBtn").onclick = () => {
+  const act = myOrders().filter(o => o.status !== "berildi" && o.status !== "bekor");
+  openSheet(`<h3>Xabarlar <button id="shX">${ico("x")}</button></h3>` + (act.length ? act.map(o =>
+    `<div class="kv"><span>Buyurtma #${o.id} · ${hhmm(o.at)}</span><span class="st ${o.status}">${STATUSES[o.status]}</span></div>`).join("")
+    : `<div class="empty">${ico("bell")}Yangi xabar yo'q</div>`));
+};
+function openSheet(h) { $("#sheet").innerHTML = h; $("#sheet").classList.add("on"); $("#ov").classList.add("on"); const x = $("#shX"); if (x) x.onclick = closeSheet; }
+function closeSheet() { $("#sheet").classList.remove("on"); $("#ov").classList.remove("on"); }
+$("#ov").onclick = closeSheet;
+
+/* --- profil --- */
+$("#pfName").value = me.name || ""; $("#pfPhone").value = me.phone || "";
+$("#pfSave").onclick = () => { me = { name: $("#pfName").value.trim(), phone: $("#pfPhone").value.trim() }; store("goshtbor_me", me); toast("Saqlandi ✅"); };
+function renderShopInfo() {
+  const s = D.shop;
+  $("#shopInfo").innerHTML = `<b style="display:block;margin-bottom:6px">${esc(s.name)}</b>
+    <div class="kv"><span>Manzil</span><b>${esc(s.address)}</b></div>
+    <div class="kv"><span>Telefon</span><a href="tel:${esc(s.phone)}" style="color:var(--red);font-weight:700">${esc(s.phone)}</a></div>
+    ${s.telegram ? `<div class="kv"><span>Telegram</span><a href="https://t.me/${esc(s.telegram.replace(/^@/, ""))}" target="_blank" rel="noopener" style="color:var(--red);font-weight:700">@${esc(s.telegram.replace(/^@/, ""))}</a></div>` : ""}
+    <div class="kv"><span>Ish vaqti</span><b>${esc(s.hours)}</b></div>
+    <div class="kv"><span>Yetkazib berish</span><b>${s.delivery ? "Bor" : "Tez orada"}</b></div>`;
+}
+
+/* --- belgilar, taymer --- */
+function badges() {
+  const n = Object.keys(cart).length;
+  $("#cartDot").textContent = n || ""; $("#navCartDot").textContent = n || "";
+  const a = myOrders().filter(o => o.status !== "berildi" && o.status !== "bekor").length;
+  $("#bellDot").textContent = a || "";
+}
+function tick() {
+  const n = new Date(), end = new Date(n); end.setHours(24, 0, 0, 0);
+  const s = Math.floor((end - n) / 1000), p = x => String(x).padStart(2, "0");
+  $("#timer").textContent = `${p(Math.floor(s / 3600))}:${p(Math.floor(s % 3600 / 60))}:${p(s % 60)}`;
+}
+/* admin boshqa oynada o'zgartirsa — yangilash */
+addEventListener("storage", e => { if (e.key === DB.KEY) { D = DB.get(); renderHome(); renderShopInfo(); badges(); const on = $(".page.on").id; if (on === "p-catalog") renderCatalog(); if (on === "p-orders") renderOrders(); } });
+
+paintTheme(); renderHome(); renderShopInfo(); badges(); tick(); setInterval(tick, 1000);
+</script>
+</body>
+</html>
