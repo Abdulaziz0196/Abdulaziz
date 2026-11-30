@@ -60,6 +60,16 @@
 .note{font-size:13px;color:var(--muted);background:var(--card2);border-radius:12px;padding:10px 12px;line-height:1.4}
 select.sts{width:auto;padding:5px 8px;font-size:13px;border-radius:9px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.upl{display:flex;gap:12px;align-items:center}
+.upl img{width:104px;height:104px;border-radius:16px;object-fit:cover;flex:none;background:var(--card2)}
+.gal{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}
+.gal img{width:58px;height:58px;border-radius:12px;object-fit:cover;cursor:pointer;flex:none;border:2px solid transparent}
+.gal img:hover{border-color:var(--red)}
+.heroPrev{width:100%;aspect-ratio:16/9;border-radius:16px;object-fit:cover;background:var(--card2)}
+.crow{display:flex;gap:10px;align-items:center}
+.crow img{width:56px;height:56px;border-radius:12px;object-fit:cover;flex:none}
+.crow input{flex:1;min-width:0}
+.crow label{flex:none;cursor:pointer}
 </style>
 </head>
 <body>
@@ -145,6 +155,7 @@ select.sts{width:auto;padding:5px 8px;font-size:13px;border-radius:9px}
       <div class="kv" style="align-items:center"><b>Tungi rejim</b><button type="button" class="switch" id="themeSw" aria-label="Tungi rejim"></button></div>
       <button class="btn block">Saqlash</button>
     </form>
+    <div class="card fld" id="mediaCard"></div>
     <div class="card fld">
       <div class="lbl">Aksiyadagi mahsulot (bosh sahifada ko'rinadi)</div>
       <select id="promoSel"></select>
@@ -174,7 +185,7 @@ select.sts{width:auto;padding:5px 8px;font-size:13px;border-radius:9px}
 let D = DB.get();
 const P = id => D.products.find(p => p.id == id);
 const catName = id => (D.cats.find(c => c.id === id) || {}).name || id;
-const save = () => { DB.set(D); renderAll(); };
+const save = () => { if (DB.set(D)) renderAll(); else D = DB.get(); };
 let ordFilter = "all", repRange = "today";
 
 /* --- kirish (oddiy PIN; haqiqiy himoya emas — server ulanganda almashtiriladi) --- */
@@ -306,13 +317,19 @@ function editProd(id) {
       <div class="fld"><div class="lbl">Eski narx (aksiya)</div><input name="old" type="number" min="0" step="500" value="${p.old || ""}" placeholder="ixtiyoriy"></div></div>
       <div class="lbl">Omborda (kg)</div><input name="stock" type="number" min="0" step="0.5" required value="${p.stock}">
       <div class="lbl">Qisqa tavsif</div><input name="desc" value="${esc(p.desc)}">
-      <div class="lbl">Rasm (havola yoki tanlang)</div><input name="img" value="${esc(p.img)}">
-      <div style="display:flex;gap:6px;overflow-x:auto">${imgs.map(u => `<img src="${u}" data-img="${u}" style="width:52px;height:52px;border-radius:10px;object-fit:cover;cursor:pointer;flex:none" alt="">`).join("")}</div>
+      <div class="lbl">Rasm</div>
+      <div class="upl"><img id="pImg" src="${esc(p.img)}" alt="">
+        <div class="fld" style="flex:1"><label class="btn block">${ico("camera")} Rasm yuklash<input type="file" accept="image/*" id="pFile" hidden></label>
+        <small style="color:var(--muted)">Telefon kamerasi yoki galereyadan</small></div></div>
+      <input type="hidden" name="img" value="${esc(p.img)}">
+      <div class="lbl">yoki tayyor rasmlardan</div>
+      <div class="gal">${imgs.map(u => `<img src="${u}" data-img="${u}" alt="">`).join("")}</div>
       <div class="kv" style="align-items:center"><b>Do'konda ko'rinsin</b><button type="button" class="switch ${p.active ? "on" : ""}" id="actSw" aria-label="Ko'rinish"></button></div>
       <button class="btn block">Saqlash</button>
       ${id ? `<button type="button" class="btn ghost block" id="delP" style="color:var(--red)">${ico("trash")} O'chirish</button>` : ""}
     </form>`);
-  $$("[data-img]").forEach(i => i.onclick = () => $("#pf").img.value = i.dataset.img);
+  $$("[data-img]").forEach(i => i.onclick = () => { $("#pf").img.value = i.dataset.img; $("#pImg").src = i.dataset.img; });
+  $("#pFile").onchange = async e => { try { const d = await pickImage(e.target.files[0]); $("#pf").img.value = d; $("#pImg").src = d; toast("Rasm tayyor — Saqlash'ni bosing"); } catch (err) { toast(err.message); } };
   $("#actSw").onclick = e => e.currentTarget.classList.toggle("on");
   $("#pf").onsubmit = e => {
     e.preventDefault(); const f = new FormData(e.target);
@@ -362,6 +379,25 @@ function renderReports() {
       : `<div class="empty">${ico("chart")}Bu davrda sotuv yo'q</div>`}</div>`;
 }
 
+/* --- rasmlar: bosh sahifa va kategoriyalar --- */
+function renderMedia() {
+  $("#mediaCard").innerHTML = `<h3 style="font-size:17px">Rasmlar</h3>
+    <div class="lbl">Bosh sahifadagi katta rasm</div>
+    <img class="heroPrev" src="${esc(D.shop.heroImg)}" alt="">
+    <label class="btn ghost block">${ico("camera")} Rasmni almashtirish<input type="file" accept="image/*" id="heroFile" hidden></label>
+    <div class="lbl" style="margin-top:6px">Kategoriyalar</div>
+    ${D.cats.map(c => `<div class="crow"><img src="${esc(c.img)}" alt=""><input data-cn="${c.id}" value="${esc(c.name)}">
+      <label class="mini" aria-label="Rasm yuklash">${ico("camera")}<input type="file" accept="image/*" data-cf="${c.id}" hidden></label>
+      ${D.products.some(p => p.cat === c.id) ? "" : `<button class="mini" data-cd="${c.id}" aria-label="O'chirish">${ico("trash")}</button>`}</div>`).join("")}
+    <button class="btn ghost block" id="addCat">+ Kategoriya qo'shish</button>
+    <div class="note">📸 Maslahat: go'shtni kunduzi, yorug' joyda, yaqindan suratga oling — sayt rasmni o'zi kichraytirib, tiniq holda saqlaydi.</div>`;
+  $("#heroFile").onchange = async e => { try { const d = await pickImage(e.target.files[0], 1400); D = DB.get(); D.shop.heroImg = d; save(); toast("Rasm yangilandi ✅"); } catch (err) { toast(err.message); } };
+  $$("[data-cf]").forEach(i => i.onchange = async e => { try { const d = await pickImage(e.target.files[0], 700); D = DB.get(); D.cats.find(c => c.id === i.dataset.cf).img = d; save(); toast("Rasm yangilandi ✅"); } catch (err) { toast(err.message); } });
+  $$("[data-cn]").forEach(i => i.onchange = () => { const v = i.value.trim(); if (!v) return; D = DB.get(); D.cats.find(c => c.id === i.dataset.cn).name = v; save(); toast("Saqlandi ✅"); });
+  $$("[data-cd]").forEach(b => b.onclick = () => { if (confirm("Kategoriya o'chirilsinmi?")) { D = DB.get(); D.cats = D.cats.filter(c => c.id !== b.dataset.cd); save(); } });
+  $("#addCat").onclick = () => { const n = prompt("Yangi kategoriya nomi (masalan: Ot go'shti)"); if (!n || !n.trim()) return; D = DB.get(); D.cats.push({ id: "c" + Date.now(), name: n.trim(), img: "img/hero.jpg" }); save(); toast("Qo'shildi ✅"); };
+}
+
 /* --- sozlamalar --- */
 function renderSettings() {
   const f = $("#setForm"), s = D.shop;
@@ -388,7 +424,7 @@ function renderAll() {
   $("#ava").textContent = (D.shop.adminName || "A")[0].toUpperCase();
   const n = D.orders.filter(o => o.status === "yangi").length;
   $("#bellDot").textContent = n || ""; $("#navDot").textContent = n || "";
-  renderDash(); renderOrders(); renderProducts(); renderClients(); renderStock(); renderReports(); renderSettings(); paintTheme();
+  renderDash(); renderOrders(); renderProducts(); renderClients(); renderStock(); renderReports(); renderSettings(); renderMedia(); paintTheme();
 }
 /* do'kondan yangi buyurtma tushsa (shu qurilmada boshqa oynada) — avtomatik yangilanadi */
 addEventListener("storage", e => { if (e.key === DB.KEY && !$("#app").hidden) { const before = D.orders.length; renderAll(); if (D.orders.length > before) toast("🔔 Yangi buyurtma!"); } });

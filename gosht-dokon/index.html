@@ -82,6 +82,7 @@
   </section>
 </div>
 
+<button class="cartbar" id="cartbar" data-go="cart" hidden><span id="cbN"></span><b id="cbS"></b><span class="cb-go">Savatga →</span></button>
 <nav class="nav" id="nav">
   <button data-go="home" class="on"><span data-i="home"></span>Bosh sahifa</button>
   <button data-go="catalog"><span data-i="grid"></span>Katalog</button>
@@ -122,6 +123,7 @@ function go(page) {
   $$(".page").forEach(p => p.classList.toggle("on", p.id === "p-" + page));
   $$("#nav button").forEach(b => b.classList.toggle("on", b.dataset.go === page));
   if (page === "cart") renderCart();
+  badges();
   if (page === "orders") renderOrders();
   if (page === "catalog") renderCatalog();
   scrollTo({ top: 0, behavior: "smooth" });
@@ -135,14 +137,47 @@ document.addEventListener("click", e => {
     go(g.dataset.go);
   }
   const a = e.target.closest("[data-add]");
-  if (a) { add(+a.dataset.add, 1); toast("Savatga qo'shildi ✅"); }
+  if (a) { add(+a.dataset.add, 1); toast("Savatga qo'shildi ✅"); return; }
+  const pc = e.target.closest("[data-p]");
+  if (pc && !e.target.closest(".sheet")) openProduct(+pc.dataset.p);
 });
+
+/* --- mahsulot oynasi: rasm, tavsif, kg tanlash --- */
+function openProduct(id) {
+  const p = P(id); if (!p) return;
+  let q = 1;
+  const off = p.old > p.price ? Math.round((1 - p.price / p.old) * 100) : 0;
+  openSheet(`<div class="pd"><img src="${esc(p.img)}" alt="${esc(p.name)}"><button class="pd-x" id="shX" aria-label="Yopish">${ico("x")}</button>
+      ${off ? `<span class="tag pd-tag">-${off}%</span>` : ""}</div>
+    <small class="pd-cat">${esc(catName(p.cat))}</small>
+    <h3 style="display:block;margin:2px 0 4px">${esc(p.name)}</h3>
+    <p style="color:var(--muted);font-size:14.5px">${esc(p.desc || "")}</p>
+    <div style="display:flex;align-items:baseline;gap:10px;margin:10px 0 14px"><span class="now" style="font-size:24px">${som(p.price)}</span><small>/ kg</small>
+      ${p.old > p.price ? `<span class="old">${som(p.old)}</span>` : ""}</div>
+    ${p.stock <= 0 ? `<div class="note-box">Hozircha tugagan</div>` : `
+    <div class="lbl" style="margin-bottom:8px">Miqdorni tanlang</div>
+    <div class="presets">${[0.5, 1, 1.5, 2, 3].filter(v => v <= p.stock).map(v => `<button class="chip" data-pq="${v}">${kg(v)}</button>`).join("")}</div>
+    <div class="pd-row"><div class="qty big"><button id="pqm">−</button><span id="pqv"></span><button id="pqp">+</button></div>
+      <div style="text-align:right"><small style="color:var(--muted)">Jami</small><b id="pqs" style="display:block;font-size:19px"></b></div></div>
+    <button class="btn block" id="pqAdd">${ico("cart")} Savatga qo'shish</button>
+    <small style="display:block;text-align:center;color:var(--muted);margin-top:8px">Omborda: ${kg(p.stock)}</small>`}`);
+  if (p.stock <= 0) return;
+  const paint = () => {
+    $("#pqv").textContent = kg(q); $("#pqs").textContent = som(p.price * q);
+    $$("[data-pq]").forEach(b => b.classList.toggle("on", +b.dataset.pq === q));
+  };
+  $$("[data-pq]").forEach(b => b.onclick = () => { q = +b.dataset.pq; paint(); });
+  $("#pqm").onclick = () => { if (q > 0.5) { q = Math.round((q - 0.5) * 10) / 10; paint(); } };
+  $("#pqp").onclick = () => { if (q + 0.5 <= p.stock) { q = Math.round((q + 0.5) * 10) / 10; paint(); } else toast("Omborda faqat " + kg(p.stock)); };
+  $("#pqAdd").onclick = () => { add(p.id, q); closeSheet(); toast(kg(q) + " savatga qo'shildi ✅"); };
+  paint();
+}
 
 /* --- mahsulot kartasi --- */
 function card(p) {
   const out = p.stock <= 0;
   const off = p.old > p.price ? Math.round((1 - p.price / p.old) * 100) : 0;
-  return `<div class="pc ${out ? "out" : ""}">
+  return `<div class="pc ${out ? "out" : ""}" data-p="${p.id}" role="button" tabindex="0">
     ${off ? `<span class="tag">-${off}%</span>` : ""}
     <img src="${esc(p.img)}" alt="${esc(p.name)}" loading="lazy">
     <div class="b"><h3>${esc(p.name)}</h3><small>${esc(p.desc || catName(p.cat))}</small>
@@ -157,6 +192,7 @@ function renderHome() {
   $("#shopName").textContent = D.shop.name;
   $("#slogan").textContent = D.shop.slogan;
   document.title = D.shop.name + " — sifatli go'sht onlayn";
+  $(".hero img").src = D.shop.heroImg || "img/hero.jpg";
   const f = [["shield", "Sifat<br>kafolati"], ["bolt", D.shop.delivery ? "Tez yetkazib<br>berish" : "Tez<br>tayyorlash"], ["head", "24/7<br>qo'llab-quvvatlash"], ["star", "Ishonchli<br>xizmat"]];
   $("#feats").innerHTML = f.map(([i, t]) => `<div class="feat">${ico(i)}${t}</div>`).join("");
   $("#homeCats").innerHTML = D.cats.map(c => `<button class="cat" data-go="catalog" data-cat="${c.id}"><img src="${esc(c.img)}" alt="">${esc(c.name)}</button>`).join("");
@@ -277,6 +313,9 @@ function renderShopInfo() {
 /* --- belgilar, taymer --- */
 function badges() {
   const n = Object.keys(cart).length;
+  const onCart = $("#p-cart").classList.contains("on");
+  $("#cartbar").hidden = !n || onCart;
+  $("#cbN").textContent = n + " ta mahsulot"; $("#cbS").textContent = som(cartTotal());
   $("#cartDot").textContent = n || ""; $("#navCartDot").textContent = n || "";
   const a = myOrders().filter(o => o.status !== "berildi" && o.status !== "bekor").length;
   $("#bellDot").textContent = a || "";
