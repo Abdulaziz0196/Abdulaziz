@@ -7,7 +7,7 @@ return [
         'language' => "Til", 'no' => "Yo'q", 'none' => "Yo'q", 'off' => "O'chiq", 'on' => "Yoqilgan", 'optional' => "ixtiyoriy", 'save' => "Saqlash",
         'search' => "Qidirish", 'view_all' => "Barchasini ko'rish", 'yes' => "Ha",
     ],
-    'nav' => [ "kabinet" => "Kabinet", "support_long" => "Qo'llab-quvvatlash",
+    'nav' => [ "kabinet" => "Kabinet", "support_long" => "Aloqa",
         'home' => "Bosh sahifa", 'nakrutka' => "Nakrutka", 'smm' => "SMM xizmatlar", 'hosting' => "Hosting", 'hosting_short' => "Hosting", 'vps' => "VPS / VDS",
         'domains' => "Domenlar", 'pricing' => "Narxlar", 'about' => "Biz haqimizda", 'contact' => "Aloqa", 'faq' => "Savollar", 'login' => "Kirish",
         'register' => "Ro'yxatdan o'tish", 'logout' => "Chiqish", 'dashboard' => "Kabinet", 'menu' => "Menyu", 'company' => "Kompaniya", 'services' => "Xizmatlar",
