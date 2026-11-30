@@ -21,3 +21,4 @@ Thumbs.db
 *.swp
 node_modules/
 vendor/
+.codespace-admin.txt
