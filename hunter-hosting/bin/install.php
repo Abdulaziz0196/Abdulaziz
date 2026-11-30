@@ -26,7 +26,7 @@ $appUrl = rtrim((string) getenv('HH_APP_URL'), '/');
 $cfg = [
     'db_host' => $host, 'db_port' => $port, 'db_name' => (string) getenv('HH_DB_NAME'), 'db_user' => (string) getenv('HH_DB_USER'), 'db_pass' => (string) getenv('HH_DB_PASS'),
     'app_key' => Installer::newKey(), 'app_url' => $appUrl, 'base_path' => rtrim((string) parse_url($appUrl, PHP_URL_PATH), '/'),
-    'timezone' => 'Asia/Tashkent', 'default_lang' => 'uz', 'debug' => false, 'trust_proxy' => false, 'cron_key' => bin2hex(random_bytes(16)),
+    'timezone' => 'Asia/Tashkent', 'default_lang' => 'uz', 'debug' => false, 'trust_proxy' => getenv('HH_TRUST_PROXY') === '1', 'cron_key' => bin2hex(random_bytes(16)),
 ];
 Config::set('app_key', $cfg['app_key']);
 Installer::importSchema($pdo);
