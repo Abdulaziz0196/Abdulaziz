@@ -1,0 +1,8 @@
+<div class="page-head"><h1><?= e(t('admin.payments')) ?></h1></div>
+<?= \Hunter\Core\View::partial('partials/filter_tabs', ['basePath' => '/admin/payments', 'values' => ['pending', 'completed', 'failed', 'cancelled'], 'current' => $status]) ?>
+<div class="table-wrap"><table><thead><tr><th>#</th><th><?= e(t('admin.invoices')) ?></th><th><?= e(t('f.customer')) ?></th><th><?= e(t('f.method')) ?></th><th><?= e(t('f.amount')) ?></th><th><?= e(t('f.reference')) ?></th><th><?= e(t('f.status')) ?></th><th></th></tr></thead><tbody>
+<?php foreach ($rows as $p): ?><tr><td><?= (int) $p['id'] ?></td><td><a href="<?= e(url('/admin/invoices/' . $p['invoice_id'])) ?>"><?= e($p['number']) ?></a></td><td><?= e($p['user_name']) ?></td><td><?= e(t('pay.m.' . $p['method'])) ?></td><td><?= e(money($p['amount'])) ?></td><td class="wrap"><span class="mono"><?= e($p['reference'] ?: $p['provider_txn']) ?></span></td><td><?= status_badge($p['status']) ?></td>
+<td class="right"><?php if ($p['status'] === 'pending' && in_array($p['method'], ['uzcard', 'usdt', 'manual'], true) && \Hunter\Core\Auth::isFullAdmin()): ?>
+  <form method="post" action="<?= e(url('/admin/payments/' . $p['id'])) ?>" class="inline-form" data-confirm="<?= e(t('common.confirm')) ?>"><?= csrf_field() ?><button class="btn btn-sm btn-ok" name="do" value="confirm"><?= e(t('admin.confirm_payment')) ?></button> <button class="btn btn-sm btn-danger" name="do" value="reject"><?= e(t('admin.reject')) ?></button></form><?php endif; ?></td></tr><?php endforeach; ?>
+<?php if (!$rows): ?><tr><td colspan="8" class="muted center"><?= e(t('common.empty')) ?></td></tr><?php endif; ?></tbody></table></div>
+<?= \Hunter\Core\View::partial('partials/pager', ['page' => $page, 'pages' => $pages]) ?>
