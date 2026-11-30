@@ -20,16 +20,17 @@ final class OrderController extends Controller
     public function create(): void
     {
         $cats = DB::all('SELECT * FROM categories WHERE is_active = 1 ORDER BY sort_order');
-        $services = DB::all('SELECT s.id, s.category_id, s.name, s.description, s.rate_per_1000, s.min_qty, s.max_qty, s.link_type, s.refill, s.avg_time, c.platform FROM services s JOIN categories c ON c.id = s.category_id WHERE s.is_active = 1 AND c.is_active = 1 ORDER BY s.sort_order, s.id');
+        $services = DB::all('SELECT s.id, s.category_id, s.name, s.description, s.rate_per_1000, s.min_qty, s.max_qty, s.link_type, s.refill, s.avg_time, c.platform, (SELECT COUNT(*) FROM orders o WHERE o.service_id = s.id) AS orders_count FROM services s JOIN categories c ON c.id = s.category_id WHERE s.is_active = 1 AND c.is_active = 1 ORDER BY s.sort_order, s.id');
         $catalog = [];
         foreach ($services as $s) {
             $catalog[] = [
                 'id' => (int) $s['id'], 'cat' => (int) $s['category_id'], 'platform' => $s['platform'], 'name' => tr($s['name']), 'desc' => tr($s['description']),
-                'rate' => (float) $s['rate_per_1000'], 'min' => (int) $s['min_qty'], 'max' => (int) $s['max_qty'], 'refill' => (bool) $s['refill'], 'time' => (string) $s['avg_time'],
+                'rate' => (float) $s['rate_per_1000'], 'min' => (int) $s['min_qty'], 'max' => (int) $s['max_qty'], 'refill' => (bool) $s['refill'], 'time' => (string) $s['avg_time'], 'orders' => (int) $s['orders_count'],
             ];
         }
         $selected = Request::int('service');
-        $this->render('user/order_create', ['cats' => $cats, 'catalog' => $catalog, 'selected' => $selected, 'user' => Auth::user()]);
+        $gateways = array_keys(\App\Services\Payment\PaymentService::enabled());
+        $this->render('user/order_create', ['cats' => $cats, 'catalog' => $catalog, 'selected' => $selected, 'user' => Auth::user(), 'gateways' => $gateways]);
     }
 
     public function quote(): void

@@ -31,7 +31,13 @@ final class HostingController extends AdminController
             array_push($params, "%$q%", "%$q%", "%$q%", (int) $q);
         }
         $p = DB::paginate('SELECT a.*, u.email, p.name plan_name, s.expires_at FROM hosting_accounts a JOIN users u ON u.id = a.user_id LEFT JOIN hosting_plans p ON p.id = a.plan_id JOIN subscriptions s ON s.id = a.subscription_id WHERE ' . implode(' AND ', $where) . ' ORDER BY (a.status = \'pending\') DESC, a.id DESC', $params, 25);
-        $this->render('admin/hosting/index', ['p' => $p]);
+        $summary = [
+            'servers' => (int) DB::value('SELECT COUNT(*) FROM servers WHERE is_active = 1'),
+            'domains' => (int) DB::value("SELECT COUNT(*) FROM domains WHERE status IN ('active','pending','transferring')"),
+            'clients' => (int) DB::value("SELECT COUNT(DISTINCT user_id) FROM hosting_accounts WHERE status IN ('active','pending','suspended')"),
+        ];
+        $servers = DB::all("SELECT s.*, (SELECT COUNT(*) FROM hosting_accounts a WHERE a.server_id = s.id AND a.status IN ('active','suspended')) AS used FROM servers s ORDER BY s.is_active DESC, s.id LIMIT 6");
+        $this->render('admin/hosting/index', ['p' => $p, 'summary' => $summary, 'servers' => $servers]);
     }
 
     public function show(string $id): void

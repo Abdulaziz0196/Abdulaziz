@@ -1,78 +1,71 @@
 <?php $pageTitle = ''; $pnames = ['instagram' => 'Instagram', 'tiktok' => 'TikTok', 'youtube' => 'YouTube', 'telegram' => 'Telegram', 'other' => __('smm.other')]; ?>
-<section class="hero">
-  <div class="hero-orb"></div>
+<section class="hero hero-split">
   <div class="container">
-    <div class="hero-badge reveal"><b><?= e(__('home.badge_new')) ?></b> <?= e(__('home.badge')) ?></div>
-    <h1 class="reveal reveal-2"><?= e(__('home.title_1')) ?> <span class="gradient-text"><?= e(__('home.title_2')) ?></span></h1>
-    <p class="lead reveal reveal-3"><?= e(__('home.lead')) ?></p>
-    <div class="hero-actions reveal reveal-4">
-      <a href="<?= e(url('/nakrutka')) ?>" class="btn btn-primary btn-lg"><?= icon('trending') ?> <?= e(__('home.cta_smm')) ?></a>
-      <a href="<?= e(url('/hosting')) ?>" class="btn btn-outline btn-lg"><?= icon('server') ?> <?= e(__('home.cta_hosting')) ?></a>
+    <div class="hero-grid">
+      <div class="reveal">
+        <h1><?= e(site_name()) ?><br><?= e(__('home.hero_word')) ?></h1>
+        <p class="lead-strong"><?= e(__('home.hero_strong_1')) ?> <span class="accent"><?= e(__('home.hero_strong_2')) ?></span></p>
+        <p class="lead"><?= e(__('home.hero_small')) ?></p>
+      </div>
+      <?php $art = 'smm'; include APP_PATH . '/Views/partials/hero_art.php'; ?>
     </div>
-    <div class="hero-stats">
-      <div class="card"><b class="gradient-text"><?= number_format(max($stats['services'], 0)) ?>+</b><span><?= e(__('home.stat_services')) ?></span></div>
-      <div class="card"><b class="gradient-text"><?= number_format($stats['orders']) ?></b><span><?= e(__('home.stat_orders')) ?></span></div>
-      <div class="card"><b class="gradient-text">24/7</b><span><?= e(__('home.stat_support')) ?></span></div>
-      <div class="card"><b class="gradient-text">99.9%</b><span><?= e(__('home.stat_uptime')) ?></span></div>
+    <div class="hero-actions reveal reveal-2">
+      <a href="<?= e(url(auth_user() ? '/order' : '/register')) ?>" class="btn btn-primary"><?= e(__('home.order_now')) ?> <?= icon('arrow-right', 'ic-sm') ?></a>
+      <a href="<?= e(url('/smm')) ?>" class="btn btn-outline"><?= icon('list', 'ic-sm') ?> <?= e(__('nav.smm')) ?></a>
+    </div>
+    <div class="stat-trio reveal reveal-3">
+      <div class="card"><?= icon('users') ?><b><?= number_format(max($stats['users'], 0)) ?>+</b><span><?= e(__('home.stat_clients')) ?></span></div>
+      <div class="card"><?= icon('zap') ?><b>&lt; 1 min</b><span><?= e(__('home.stat_fast')) ?></span></div>
+      <div class="card"><?= icon('message') ?><b>24/7</b><span><?= e(__('home.stat_support')) ?></span></div>
     </div>
   </div>
 </section>
 
-<section class="section" style="padding-top:20px">
-  <div class="container">
-    <div class="split-cards">
-      <div class="card card-glow biz-card">
-        <span class="icon-box solid lg"><?= icon('trending', 'ic-lg') ?></span>
-        <h3>Hunter Nakrutka / SMM</h3>
-        <p class="text-muted"><?= e(__('home.smm_text')) ?></p>
-        <ul>
-          <li><?= icon('check') ?> <?= e(__('home.smm_f1')) ?></li>
-          <li><?= icon('check') ?> <?= e(__('home.smm_f2')) ?></li>
-          <li><?= icon('check') ?> <?= e(__('home.smm_f3')) ?></li>
-        </ul>
-        <a href="<?= e(url('/smm')) ?>" class="btn btn-primary"><?= e(__('home.view_services')) ?> <?= icon('arrow-right', 'ic-sm') ?></a>
-      </div>
-      <div class="card biz-card">
-        <span class="icon-box lg"><?= icon('server', 'ic-lg') ?></span>
-        <h3>Hunter Hosting / Domains / VPS</h3>
-        <p class="text-muted"><?= e(__('home.hosting_text')) ?></p>
-        <ul>
-          <li><?= icon('check') ?> <?= e(__('home.hosting_f1')) ?></li>
-          <li><?= icon('check') ?> <?= e(__('home.hosting_f2')) ?></li>
-          <li><?= icon('check') ?> <?= e(__('home.hosting_f3')) ?></li>
-        </ul>
-        <a href="<?= e(url('/hosting')) ?>" class="btn btn-outline"><?= e(__('home.view_plans')) ?> <?= icon('arrow-right', 'ic-sm') ?></a>
-      </div>
-    </div>
+<section class="container">
+  <div class="section-title"><h2><?= e(__('home.popular')) ?></h2><a href="<?= e(url('/smm')) ?>"><?= e(__('common.view_all')) ?> <?= icon('arrow-right', 'ic-sm') ?></a></div>
+  <div class="tiles">
+    <?php foreach (['instagram' => 'Instagram', 'tiktok' => 'TikTok', 'youtube' => 'YouTube', 'telegram' => 'Telegram'] as $pl => $pn): ?>
+      <a class="tile" href="<?= e(url('/smm', ['platform' => $pl])) ?>"><span class="icon-box <?= e($pl) ?>"><?= platform_icon($pl) ?></span><b><?= e($pn) ?></b><small>Nakrutka</small></a>
+    <?php endforeach; ?>
   </div>
+  <a class="promo mt-2" href="<?= e(url(auth_user() ? '/order' : '/register')) ?>"><?php include APP_PATH . '/Views/partials/gift.php'; ?><div><b><?= e(tr(setting('promo_smm')) ?: __('home.promo_smm')) ?></b><span class="tiny" style="opacity:.8"><?= e(__('home.promo_cta')) ?> →</span></div></a>
 </section>
 
-<section class="section">
+<section class="hero hero-split" style="margin-top:28px">
   <div class="container">
-    <div class="section-head">
-      <div class="eyebrow"><?= icon('zap', 'ic-sm') ?> <?= e(__('home.platforms_eyebrow')) ?></div>
-      <h2><?= e(__('home.platforms_title')) ?></h2>
-      <p><?= e(__('home.platforms_text')) ?></p>
+    <div class="hero-grid">
+      <div>
+        <h1 style="font-size:clamp(1.6rem,7.4vw,3.2rem)">Hunter SMM<br>&amp; <span class="accent">Hosting</span></h1>
+        <p class="lead-strong" style="color:var(--primary-3)"><?= e(__('home.hosting_strong')) ?></p>
+        <p class="lead"><?= e(__('home.hosting_small')) ?></p>
+      </div>
+      <?php $art = 'hosting'; include APP_PATH . '/Views/partials/hero_art.php'; ?>
     </div>
-    <div class="grid-auto">
-      <?php foreach (['instagram', 'tiktok', 'youtube', 'telegram', 'other'] as $pl):
-          $row = current(array_filter($platforms, static fn ($r) => $r['platform'] === $pl)) ?: ['n' => 0, 'min_rate' => null]; ?>
-        <a href="<?= e(url('/smm', ['platform' => $pl])) ?>" class="card card-link platform-tile">
-          <span class="icon-box <?= e($pl) ?>"><?= platform_icon($pl) ?></span>
-          <div>
-            <div class="name"><?= e($pnames[$pl]) ?></div>
-            <div class="meta"><?= (int) $row['n'] ?> <?= e(__('home.services_count')) ?><?php if ($row['min_rate'] !== null): ?> · <?= e(__('common.from')) ?> <?= money($row['min_rate']) ?><?php endif; ?></div>
-          </div>
-        </a>
-      <?php endforeach; ?>
+    <div class="hero-actions">
+      <a href="<?= e(url('/hosting')) ?>" class="btn btn-primary"><?= e(__('nav.services')) ?> <?= icon('arrow-right', 'ic-sm') ?></a>
+      <a href="<?= e(url('/contact')) ?>" class="btn btn-outline"><?= e(__('nav.contact')) ?></a>
     </div>
+    <div class="tiles mt-3">
+      <a class="tile" href="<?= e(url('/smm')) ?>"><?= icon('users') ?><b><?= e(__('home.tile_smm')) ?></b></a>
+      <a class="tile" href="<?= e(url('/hosting')) ?>"><?= icon('globe') ?><b><?= e(__('home.tile_hosting_domain')) ?></b></a>
+      <a class="tile" href="<?= e(url('/vps')) ?>"><?= icon('cpu') ?><b><?= e(__('home.tile_servers')) ?></b></a>
+      <a class="tile" href="<?= e(url('/contact')) ?>"><?= icon('message') ?><b>24/7</b><small><?= e(__('nav.support_long')) ?></small></a>
+    </div>
+    <div class="section-title"><h2><?= e(__('home.our_services')) ?></h2><a href="<?= e(url('/pricing')) ?>"><?= e(__('common.view_all')) ?> <?= icon('arrow-right', 'ic-sm') ?></a></div>
+    <div class="tiles">
+      <a class="tile" href="<?= e(url('/smm')) ?>"><?= icon('cart') ?><b><?= e(__('home.tile_smm')) ?></b></a>
+      <a class="tile" href="<?= e(url('/hosting')) ?>"><?= icon('server') ?><b><?= e(__('nav.hosting')) ?></b><small><?= e(__('home.tile_plans')) ?></small></a>
+      <a class="tile" href="<?= e(url('/domains')) ?>"><?= icon('globe') ?><b><?= e(__('home.tile_domains')) ?></b></a>
+      <a class="tile" href="<?= e(url('/vps')) ?>"><?= icon('monitor') ?><b>VPS / VDS</b></a>
+    </div>
+    <a class="promo mt-2" href="<?= e(url('/hosting')) ?>"><?php include APP_PATH . '/Views/partials/gift.php'; ?><div><b><?= e(tr(setting('promo_hosting')) ?: __('home.promo_hosting')) ?></b><span class="tiny" style="opacity:.8"><?= e(__('home.view_plans')) ?> →</span></div></a>
   </div>
 </section>
 
 <?php if ($popular): ?>
-<section class="section" style="padding-top:0">
+<section class="section" style="padding-bottom:0">
   <div class="container">
-    <div class="row-between mb-2"><h2 class="mb-0" style="font-size:1.3rem"><?= e(__('home.popular')) ?></h2><a href="<?= e(url('/smm')) ?>" class="small"><?= e(__('common.view_all')) ?> →</a></div>
+    <div class="section-title"><h2><?= e(__('home.top_services')) ?></h2><a href="<?= e(url('/smm')) ?>"><?= e(__('common.view_all')) ?> <?= icon('arrow-right', 'ic-sm') ?></a></div>
     <div class="grid-2">
       <?php foreach ($popular as $s): ?>
         <a href="<?= e(url('/order', ['service' => $s['id']])) ?>" class="service-row card-link">

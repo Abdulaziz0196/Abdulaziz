@@ -17,7 +17,7 @@ final class CrudController extends AdminController
     {
         [$action, $name] = explode('_', $method, 2) + [null, null];
         $res = Resources::get((string) $name);
-        if (!$res || !in_array($action, ['index', 'create', 'store', 'edit', 'update', 'destroy'], true)) {
+        if (!$res || !in_array($action, ['index', 'create', 'store', 'edit', 'update', 'destroy', 'toggle'], true)) {
             abort(404);
         }
         AdminAuth::requirePermission($res['perm']);
@@ -200,6 +200,21 @@ final class CrudController extends AdminController
         ActivityLog::log('admin.' . $res['name'] . '.deleted', $res['name'], (int) $id);
         flash('success', __('admin.deleted'));
         $this->go('/' . $res['name']);
+    }
+
+    /** Flip is_active from the list (switch). */
+    private function toggle(array $res, string $id): void
+    {
+        if (!isset($res['fields']['is_active']) || ($res['name'] === 'admins' && (int) $id === AdminAuth::id())) {
+            abort(400);
+        }
+        DB::query('UPDATE `' . $res['table'] . '` SET is_active = 1 - is_active WHERE id = ?', [(int) $id]);
+        ActivityLog::log('admin.' . $res['name'] . '.toggled', $res['name'], (int) $id);
+        if (Request::wantsJson()) {
+            json(['ok' => true]);
+        }
+        flash('success', __('admin.saved'));
+        back();
     }
 
     private function dbError(\PDOException $e): never

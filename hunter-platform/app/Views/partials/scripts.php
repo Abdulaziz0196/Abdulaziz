@@ -5,6 +5,7 @@ $i18n = [
     'network_error' => __('errors.network'), 'all_read' => __('notifications.all_read'),
     'min' => __('smm.min'), 'max' => __('smm.max'), 'refill' => __('smm.refill'), 'qty_range' => __('smm.qty_out_of_range'),
     'link_invalid' => __('smm.link_invalid'), 'link_platform' => __('smm.link_platform_generic'), 'no_services' => __('smm.no_services'),
+    'pcs' => __('dashboard.pcs'), 'custom_qty' => __('order.custom_qty'), 'orders_word' => __('order.orders_word'),
     'register' => __('domain.register'), 'renew' => __('domain.renew'), 'confirm_domain' => __('domain.confirm_register'),
 ];
 ?>

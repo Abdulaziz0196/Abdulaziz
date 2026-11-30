@@ -7,7 +7,7 @@ return [
         'language' => "Til", 'no' => "Yo'q", 'none' => "Yo'q", 'off' => "O'chiq", 'on' => "Yoqilgan", 'optional' => "ixtiyoriy", 'save' => "Saqlash",
         'search' => "Qidirish", 'view_all' => "Barchasini ko'rish", 'yes' => "Ha",
     ],
-    'nav' => [
+    'nav' => [ "kabinet" => "Kabinet", "support_long" => "Qo'llab-quvvatlash",
         'home' => "Bosh sahifa", 'nakrutka' => "Nakrutka", 'smm' => "SMM xizmatlar", 'hosting' => "Hosting", 'hosting_short' => "Hosting", 'vps' => "VPS / VDS",
         'domains' => "Domenlar", 'pricing' => "Narxlar", 'about' => "Biz haqimizda", 'contact' => "Aloqa", 'faq' => "Savollar", 'login' => "Kirish",
         'register' => "Ro'yxatdan o'tish", 'logout' => "Chiqish", 'dashboard' => "Kabinet", 'menu' => "Menyu", 'company' => "Kompaniya", 'services' => "Xizmatlar",
@@ -17,7 +17,7 @@ return [
         'support' => "Yordam", 'website' => "Sayt",
     ],
     'footer' => ['rights' => "Barcha huquqlar himoyalangan."],
-    'home' => [
+    'home' => [ "hero_word" => "Nakrutka", "hero_strong_1" => "Sizning ijtimoiy tarmoqlaringiz uchun", "hero_strong_2" => "eng yaxshi xizmat!", "hero_small" => "Tezkor, xavfsiz va arzon nakrutka xizmatlari!", "order_now" => "Buyurtma berish", "stat_clients" => "Mijozlar", "stat_fast" => "Tezkor start", "promo_smm" => "Yangi mijozlarga maxsus chegirmalar!", "promo_cta" => "Hoziroq boshlang", "hosting_strong" => "SMM xizmatlari va hosting bir joyda!", "hosting_small" => "Sizning biznesingiz uchun eng yaxshi yechim — SMM va professional hosting!", "tile_smm" => "SMM xizmatlari", "tile_hosting_domain" => "Hosting & Domen", "tile_servers" => "Tezkor serverlar", "our_services" => "Bizning xizmatlarimiz", "tile_plans" => "Tariflar", "tile_domains" => "Domen sotish", "promo_hosting" => "Professional hosting endi yanada arzon!", "top_services" => "Eng ko'p sotilganlar",
         'badge_new' => "YANGI", 'badge' => "SMM, hosting va domenlar bitta akkauntda",
         'title_1' => "Brendingizni rivojlantiring", 'title_2' => "Hunter bilan",
         'lead' => "Ijtimoiy tarmoqlarda tezkor reklama, tez PHP hosting, VPS serverlar va domenlar — bitta balans, bitta kabinet, 24/7 yordam.",
@@ -59,7 +59,7 @@ return [
         'link_platform_generic' => "Havola tanlangan platformaga mos emas.", 'amount_invalid' => "Buyurtma summasi noto'g'ri.",
         'order_created' => "#:id buyurtma yaratildi.", 'fav_added' => "Sevimlilarga qo'shildi", 'fav_removed' => "Sevimlilardan olib tashlandi",
     ],
-    'order' => [
+    'order' => [ "title" => "Buyurtma berish", "choose_service" => "Xizmatni tanlang", "choose_qty" => "Sonini tanlang", "payment_methods" => "To'lov usullari", "paid_from_balance" => "Buyurtmalar balansdan to'lanadi. Balansni istalgan usul bilan to'ldiring.", "custom_qty" => "Boshqa miqdor…", "orders_word" => "buyurtma",
         'subtitle' => "Platforma va xizmatni tanlang, havolani kiriting va miqdorni belgilang.", 'platform' => "Platforma",
         'link_hint' => "Profil yoki post ochiq ekaniga ishonch hosil qiling.", 'summary' => "Buyurtma", 'subtotal' => "Oraliq summa", 'discount' => "Chegirma",
         'total' => "Jami", 'place' => "Buyurtma berish", 'guarantee' => "Agar provayder buyurtmani bajara olmasa, foydalanilmagan summa balansingizga qaytariladi.",
@@ -78,12 +78,12 @@ return [
         'not_refundable' => "Bu buyurtma uchun pul qaytarib bo'lmaydi.", 'too_old' => "Qaytarish buyurtmadan keyin :days kun ichida mumkin.",
     ],
     'favorites' => ['subtitle' => "Tez buyurtma uchun saqlangan xizmatlar.", 'empty' => "Sevimlilar yo'q", 'empty_text' => "Xizmatni saqlash uchun yurakcha belgisini bosing."],
-    'dashboard' => [
+    'dashboard' => [ "member" => "Mijoz", "my_orders" => "Buyurtmalarim", "pcs" => "ta", "receipts" => "Cheklar", "settings" => "Sozlamalar", "appeal" => "Murojaat", "open" => "ochiq", "loyal_bonus" => "Doimiy mijozlarga maxsus bonuslar!",
         'hello' => "Salom, :name", 'subtitle' => "Akkauntingizdagi so'nggi holat.", 'total_orders' => "Buyurtmalar", 'active' => "faol",
         'spent' => "Jami sarflangan", 'services' => "Faol xizmatlar", 'tickets' => "Ochiq tiketlar", 'recent_orders' => "So'nggi buyurtmalar",
         'expiring' => "Muddati tugayotgan xizmatlar", 'need_help' => "Yordam kerakmi?", 'need_help_text' => "Yordam jamoamiz har kuni tiketlarga javob beradi.",
     ],
-    'wallet' => [
+    'wallet' => [ "pay_button" => "To'lov qilish", "secure_short" => "To'lovlar xavfsiz va himoyalangan",
         'subtitle' => "Balansni to'ldiring va to'lovlarni kuzating.", 'balance' => "Balans", 'top_up' => "To'ldirish", 'method' => "To'lov usuli",
         'continue' => "To'lovga o'tish", 'history' => "To'lovlar tarixi", 'no_payments' => "Hozircha to'lovlar yo'q",
         'no_gateways' => "Onlayn to'lov usullari hali sozlanmagan. Balansni to'ldirish uchun yordamga murojaat qiling.",
@@ -326,7 +326,7 @@ return [
         'mail_from' => "Jo'natuvchi e-pochta", 'mail_from_name' => "Jo'natuvchi nomi", 'smtp_host' => "SMTP server", 'smtp_host_hint' => "PHP mail() ishlatish uchun bo'sh qoldiring.",
         'smtp_port' => "SMTP port", 'smtp_secure' => "Shifrlash", 'smtp_user' => "SMTP login", 'smtp_pass' => "SMTP parol",
     ],
-    'admin' => [
+    'admin' => [ "orders_chart" => "Buyurtmalar statistikasi", "days" => "kun", "active_servers" => "Faol serverlar", "total_domains" => "Jami domenlar", "hosting_clients" => "Mijozlar", "server_status" => "Serverlar holati", "online" => "Online",
         'login_title' => "Admin panel", 'login_text' => "Faqat xodimlar uchun. Barcha harakatlar qayd etiladi.",
         'welcome' => "Xush kelibsiz, :name. Bugungi holat.", 'cron_not_running' => "Cron ishlamayapti",
         'group' => ['main' => "Asosiy", 'smm' => "SMM", 'hosting' => "Hosting va domenlar", 'finance' => "Moliya", 'system' => "Tizim"],

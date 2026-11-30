@@ -159,17 +159,21 @@
   if (orderForm) (function () {
     var catalog = JSON.parse($('#catalog-data').textContent || '[]');
     var cats = JSON.parse($('#cats-data').textContent || '[]');
+    var picons = {}; try { picons = JSON.parse($('#platform-icons').textContent || '{}'); } catch (e) {}
+    var pnames = { instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', telegram: 'Telegram', other: '' };
     var platformBtns = $$('[data-platform]', orderForm);
-    var catSel = $('#category', orderForm), srvSel = $('#service_id', orderForm);
+    var catSel = $('#category', orderForm), srvSel = $('#service_id', orderForm), preset = $('#qty-preset', orderForm);
     var qty = $('#quantity', orderForm), link = $('#link', orderForm), coupon = $('#coupon', orderForm);
-    var info = $('#service-info'), totalEl = $('#total'), baseEl = $('#base'), discEl = $('#discount'), rangeEl = $('#qty-range');
+    var totalEl = $('#total'), baseEl = $('#base'), discEl = $('#discount'), rangeEl = $('#qty-range');
+    var placeholders = { instagram: 'https://instagram.com/username', tiktok: 'https://tiktok.com/@username', youtube: 'https://youtube.com/watch?v=...', telegram: 'https://t.me/channel', other: 'https://...' };
     var platform = orderForm.dataset.platform || 'instagram';
     var selected = parseInt(orderForm.dataset.selected || '0', 10);
     if (selected) { var s0 = catalog.filter(function (s) { return s.id === selected; })[0]; if (s0) platform = s0.platform; }
 
     function setPlatform(p) {
       platform = p;
-      platformBtns.forEach(function (b) { b.classList.toggle('active', b.dataset.platform === p); });
+      platformBtns.forEach(function (b) { b.classList.toggle('active', b.dataset.platform === p); b.setAttribute('aria-selected', b.dataset.platform === p); });
+      link.placeholder = placeholders[p] || placeholders.other;
       catSel.innerHTML = '';
       cats.filter(function (c) { return c.platform === p; }).forEach(function (c) {
         if (!catalog.some(function (s) { return s.cat === c.id; })) return;
@@ -182,41 +186,53 @@
       var cid = parseInt(catSel.value || '0', 10);
       srvSel.innerHTML = '';
       catalog.filter(function (s) { return s.cat === cid; }).forEach(function (s) {
-        var o = document.createElement('option'); o.value = s.id; o.textContent = '#' + s.id + ' — ' + s.name + ' — ' + fmt(s.rate) + ' / 1000'; srvSel.appendChild(o);
+        var o = document.createElement('option'); o.value = s.id; o.textContent = s.name + ' — ' + fmt(s.rate) + ' / 1000'; srvSel.appendChild(o);
       });
-      update();
+      fillPresets();
     }
     function current() { var id = parseInt(srvSel.value || '0', 10); return catalog.filter(function (s) { return s.id === id; })[0]; }
+    function fillPresets() {
+      var s = current(); preset.innerHTML = '';
+      if (!s) { update(); return; }
+      var opts = [s.min, 100, 500, 1000, 2500, 5000, 10000, 50000].filter(function (n, i, a) { return n >= s.min && n <= s.max && a.indexOf(n) === i; }).sort(function (a, b) { return a - b; });
+      opts.forEach(function (n) { var o = document.createElement('option'); o.value = n; o.textContent = n.toLocaleString('ru-RU') + ' ' + t('pcs', '') + ' — ' + fmt(s.rate * n / 1000); preset.appendChild(o); });
+      var c = document.createElement('option'); c.value = 'custom'; c.textContent = t('custom_qty', 'Custom'); preset.appendChild(c);
+      var cur = parseInt(qty.value || '0', 10);
+      if (cur && opts.indexOf(cur) === -1) { preset.value = 'custom'; } else { preset.value = String(cur && opts.indexOf(cur) > -1 ? cur : (opts.indexOf(1000) > -1 ? 1000 : opts[0])); }
+      applyPreset(false);
+    }
+    function applyPreset(focus) {
+      if (preset.value === 'custom') { qty.style.display = ''; if (focus) qty.focus(); }
+      else { qty.style.display = 'none'; qty.value = preset.value; }
+      update();
+    }
     var timer;
     function update() {
       var s = current();
-      if (!s) { info.innerHTML = ''; totalEl.textContent = fmt(0); return; }
+      if (!s) { totalEl.textContent = fmt(0); return; }
+      $('#svc-icon').className = 'icon-box ' + s.platform; $('#svc-icon').innerHTML = picons[s.platform] || '';
+      $('#svc-title').textContent = (pnames[s.platform] ? pnames[s.platform] + ' ' : '') + 'Nakrutka';
+      $('#svc-desc').textContent = s.desc || s.name;
+      $('#svc-meta').innerHTML = '<span class="badge badge-primary badge-plain">' + esc(fmt(s.rate)) + ' / 1000</span> ' +
+        (s.time ? '<span class="badge badge-muted badge-plain">' + esc(s.time) + '</span> ' : '') +
+        (s.refill ? '<span class="badge badge-success badge-plain">' + esc(t('refill', 'Refill')) + '</span> ' : '') +
+        (s.orders ? '<span class="text-muted">&#9733; ' + s.orders.toLocaleString('ru-RU') + ' ' + esc(t('orders_word', 'orders')) + '</span>' : '');
       qty.min = s.min; qty.max = s.max;
-      rangeEl.textContent = t('min', 'Min') + ': ' + s.min.toLocaleString() + ' · ' + t('max', 'Max') + ': ' + s.max.toLocaleString();
-      info.innerHTML = '<div class="row wrap" style="gap:6px">' +
-        '<span class="badge badge-primary badge-plain">' + fmt(s.rate) + ' / 1000</span>' +
-        (s.time ? '<span class="badge badge-muted badge-plain">⏱ ' + esc(s.time) + '</span>' : '') +
-        (s.refill ? '<span class="badge badge-success badge-plain">♻ ' + esc(t('refill', 'Refill')) + '</span>' : '') + '</div>' +
-        (s.desc ? '<p class="small text-muted mt-1 mb-0">' + esc(s.desc) + '</p>' : '');
+      rangeEl.textContent = t('min', 'Min') + ': ' + s.min.toLocaleString('ru-RU') + ' · ' + t('max', 'Max') + ': ' + s.max.toLocaleString('ru-RU');
       var q = parseInt(qty.value || '0', 10) || 0;
       var base = s.rate * q / 1000;
-      baseEl.textContent = fmt(base);
-      totalEl.textContent = fmt(base);
-      discEl.textContent = fmt(0);
+      baseEl.textContent = fmt(base); totalEl.textContent = fmt(base); discEl.textContent = fmt(0);
       var msg = $('#qty-error');
-      if (q && (q < s.min || q > s.max)) { msg.textContent = t('qty_range', 'Out of range'); qty.classList.add('has-error'); } else { msg.textContent = ''; qty.classList.remove('has-error'); }
+      if (q && (q < s.min || q > s.max)) { msg.textContent = t('qty_range', 'Out of range'); qty.classList.add('has-error'); } else { msg.textContent = ''; qty.classList.toggle('has-error', false); }
       clearTimeout(timer);
-      if (q >= s.min && q <= s.max) timer = setTimeout(function () { quote(s.id, q); }, 350);
+      if (q >= s.min && q <= s.max) timer = setTimeout(function () { quote(s.id, q); }, 300);
     }
     function quote(id, q) {
       var u = orderForm.dataset.quote + '?service=' + id + '&quantity=' + q + '&coupon=' + encodeURIComponent(coupon.value || '');
       fetch(u, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
         .then(function (r) { return r.json(); })
-        .then(function (j) {
-          if (!j.ok) return;
-          baseEl.textContent = j.base; discEl.textContent = j.discount; totalEl.textContent = j.total;
-          $('#coupon-error').textContent = j.coupon_error || '';
-        }).catch(function () {});
+        .then(function (j) { if (!j.ok) return; baseEl.textContent = j.base; discEl.textContent = j.discount; totalEl.textContent = j.total; $('#coupon-error').textContent = j.coupon_error || ''; })
+        .catch(function () {});
     }
     function validateLink() {
       var v = link.value.trim(), err = '';
@@ -228,13 +244,13 @@
           catch (x) { err = t('link_invalid'); }
         }
       }
-      $('#link-error').textContent = err;
-      link.classList.toggle('has-error', !!err);
+      $('#link-error').textContent = err; link.classList.toggle('has-error', !!err);
       return !err;
     }
-    platformBtns.forEach(function (b) { b.addEventListener('click', function (e) { e.preventDefault(); setPlatform(b.dataset.platform); validateLink(); }); });
-    catSel.addEventListener('change', fillServices);
-    srvSel.addEventListener('change', update);
+    platformBtns.forEach(function (b) { b.addEventListener('click', function (e) { e.preventDefault(); qty.value = ''; setPlatform(b.dataset.platform); validateLink(); }); });
+    catSel.addEventListener('change', function () { qty.value = ''; fillServices(); });
+    srvSel.addEventListener('change', function () { qty.value = ''; fillPresets(); });
+    preset.addEventListener('change', function () { applyPreset(true); });
     qty.addEventListener('input', update);
     coupon.addEventListener('change', update);
     link.addEventListener('blur', validateLink);
@@ -243,8 +259,8 @@
     setPlatform(platform);
     if (selected) {
       var s = catalog.filter(function (x) { return x.id === selected; })[0];
-      if (s) { catSel.value = s.cat; fillServices(); srvSel.value = s.id; if (!qty.value) qty.value = s.min; update(); }
-    } else if (!qty.value) { var c = current(); if (c) { qty.value = c.min; update(); } }
+      if (s) { catSel.value = s.cat; fillServices(); srvSel.value = s.id; fillPresets(); }
+    }
   })();
 
   /* ---------- Domain search ---------- */
@@ -300,25 +316,39 @@
     sel.addEventListener('change', apply); apply();
   });
 
-  /* ---------- Revenue chart (SVG) ---------- */
+  /* ---------- Admin chart: orders area line + revenue bars (SVG) ---------- */
   $$('[data-chart]').forEach(function (el) {
     var data; try { data = JSON.parse(el.dataset.chart); } catch (e) { return; }
-    var W = 640, H = 220, P = { l: 8, r: 8, t: 12, b: 26 };
-    var max = Math.max.apply(null, data.map(function (d) { return d.value; }).concat([1]));
+    var W = 640, H = 230, P = { l: 6, r: 6, t: 16, b: 26 };
+    var n = data.length, iw = W - P.l - P.r, ih = H - P.t - P.b;
+    var maxV = Math.max.apply(null, data.map(function (d) { return d.value; }).concat([1]));
     var maxO = Math.max.apply(null, data.map(function (d) { return d.orders || 0; }).concat([1]));
-    var bw = (W - P.l - P.r) / data.length;
-    var svg = '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img"><defs><linearGradient id="barGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c084fc"/><stop offset="1" stop-color="#6d28d9" stop-opacity=".55"/></linearGradient></defs>';
-    for (var g = 0; g <= 4; g++) { var y = P.t + (H - P.t - P.b) * g / 4; svg += '<line class="gridline" x1="0" x2="' + W + '" y1="' + y + '" y2="' + y + '"/>'; }
-    var pts = [];
+    var x = function (i) { return P.l + (n === 1 ? iw / 2 : iw * i / (n - 1)); };
+    var yo = function (v) { return P.t + ih - ih * v / maxO * 0.92; };
+    var svg = '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img">' +
+      '<defs><linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a855f7" stop-opacity=".55"/><stop offset="1" stop-color="#6d28d9" stop-opacity="0"/></linearGradient>' +
+      '<linearGradient id="barGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7c3aed" stop-opacity=".45"/><stop offset="1" stop-color="#7c3aed" stop-opacity=".08"/></linearGradient></defs>';
+    for (var g = 0; g <= 4; g++) { var gy = P.t + ih * g / 4; svg += '<line class="gridline" x1="0" x2="' + W + '" y1="' + gy + '" y2="' + gy + '"/>'; }
+    var bw = iw / n * 0.55;
     data.forEach(function (d, i) {
-      var h = (H - P.t - P.b) * d.value / max;
-      var x = P.l + i * bw + bw * 0.18, w = bw * 0.64, y = H - P.b - h;
-      svg += '<rect class="bar" rx="6" x="' + x + '" y="' + y + '" width="' + w + '" height="' + Math.max(h, 1) + '"><title>' + esc(d.label + ': ' + fmt(d.value) + ' · ' + (d.orders || 0)) + '</title></rect>';
-      if (i % 2 === 0 || data.length < 10) svg += '<text class="axis" x="' + (x + w / 2) + '" y="' + (H - 8) + '" text-anchor="middle">' + esc(d.label) + '</text>';
-      pts.push((P.l + i * bw + bw / 2) + ',' + (H - P.b - (H - P.t - P.b) * (d.orders || 0) / maxO));
+      var h = ih * d.value / maxV * 0.85;
+      svg += '<rect rx="4" fill="url(#barGrad)" x="' + (x(i) - bw / 2) + '" y="' + (P.t + ih - h) + '" width="' + bw + '" height="' + Math.max(h, 0) + '"><title>' + esc(d.label + ': ' + fmt(d.value)) + '</title></rect>';
     });
-    svg += '<polyline class="line" points="' + pts.join(' ') + '"/></svg>';
-    el.innerHTML = svg;
+    var pts = data.map(function (d, i) { return [x(i), yo(d.orders || 0)]; });
+    var path = pts.map(function (p, i) {
+      if (i === 0) return 'M' + p[0] + ' ' + p[1];
+      var p0 = pts[i - 1], cx = (p0[0] + p[0]) / 2;
+      return 'C' + cx + ' ' + p0[1] + ' ' + cx + ' ' + p[1] + ' ' + p[0] + ' ' + p[1];
+    }).join(' ');
+    svg += '<path class="area" fill="url(#areaGrad)" d="' + path + ' L' + pts[n - 1][0] + ' ' + (P.t + ih) + ' L' + pts[0][0] + ' ' + (P.t + ih) + ' Z"/>';
+    svg += '<path class="line2" d="' + path + '"/>';
+    var step = Math.max(1, Math.ceil(n / 7));
+    data.forEach(function (d, i) {
+      if (i % step === 0 || i === n - 1) svg += '<text class="axis" x="' + x(i) + '" y="' + (H - 7) + '" text-anchor="' + (i === 0 ? 'start' : (i === n - 1 ? 'end' : 'middle')) + '">' + esc(d.label) + '</text>';
+    });
+    var peak = 0; data.forEach(function (d, i) { if ((d.orders || 0) > (data[peak].orders || 0)) peak = i; });
+    if (data[peak].orders) svg += '<circle class="dot" r="5" cx="' + pts[peak][0] + '" cy="' + pts[peak][1] + '"><title>' + esc(data[peak].label + ': ' + data[peak].orders) + '</title></circle>';
+    el.innerHTML = svg + '</svg>';
   });
 
   /* ---------- Auto-refresh pending payment page ---------- */

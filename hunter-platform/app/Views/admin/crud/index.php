@@ -19,15 +19,15 @@ $base = '/' . $res['name'];
     <thead><tr><?php foreach ($res['list'] as $col => $def): ?><th><?= e(is_array($def) ? __($def[0]) : ($def === '#' ? '#' : __($def))) ?></th><?php endforeach; ?><th class="text-right"><?= e(__('admin.actions')) ?></th></tr></thead>
     <tbody><?php foreach ($p['items'] as $row): $i = 0; ?>
       <tr><?php foreach ($res['list'] as $col => $def): $label = is_array($def) ? __($def[0]) : ($def === '#' ? '#' : __($def)); $val = $row[$col] ?? null; ?>
-        <td data-label="<?= $i === 1 ? '' : e($label) ?>" class="<?= $i === 1 ? 'td-main' : '' ?>"><?= is_array($def) ? ($def[1])($val, $row) : e($val) ?></td>
+        <td data-label="<?= $i === 1 ? '' : e($label) ?>" class="<?= $i === 1 ? 'td-main' : '' ?>"><?php if ($col === 'is_active' && isset($res['fields']['is_active'])): ?><form method="post" class="toggle-form" action="<?= e(admin_url($base . '/' . $row['id'] . '/toggle')) ?>"><?= csrf_field() ?><button type="submit" aria-label="<?= e(__('fields.is_active')) ?>"><span class="switch"><input type="checkbox" tabindex="-1" <?= $val ? 'checked' : '' ?> onclick="return false"><span class="track"></span></span></button></form><?php else: ?><?= is_array($def) ? ($def[1])($val, $row) : e($val) ?><?php endif; ?></td>
       <?php $i++; endforeach; ?>
         <td data-label="" class="text-right"><div class="row" style="justify-content:flex-end;gap:6px;flex-wrap:wrap">
           <?php foreach ($res['row_actions'] ?? [] as $ra): $u = admin_url(str_replace('{id}', (string) $row['id'], $ra['post'] ?? $ra['href'])); ?>
             <?php if (isset($ra['post'])): ?><form method="post" action="<?= e($u) ?>"><?= csrf_field() ?><button class="btn btn-ghost btn-xs" title="<?= e(__($ra['label'])) ?>"><?= icon($ra['icon'], 'ic-sm') ?> <span class="hide-mobile"><?= e(__($ra['label'])) ?></span></button></form>
             <?php else: ?><a class="btn btn-ghost btn-xs" href="<?= e($u) ?>" title="<?= e(__($ra['label'])) ?>"><?= icon($ra['icon'], 'ic-sm') ?> <span class="hide-mobile"><?= e(__($ra['label'])) ?></span></a><?php endif; ?>
           <?php endforeach; ?>
-          <a class="btn btn-outline btn-xs" href="<?= e(admin_url($base . '/' . $row['id'] . '/edit')) ?>"><?= icon('edit', 'ic-sm') ?> <?= e(__('common.edit')) ?></a>
-          <form method="post" action="<?= e(admin_url($base . '/' . $row['id'] . '/delete')) ?>" data-confirm="<?= e(__('admin.delete_confirm')) ?>" data-danger="1" data-confirm-ok="<?= e(__('common.delete')) ?>"><?= csrf_field() ?><button class="btn btn-danger btn-xs" aria-label="<?= e(__('common.delete')) ?>"><?= icon('trash', 'ic-sm') ?></button></form>
+          <a class="btn btn-ghost btn-xs btn-icon" href="<?= e(admin_url($base . '/' . $row['id'] . '/edit')) ?>" aria-label="<?= e(__('common.edit')) ?>" title="<?= e(__('common.edit')) ?>"><?= icon('edit', 'ic-sm') ?></a>
+          <form method="post" action="<?= e(admin_url($base . '/' . $row['id'] . '/delete')) ?>" data-confirm="<?= e(__('admin.delete_confirm')) ?>" data-danger="1" data-confirm-ok="<?= e(__('common.delete')) ?>"><?= csrf_field() ?><button class="btn btn-ghost btn-xs btn-icon text-danger" aria-label="<?= e(__('common.delete')) ?>"><?= icon('trash', 'ic-sm') ?></button></form>
         </div></td>
       </tr>
     <?php endforeach; ?></tbody>

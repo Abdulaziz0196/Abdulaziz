@@ -7,7 +7,7 @@ return [
         'language' => 'Language', 'no' => 'No', 'none' => 'None', 'off' => 'Off', 'on' => 'On', 'optional' => 'optional', 'save' => 'Save',
         'search' => 'Search', 'view_all' => 'View all', 'yes' => 'Yes',
     ],
-    'nav' => [
+    'nav' => [ "kabinet" => "Account", "support_long" => "Support",
         'home' => 'Home', 'nakrutka' => 'Nakrutka', 'smm' => 'SMM services', 'hosting' => 'Hosting', 'hosting_short' => 'Hosting', 'vps' => 'VPS / VDS',
         'domains' => 'Domains', 'pricing' => 'Pricing', 'about' => 'About us', 'contact' => 'Contact', 'faq' => 'FAQ', 'login' => 'Log in',
         'register' => 'Sign up', 'logout' => 'Log out', 'dashboard' => 'Dashboard', 'menu' => 'Menu', 'company' => 'Company', 'services' => 'Services',
@@ -17,7 +17,7 @@ return [
         'support' => 'Support', 'website' => 'Website',
     ],
     'footer' => ['rights' => 'All rights reserved.'],
-    'home' => [
+    'home' => [ "hero_word" => "Nakrutka", "hero_strong_1" => "The best service for your", "hero_strong_2" => "social networks!", "hero_small" => "Fast, safe and affordable promotion services.", "order_now" => "Place an order", "stat_clients" => "Clients", "stat_fast" => "Fast start", "promo_smm" => "Special discounts for new clients!", "promo_cta" => "Start now", "hosting_strong" => "SMM services and hosting in one place!", "hosting_small" => "The best choice for your business — SMM and professional hosting!", "tile_smm" => "SMM services", "tile_hosting_domain" => "Hosting & Domain", "tile_servers" => "Fast servers", "our_services" => "Our services", "tile_plans" => "Plans", "tile_domains" => "Domain sales", "promo_hosting" => "Professional hosting is now even more affordable!", "top_services" => "Top services",
         'badge_new' => 'NEW', 'badge' => 'SMM, hosting and domains in one account',
         'title_1' => 'Grow your brand with', 'title_2' => 'Hunter',
         'lead' => 'Instant social media promotion, fast PHP hosting, VPS servers and domains — one balance, one dashboard, 24/7 support.',
@@ -59,7 +59,7 @@ return [
         'link_platform_generic' => 'The link does not match the selected platform.', 'amount_invalid' => 'Invalid order amount.',
         'order_created' => 'Order #:id has been created.', 'fav_added' => 'Added to favorites', 'fav_removed' => 'Removed from favorites',
     ],
-    'order' => [
+    'order' => [ "title" => "Place an order", "choose_service" => "Choose a service", "choose_qty" => "Choose quantity", "payment_methods" => "Payment methods", "paid_from_balance" => "Orders are paid from your balance. Top it up with any of these methods.", "custom_qty" => "Other quantity…", "orders_word" => "orders",
         'subtitle' => 'Choose a platform and service, paste your link and set the quantity.', 'platform' => 'Platform',
         'link_hint' => 'Make sure the profile or post is public.', 'summary' => 'Order summary', 'subtotal' => 'Subtotal', 'discount' => 'Discount',
         'total' => 'Total', 'place' => 'Place order', 'guarantee' => 'If the provider cannot complete the order, the unused amount is returned to your balance.',
@@ -78,12 +78,12 @@ return [
         'not_refundable' => 'This order cannot be refunded.', 'too_old' => 'Refunds are available within :days days of the order.',
     ],
     'favorites' => ['subtitle' => 'Services you saved for quick ordering.', 'empty' => 'No favorites yet', 'empty_text' => 'Tap the heart icon on any service to save it here.'],
-    'dashboard' => [
+    'dashboard' => [ "member" => "Client", "my_orders" => "My orders", "pcs" => "pcs", "receipts" => "Receipts", "settings" => "Settings", "appeal" => "Support request", "open" => "open", "loyal_bonus" => "Special bonuses for regular clients!",
         'hello' => 'Hi, :name', 'subtitle' => 'Here is what is happening with your account.', 'total_orders' => 'Orders', 'active' => 'active',
         'spent' => 'Total spent', 'services' => 'Active services', 'tickets' => 'Open tickets', 'recent_orders' => 'Recent orders',
         'expiring' => 'Services expiring soon', 'need_help' => 'Need help?', 'need_help_text' => 'Our support team answers tickets every day.',
     ],
-    'wallet' => [
+    'wallet' => [ "pay_button" => "Pay", "secure_short" => "Payments are safe and protected",
         'subtitle' => 'Top up your balance and track deposits.', 'balance' => 'Balance', 'top_up' => 'Top up', 'method' => 'Payment method',
         'continue' => 'Continue to payment', 'history' => 'Deposit history', 'no_payments' => 'No payments yet',
         'no_gateways' => 'Online payment methods are not configured yet. Please contact support to top up your balance.',
@@ -326,7 +326,7 @@ return [
         'mail_from' => 'From e-mail', 'mail_from_name' => 'From name', 'smtp_host' => 'SMTP host', 'smtp_host_hint' => 'Leave empty to use PHP mail().',
         'smtp_port' => 'SMTP port', 'smtp_secure' => 'Encryption', 'smtp_user' => 'SMTP user', 'smtp_pass' => 'SMTP password',
     ],
-    'admin' => [
+    'admin' => [ "orders_chart" => "Orders statistics", "days" => "days", "active_servers" => "Active servers", "total_domains" => "Total domains", "hosting_clients" => "Clients", "server_status" => "Server status", "online" => "Online",
         'login_title' => 'Admin panel', 'login_text' => 'Staff access only. All actions are logged.',
         'welcome' => 'Welcome, :name. Here is today\'s overview.', 'cron_not_running' => 'Cron is not running',
         'group' => ['main' => 'Main', 'smm' => 'SMM', 'hosting' => 'Hosting & domains', 'finance' => 'Finance', 'system' => 'System'],

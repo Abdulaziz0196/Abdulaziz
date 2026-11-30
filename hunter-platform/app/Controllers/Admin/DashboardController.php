@@ -28,19 +28,29 @@ final class DashboardController extends AdminController
             'refunds_pending' => (int) DB::value("SELECT COUNT(*) FROM refunds WHERE status = 'pending'"),
             'smm_spent' => (float) DB::value("SELECT COALESCE(SUM(charge - refunded_amount),0) FROM orders WHERE status NOT IN ('failed','refunded','canceled')"),
         ];
-        // Revenue chart: last 14 days
-        $rows = DB::all("SELECT DATE(paid_at) d, SUM(amount) s FROM payments WHERE status = 'paid' AND paid_at >= ? GROUP BY DATE(paid_at)", [date('Y-m-d', strtotime('-13 days'))]);
-        $map = array_column($rows, 's', 'd');
-        $ordersRows = DB::all('SELECT DATE(created_at) d, COUNT(*) n FROM orders WHERE created_at >= ? GROUP BY DATE(created_at)', [date('Y-m-d', strtotime('-13 days'))]);
-        $omap = array_column($ordersRows, 'n', 'd');
+        // Change vs previous period (last 30 days vs the 30 before)
+        $p1 = date('Y-m-d H:i:s', strtotime('-30 days'));
+        $p0 = date('Y-m-d H:i:s', strtotime('-60 days'));
+        $delta = static function (float $cur, float $prev): ?float {
+            return $prev > 0 ? round(($cur - $prev) / $prev * 100, 1) : ($cur > 0 ? 100.0 : null);
+        };
+        $stats['delta_users'] = $delta((float) DB::value('SELECT COUNT(*) FROM users WHERE created_at >= ?', [$p1]), (float) DB::value('SELECT COUNT(*) FROM users WHERE created_at >= ? AND created_at < ?', [$p0, $p1]));
+        $stats['delta_orders'] = $delta((float) DB::value('SELECT COUNT(*) FROM orders WHERE created_at >= ?', [$p1]), (float) DB::value('SELECT COUNT(*) FROM orders WHERE created_at >= ? AND created_at < ?', [$p0, $p1]));
+        $stats['delta_revenue'] = $delta((float) DB::value("SELECT COALESCE(SUM(amount),0) FROM payments WHERE status = 'paid' AND paid_at >= ?", [$p1]), (float) DB::value("SELECT COALESCE(SUM(amount),0) FROM payments WHERE status = 'paid' AND paid_at >= ? AND paid_at < ?", [$p0, $p1]));
+
+        // Chart for the selected range
+        $range = in_array((int) ($_GET['range'] ?? 30), [7, 30, 90], true) ? (int) ($_GET['range'] ?? 30) : 30;
+        $from = date('Y-m-d', strtotime('-' . ($range - 1) . ' days'));
+        $map = array_column(DB::all("SELECT DATE(paid_at) d, SUM(amount) s FROM payments WHERE status = 'paid' AND paid_at >= ? GROUP BY DATE(paid_at)", [$from]), 's', 'd');
+        $omap = array_column(DB::all('SELECT DATE(created_at) d, COUNT(*) n FROM orders WHERE created_at >= ? GROUP BY DATE(created_at)', [$from]), 'n', 'd');
         $chart = [];
-        for ($i = 13; $i >= 0; $i--) {
+        for ($i = $range - 1; $i >= 0; $i--) {
             $d = date('Y-m-d', strtotime("-$i days"));
             $chart[] = ['label' => date('d.m', strtotime($d)), 'value' => (float) ($map[$d] ?? 0), 'orders' => (int) ($omap[$d] ?? 0)];
         }
         $recent = DB::all('SELECT o.*, u.email, s.name service_name FROM orders o JOIN users u ON u.id = o.user_id JOIN services s ON s.id = o.service_id ORDER BY o.id DESC LIMIT 8');
         $payments = DB::all('SELECT p.*, u.email FROM payments p JOIN users u ON u.id = p.user_id ORDER BY p.id DESC LIMIT 6');
-        $this->render('admin/dashboard', compact('stats', 'chart', 'recent', 'payments'));
+        $this->render('admin/dashboard', compact('stats', 'chart', 'recent', 'payments', 'range'));
     }
 
     public function menu(): void

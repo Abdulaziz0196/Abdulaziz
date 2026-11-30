@@ -46,14 +46,14 @@ $nav = [
   <div class="app-main">
     <header class="topbar">
       <div class="row" style="min-width:0">
-        <span class="mobile-only"><?php $href = url('/dashboard'); include APP_PATH . '/Views/partials/logo.php'; ?></span>
+        <span class="mobile-only"><?php $href = url('/dashboard'); $logoSub = 'SMM • Hosting'; include APP_PATH . '/Views/partials/logo.php'; ?></span>
         <span class="page-title desktop-only truncate"><?= e($pageTitle ?? "") ?></span>
       </div>
       <div class="row" style="gap:8px">
         <a href="<?= e(url('/wallet')) ?>" class="balance-pill"><?= icon('wallet') ?> <?= money($u['balance']) ?></a>
         <a href="<?= e(url('/notifications')) ?>" class="icon-btn" aria-label="<?= e(__('nav.notifications')) ?>"><?= icon('bell') ?><?php if ($unread): ?><span class="dot"></span><?php endif; ?></a>
         <span class="hide-mobile"><?php include APP_PATH . '/Views/partials/lang.php'; ?></span>
-        <button class="icon-btn mobile-only" data-drawer-toggle aria-label="<?= e(__('nav.menu')) ?>"><?= icon('menu') ?></button>
+        <button class="menu-btn mobile-only" data-drawer-toggle aria-label="<?= e(__('nav.menu')) ?>"><?= icon('menu') ?></button>
       </div>
     </header>
     <main class="page"><?= $content ?></main>
@@ -80,12 +80,11 @@ $nav = [
   <form method="post" action="<?= e(url('/logout')) ?>" class="mt-2"><?= csrf_field() ?><button class="btn btn-outline btn-block"><?= icon('logout') ?> <?= e(__('nav.logout')) ?></button></form>
 </aside>
 
-<nav class="bottom-nav" aria-label="Mobile">
-  <a href="<?= e(url('/dashboard')) ?>" class="<?= is_active_path('/dashboard') ? 'active' : '' ?>"><?= icon('home') ?><span><?= e(__('nav.home')) ?></span></a>
-  <a href="<?= e(url('/orders')) ?>" class="<?= is_active_path('/orders') ? 'active' : '' ?>"><?= icon('list') ?><span><?= e(__('nav.orders')) ?></span></a>
-  <a href="<?= e(url('/order')) ?>" aria-label="<?= e(__('nav.new_order')) ?>"><span class="fab"><?= icon('plus') ?></span></a>
-  <a href="<?= e(url('/wallet')) ?>" class="<?= is_active_path('/wallet') || is_active_path('/transactions') ? 'active' : '' ?>"><?= icon('wallet') ?><span><?= e(__('nav.wallet')) ?></span></a>
-  <a href="<?= e(url('/services')) ?>" class="<?= is_active_path('/services') ? 'active' : '' ?>"><?= icon('server') ?><span><?= e(__('nav.services_short')) ?></span></a>
+<nav class="bottom-nav nav-4" aria-label="Mobile">
+  <a href="<?= e(url('/')) ?>"><?= icon('home') ?><span><?= e(__('nav.home')) ?></span></a>
+  <a href="<?= e(url('/orders')) ?>" class="<?= is_active_path('/order') ? 'active' : '' ?>"><?= icon('cart') ?><span><?= e(__('nav.orders')) ?></span></a>
+  <a href="<?= e(url('/dashboard')) ?>" class="<?= !is_active_path('/order') && !is_active_path('/tickets') ? 'active' : '' ?>"><?= icon('user') ?><span><?= e(__('nav.kabinet')) ?></span></a>
+  <a href="<?= e(url('/tickets')) ?>" class="<?= is_active_path('/tickets') ? 'active' : '' ?>"><?= icon('message') ?><span><?= e(__('nav.support_long')) ?></span></a>
 </nav>
 <?php include APP_PATH . '/Views/partials/scripts.php'; ?>
 </body>

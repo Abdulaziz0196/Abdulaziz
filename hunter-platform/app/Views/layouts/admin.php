@@ -5,11 +5,10 @@ include APP_PATH . '/Views/admin/_nav.php';
 <!doctype html>
 <html lang="<?= e(locale()) ?>">
 <head><?php include APP_PATH . '/Views/partials/head.php'; ?><meta name="robots" content="noindex,nofollow"></head>
-<body class="has-bottom-nav admin">
+<body class="admin">
 <div class="app-shell">
   <aside class="sidebar">
-    <?php $href = admin_url('/'); include APP_PATH . '/Views/partials/logo.php'; ?>
-    <span class="badge badge-primary badge-plain" style="align-self:flex-start;margin:-6px 8px 10px">ADMIN</span>
+    <?php $href = admin_url('/'); $logoSub = 'Admin'; include APP_PATH . '/Views/partials/logo.php'; ?>
     <nav class="side-nav">
       <?php foreach ($adminNav as $group => $items): $vis = array_filter($items, static fn ($i) => can($i[3])); if (!$vis) continue; ?>
         <div class="nav-title"><?= e(__($group)) ?></div>
@@ -22,11 +21,11 @@ include APP_PATH . '/Views/admin/_nav.php';
   <div class="app-main">
     <header class="topbar">
       <div class="row" style="min-width:0">
-        <span class="mobile-only"><?php $href = admin_url('/'); include APP_PATH . '/Views/partials/logo.php'; ?></span>
+        <span class="mobile-only"><?php $href = admin_url('/'); $logoSub = 'Admin'; include APP_PATH . '/Views/partials/logo.php'; ?></span>
         <span class="page-title desktop-only truncate"><?= e($pageTitle ?? "") ?></span>
       </div>
       <div class="row" style="gap:8px">
-        <a href="<?= e(url('/')) ?>" class="icon-btn" target="_blank" rel="noopener" aria-label="<?= e(__('nav.website')) ?>"><?= icon('home') ?></a>
+        <a href="<?= e(url('/')) ?>" class="icon-btn hide-mobile" target="_blank" rel="noopener" aria-label="<?= e(__('nav.website')) ?>"><?= icon('home') ?></a>
         <?php include APP_PATH . '/Views/partials/lang.php'; ?>
         <?php if ($a): ?>
         <div class="lang-switch">
@@ -38,18 +37,26 @@ include APP_PATH . '/Views/admin/_nav.php';
           </div>
         </div>
         <?php endif; ?>
+        <button class="menu-btn mobile-only" data-drawer-toggle aria-label="<?= e(__('nav.menu')) ?>"><?= icon('menu') ?></button>
       </div>
     </header>
     <main class="page"><?= $content ?></main>
   </div>
 </div>
-<nav class="bottom-nav" aria-label="Admin mobile">
-  <a href="<?= e(admin_url('/')) ?>" class="<?= $isActiveAdmin('/') ? 'active' : '' ?>"><?= icon('grid') ?><span><?= e(__('admin.nav.dashboard')) ?></span></a>
-  <a href="<?= e(admin_url('/orders')) ?>" class="<?= $isActiveAdmin('/orders') ? 'active' : '' ?>"><?= icon('list') ?><span><?= e(__('admin.nav.orders')) ?></span></a>
-  <a href="<?= e(admin_url('/users')) ?>" class="<?= $isActiveAdmin('/users') ? 'active' : '' ?>"><?= icon('users') ?><span><?= e(__('admin.nav.users')) ?></span></a>
-  <a href="<?= e(admin_url('/payments')) ?>" class="<?= $isActiveAdmin('/payments') ? 'active' : '' ?>"><?= icon('card') ?><span><?= e(__('admin.nav.payments')) ?></span></a>
-  <a href="<?= e(admin_url('/menu')) ?>" class="<?= $isActiveAdmin('/menu') ? 'active' : '' ?>"><?= icon('menu') ?><span><?= e(__('nav.menu')) ?></span></a>
-</nav>
+<div class="drawer-backdrop"></div>
+<aside class="drawer left admin" aria-label="Admin menu">
+  <div class="row-between"><?php $href = admin_url('/'); $logoSub = 'Admin'; include APP_PATH . '/Views/partials/logo.php'; ?><button class="icon-btn" data-drawer-close aria-label="<?= e(__('common.close')) ?>"><?= icon('x') ?></button></div>
+  <nav class="side-nav mt-1">
+    <?php foreach ($adminNav as $group => $items): $vis = array_filter($items, static fn ($i) => can($i[3])); if (!$vis) continue; ?>
+      <div class="nav-title"><?= e(__($group)) ?></div>
+      <?php foreach ($vis as $i): ?>
+        <a href="<?= e(admin_url($i[0])) ?>" class="<?= $isActiveAdmin($i[0]) ? 'active' : '' ?>"><?= icon($i[1]) ?> <?= e(__($i[2])) ?><?php if (!empty($i[4])): ?><span class="nav-badge"><?= (int) $i[4] ?></span><?php endif; ?></a>
+      <?php endforeach; ?>
+    <?php endforeach; ?>
+    <a href="<?= e(url('/')) ?>" target="_blank" rel="noopener"><?= icon('home') ?> <?= e(__('nav.website')) ?></a>
+  </nav>
+  <form method="post" action="<?= e(admin_url('/logout')) ?>" class="mt-2"><?= csrf_field() ?><button class="btn btn-outline btn-block"><?= icon('logout') ?> <?= e(__('nav.logout')) ?></button></form>
+</aside>
 <?php include APP_PATH . '/Views/partials/scripts.php'; ?>
 </body>
 </html>

@@ -1,11 +1,15 @@
 <?php $pageTitle = __('nav.nakrutka'); $pnames = ['instagram' => 'Instagram', 'tiktok' => 'TikTok', 'youtube' => 'YouTube', 'telegram' => 'Telegram', 'other' => __('smm.other')]; ?>
-<section class="hero" style="padding-bottom:10px">
-  <div class="hero-orb"></div>
+<section class="hero hero-split">
   <div class="container">
-    <div class="eyebrow"><?= icon('trending', 'ic-sm') ?> Hunter Nakrutka</div>
-    <h1><?= e(__('nakrutka.title')) ?></h1>
-    <p class="lead"><?= e(__('nakrutka.lead')) ?></p>
-    <div class="hero-actions"><a href="<?= e(url('/order')) ?>" class="btn btn-primary btn-lg"><?= icon('plus') ?> <?= e(__('nav.new_order')) ?></a><a href="<?= e(url('/smm')) ?>" class="btn btn-outline btn-lg"><?= icon('list') ?> <?= e(__('nakrutka.all_services')) ?></a></div>
+    <div class="hero-grid">
+      <div>
+        <h1>Hunter<br>Nakrutka</h1>
+        <p class="lead-strong"><?= e(__('home.hero_strong_1')) ?> <span class="accent"><?= e(__('home.hero_strong_2')) ?></span></p>
+        <p class="lead"><?= e(__('nakrutka.lead')) ?></p>
+      </div>
+      <?php $art = 'smm'; include APP_PATH . '/Views/partials/hero_art.php'; ?>
+    </div>
+    <div class="hero-actions"><a href="<?= e(url('/order')) ?>" class="btn btn-primary"><?= e(__('home.order_now')) ?> <?= icon('arrow-right', 'ic-sm') ?></a><a href="<?= e(url('/smm')) ?>" class="btn btn-outline"><?= icon('list', 'ic-sm') ?> <?= e(__('nakrutka.all_services')) ?></a></div>
   </div>
 </section>
 <section class="section" style="padding-top:24px">

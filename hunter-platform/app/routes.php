@@ -162,6 +162,7 @@ $r->group(config('app.admin_path', 'admin'), [], static function (Router $r): vo
             $r->get('/' . $res . '/{id}/edit', [Admin\CrudController::class, 'edit_' . $res]);
             $r->post('/' . $res . '/{id}', [Admin\CrudController::class, 'update_' . $res]);
             $r->post('/' . $res . '/{id}/delete', [Admin\CrudController::class, 'destroy_' . $res]);
+            $r->post('/' . $res . '/{id}/toggle', [Admin\CrudController::class, 'toggle_' . $res]);
         }
     });
 });

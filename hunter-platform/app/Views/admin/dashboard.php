@@ -1,4 +1,5 @@
-<?php $pageTitle = __('admin.nav.dashboard'); ?>
+<?php $pageTitle = __('admin.nav.dashboard');
+$fmtDelta = static fn (?float $d): string => $d === null ? '' : '<span class="' . ($d >= 0 ? 'delta-up' : 'delta-down') . '">' . ($d >= 0 ? '↑ +' : '↓ ') . e((string) $d) . '%</span>'; ?>
 <div class="page-head"><div><h1><?= e(__('admin.nav.dashboard')) ?></h1><p><?= e(__('admin.welcome', ['name' => current_admin()['name']])) ?></p></div>
   <?php if (!setting('cron_last_run') || strtotime((string) setting('cron_last_run')) < time() - 3600): ?><span class="badge badge-warning"><?= e(__('admin.cron_not_running')) ?></span><?php endif; ?></div>
 <?php if ($stats['pending_payments'] || $stats['orders_attention'] || $stats['hosting_pending'] || $stats['domains_pending'] || $stats['refunds_pending'] || $stats['tickets_open']): ?>
@@ -12,9 +13,9 @@
 </div>
 <?php endif; ?>
 <div class="grid-4 mb-2">
-  <div class="card balance-card stat"><span class="label"><?= icon('trending', 'ic-sm') ?> <?= e(__('admin.revenue')) ?></span><span class="value"><?= money($stats['revenue']) ?></span><span class="tiny" style="opacity:.85"><?= e(__('admin.this_month')) ?>: <?= money($stats['revenue_month']) ?></span></div>
-  <div class="card stat"><span class="label"><?= icon('users', 'ic-sm') ?> <?= e(__('admin.total_users')) ?></span><span class="value"><?= number_format($stats['users']) ?></span><span class="delta">+<?= $stats['users_today'] ?> <?= e(__('admin.today')) ?></span></div>
-  <div class="card stat"><span class="label"><?= icon('list', 'ic-sm') ?> <?= e(__('admin.total_orders')) ?></span><span class="value"><?= number_format($stats['orders']) ?></span><span class="delta">+<?= $stats['orders_today'] ?> <?= e(__('admin.today')) ?></span></div>
+  <div class="card balance-card stat"><span class="label"><?= icon('trending', 'ic-sm') ?> <?= e(__('admin.revenue')) ?></span><span class="value"><?= money($stats['revenue']) ?></span><span class="tiny" style="opacity:.85"><?= e(__('admin.this_month')) ?>: <?= money($stats['revenue_month']) ?> <?= $fmtDelta($stats['delta_revenue']) ?></span></div>
+  <div class="card stat"><span class="label"><?= icon('users', 'ic-sm') ?> <?= e(__('admin.total_users')) ?></span><span class="value"><?= number_format($stats['users']) ?></span><span class="row" style="gap:8px"><?= $fmtDelta($stats['delta_users']) ?><span class="tiny text-muted">+<?= $stats['users_today'] ?> <?= e(__('admin.today')) ?></span></span></div>
+  <div class="card stat"><span class="label"><?= icon('list', 'ic-sm') ?> <?= e(__('admin.total_orders')) ?></span><span class="value"><?= number_format($stats['orders']) ?></span><span class="row" style="gap:8px"><?= $fmtDelta($stats['delta_orders']) ?><span class="tiny text-muted">+<?= $stats['orders_today'] ?> <?= e(__('admin.today')) ?></span></span></div>
   <div class="card stat"><span class="label"><?= icon('wallet', 'ic-sm') ?> <?= e(__('admin.total_balance')) ?></span><span class="value" style="font-size:1.2rem"><?= money($stats['balance']) ?></span><span class="tiny text-muted"><?= e(__('admin.user_liability')) ?></span></div>
   <div class="card stat"><span class="label"><?= icon('card', 'ic-sm') ?> <?= e(__('admin.pending_payments')) ?></span><span class="value"><?= $stats['pending_payments'] ?></span></div>
   <div class="card stat"><span class="label"><?= icon('server', 'ic-sm') ?> <?= e(__('admin.active_hosting')) ?></span><span class="value"><?= $stats['hosting_active'] ?></span><span class="tiny text-muted"><?= $stats['hosting_pending'] ?> <?= e(__('status.pending')) ?></span></div>
@@ -22,7 +23,8 @@
   <div class="card stat"><span class="label"><?= icon('zap', 'ic-sm') ?> <?= e(__('admin.smm_sales')) ?></span><span class="value" style="font-size:1.2rem"><?= money($stats['smm_spent']) ?></span></div>
 </div>
 <div class="card mb-2">
-  <div class="card-head"><h3><?= e(__('admin.revenue_chart')) ?></h3><span class="tiny text-muted"><span style="color:#c084fc">■</span> <?= e(__('admin.revenue')) ?> · <span style="color:var(--cyan)">—</span> <?= e(__('admin.nav.orders')) ?></span></div>
+  <div class="card-head"><h3><?= e(__('admin.orders_chart')) ?></h3><div class="range-tabs"><?php foreach ([7, 30, 90] as $r): ?><a class="<?= $range === $r ? 'active' : '' ?>" href="<?= e(admin_url('/', ['range' => $r])) ?>"><?= $r ?> <?= e(__('admin.days')) ?></a><?php endforeach; ?></div></div>
+  <div class="tiny text-muted mb-1"><span style="color:#c084fc">━</span> <?= e(__('admin.nav.orders')) ?> · <span style="color:#7c3aed">▮</span> <?= e(__('admin.revenue')) ?></div>
   <div data-chart="<?= e(json_encode($chart)) ?>"><div class="skeleton" style="height:220px"></div></div>
 </div>
 <div class="layout-2">

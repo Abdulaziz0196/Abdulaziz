@@ -1,11 +1,14 @@
 <?php $pageTitle = $type === 'shared' ? __('nav.hosting') : strtoupper($type); ?>
-<section class="hero" style="padding-bottom:10px">
-  <div class="hero-orb"></div>
+<section class="hero hero-split">
   <div class="container">
-    <div class="eyebrow"><?= icon($type === 'shared' ? 'server' : 'cpu', 'ic-sm') ?> Hunter Hosting</div>
-    <h1><?= e(__('hosting.title_' . $type)) ?></h1>
-    <p class="lead"><?= e(__('hosting.lead_' . $type)) ?></p>
-    <div class="tabs" style="max-width:420px;margin:0 auto">
+    <div class="hero-grid">
+      <div>
+        <h1 style="font-size:clamp(1.6rem,7.4vw,3.2rem)"><?= e(__('hosting.title_' . $type)) ?></h1>
+        <p class="lead"><?= e(__('hosting.lead_' . $type)) ?></p>
+      </div>
+      <?php $art = 'hosting'; include APP_PATH . '/Views/partials/hero_art.php'; ?>
+    </div>
+    <div class="tabs mt-2" style="max-width:480px">
       <a href="<?= e(url('/hosting')) ?>" class="<?= $type === 'shared' ? 'active' : '' ?>">PHP Hosting</a>
       <a href="<?= e(url('/vps')) ?>" class="<?= $type === 'vps' ? 'active' : '' ?>">VPS</a>
       <a href="<?= e(url('/vds')) ?>" class="<?= $type === 'vds' ? 'active' : '' ?>">VDS</a>

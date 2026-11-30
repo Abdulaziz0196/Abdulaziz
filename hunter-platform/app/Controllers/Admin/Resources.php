@@ -65,7 +65,10 @@ final class Resources
                 'table' => 'services', 'perm' => 'services', 'title' => 'admin.nav.services', 'icon' => 'zap',
                 'order' => 'category_id, sort_order, id', 'search' => ['name', 'provider_service_id'], 'filters' => ['category_id', 'provider_id'],
                 'list' => [
-                    'id' => '#', 'name' => ['fields.name', $ml],
+                    'id' => '#', 'name' => ['fields.name', static function ($v, $row) {
+                        $pl = (string) DB::value('SELECT platform FROM categories WHERE id = ?', [$row['category_id']]);
+                        return '<span class="row" style="gap:10px;min-width:0"><span class="icon-box sm ' . e($pl) . '">' . platform_icon($pl) . '</span><span class="truncate">' . e(tr($v)) . '</span></span>';
+                    }],
                     'category_id' => ['fields.category', fn ($v) => e(tr(DB::value('SELECT name FROM categories WHERE id = ?', [$v])))],
                     'rate_per_1000' => ['fields.rate_per_1000', $m],
                     'provider_id' => ['fields.provider', fn ($v, $row) => $v ? e((string) DB::value('SELECT name FROM providers WHERE id = ?', [$v])) . ' #' . e($row['provider_service_id']) : '<span class="badge badge-warning">' . e(__('admin.manual')) . '</span>'],
@@ -146,7 +149,13 @@ final class Resources
                 'table' => 'servers', 'perm' => 'servers', 'title' => 'admin.nav.servers', 'icon' => 'database',
                 'order' => 'id', 'search' => ['name', 'hostname', 'ip_address'],
                 'list' => ['id' => '#', 'name' => 'fields.name', 'hostname' => 'fields.hostname', 'driver' => ['fields.driver', fn ($v) => strtoupper(e($v))],
-                    'accounts' => ['admin.accounts', fn ($v, $r) => (int) DB::value("SELECT COUNT(*) FROM hosting_accounts WHERE server_id = ? AND status IN ('active','suspended')", [$r['id']]) . ($r['max_accounts'] ? ' / ' . (int) $r['max_accounts'] : '')],
+                    'accounts' => ['admin.accounts', static function ($v, $r) {
+                        $n = (int) DB::value("SELECT COUNT(*) FROM hosting_accounts WHERE server_id = ? AND status IN ('active','suspended')", [$r['id']]);
+                        $max = (int) $r['max_accounts'];
+                        $pct = $max > 0 ? min(100, (int) round($n / $max * 100)) : 0;
+                        $cls = $pct >= 90 ? 'full' : ($pct >= 70 ? 'warn' : '');
+                        return '<span class="row" style="gap:8px"><span class="usage ' . $cls . '" style="width:90px"><span style="width:' . ($max > 0 ? $pct : 4) . '%"></span></span><span class="tiny">' . $n . ($max ? ' / ' . $max : '') . '</span></span>';
+                    }],
                     'is_active' => ['fields.is_active', $bool]],
                 'fields' => [
                     'name' => ['type' => 'text', 'rules' => 'required|max:120'],

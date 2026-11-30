@@ -5,7 +5,7 @@
 <body class="has-bottom-nav">
 <header class="header">
   <div class="container">
-    <?php include APP_PATH . '/Views/partials/logo.php'; ?>
+    <?php $logoSub = $logoSub ?? 'Nakrutka • SMM • Hosting'; include APP_PATH . '/Views/partials/logo.php'; ?>
     <nav class="nav" aria-label="Main">
       <a href="<?= e(url('/nakrutka')) ?>" class="<?= is_active_path('/nakrutka') ? 'active' : '' ?>"><?= e(__('nav.nakrutka')) ?></a>
       <a href="<?= e(url('/smm')) ?>" class="<?= is_active_path('/smm') ? 'active' : '' ?>"><?= e(__('nav.smm')) ?></a>
@@ -22,7 +22,7 @@
         <a href="<?= e(url('/login')) ?>" class="btn btn-ghost btn-sm hide-mobile"><?= e(__('nav.login')) ?></a>
         <a href="<?= e(url('/register')) ?>" class="btn btn-primary btn-sm hide-mobile"><?= e(__('nav.register')) ?></a>
       <?php endif; ?>
-      <button class="icon-btn mobile-only" data-drawer-toggle aria-label="<?= e(__('nav.menu')) ?>"><?= icon('menu') ?></button>
+      <button class="menu-btn mobile-only" data-drawer-toggle aria-label="<?= e(__('nav.menu')) ?>"><?= icon('menu') ?></button>
     </div>
   </div>
 </header>
@@ -102,12 +102,11 @@
   </div>
 </footer>
 
-<nav class="bottom-nav" aria-label="Mobile">
+<nav class="bottom-nav nav-4" aria-label="Mobile">
   <a href="<?= e(url('/')) ?>" class="<?= is_active_path('/') ? 'active' : '' ?>"><?= icon('home') ?><span><?= e(__('nav.home')) ?></span></a>
-  <a href="<?= e(url('/smm')) ?>" class="<?= is_active_path('/smm') || is_active_path('/nakrutka') ? 'active' : '' ?>"><?= icon('zap') ?><span>SMM</span></a>
-  <a href="<?= e(url($u ? '/order' : '/register')) ?>" aria-label="<?= e(__('nav.new_order')) ?>"><span class="fab"><?= icon('plus') ?></span></a>
-  <a href="<?= e(url('/hosting')) ?>" class="<?= is_active_path('/hosting') || is_active_path('/vps') || is_active_path('/domains') ? 'active' : '' ?>"><?= icon('server') ?><span><?= e(__('nav.hosting_short')) ?></span></a>
-  <a href="<?= e(url($u ? '/dashboard' : '/login')) ?>"><?= icon('user') ?><span><?= e($u ? __('nav.account') : __('nav.login')) ?></span></a>
+  <a href="<?= e(url($u ? '/orders' : '/smm')) ?>" class="<?= is_active_path('/orders') || is_active_path('/smm') || is_active_path('/nakrutka') ? 'active' : '' ?>"><?= icon('cart') ?><span><?= e(__('nav.orders')) ?></span></a>
+  <a href="<?= e(url($u ? '/dashboard' : '/login')) ?>" class="<?= is_active_path('/login') || is_active_path('/register') ? 'active' : '' ?>"><?= icon('user') ?><span><?= e(__('nav.kabinet')) ?></span></a>
+  <a href="<?= e(url($u ? '/tickets' : '/contact')) ?>" class="<?= is_active_path('/contact') || is_active_path('/faq') ? 'active' : '' ?>"><?= icon('message') ?><span><?= e(__('nav.support_long')) ?></span></a>
 </nav>
 <?php include APP_PATH . '/Views/partials/scripts.php'; ?>
 </body>
