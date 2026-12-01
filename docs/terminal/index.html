@@ -1240,7 +1240,9 @@ function fieldRow(id, label, type, value, ph, extra) {
 }
 function renderServers() {
   sheetBody.innerHTML = '';
-  sheetBody.appendChild(el('p', { class: 'hint' }, "Haqiqiy SSH ulanish. Bu sahifa serverga bridge (server/ papkasi) orqali ulanadi. Parol hech qayerda saqlanmaydi."));
+  var gb = LS.get('qobiq.bridge', null);
+  sheetBody.appendChild(el('p', { class: 'hint' }, "Haqiqiy SSH. Terminalda ham yozishingiz mumkin: ssh root@123.45.67.89. Parol hech qayerda saqlanmaydi."));
+  sheetBody.appendChild(el('div', { class: 'item' }, [el('button', { class: 'main', onclick: renderBridgeForm }, [el('span', { class: 'n' }, 'Bridge sozlamasi'), el('span', { class: 's' }, gb ? 'saqlangan' : 'sozlanmagan')])]));
   servers.forEach(function (sv) {
     var del = el('button', { class: 'btn del', 'aria-label': "O'chirish: " + sv.name }, '×');
     twoTap(del, 'Ishonchmi?', function () { servers = servers.filter(function (x) { return x !== sv; }); saveServers(); renderServers(); });
@@ -1255,12 +1257,12 @@ function defaultBridge() { return /^https?:$/.test(location.protocol) && !/githu
 function renderServerForm(sv) {
   sheetBody.innerHTML = '';
   var f = {
-    name: fieldRow('sv_name', 'Nomi', 'text', sv && sv.name, 'masalan: vps'),
+    name: fieldRow('sv_name', 'Nomi', 'text', sv ? sv.name : (defaultBridge() ? 'vps' : ''), 'masalan: vps'),
     bridge: fieldRow('sv_bridge', 'Bridge manzili (wss://...)', 'url', sv ? sv.bridge : defaultBridge(), 'wss://bridge.sizning-domen.uz'),
     token: fieldRow('sv_token', 'Bridge tokeni', 'password', sv && sv.token, '', { autocomplete: 'off' }),
-    host: fieldRow('sv_host', 'Server (host yoki IP)', 'text', sv && sv.host, 'example.com'),
+    host: fieldRow('sv_host', 'Server (host yoki IP)', 'text', sv ? sv.host : (defaultBridge() ? '127.0.0.1' : ''), 'example.com'),
     port: fieldRow('sv_port', 'Port', 'number', sv && sv.port || 22, '22', { inputmode: 'numeric' }),
-    user: fieldRow('sv_user', 'Foydalanuvchi', 'text', sv && sv.user, 'root')
+    user: fieldRow('sv_user', 'Foydalanuvchi', 'text', sv ? sv.user : (defaultBridge() ? 'root' : ''), 'root')
   };
   Object.keys(f).forEach(function (k) { sheetBody.appendChild(f[k].row); });
   var key = el('input', { id: 'sv_key', type: 'checkbox' }); key.checked = !!(sv && sv.key);
@@ -1285,13 +1287,45 @@ function renderConnect(sv) {
   if (pw) { pw.input.addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); }); setTimeout(function () { pw.input.focus(); }, 50); }
 }
 $('#btnServers').addEventListener('click', function () { openSheet('Serverlar', renderServers); });
+function getBridge() {
+  var b = LS.get('qobiq.bridge', null);
+  if (b && b.url && b.token) return b;
+  return servers.length ? { url: servers[0].bridge, token: servers[0].token } : null;
+}
 def('ssh', function (c) {
-  var name = c.args.filter(function (a) { return a[0] !== '-'; })[0];
-  if (!name) { openSheet('Serverlar', renderServers); return; }
-  var sv = servers.filter(function (s) { return s.name === name || s.user + '@' + s.host === name; })[0];
-  if (!sv) { c.err("ssh: '" + name + "' nomli server yo'q. Serverlar tugmasi orqali qo'shing.\n"); return 1; }
+  var a = c.args.slice(), port = null, target = null;
+  for (var i = 0; i < a.length; i++) { if (a[i] === '-p') port = +a[++i]; else if (a[i][0] !== '-' && !target) target = a[i]; }
+  if (!target) { openSheet('Serverlar', renderServers); return; }
+  var sv = servers.filter(function (s) { return s.name === target || s.user + '@' + s.host === target; })[0];
+  if (!sv) {
+    var m = /^(?:([^@\s]+)@)?([^:@\s]+)(?::(\d+))?$/.exec(target);
+    if (!m) { c.err("ssh: noto'g'ri manzil. Misol: ssh root@123.45.67.89\n"); return 1; }
+    var br = getBridge();
+    if (!br) {
+      c.err("ssh: bridge sozlanmagan.\n" +
+        "Brauzer to'g'ridan-to'g'ri SSH qila olmaydi: sizning serveringizda bridge dasturi ishlashi kerak (qobiq-vps.zip).\n" +
+        "Uni o'rnatgach: Serverlar tugmasi -> Bridge sozlamasi ga manzil va tokenni kiriting, so'ng ssh " + target + " ishlaydi.\n");
+      setTimeout(function () { openSheet('Bridge sozlamasi', renderBridgeForm); }, 0);
+      return 1;
+    }
+    sv = { name: (m[1] || 'root') + '@' + m[2], bridge: br.url, token: br.token, host: m[2], port: port || +m[3] || 22, user: m[1] || 'root', key: false, adhoc: true };
+  }
   setTimeout(function () { sv.key ? connectRemote(sv, null) : openSheet('Ulanish: ' + sv.name, function () { renderConnect(sv); }); }, 0);
 });
+function renderBridgeForm() {
+  sheetBody.innerHTML = '';
+  var b = LS.get('qobiq.bridge', null) || {};
+  sheetBody.appendChild(el('p', { class: 'hint' }, "Bridge — o'z serveringizda ishlaydigan dastur. Bir marta kiriting, keyin istalgan serverga `ssh root@manzil` deb yozib kira olasiz."));
+  var f1 = fieldRow('br_url', 'Bridge manzili (wss://...)', 'url', b.url || defaultBridge(), 'wss://terminal.sizning-domen.uz');
+  var f2 = fieldRow('br_tok', 'Bridge tokeni', 'password', b.token || '', '', { autocomplete: 'off' });
+  sheetBody.appendChild(f1.row); sheetBody.appendChild(f2.row);
+  sheetBody.appendChild(el('div', { class: 'field' }, [
+    el('button', { class: 'btn pri', onclick: function () {
+      var u = f1.input.value.trim(), t = f2.input.value;
+      if (!/^wss?:\/\//i.test(u) || !t) { toast("Manzil wss:// bilan boshlansin va token kiritilsin"); return; }
+      LS.set('qobiq.bridge', { url: u, token: t }); toast('Saqlandi. Endi: ssh root@manzil'); renderServers();
+    } }, 'Saqlash'), el('button', { class: 'btn', onclick: renderServers }, 'Orqaga')]));
+}
 def('servers', function (c) {
   if (!servers.length) c.out(C(90, "Hali server yo'q. Tepadagi Serverlar tugmasi orqali qo'shing.\n"));
   servers.forEach(function (s) { c.out(C('1;36', s.name) + C(90, '  ' + s.user + '@' + s.host + ':' + s.port) + '\n'); });
@@ -1337,6 +1371,9 @@ if (window.visualViewport) {
 
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {});
 restoreSessions();
+if (defaultBridge() && !servers.length && !LS.get('qobiq.first', false)) {   // opened from your own bridge for the first time: show the ready-made server form
+  LS.set('qobiq.first', true); setTimeout(function () { openSheet('VPS ga ulanish', function () { renderServerForm(null); }); }, 300);
+}
 if (!matchMedia('(pointer: coarse)').matches) cmd.focus();
 })();
 </script>

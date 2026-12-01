@@ -40,7 +40,7 @@ function banned(ip) { const f = fails.get(ip); return f && f.n >= 5 && Date.now(
 function noteFail(ip) { const f = fails.get(ip); if (!f || Date.now() - f.t >= 600000) fails.set(ip, { n: 1, t: Date.now() }); else { f.n++; f.t = Date.now(); } }
 
 // ---- static web app (the same origin serves the page and the wss endpoint) ----
-const WEB_ROOT = process.env.WEB_ROOT === undefined ? path.join(__dirname, '..', 'docs', 'terminal') : process.env.WEB_ROOT;
+const WEB_ROOT = process.env.WEB_ROOT === undefined ? ([path.join(__dirname, '..', 'web'), path.join(__dirname, '..', 'docs', 'terminal')].find(d => fs.existsSync(d)) || '') : process.env.WEB_ROOT;
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml' };
 function serveStatic(req, res) {
   const headers = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY' };
@@ -128,7 +128,7 @@ wss.on('connection', (ws, req) => {
     if (sessions.size >= MAX_SESSIONS) return die('Bridge band, keyinroq urining', 'busy');
     const host = String(m.host || ''), port = +m.port || 22, user = String(m.user || '');
     if (!host || !user) return die('Server yoki foydalanuvchi ko\'rsatilmagan');
-    if (!hostAllowed(host)) return die('Bu server bridge ruxsat ro\'yxatida yo\'q (ALLOW_HOSTS)', 'host');
+    if (!hostAllowed(host)) return die('Bu server (' + host + ") bridge ruxsat ro'yxatida yo'q. Bridge serverida /etc/qobiq.env dagi ALLOW_HOSTS ga qo'shing (yoki *), so'ng: systemctl restart qobiq-bridge", 'host');
     const auth = { host, port, username: user, readyTimeout: 15000, keepaliveInterval: 15000, keepaliveCountMax: 6, hostHash: 'sha256',
       hostVerifier: fp => hostKeyOk(host + ':' + port, fp) };
     if (m.useKey) { if (!KEY_FILE) return die('Bridge\'da SSH_KEY_FILE sozlanmagan'); try { auth.privateKey = fs.readFileSync(KEY_FILE); } catch (e) { return die('SSH kalitni o\'qib bo\'lmadi'); } }
