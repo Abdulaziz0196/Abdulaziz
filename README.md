@@ -7,3 +7,8 @@ See [hunter-hosting/README.md](hunter-hosting/README.md) and [hunter-hosting/doc
 
 ## ios-app
 SwiftUI chat app and IPA build workflow (separate project).
+
+## Qobiq Terminal — [`docs/terminal/`](docs/terminal/) · [`server/`](server/README.md)
+Brauzer va iPhone'da ishlaydigan terminal: mahalliy qobiq va SSH orqali serverlarga ulanish (bridge orqali).
+Sayt: https://abdulaziz0196.github.io/Abdulaziz/terminal/ (iPhone: Safari → Ulashish → Bosh ekranga qo'shish).
+Serverlarga ulanish, uzilmaydigan sessiyalar va o'rnatish: [server/README.md](server/README.md).
