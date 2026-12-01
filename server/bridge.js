@@ -128,7 +128,7 @@ wss.on('connection', (ws, req) => {
     if (sessions.size >= MAX_SESSIONS) return die('Bridge band, keyinroq urining', 'busy');
     const host = String(m.host || ''), port = +m.port || 22, user = String(m.user || '');
     if (!host || !user) return die('Server yoki foydalanuvchi ko\'rsatilmagan');
-    if (!hostAllowed(host)) return die('Bu server bridge ruxsat ro\'yxatida yo\'q (ALLOW_HOSTS)', 'host');
+    if (!hostAllowed(host)) return die('Bu server (' + host + ") bridge ruxsat ro'yxatida yo'q. Bridge serverida /etc/qobiq.env dagi ALLOW_HOSTS ga qo'shing (yoki *), so'ng: systemctl restart qobiq-bridge", 'host');
     const auth = { host, port, username: user, readyTimeout: 15000, keepaliveInterval: 15000, keepaliveCountMax: 6, hostHash: 'sha256',
       hostVerifier: fp => hostKeyOk(host + ':' + port, fp) };
     if (m.useKey) { if (!KEY_FILE) return die('Bridge\'da SSH_KEY_FILE sozlanmagan'); try { auth.privateKey = fs.readFileSync(KEY_FILE); } catch (e) { return die('SSH kalitni o\'qib bo\'lmadi'); } }

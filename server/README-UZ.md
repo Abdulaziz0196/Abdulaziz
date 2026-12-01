@@ -31,6 +31,16 @@ Oxirida ekranda **manzil** va **token** chiqadi. Tokenni saqlab qo'ying (u `/etc
 3. Serverni bosing, **SSH parolingizni** kiriting, «Ulanish».
 4. *Ulashish → Bosh ekranga qo'shish*: ilova kabi ochiladi.
 
+## Terminaldan to'g'ridan-to'g'ri: `ssh root@IP`
+Bir marta: **Serverlar tugmasi → Bridge sozlamasi** ga bridge manzili (`wss://terminal.sizning-domen.uz`) va tokenni kiriting. Shundan keyin terminalda yozing:
+```
+ssh root@123.45.67.89
+ssh lazizboyde2@sizning-server.uz
+ssh -p 2222 root@123.45.67.89
+```
+Parolni so'raydi va ulaydi. Bridge **boshqa** server'ga ulanishi uchun VPS'dagi `/etc/qobiq.env` faylida `ALLOW_HOSTS` ga o'sha server manzilini qo'shing (yoki `ALLOW_HOSTS=*`), keyin `systemctl restart qobiq-bridge`.
+Ulanish bridge ishlayotgan VPS'dan chiqadi, shuning uchun u VPS'dan o'sha serverning 22-porti ochiq bo'lishi kerak.
+
 ## Joylash
 Pastdagi **JOYLASH** tugmasini bosing, yoki ekranni uzoq bosib turing, «Joylash» chiqadi. Katta matnlar ham to'liq o'tadi.
 
