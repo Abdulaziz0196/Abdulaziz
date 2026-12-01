@@ -312,27 +312,58 @@ function print(S, text, cls) {
   S.el.appendChild(d);
   while (S.el.childElementCount > 1500) S.el.firstChild.remove();
   if (S === cur) scrollBottom();
+  saveSoon();
 }
 function echo(S, line, tail) {
   var d = document.createElement('div'); d.className = 'ln';
   d.innerHTML = promptHTML(S) + ' ' + esc(line) + (tail || '');
-  S.el.appendChild(d); if (S === cur) scrollBottom();
+  S.el.appendChild(d); if (S === cur) scrollBottom(); saveSoon();
 }
 function welcome(S) {
   print(S, C('1;36', 'Qobiq Terminal 1.0') + C(90, "  brauzerda ishlaydigan Termux'ga o'xshash qobiq"));
   print(S, C(90, "Yordam: ") + 'help' + C(90, "   Paket: ") + 'pkg install nodejs' + C(90, "   Muharrir: ") + 'nano fayl');
   print(S, '');
 }
-function newSession() {
+function newSession(saved) {
   var S = { id: ++sidCounter, cwd: HOME, env: Object.assign({ PWD: HOME, '?': '0' }, BASE_ENV), hist: hist.slice(), hi: -1, draft: '', busy: false, abort: false, _cancel: null, t0: Date.now(), el: document.createElement('div'), oldpwd: HOME };
   S.el.hidden = true; outs.appendChild(S.el); sessions.push(S);
-  welcome(S); activate(S); return S;
+  if (saved) {
+    if (saved.cwd && getNode(saved.cwd)) S.cwd = saved.cwd;
+    if (saved.old && getNode(saved.old)) S.oldpwd = saved.old;
+    if (saved.env) Object.assign(S.env, saved.env); S.env.PWD = S.cwd; S.draft = saved.draft || ''; if (saved.t0) S.t0 = saved.t0;
+    (saved.lines || []).forEach(function (l) { var d = document.createElement('div'); d.className = String(l[0]).replace(/[^\w -]/g, ''); d.innerHTML = l[1]; S.el.appendChild(d); });
+  } else welcome(S);
+  activate(S); return S;
 }
+/* Everything on screen is kept in this browser, so closing and reopening the page continues where you left off. */
+var STATE_KEY = 'qobiq.state.v1', saveTimer2 = null;
+function saveSoon() { clearTimeout(saveTimer2); saveTimer2 = setTimeout(saveState, 400); }
+function saveState() {
+  clearTimeout(saveTimer2); if (!cur) return;
+  var tabs = [], idx = 0, loc = sessions.filter(function (S) { return !S.remote; });
+  loc.forEach(function (S) {
+    var lines = [], kids = S.el.children;
+    for (var i = Math.max(0, kids.length - 300); i < kids.length; i++) lines.push([kids[i].className, kids[i].innerHTML]);
+    tabs.push({ cwd: S.cwd, old: S.oldpwd, env: S.env, draft: S === cur ? cmd.value : S.draft, lines: lines, t0: S.t0 });
+  });
+  LS.set(STATE_KEY, { tabs: tabs, active: cur.remote ? 'r:' + cur.remote.name : 'l:' + loc.indexOf(cur) });
+}
+function restoreSessions() {
+  var st = LS.get(STATE_KEY, null);
+  if (st && st.tabs && st.tabs.length) st.tabs.forEach(function (t) { newSession(t); }); else newSession();
+  LS.get(LIVE_KEY, []).forEach(function (e) { var sv = servers.filter(function (x) { return x.name === e.name; })[0]; if (sv) connectRemote(sv, null, { sid: e.sid }); });
+  var want = st && st.active || '', target = null, loc = sessions.filter(function (S) { return !S.remote; });
+  if (want.slice(0, 2) === 'l:') target = loc[+want.slice(2)];
+  else if (want.slice(0, 2) === 'r:') target = sessions.filter(function (S) { return S.remote && S.remote.name === want.slice(2); })[0];
+  if (target) activate(target); else if (loc.length) activate(loc[0]);
+}
+window.addEventListener('pagehide', saveState);
+document.addEventListener('visibilitychange', function () { if (document.hidden) saveState(); });
 function activate(S) {
   if (cur && !cur.remote) cur.draft = cmd.value;
   cur = S; sessions.forEach(function (x) { x.el.hidden = x !== S; if (x.rel) x.rel.hidden = x !== S; });
   screen.hidden = !!S.remote; $('#remotes').hidden = !S.remote; $('#form').hidden = !!S.remote;
-  renderTabs(); renderPrompt();
+  renderTabs(); renderPrompt(); saveSoon();
   if (S.remote) { requestAnimationFrame(function () { if (S.remote.doFit) S.remote.doFit(); if (S.remote.term) S.remote.term.focus(); }); }
   else { cmd.value = S.draft || ''; scrollBottom(); }
 }
@@ -340,7 +371,7 @@ function closeSession(S) {
   if (sessions.length < 2) return;
   var i = sessions.indexOf(S); sessions.splice(i, 1); S.el.remove();
   if (S.remote) { closeRemote(S); liveSave(); }
-  if (cur === S) { cur = null; activate(sessions[Math.max(0, i - 1)]); } else renderTabs();
+  if (cur === S) { cur = null; activate(sessions[Math.max(0, i - 1)]); } else { renderTabs(); saveSoon(); }
 }
 function renderTabs() {
   var t = $('#tabs'); t.innerHTML = '';
@@ -439,7 +470,7 @@ async function runLine(S, line) {
       S.env['?'] = String(code);
     }
   } catch (e) { print(S, 'qsh: ' + (e && e.message || e), 'err'); }
-  finally { S.busy = false; S._cancel = null; renderPrompt(); scrollBottom(); }
+  finally { S.busy = false; S._cancel = null; renderPrompt(); scrollBottom(); saveSoon(); }
 }
 async function runPipeline(S, toks) {
   var stages = [], st = { words: [], redir: null, append: false };
@@ -872,6 +903,7 @@ function press(k) {
   }
   cmd.focus({ preventScroll: true });
 }
+cmd.addEventListener('input', saveSoon);
 cmd.addEventListener('beforeinput', function (e) {
   if ((mods.ctrl || mods.alt) && e.inputType === 'insertText' && e.data && e.data.length === 1) {
     e.preventDefault();
@@ -1304,8 +1336,7 @@ if (window.visualViewport) {
 }
 
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {});
-newSession();
-LS.get(LIVE_KEY, []).forEach(function (e) { var sv = servers.filter(function (x) { return x.name === e.name; })[0]; if (sv) connectRemote(sv, null, { sid: e.sid }); });
+restoreSessions();
 if (!matchMedia('(pointer: coarse)').matches) cmd.focus();
 })();
 </script>
