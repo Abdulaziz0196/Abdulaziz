@@ -1255,12 +1255,12 @@ function defaultBridge() { return /^https?:$/.test(location.protocol) && !/githu
 function renderServerForm(sv) {
   sheetBody.innerHTML = '';
   var f = {
-    name: fieldRow('sv_name', 'Nomi', 'text', sv && sv.name, 'masalan: vps'),
+    name: fieldRow('sv_name', 'Nomi', 'text', sv ? sv.name : (defaultBridge() ? 'vps' : ''), 'masalan: vps'),
     bridge: fieldRow('sv_bridge', 'Bridge manzili (wss://...)', 'url', sv ? sv.bridge : defaultBridge(), 'wss://bridge.sizning-domen.uz'),
     token: fieldRow('sv_token', 'Bridge tokeni', 'password', sv && sv.token, '', { autocomplete: 'off' }),
-    host: fieldRow('sv_host', 'Server (host yoki IP)', 'text', sv && sv.host, 'example.com'),
+    host: fieldRow('sv_host', 'Server (host yoki IP)', 'text', sv ? sv.host : (defaultBridge() ? '127.0.0.1' : ''), 'example.com'),
     port: fieldRow('sv_port', 'Port', 'number', sv && sv.port || 22, '22', { inputmode: 'numeric' }),
-    user: fieldRow('sv_user', 'Foydalanuvchi', 'text', sv && sv.user, 'root')
+    user: fieldRow('sv_user', 'Foydalanuvchi', 'text', sv ? sv.user : (defaultBridge() ? 'root' : ''), 'root')
   };
   Object.keys(f).forEach(function (k) { sheetBody.appendChild(f[k].row); });
   var key = el('input', { id: 'sv_key', type: 'checkbox' }); key.checked = !!(sv && sv.key);
@@ -1337,6 +1337,9 @@ if (window.visualViewport) {
 
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {});
 restoreSessions();
+if (defaultBridge() && !servers.length && !LS.get('qobiq.first', false)) {   // opened from your own bridge for the first time: show the ready-made server form
+  LS.set('qobiq.first', true); setTimeout(function () { openSheet('VPS ga ulanish', function () { renderServerForm(null); }); }, 300);
+}
 if (!matchMedia('(pointer: coarse)').matches) cmd.focus();
 })();
 </script>

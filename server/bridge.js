@@ -40,7 +40,7 @@ function banned(ip) { const f = fails.get(ip); return f && f.n >= 5 && Date.now(
 function noteFail(ip) { const f = fails.get(ip); if (!f || Date.now() - f.t >= 600000) fails.set(ip, { n: 1, t: Date.now() }); else { f.n++; f.t = Date.now(); } }
 
 // ---- static web app (the same origin serves the page and the wss endpoint) ----
-const WEB_ROOT = process.env.WEB_ROOT === undefined ? path.join(__dirname, '..', 'docs', 'terminal') : process.env.WEB_ROOT;
+const WEB_ROOT = process.env.WEB_ROOT === undefined ? ([path.join(__dirname, '..', 'web'), path.join(__dirname, '..', 'docs', 'terminal')].find(d => fs.existsSync(d)) || '') : process.env.WEB_ROOT;
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml' };
 function serveStatic(req, res) {
   const headers = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY' };
