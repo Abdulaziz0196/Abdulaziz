@@ -1,0 +1,2 @@
+<svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="lg<?= $gid ?? 1 ?>" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c3aed"/><stop offset="1" stop-color="#c084fc"/></linearGradient></defs>
+<path fill="url(#lg<?= $gid ?? 1 ?>)" d="M4 38 2 14l11 9L24 6l11 17 11-9-2 24z"/><path fill="#0a0618" opacity=".55" d="M24 22l5 6-5 6-5-6z"/><rect x="5" y="40" width="38" height="4" rx="2" fill="url(#lg<?= $gid ?? 1 ?>)"/></svg>

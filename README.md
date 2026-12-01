@@ -1,14 +1,14 @@
 # Abdulaziz
 
-## Qobiq Terminal
+## Hunter Hosting — [`hunter-hosting/`](hunter-hosting/)
+Mobile-first hosting / VPS / domain / billing platform (PHP 8 + MySQL, uz · ru · en).
+Static preview (GitHub Pages, `docs/`): https://abdulaziz0196.github.io/Abdulaziz/
+See [hunter-hosting/README.md](hunter-hosting/README.md) and [hunter-hosting/docs/](hunter-hosting/docs/).
 
-Brauzer va iPhone'da ishlaydigan terminal. Ikki rejimi bor:
+## ios-app
+SwiftUI chat app and IPA build workflow (separate project).
 
-1. **Mahalliy qobiq.** Fayllar, muharrir, `pkg`, `node`. Hammasi brauzerda ishlaydi, server kerak emas.
-2. **SSH.** Haqiqiy serverlarga ulanish. Buning uchun [`server/`](server/README.md) dagi bridge kerak.
-
-Sayt: `docs/` papkasi (GitHub Pages). iPhone'da Safari'da oching, *Ulashish → Bosh ekranga qo'shish*.
-
-Uzoq bosib turish: *Joylash / Nusxalash* menyusi chiqadi. Pastdagi `JOYLASH` tugmasi ham bor.
-
-Sessiya telefon uxlasa yoki internet uzilsa ham serverda ochiq qoladi va qaytganda o'zi tiklanadi. Katta matnlarni joylash (200 KB gacha sinalgan) to'liq o'tadi. O'rnatish: [`server/README.md`](server/README.md).
+## Qobiq Terminal — [`docs/terminal/`](docs/terminal/) · [`server/`](server/README.md)
+Brauzer va iPhone'da ishlaydigan terminal: mahalliy qobiq va SSH orqali serverlarga ulanish (bridge orqali).
+Sayt: https://abdulaziz0196.github.io/Abdulaziz/terminal/ (iPhone: Safari → Ulashish → Bosh ekranga qo'shish).
+Serverlarga ulanish, uzilmaydigan sessiyalar va o'rnatish: [server/README.md](server/README.md).

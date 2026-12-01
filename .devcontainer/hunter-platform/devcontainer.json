@@ -1,0 +1,12 @@
+{
+  "name": "Hunter Platform (SMM + Hosting)",
+  "image": "mcr.microsoft.com/devcontainers/php:1-8.3-bookworm",
+  "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}/hunter-platform",
+  "forwardPorts": [8080],
+  "portsAttributes": {
+    "8080": { "label": "Hunter website", "onAutoForward": "openBrowser" }
+  },
+  "postCreateCommand": "bash ${containerWorkspaceFolder}/../.devcontainer/hunter-platform/setup.sh",
+  "postStartCommand": "bash ${containerWorkspaceFolder}/../.devcontainer/hunter-platform/start.sh",
+  "customizations": { "vscode": { "extensions": ["bmewburn.vscode-intelephense-client"] } }
+}

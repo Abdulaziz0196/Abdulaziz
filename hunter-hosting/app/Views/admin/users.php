@@ -1,0 +1,5 @@
+<div class="page-head"><h1><?= e(t('admin.users')) ?></h1><form class="search" style="max-width:320px" method="get"><input type="search" name="q" value="<?= e($q) ?>" placeholder="<?= e(t('common.search')) ?>"><button class="btn btn-sm"><?= icon('search', 16) ?></button></form></div>
+<div class="table-wrap"><table><thead><tr><th>#</th><th><?= e(t('f.fullname')) ?></th><th><?= e(t('f.email')) ?></th><th><?= e(t('f.role')) ?></th><th><?= e(t('acc.balance')) ?></th><th><?= e(t('f.status')) ?></th><th><?= e(t('f.created')) ?></th></tr></thead><tbody>
+<?php foreach ($rows as $u): ?><tr><td><?= (int) $u['id'] ?></td><td><a href="<?= e(url('/admin/users/' . $u['id'])) ?>"><b><?= e($u['name']) ?></b></a></td><td><?= e($u['email']) ?></td><td><?= e(t('role.' . $u['role'])) ?></td><td><?= e(money($u['balance'])) ?></td><td><?= status_badge($u['status']) ?></td><td><?= e(fmt_date($u['created_at'])) ?></td></tr><?php endforeach; ?>
+</tbody></table></div>
+<?= \Hunter\Core\View::partial('partials/pager', ['page' => $page, 'pages' => $pages]) ?>

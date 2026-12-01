@@ -1,6 +1,6 @@
 # Qobiq bridge
 
-Bridge ikki ish qiladi: **veb-ilovani o'zi tarqatadi** (`../docs`) va **SSH sessiyalarini ushlab turadi**.
+Bridge ikki ish qiladi: **veb-ilovani o'zi tarqatadi** (`../docs/terminal`) va **SSH sessiyalarini ushlab turadi**.
 Bitta manzil: `https://qobiq.sizning-domen.uz` — GitHub Pages kerak emas.
 
 Brauzer (iPhone Safari) SSH'ni o'zi ocha olmaydi. Bridge — sizning serveringizda ishlaydigan kichik dastur:
@@ -52,7 +52,7 @@ Tokenni saqlab qo'ying: uni saytdagi *Serverlar* oynasiga kiritasiz.
 | `PORT`, `BIND` | Standart `8022` va `127.0.0.1` |
 | `SSH_KEY_FILE` | Ixtiyoriy. Parolsiz kirish uchun bridge'dagi shaxsiy kalit yo'li |
 | `SESSION_TTL_MIN` | Uzilgan sessiya necha daqiqa saqlanadi (standart 1440 = 24 soat) |
-| `WEB_ROOT` | Veb-ilova papkasi (standart `../docs`). O'chirish: `WEB_ROOT=` |
+| `WEB_ROOT` | Veb-ilova papkasi (standart `../docs/terminal`). O'chirish: `WEB_ROOT=` |
 | `TRUST_PROXY=1` | Caddy/Nginx orqasida ishlasa, haqiqiy IP uchun |
 
 ## TLS (wss) majburiy

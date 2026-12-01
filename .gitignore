@@ -169,3 +169,18 @@ cython_debug/
 
 # PyPI configuration file
 .pypirc
+
+# ---- Hunter Hosting (PHP web platform) ----
+hunter-hosting/config/config.php
+hunter-hosting/config/installed.lock
+hunter-hosting/.env
+hunter-hosting/storage/logs/*
+hunter-hosting/storage/sessions/*
+hunter-hosting/storage/cache/*
+hunter-hosting/storage/cron.lock
+!hunter-hosting/storage/logs/.gitkeep
+!hunter-hosting/storage/sessions/.gitkeep
+!hunter-hosting/storage/cache/.gitkeep
+hunter-hosting/vendor/
+*.sql.gz
+*.bak

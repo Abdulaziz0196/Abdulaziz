@@ -1,0 +1,12 @@
+# If the whole project is uploaded into the web root by mistake, route everything to public/
+# and block direct access to application files.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(app|config|database|storage|languages|cron|install|vendor)(/|$) - [F,L]
+    RewriteRule ^(\.env|\.git) - [F,L]
+    RewriteCond %{REQUEST_URI} !^/public/
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>

@@ -1,0 +1,24 @@
+# Secrets / local config — never commit
+.env
+.env.*
+!.env.example
+
+# Runtime data
+storage/installed.lock
+storage/logs/*
+storage/cache/*
+storage/sessions/*
+storage/uploads/*
+!storage/**/.gitkeep
+!storage/.htaccess
+!storage/uploads/.htaccess
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+node_modules/
+vendor/
+.codespace-admin.txt

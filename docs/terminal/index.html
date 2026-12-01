@@ -1,0 +1,1313 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Qobiq Terminal</title>
+<meta name="description" content="Brauzer va iPhone'da ishlaydigan terminal: mahalliy qobiq va SSH orqali serverlarga ulanish.">
+<meta name="theme-color" content="#0f141a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Qobiq">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="vendor/xterm.css">
+<style>
+html { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+body { margin: 0; }
+/* Layout: full-height shell. Tab bar on top, scrolling output with the live prompt inline, key rows pinned at the bottom. Panels (files, snippets, settings) rise as bottom sheets; the editor takes the whole screen. */
+:root {
+  --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --fs: 15px;
+  --bg: #0f141a; --panel: #151b23; --fg: #d5dce4; --dim: #7a8794; --line: #232c37; --key: #1c2530;
+  --accent: #4fd1c5; --red: #ff6b6b; --green: #7ee787; --yellow: #e3b341; --blue: #79b8ff; --mag: #d2a8ff; --cyan: #4fd1c5;
+  color-scheme: dark;
+}
+:root[data-th="termux"] { --bg:#000; --panel:#0c0c0c; --fg:#e6e6e6; --dim:#8a8a8a; --line:#222; --key:#1a1a1a; --accent:#00e676; --red:#ff5252; --green:#69f0ae; --yellow:#ffd740; --blue:#64b5f6; --mag:#ba68c8; --cyan:#4dd0e1; }
+:root[data-th="dracula"] { --bg:#282a36; --panel:#21222c; --fg:#f8f8f2; --dim:#7b84b3; --line:#44475a; --key:#343746; --accent:#bd93f9; --red:#ff5555; --green:#50fa7b; --yellow:#f1fa8c; --blue:#8be9fd; --mag:#ff79c6; --cyan:#8be9fd; }
+:root[data-th="amber"] { --bg:#120c02; --panel:#1a1204; --fg:#ffb000; --dim:#a06c00; --line:#3a2a08; --key:#2a1d06; --accent:#ffd24d; --red:#ff7a45; --green:#c9d63c; --yellow:#ffd24d; --blue:#ffe08a; --mag:#ff9e5e; --cyan:#ffd24d; }
+:root[data-th="kun"] { --bg:#f7f8fa; --panel:#eef0f4; --fg:#1b2430; --dim:#6b7785; --line:#d9dde3; --key:#e3e7ec; --accent:#0b7a75; --red:#c62828; --green:#1b7f3b; --yellow:#9a6700; --blue:#0b5fc5; --mag:#7b3fb5; --cyan:#0b7a75; color-scheme: light; }
+
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--fg); font-family: var(--mono); overflow: hidden; }
+button { font-family: inherit; color: inherit; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.app {
+  height: var(--vvh, 100%); display: flex; flex-direction: column;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.bar { display: flex; align-items: center; gap: 2px; padding-block: 6px; border-bottom: 1px solid var(--line); }
+.tabs { flex: 1; min-width: 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { flex: none; height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--dim); font: 600 12px var(--mono); display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.tab.on { background: var(--panel); color: var(--fg); border-color: var(--line); }
+.tab .x { color: var(--dim); padding: 0 2px; }
+.tab .x:hover { color: var(--red); }
+.ib { flex: none; width: 36px; height: 36px; border: 0; border-radius: 8px; background: transparent; color: var(--dim); display: grid; place-items: center; cursor: pointer; }
+.ib:hover { background: var(--panel); color: var(--fg); }
+.ib svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.screen { flex: 1; min-height: 0; overflow-y: auto; padding-block: 10px; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.ln { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs); line-height: 1.45; min-height: 1.45em; }
+.ln.err { color: var(--red); }
+.ln.dim { color: var(--dim); }
+.b { font-weight: 700; }
+.c31{color:var(--red)} .c32{color:var(--green)} .c33{color:var(--yellow)} .c34{color:var(--blue)} .c35{color:var(--mag)} .c36{color:var(--cyan)} .c37{color:var(--fg)} .c90{color:var(--dim)}
+.c91{color:var(--red)} .c92{color:var(--green)} .c93{color:var(--yellow)} .c94{color:var(--blue)} .c95{color:var(--mag)} .c96{color:var(--cyan)} .c97{color:var(--fg)}
+.pp { color: var(--blue); font-weight: 700; }
+.pd { color: var(--accent); font-weight: 700; }
+
+.inline { display: flex; align-items: baseline; gap: 8px; font-size: var(--fs); line-height: 1.45; }
+.inline.busy { opacity: .45; }
+#ps { flex: 0 1 auto; min-width: 0; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#cmd { flex: 1 1 6ch; min-width: 6ch; background: transparent; border: 0; padding: 0; margin: 0; color: var(--fg); font: inherit; caret-color: var(--accent); outline: 0; border-radius: 0; }
+
+.keys { display: grid; gap: 6px; padding-top: 6px; padding-bottom: 8px; border-top: 1px solid var(--line); }
+.row1 { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
+.row2 { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.row2::-webkit-scrollbar { display: none; }
+.k { height: 38px; border: 0; border-radius: 8px; background: var(--key); font: 600 13px/1 var(--mono); touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; cursor: pointer; }
+.row2 .k { flex: 0 0 auto; min-width: 40px; padding: 0 10px; }
+.k:active { background: var(--line); }
+.k.on { background: var(--accent); color: var(--bg); }
+
+.scrim { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; justify-content: center; }
+.panel { width: 100%; max-width: 640px; max-height: 82%; background: var(--panel); border: 1px solid var(--line); border-bottom: 0; border-radius: 14px 14px 0 0; display: flex; flex-direction: column; min-height: 0; }
+.panel > header { display: flex; align-items: center; gap: 8px; padding: 12px max(16px, env(safe-area-inset-right, 0px)) 8px max(16px, env(safe-area-inset-left, 0px)); }
+.panel h2 { margin: 0; font-size: 14px; font-weight: 700; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel .body { overflow-y: auto; padding: 4px max(16px, env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.btn { border: 1px solid var(--line); background: var(--key); border-radius: 8px; padding: 8px 12px; font: 600 12px var(--mono); cursor: pointer; }
+.btn.warn { background: var(--red); border-color: var(--red); color: var(--bg); }
+.btn.pri { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.item { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.item .main { flex: 1; min-width: 0; text-align: left; border: 0; background: transparent; padding: 10px 0; font: 400 13px var(--mono); cursor: pointer; display: flex; gap: 10px; align-items: baseline; }
+.item .main .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.item .main .t { color: var(--dim); font-size: 11px; flex: none; width: 2.2em; }
+.item .main .s { color: var(--dim); font-size: 11px; margin-left: auto; flex: none; }
+.item .main.d .n { color: var(--blue); font-weight: 700; }
+.item .del { flex: none; padding: 6px 9px; }
+.field { display: flex; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); margin-top: 6px; }
+.field input { flex: 1; min-width: 0; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; font: 16px var(--mono); }
+.lab { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; padding-top: 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 7px 13px; font: 600 12px var(--mono); cursor: pointer; }
+.chip.on { border-color: var(--accent); color: var(--accent); }
+.hint { color: var(--dim); font-size: 12px; line-height: 1.5; }
+
+.editor { position: fixed; inset: 0; z-index: 30; background: var(--bg); display: flex; flex-direction: column; }
+.editor header { display: flex; align-items: center; gap: 8px; padding: calc(env(safe-area-inset-top, 0px) + 8px) max(16px, env(safe-area-inset-right, 0px)) 8px max(16px, env(safe-area-inset-left, 0px)); border-bottom: 1px solid var(--line); }
+.editor .ttl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.editor .ttl small { display: block; color: var(--dim); font-size: 11px; }
+.editor textarea { flex: 1; min-height: 0; width: 100%; resize: none; border: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 var(--mono); padding: 12px max(16px, env(safe-area-inset-right, 0px)) 12px max(16px, env(safe-area-inset-left, 0px)); tab-size: 2; white-space: pre; overflow: auto; }
+.editor textarea:focus { outline: 0; }
+.remotes { flex: 1; min-height: 0; position: relative; overflow: hidden; -webkit-touch-callout: none; }
+.rem { position: absolute; inset: 0; padding: 6px 0; }
+.rem .xterm-viewport { background-color: transparent !important; }
+.screen { -webkit-touch-callout: none; }
+.ln { -webkit-touch-callout: default; }
+.ctx { position: fixed; z-index: 45; display: flex; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.45); overflow: hidden; }
+.ctxb { border: 0; background: transparent; padding: 12px 16px; font: 600 13px var(--mono); cursor: pointer; white-space: nowrap; }
+.ctxb + .ctxb { border-left: 1px solid var(--line); }
+.ctxb:active { background: var(--key); }
+.fld { display: flex; flex-direction: column; gap: 4px; }
+.fld input, .pastebox { background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; font: 16px var(--mono); width: 100%; box-sizing: border-box; min-width: 0; }
+.lab2 { font-size: 11px; color: var(--dim); }
+.chk { display: flex; gap: 10px; align-items: center; font-size: 13px; padding-top: 6px; }
+.chk input { width: 18px; height: 18px; accent-color: var(--accent); }
+.toast { position: fixed; left: 50%; bottom: calc(120px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 40; background: var(--fg); color: var(--bg); border-radius: 8px; padding: 8px 14px; font: 600 12px var(--mono); max-width: 90%; text-align: center; }
+::selection { background: var(--accent); color: var(--bg); }
+@media (pointer: coarse) { .ln, .inline { font-size: max(var(--fs), 16px); } }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="bar">
+    <div class="tabs" id="tabs" role="tablist" aria-label="Sessiyalar"></div>
+    <button class="ib" id="btnNew" aria-label="Yangi sessiya" title="Yangi sessiya"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button class="ib" id="btnFiles" aria-label="Fayllar" title="Fayllar"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
+    <button class="ib" id="btnServers" aria-label="Serverlar" title="Serverlar (SSH)"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg></button>
+    <button class="ib" id="btnSnip" aria-label="Tayyor buyruqlar" title="Tayyor buyruqlar"><svg viewBox="0 0 24 24"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></svg></button>
+    <button class="ib" id="btnSet" aria-label="Sozlamalar" title="Sozlamalar"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
+  </header>
+  <main class="screen" id="screen">
+    <div id="outs"></div>
+    <form class="inline" id="form" autocomplete="off">
+      <span id="ps"></span>
+      <input id="cmd" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="go" aria-label="Buyruq kiritish">
+    </form>
+  </main>
+  <div class="remotes" id="remotes" hidden></div>
+  <footer class="keys" id="keys">
+    <div class="row1" id="row1"></div>
+    <div class="row2" id="row2"></div>
+  </footer>
+</div>
+
+<div class="scrim" id="sheet" hidden>
+  <section class="panel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <header><h2 id="sheetTitle"></h2><button class="btn" id="sheetClose">Yopish</button></header>
+    <div class="body" id="sheetBody"></div>
+  </section>
+</div>
+
+<div class="editor" id="editor" hidden>
+  <header>
+    <div class="ttl"><span id="edTitle"></span><small id="edStat">Ctrl+S — saqlash</small></div>
+    <button class="btn pri" id="edSave">Saqlash</button>
+    <button class="btn" id="edClose">Yopish</button>
+  </header>
+  <textarea id="edText" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="Fayl matni"></textarea>
+</div>
+<div class="toast" id="toast" hidden></div>
+<div class="ctx" id="ctx" hidden role="menu"></div>
+<script src="vendor/xterm.js"></script>
+<script src="vendor/addon-fit.js"></script>
+
+<script>
+(function () {
+'use strict';
+var $ = function (s) { return document.querySelector(s); };
+var LS = {
+  get: function (k, d) { try { var v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); }
+function stripAnsi(s) { return s.replace(/\x1b\[[0-9;]*m/g, ''); }
+function C(n, s) { return '\x1b[' + n + 'm' + s + '\x1b[0m'; }
+function el(tag, attrs, kids) {
+  var e = document.createElement(tag);
+  if (attrs) for (var k in attrs) {
+    var v = attrs[k];
+    if (k === 'class') e.className = v;
+    else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v);
+  }
+  (Array.isArray(kids) ? kids : [kids]).forEach(function (c) { if (c == null) return; e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+  return e;
+}
+function ansi(t) {
+  var out = '', last = 0, m, st = { b: 0, c: null }, re = /\x1b\[([0-9;]*)m/g;
+  function emit(s) {
+    if (!s) return;
+    var c = []; if (st.c) c.push('c' + st.c); if (st.b) c.push('b');
+    out += c.length ? '<span class="' + c.join(' ') + '">' + esc(s) + '</span>' : esc(s);
+  }
+  while ((m = re.exec(t))) {
+    emit(t.slice(last, m.index)); last = re.lastIndex;
+    (m[1] || '0').split(';').forEach(function (code) {
+      var n = +code;
+      if (n === 0) { st.b = 0; st.c = null; } else if (n === 1) st.b = 1;
+      else if ((n >= 30 && n <= 37) || (n >= 90 && n <= 97)) st.c = n; else if (n === 39) st.c = null;
+    });
+  }
+  emit(t.slice(last)); return out;
+}
+
+/* ---------- virtual file system ---------- */
+var HOME = '/home/user';
+function newDir() { return { t: 'd', c: Object.create(null) }; }
+function newFile(d) { return { t: 'f', d: d, m: Date.now() }; }
+function rehydrate(n) {
+  if (n.t === 'd') { var c = Object.create(null); Object.keys(n.c).forEach(function (k) { c[k] = rehydrate(n.c[k]); }); n.c = c; }
+  return n;
+}
+function seedFS() {
+  var r = newDir();
+  function put(path, data) {
+    var parts = path.split('/').filter(Boolean), n = r;
+    parts.forEach(function (p, i) {
+      if (i === parts.length - 1) n.c[p] = data == null ? newDir() : newFile(data);
+      else { if (!n.c[p]) n.c[p] = newDir(); n = n.c[p]; }
+    });
+  }
+  put('/home/user/README.md', "# Qobiq Terminal\n\nBu brauzerda ishlaydigan Termux'ga o'xshash qobiq.\nFayllar shu qurilmada (brauzer xotirasida) saqlanadi.\n\nBoshlash:\n  help\n  pkg install nodejs tree cowsay\n  nano notes/todo.txt\n");
+  put('/home/user/hello.js', "// node hello.js  (avval: pkg install nodejs)\nconsole.log('Salom, dunyo!');\nconsole.log([1, 2, 3].map(function (x) { return x * x; }));\n");
+  put('/home/user/notes/todo.txt', "1. Birinchi startap g'oyasini tanlash\n2. 5 ta mijoz bilan gaplashish\n3. Prototip yasash\n");
+  put('/home/user/projects', null);
+  put('/home/user/.bashrc', "# Qobiq sozlamalari\n");
+  put('/tmp', null);
+  put('/etc/os-release', 'NAME="Qobiq"\nVERSION="1.0"\n');
+  return r;
+}
+var root = LS.get('qobiq.fs.v1', null);
+if (root && root.t === 'd') root = rehydrate(root); else { root = seedFS(); }
+var saveTimer;
+function saveFS() { clearTimeout(saveTimer); saveTimer = setTimeout(function () { LS.set('qobiq.fs.v1', root); }, 150); }
+saveFS();
+
+function norm(cwd, p) {
+  if (!p) p = cwd;
+  if (p === '~' || p.slice(0, 2) === '~/') p = HOME + p.slice(1);
+  var parts = (p[0] === '/' ? p : cwd + '/' + p).split('/'), out = [];
+  parts.forEach(function (s) { if (!s || s === '.') return; if (s === '..') out.pop(); else out.push(s); });
+  return '/' + out.join('/');
+}
+function getNode(abs) {
+  var n = root; if (abs === '/') return n;
+  var parts = abs.slice(1).split('/');
+  for (var i = 0; i < parts.length; i++) {
+    if (n.t !== 'd' || !(parts[i] in n.c)) return null;
+    n = n.c[parts[i]];
+  }
+  return n;
+}
+function splitParent(abs) { var i = abs.lastIndexOf('/'); return { dir: abs.slice(0, i) || '/', name: abs.slice(i + 1) }; }
+function names(n) { return Object.keys(n.c).sort(function (a, b) { return a.localeCompare(b); }); }
+function fsWrite(abs, data, append) {
+  var sp = splitParent(abs), pd = getNode(sp.dir);
+  if (!pd) return 'No such file or directory';
+  if (pd.t !== 'd') return 'Not a directory';
+  if (!sp.name) return 'Is a directory';
+  var ex = sp.name in pd.c ? pd.c[sp.name] : null;
+  if (ex && ex.t === 'd') return 'Is a directory';
+  if (ex) { ex.d = append ? ex.d + data : data; ex.m = Date.now(); } else pd.c[sp.name] = newFile(data);
+  saveFS(); return '';
+}
+function fsMkdir(abs, p) {
+  var sp = splitParent(abs);
+  if (!sp.name || getNode(abs)) return 'File exists';
+  var pd = getNode(sp.dir);
+  if (!pd) { if (!p) return 'No such file or directory'; var e = fsMkdir(sp.dir, true); if (e) return e; pd = getNode(sp.dir); }
+  if (pd.t !== 'd') return 'Not a directory';
+  pd.c[sp.name] = newDir(); saveFS(); return '';
+}
+function fsRm(abs) { var sp = splitParent(abs), pd = getNode(sp.dir); if (pd && sp.name in pd.c) { delete pd.c[sp.name]; saveFS(); } }
+function cloneNode(n) {
+  if (n.t === 'f') return { t: 'f', d: n.d, m: Date.now() };
+  var d = newDir(); Object.keys(n.c).forEach(function (k) { d.c[k] = cloneNode(n.c[k]); }); return d;
+}
+function sizeOf(n) { return n.t === 'f' ? n.d.length : 4096; }
+
+/* ---------- settings ---------- */
+var THEMES = [['kechasi', 'Kechasi'], ['termux', 'Termux'], ['dracula', 'Dracula'], ['amber', 'Amber'], ['kun', "Kun (yorug')"]];
+var theme = LS.get('qobiq.theme', 'kechasi');
+var fontPx = LS.get('qobiq.font', 15);
+var showSym = LS.get('qobiq.sym', true);
+var installed = new Set(LS.get('qobiq.pkgs', []));
+var hist = LS.get('qobiq.hist', []);
+var snips = LS.get('qobiq.snips', ['ls -la', 'cat README.md', 'pkg install nodejs tree cowsay', 'tree', 'neofetch', 'history | tail -n 10']);
+function applyTheme(t) { theme = t; document.documentElement.setAttribute('data-th', t); LS.set('qobiq.theme', t); refreshRemoteLook(); }
+function applyFont(px) { fontPx = Math.max(11, Math.min(24, px)); document.documentElement.style.setProperty('--fs', fontPx + 'px'); LS.set('qobiq.font', fontPx); refreshRemoteLook(); }
+function applySym() { $('#row2').hidden = !showSym; LS.set('qobiq.sym', showSym); }
+applyTheme(theme); applyFont(fontPx);
+
+/* ---------- sessions & output ---------- */
+var outs = $('#outs'), screen = $('#screen'), cmd = $('#cmd'), form = $('#form');
+var sessions = [], cur = null, sidCounter = 0;
+var BASE_ENV = { HOME: HOME, USER: 'user', SHELL: '/bin/qsh', PATH: '/usr/bin', TERM: 'xterm-256color', LANG: 'uz_UZ.UTF-8' };
+function pathLabel(S) { return S.cwd === HOME ? '~' : S.cwd.indexOf(HOME + '/') === 0 ? '~' + S.cwd.slice(HOME.length) : S.cwd; }
+function promptHTML(S) { return '<span class="pp">' + esc(pathLabel(S)) + '</span> <span class="pd">$</span>'; }
+function renderPrompt() { if (cur) $('#ps').innerHTML = promptHTML(cur); form.classList.toggle('busy', !!(cur && cur.busy)); }
+function scrollBottom() { requestAnimationFrame(function () { screen.scrollTop = screen.scrollHeight; }); }
+function print(S, text, cls) {
+  if (text === '' || text == null) return;
+  var d = document.createElement('div'); d.className = 'ln' + (cls ? ' ' + cls : '');
+  d.innerHTML = ansi(String(text).replace(/\n$/, ''));
+  S.el.appendChild(d);
+  while (S.el.childElementCount > 1500) S.el.firstChild.remove();
+  if (S === cur) scrollBottom();
+}
+function echo(S, line, tail) {
+  var d = document.createElement('div'); d.className = 'ln';
+  d.innerHTML = promptHTML(S) + ' ' + esc(line) + (tail || '');
+  S.el.appendChild(d); if (S === cur) scrollBottom();
+}
+function welcome(S) {
+  print(S, C('1;36', 'Qobiq Terminal 1.0') + C(90, "  brauzerda ishlaydigan Termux'ga o'xshash qobiq"));
+  print(S, C(90, "Yordam: ") + 'help' + C(90, "   Paket: ") + 'pkg install nodejs' + C(90, "   Muharrir: ") + 'nano fayl');
+  print(S, '');
+}
+function newSession() {
+  var S = { id: ++sidCounter, cwd: HOME, env: Object.assign({ PWD: HOME, '?': '0' }, BASE_ENV), hist: hist.slice(), hi: -1, draft: '', busy: false, abort: false, _cancel: null, t0: Date.now(), el: document.createElement('div'), oldpwd: HOME };
+  S.el.hidden = true; outs.appendChild(S.el); sessions.push(S);
+  welcome(S); activate(S); return S;
+}
+function activate(S) {
+  if (cur && !cur.remote) cur.draft = cmd.value;
+  cur = S; sessions.forEach(function (x) { x.el.hidden = x !== S; if (x.rel) x.rel.hidden = x !== S; });
+  screen.hidden = !!S.remote; $('#remotes').hidden = !S.remote; $('#form').hidden = !!S.remote;
+  renderTabs(); renderPrompt();
+  if (S.remote) { requestAnimationFrame(function () { if (S.remote.doFit) S.remote.doFit(); if (S.remote.term) S.remote.term.focus(); }); }
+  else { cmd.value = S.draft || ''; scrollBottom(); }
+}
+function closeSession(S) {
+  if (sessions.length < 2) return;
+  var i = sessions.indexOf(S); sessions.splice(i, 1); S.el.remove();
+  if (S.remote) { closeRemote(S); liveSave(); }
+  if (cur === S) { cur = null; activate(sessions[Math.max(0, i - 1)]); } else renderTabs();
+}
+function renderTabs() {
+  var t = $('#tabs'); t.innerHTML = '';
+  sessions.forEach(function (S) {
+    var on = S === cur;
+    var b = el('button', { class: 'tab' + (on ? ' on' : ''), role: 'tab', 'aria-selected': on ? 'true' : 'false', onclick: function () { activate(S); cmd.focus({ preventScroll: true }); } }, S.remote ? (S.remote.state === 'ready' ? '● ' : S.remote.state === 'connecting' ? '◌ ' : '○ ') + S.remote.name : 'sh ' + S.id);
+    if (sessions.length > 1) b.appendChild(el('span', { class: 'x', 'aria-label': 'Sessiyani yopish', onclick: function (ev) {
+      ev.stopPropagation();
+      if (S.remote && S.remote.sid && !S._arm) { S._arm = true; toast("Sessiya serverda yopiladi. Tasdiqlash uchun × ni yana bosing"); setTimeout(function () { S._arm = false; }, 3000); return; }
+      closeSession(S);
+    } }, '×'));
+    t.appendChild(b);
+    if (on) requestAnimationFrame(function () { b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
+  });
+}
+
+/* ---------- shell language ---------- */
+function readVar(line, i, env) {
+  var j = i + 1, name = '';
+  if (line[j] === '{') { j++; while (j < line.length && line[j] !== '}') name += line[j++]; j++; }
+  else if (line[j] === '?') { name = '?'; j++; }
+  else { while (j < line.length && /\w/.test(line[j])) name += line[j++]; }
+  if (!name) return { v: '$', i: i + 1 };
+  return { v: env[name] == null ? '' : env[name], i: j };
+}
+function tokenize(line, env) {
+  var toks = [], i = 0, cur = null;
+  function push() { if (cur) { toks.push({ w: cur.s, glob: !!cur.glob }); cur = null; } }
+  while (i < line.length) {
+    var ch = line[i], r;
+    if (ch === "'") { cur = cur || { s: '' }; i++; while (i < line.length && line[i] !== "'") cur.s += line[i++]; i++; continue; }
+    if (ch === '"') {
+      cur = cur || { s: '' }; i++;
+      while (i < line.length && line[i] !== '"') {
+        if (line[i] === '\\' && i + 1 < line.length) { cur.s += line[i + 1]; i += 2; continue; }
+        if (line[i] === '$') { r = readVar(line, i, env); cur.s += r.v; i = r.i; continue; }
+        cur.s += line[i++];
+      }
+      i++; continue;
+    }
+    if (ch === '\\' && i + 1 < line.length) { cur = cur || { s: '' }; cur.s += line[i + 1]; i += 2; continue; }
+    if (ch === ' ' || ch === '\t') { push(); i++; continue; }
+    if (ch === '#' && !cur) break;
+    if (ch === '|' || ch === '&' || ch === ';' || ch === '>') {
+      push(); var op = ch;
+      if (ch === '|' && line[i + 1] === '|') op = '||'; else if (ch === '&' && line[i + 1] === '&') op = '&&'; else if (ch === '>' && line[i + 1] === '>') op = '>>';
+      i += op.length; toks.push({ op: op }); continue;
+    }
+    if (ch === '$') { cur = cur || { s: '' }; r = readVar(line, i, env); cur.s += r.v; i = r.i; continue; }
+    if (ch === '~' && !cur && (i + 1 >= line.length || /[\s\/]/.test(line[i + 1]))) { cur = { s: env.HOME || HOME }; i++; continue; }
+    cur = cur || { s: '' }; if (ch === '*' || ch === '?') cur.glob = true; cur.s += ch; i++;
+  }
+  push(); return toks;
+}
+function expandGlob(S, w) {
+  var i = w.lastIndexOf('/'), dirp = i >= 0 ? w.slice(0, i + 1) : '', pat = w.slice(i + 1);
+  var dn = getNode(norm(S.cwd, dirp || '.'));
+  if (!dn || dn.t !== 'd') return [w];
+  var re = new RegExp('^' + pat.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$');
+  var hits = names(dn).filter(function (k) { return re.test(k) && (pat[0] === '.' || k[0] !== '.'); }).map(function (k) { return dirp + k; });
+  return hits.length ? hits : [w];
+}
+function sleep(S, ms) { return new Promise(function (res, rej) { var t = setTimeout(function () { S._cancel = null; res(); }, ms); S._cancel = function () { clearTimeout(t); S._cancel = null; rej({ abort: true }); }; }); }
+function cancel(S) { S.abort = true; if (S._cancel) S._cancel(); }
+
+function splitTop(line) {
+  var groups = [], buf = '', sep = ';', q = null;
+  function flush(next) { groups.push({ sep: sep, text: buf }); buf = ''; sep = next; }
+  for (var i = 0; i < line.length; i++) {
+    var ch = line[i];
+    if (q) { buf += ch; if (ch === q) q = null; else if (ch === '\\' && q === '"' && i + 1 < line.length) buf += line[++i]; continue; }
+    if (ch === "'" || ch === '"') { q = ch; buf += ch; continue; }
+    if (ch === '\\' && i + 1 < line.length) { buf += ch + line[++i]; continue; }
+    if (ch === '#' && (buf === '' || /\s$/.test(buf))) break;
+    if (ch === ';') { flush(';'); continue; }
+    if (ch === '&' && line[i + 1] === '&') { flush('&&'); i++; continue; }
+    if (ch === '|' && line[i + 1] === '|') { flush('||'); i++; continue; }
+    if (ch === '&' && line[i + 1] !== '>') { flush(';'); continue; }
+    buf += ch;
+  }
+  flush(';'); return groups;
+}
+async function runLine(S, line) {
+  S.abort = false; S.busy = true; renderPrompt();
+  try {
+    var groups = splitTop(line);
+    var code = 0;
+    for (var i = 0; i < groups.length; i++) {
+      var grp = groups[i];
+      if (S.abort) break;
+      if (grp.sep === '&&' && code !== 0) continue;
+      if (grp.sep === '||' && code === 0) continue;
+      var toks = tokenize(grp.text, S.env);
+      if (!toks.length) continue;
+      code = await runPipeline(S, toks);
+      S.env['?'] = String(code);
+    }
+  } catch (e) { print(S, 'qsh: ' + (e && e.message || e), 'err'); }
+  finally { S.busy = false; S._cancel = null; renderPrompt(); scrollBottom(); }
+}
+async function runPipeline(S, toks) {
+  var stages = [], st = { words: [], redir: null, append: false };
+  for (var i = 0; i < toks.length; i++) {
+    var t = toks[i];
+    if (t.op === '|') { stages.push(st); st = { words: [], redir: null, append: false }; }
+    else if (t.op === '>' || t.op === '>>') { var nx = toks[i + 1]; if (!nx || nx.op) { print(S, "qsh: syntax error near '" + t.op + "'", 'err'); return 2; } st.redir = nx.w; st.append = t.op === '>>'; i++; }
+    else if (t.op) { /* unsupported operator */ }
+    else if (t.glob && st.words.length) st.words = st.words.concat(expandGlob(S, t.w));
+    else st.words.push(t.w);
+  }
+  stages.push(st);
+  var input = null, code = 0;
+  for (var j = 0; j < stages.length; j++) {
+    var s = stages[j], last = j === stages.length - 1;
+    if (!s.words.length) continue;
+    if (s.words.length === 1 && /^[A-Za-z_]\w*=/.test(s.words[0])) { var q = s.words[0].indexOf('='); S.env[s.words[0].slice(0, q)] = s.words[0].slice(q + 1); continue; }
+    var r = await runStage(S, s.words, input);
+    code = r.code;
+    if (r.e) print(S, r.e, 'err');
+    if (s.redir) {
+      var er = fsWrite(norm(S.cwd, s.redir), stripAnsi(r.o), s.append);
+      if (er) { print(S, 'qsh: ' + s.redir + ': ' + er, 'err'); code = 1; }
+      input = '';
+    } else if (last) { if (r.o) print(S, r.o); }
+    else input = stripAnsi(r.o);
+    if (S.abort) break;
+  }
+  return code;
+}
+async function runStage(S, words, stdin) {
+  var ctx = { S: S, args: words.slice(1), stdin: stdin, env: S.env, o: '', e: '', code: 0,
+    out: function (s) { ctx.o += s; }, err: function (s) { ctx.e += s; },
+    live: function (s, cls) { print(S, s, cls); }, p: function (x) { return norm(S.cwd, x); } };
+  var fn = CMDS[words[0]], code;
+  if (!fn) {
+    ctx.err('qsh: ' + words[0] + ': command not found' + (PKG_OF[words[0]] ? "\nPaket kerak: pkg install " + PKG_OF[words[0]] : '') + '\n');
+    return { o: '', e: ctx.e, code: 127 };
+  }
+  if (fn.pkg && !installed.has(fn.pkg)) {
+    ctx.err(words[0] + ": o'rnatilmagan.  O'rnatish:  pkg install " + fn.pkg + '\n');
+    return { o: '', e: ctx.e, code: 127 };
+  }
+  try { code = await fn(ctx); if (code === undefined) code = ctx.code; }
+  catch (e) {
+    if (e && e.abort) { ctx.err('^C\n'); code = 130; }
+    else if (e && e.exit !== undefined) code = e.exit | 0;
+    else { ctx.err('qsh: ' + words[0] + ': ' + (e && e.message || e) + '\n'); code = 1; }
+  }
+  return { o: ctx.o, e: ctx.e, code: code | 0 };
+}
+
+/* ---------- command helpers ---------- */
+var CMDS = Object.create(null), PKG_OF = Object.create(null);
+function def(names_, fn, pkg) { [].concat(names_).forEach(function (n) { CMDS[n] = fn; if (pkg) { fn.pkg = pkg; PKG_OF[n] = pkg; } }); }
+function pflags(args) {
+  var f = {}, rest = [], end = false;
+  args.forEach(function (a) {
+    if (!end && a === '--') { end = true; return; }
+    if (!end && /^-[A-Za-z]+$/.test(a)) a.slice(1).split('').forEach(function (ch) { f[ch] = true; }); else rest.push(a);
+  });
+  return { f: f, rest: rest };
+}
+function lines(t) { var a = t.split('\n'); if (a.length && a[a.length - 1] === '') a.pop(); return a; }
+function gather(c, files, name) {
+  if (!files.length) return c.stdin == null ? '' : c.stdin;
+  var t = '';
+  files.forEach(function (f) {
+    var n = getNode(c.p(f));
+    if (!n) { c.err(name + ': ' + f + ': No such file or directory\n'); c.code = 1; return; }
+    if (n.t === 'd') { c.err(name + ': ' + f + ': Is a directory\n'); c.code = 1; return; }
+    t += n.d;
+  });
+  return t;
+}
+function numOpt(args, dflt) {
+  var n = dflt, rest = [];
+  for (var i = 0; i < args.length; i++) {
+    if (args[i] === '-n' && args[i + 1] != null) { n = parseInt(args[i + 1], 10); i++; }
+    else if (/^-\d+$/.test(args[i])) n = -parseInt(args[i], 10);
+    else rest.push(args[i]);
+  }
+  return { n: n, rest: rest };
+}
+var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function fmtDate(ms) { var d = new Date(ms); return MON[d.getMonth()] + ' ' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+function inspect(x) {
+  if (typeof x === 'string') return x;
+  if (x === undefined) return 'undefined';
+  if (typeof x === 'function') return String(x);
+  try { return JSON.stringify(x, null, 2); } catch (e) { return String(x); }
+}
+function availableCmds() { return Object.keys(CMDS).filter(function (k) { return !CMDS[k].pkg || installed.has(CMDS[k].pkg); }).sort(); }
+
+/* ---------- commands ---------- */
+def('help', function (c) {
+  c.out(C('1;36', 'Qobiq Terminal — buyruqlar') + '\n\n' +
+    C(33, 'Fayl     ') + 'ls cd pwd cat mkdir touch rm rmdir cp mv find nano tree*\n' +
+    C(33, 'Matn     ') + 'echo grep head tail wc sort uniq seq\n' +
+    C(33, 'Tizim    ') + 'clear history env export date uname whoami uptime which exit\n' +
+    C(33, 'Dastur   ') + 'calc node* cowsay* fortune* neofetch*\n' +
+    C(33, 'Paket    ') + 'pkg install | remove | list-all | list-installed   ' + C(90, "(* = avval o'rnating)") + '\n' +
+    C(33, 'Server   ') + 'ssh nom   servers   ' + C(90, '(haqiqiy SSH, bridge orqali)') + '\n' +
+    C(33, 'Sozlama  ') + 'theme [nom]   font [+|-|son]\n' +
+    C(33, 'Belgilar ') + "|  >  >>  &&  ||  ;  $VAR  ~  *\n\n" +
+    C(90, "Tab — to'ldirish · ↑ ↓ — tarix · Ctrl+C bekor · Ctrl+L tozalash · Ctrl+U qatorni o'chirish") + '\n' +
+    C(90, "Tepada: fayllar, tayyor buyruqlar va sozlamalar tugmalari.") + '\n');
+});
+def('clear', function (c) { c.S.el.innerHTML = ''; });
+def('pwd', function (c) { c.out(c.S.cwd + '\n'); });
+def('whoami', function (c) { c.out('user\n'); });
+def('hostname', function (c) { c.out('qobiq\n'); });
+def('true', function () { return 0; });
+def('false', function () { return 1; });
+def('date', function (c) { c.out(new Date().toString() + '\n'); });
+def('uname', function (c) { var a = pflags(c.args).f.a; c.out(a ? 'Qobiq 1.0 web ' + (navigator.platform || 'js') + ' qsh\n' : 'Qobiq\n'); });
+def('uptime', function (c) { var m = Math.floor((Date.now() - c.S.t0) / 60000); c.out('up ' + (m < 1 ? 'less than a minute' : m + ' min') + ', 1 user\n'); });
+def('env', function (c) { Object.keys(c.env).filter(function (k) { return k !== '?'; }).forEach(function (k) { c.out(k + '=' + c.env[k] + '\n'); }); });
+def('export', function (c) { c.args.forEach(function (a) { var i = a.indexOf('='); if (i > 0) c.env[a.slice(0, i)] = a.slice(i + 1); }); });
+def('unset', function (c) { c.args.forEach(function (a) { delete c.env[a]; }); });
+def('which', function (c) { c.args.forEach(function (a) { if (CMDS[a]) c.out('/usr/bin/' + a + '\n'); else c.code = 1; }); });
+def('history', function (c) {
+  if (c.args[0] === '-c') { c.S.hist.length = 0; hist.length = 0; LS.set('qobiq.hist', []); return; }
+  c.S.hist.forEach(function (h, i) { c.out(String(i + 1).padStart(4, ' ') + '  ' + h + '\n'); });
+});
+def('exit', function (c) { if (sessions.length > 1) setTimeout(function () { closeSession(c.S); }, 0); else c.out("Oxirgi sessiyani yopib bo'lmaydi. Yangi sessiya ochish uchun + tugmasi.\n"); });
+def('echo', function (c) {
+  var a = c.args.slice(), nl = true, esc_ = false;
+  while (a[0] === '-n' || a[0] === '-e') { if (a[0] === '-n') nl = false; else esc_ = true; a.shift(); }
+  var s = a.join(' '); if (esc_) s = s.replace(/\\n/g, '\n').replace(/\\t/g, '\t');
+  c.out(s + (nl ? '\n' : ''));
+});
+def('sleep', async function (c) { await sleep(c.S, (parseFloat(c.args[0]) || 0) * 1000); });
+def('seq', function (c) {
+  var n = c.args.map(Number), a = n.length > 1 ? n[0] : 1, b = n.length > 1 ? n[1] : n[0];
+  for (var i = a; i <= b && i - a < 10000; i++) c.out(i + '\n');
+});
+def(['calc', 'bc'], function (c) {
+  var expr = (c.args.join(' ') || (c.stdin || '')).trim();
+  if (!expr) { c.err('Foydalanish: calc 2*(3+4)\n'); return 1; }
+  if (!/^[0-9+\-*\/().%\s^e]*$/.test(expr)) { c.err("calc: faqat raqam va + - * / ( ) % ^ ruxsat etiladi\n"); return 1; }
+  try { c.out(String(Function('"use strict";return (' + expr.replace(/\^/g, '**') + ')')()) + '\n'); } catch (e) { c.err('calc: noto\'g\'ri ifoda\n'); return 1; }
+});
+def('cd', function (c) {
+  var t = c.args[0] === '-' ? c.S.oldpwd : (c.args[0] || HOME), abs = c.p(t), n = getNode(abs);
+  if (!n) { c.err('cd: ' + c.args[0] + ': No such file or directory\n'); return 1; }
+  if (n.t !== 'd') { c.err('cd: ' + c.args[0] + ': Not a directory\n'); return 1; }
+  c.S.oldpwd = c.S.cwd; c.S.cwd = abs; c.env.PWD = abs;
+});
+def('ls', function (c) {
+  var P = pflags(c.args), f = P.f, targets = P.rest.length ? P.rest : ['.'], multi = targets.length > 1, first = true;
+  targets.forEach(function (t) {
+    var n = getNode(c.p(t));
+    if (!n) { c.err("ls: cannot access '" + t + "': No such file or directory\n"); c.code = 2; return; }
+    if (multi && n.t === 'd') c.out((first ? '' : '\n') + t + ':\n');
+    first = false;
+    var ent = n.t === 'f' ? [[t, n]] : names(n).filter(function (k) { return f.a || k[0] !== '.'; }).map(function (k) { return [k, n.c[k]]; });
+    var label = function (e) { return e[1].t === 'd' ? C('1;34', e[0]) : e[0]; };
+    if (f.l) ent.forEach(function (e) { c.out((e[1].t === 'd' ? 'drwxr-xr-x' : '-rw-r--r--') + ' ' + String(sizeOf(e[1])).padStart(5, ' ') + ' ' + fmtDate(e[1].m || Date.now()) + ' ' + label(e) + '\n'); });
+    else if (f['1']) ent.forEach(function (e) { c.out(label(e) + '\n'); });
+    else if (ent.length) c.out(ent.map(label).join('  ') + '\n');
+  });
+});
+def('cat', function (c) {
+  var P = pflags(c.args), t = gather(c, P.rest, 'cat');
+  if (P.f.n) t = lines(t).map(function (l, i) { return String(i + 1).padStart(6, ' ') + '  ' + l; }).join('\n') + '\n';
+  c.out(t);
+});
+def('mkdir', function (c) {
+  var P = pflags(c.args);
+  if (!P.rest.length) { c.err('mkdir: missing operand\n'); return 1; }
+  P.rest.forEach(function (d) { var abs = c.p(d); if (P.f.p && getNode(abs) && getNode(abs).t === 'd') return; var e = fsMkdir(abs, P.f.p); if (e) { c.err("mkdir: cannot create directory '" + d + "': " + e + '\n'); c.code = 1; } });
+});
+def('touch', function (c) {
+  c.args.forEach(function (f) { var abs = c.p(f), n = getNode(abs); if (n) { n.m = Date.now(); saveFS(); } else { var e = fsWrite(abs, '', false); if (e) { c.err("touch: cannot touch '" + f + "': " + e + '\n'); c.code = 1; } } });
+});
+def('rm', function (c) {
+  var P = pflags(c.args);
+  P.rest.forEach(function (f) {
+    var abs = c.p(f), n = getNode(abs);
+    if (!n) { if (!P.f.f) { c.err("rm: cannot remove '" + f + "': No such file or directory\n"); c.code = 1; } return; }
+    if (abs === '/' || abs === HOME) { c.err("rm: refusing to remove '" + f + "'\n"); c.code = 1; return; }
+    if (n.t === 'd' && !(P.f.r || P.f.R)) { c.err("rm: cannot remove '" + f + "': Is a directory (use -r)\n"); c.code = 1; return; }
+    fsRm(abs);
+  });
+});
+def('rmdir', function (c) {
+  c.args.forEach(function (f) { var abs = c.p(f), n = getNode(abs); if (!n || n.t !== 'd') { c.err("rmdir: failed to remove '" + f + "': No such directory\n"); c.code = 1; } else if (Object.keys(n.c).length) { c.err("rmdir: failed to remove '" + f + "': Directory not empty\n"); c.code = 1; } else fsRm(abs); });
+});
+function copyMove(c, move) {
+  var P = pflags(c.args), name = move ? 'mv' : 'cp';
+  if (P.rest.length < 2) { c.err(name + ': missing file operand\n'); return 1; }
+  var dst = c.p(P.rest[P.rest.length - 1]), dn = getNode(dst), srcs = P.rest.slice(0, -1);
+  if (srcs.length > 1 && (!dn || dn.t !== 'd')) { c.err(name + ": target '" + P.rest[P.rest.length - 1] + "' is not a directory\n"); return 1; }
+  srcs.forEach(function (s) {
+    var sa = c.p(s), sn = getNode(sa);
+    if (!sn) { c.err(name + ": cannot stat '" + s + "': No such file or directory\n"); c.code = 1; return; }
+    if (sn.t === 'd' && !move && !(P.f.r || P.f.R)) { c.err(name + ": -r not specified; omitting directory '" + s + "'\n"); c.code = 1; return; }
+    var target = dn && dn.t === 'd' ? dst + (dst === '/' ? '' : '/') + sa.slice(sa.lastIndexOf('/') + 1) : dst;
+    if (target === sa || target.indexOf(sa + '/') === 0) { c.err(name + ": cannot move '" + s + "' into itself\n"); c.code = 1; return; }
+    var sp = splitParent(target), pd = getNode(sp.dir);
+    if (!pd || pd.t !== 'd') { c.err(name + ": cannot create '" + target + "': No such file or directory\n"); c.code = 1; return; }
+    pd.c[sp.name] = cloneNode(sn); if (move) fsRm(sa); saveFS();
+  });
+}
+def('cp', function (c) { return copyMove(c, false); });
+def('mv', function (c) { return copyMove(c, true); });
+def('head', function (c) { var o = numOpt(c.args, 10), t = lines(gather(c, o.rest, 'head')); c.out(t.slice(0, o.n).join('\n') + (t.length ? '\n' : '')); });
+def('tail', function (c) { var o = numOpt(c.args, 10), t = lines(gather(c, o.rest, 'tail')); c.out(t.slice(Math.max(0, t.length - o.n)).join('\n') + (t.length ? '\n' : '')); });
+def('wc', function (c) {
+  var P = pflags(c.args), t = gather(c, P.rest, 'wc'), l = (t.match(/\n/g) || []).length, w = (t.trim() ? t.trim().split(/\s+/).length : 0), b = t.length;
+  var parts = []; if (P.f.l) parts.push(l); if (P.f.w) parts.push(w); if (P.f.c) parts.push(b);
+  if (!parts.length) parts = [l, w, b];
+  c.out(parts.join(' ') + (P.rest.length === 1 ? ' ' + P.rest[0] : '') + '\n');
+});
+def('sort', function (c) {
+  var P = pflags(c.args), a = lines(gather(c, P.rest, 'sort'));
+  a.sort(P.f.n ? function (x, y) { return parseFloat(x) - parseFloat(y); } : function (x, y) { return x < y ? -1 : x > y ? 1 : 0; });
+  if (P.f.r) a.reverse(); if (P.f.u) a = a.filter(function (x, i) { return i === 0 || x !== a[i - 1]; });
+  c.out(a.join('\n') + (a.length ? '\n' : ''));
+});
+def('uniq', function (c) {
+  var P = pflags(c.args), a = lines(gather(c, P.rest, 'uniq')), out = [];
+  a.forEach(function (x) { var l = out[out.length - 1]; if (l && l.x === x) l.n++; else out.push({ x: x, n: 1 }); });
+  out.forEach(function (o) { c.out((P.f.c ? String(o.n).padStart(4, ' ') + ' ' : '') + o.x + '\n'); });
+});
+def('grep', function (c) {
+  var P = pflags(c.args);
+  if (!P.rest.length) { c.err('Foydalanish: grep [-invcr] andoza [fayl...]\n'); return 2; }
+  var pat = P.rest[0], files = P.rest.slice(1), re;
+  try { re = new RegExp(pat, P.f.i ? 'i' : ''); } catch (e) { re = new RegExp(pat.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), P.f.i ? 'i' : ''); }
+  var srcs = [];
+  if (!files.length) srcs.push({ name: '', text: c.stdin == null ? '' : c.stdin });
+  else files.forEach(function (f) {
+    var abs = c.p(f), n = getNode(abs);
+    if (!n) { c.err('grep: ' + f + ': No such file or directory\n'); c.code = 2; return; }
+    (function walk(nd, p, disp) {
+      if (nd.t === 'f') srcs.push({ name: disp, text: nd.d });
+      else if (P.f.r || P.f.R) names(nd).forEach(function (k) { walk(nd.c[k], p + '/' + k, disp + (disp.slice(-1) === '/' ? '' : '/') + k); });
+      else c.err('grep: ' + f + ': Is a directory\n');
+    })(n, abs, f);
+  });
+  var multi = srcs.length > 1 || P.f.r || P.f.R, hits = 0;
+  srcs.forEach(function (s) {
+    lines(s.text).forEach(function (l, i) {
+      var m = re.test(l); if (P.f.v) m = !m; if (!m) return; hits++;
+      if (P.f.c) return;
+      var shown = P.f.v ? l : l.replace(new RegExp(re.source, re.flags + 'g'), function (x) { return x ? C('1;31', x) : x; });
+      c.out((multi && s.name ? C(35, s.name) + ':' : '') + (P.f.n ? C(32, i + 1) + ':' : '') + shown + '\n');
+    });
+  });
+  if (P.f.c) c.out(hits + '\n');
+  return hits ? c.code : 1;
+});
+def('find', function (c) {
+  var a = c.args.slice(), start = '.', name = null, type = null;
+  if (a[0] && a[0][0] !== '-') start = a.shift();
+  for (var i = 0; i < a.length; i++) { if (a[i] === '-name') name = a[++i]; else if (a[i] === '-type') type = a[++i]; }
+  var re = name ? new RegExp('^' + name.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$') : null;
+  var abs = c.p(start), n = getNode(abs);
+  if (!n) { c.err("find: '" + start + "': No such file or directory\n"); return 1; }
+  (function walk(nd, a2, disp) {
+    var base = a2.slice(a2.lastIndexOf('/') + 1);
+    if ((!re || re.test(base)) && (!type || (type === 'd') === (nd.t === 'd'))) c.out(disp + '\n');
+    if (nd.t === 'd') names(nd).forEach(function (k) { walk(nd.c[k], a2 + (a2 === '/' ? '' : '/') + k, disp + (disp.slice(-1) === '/' ? '' : '/') + k); });
+  })(n, abs, start);
+});
+def(['nano', 'vi', 'vim', 'edit'], function (c) {
+  if (!c.args[0]) { c.err('Foydalanish: nano fayl\n'); return 1; }
+  var abs = c.p(c.args[0]), err = openEditor(abs);
+  if (err) { c.err('nano: ' + c.args[0] + ': ' + err + '\n'); return 1; }
+});
+def('tree', function (c) {
+  var abs = c.p(c.args[0] || '.'), n = getNode(abs), cnt = { d: 0, f: 0 }, out = [];
+  if (!n || n.t !== 'd') { c.err('tree: ' + (c.args[0] || '.') + ': not a directory\n'); return 1; }
+  (function rec(nd, pre) {
+    var ks = names(nd).filter(function (k) { return k[0] !== '.'; });
+    ks.forEach(function (k, i) { var last = i === ks.length - 1, ch = nd.c[k]; out.push(pre + (last ? '└── ' : '├── ') + (ch.t === 'd' ? C('1;34', k) : k)); if (ch.t === 'd') { cnt.d++; rec(ch, pre + (last ? '    ' : '│   ')); } else cnt.f++; });
+  })(n, '');
+  c.out(C('1;34', c.args[0] || '.') + '\n' + out.join('\n') + (out.length ? '\n' : '') + '\n' + cnt.d + ' papka, ' + cnt.f + ' fayl\n');
+}, 'tree');
+function cowText(text) {
+  var words = text.split(/\s+/).filter(Boolean), ls = [], cur_ = '';
+  words.forEach(function (w) { if ((cur_ + ' ' + w).trim().length > 36 && cur_) { ls.push(cur_); cur_ = w; } else cur_ = (cur_ + ' ' + w).trim(); });
+  if (cur_) ls.push(cur_); if (!ls.length) ls = ['Muuu!'];
+  var max = Math.max.apply(null, ls.map(function (l) { return l.length; })), o = ' ' + '_'.repeat(max + 2) + '\n';
+  if (ls.length === 1) o += '< ' + ls[0].padEnd(max) + ' >\n';
+  else ls.forEach(function (l, i) { var ends = i === 0 ? ['/', '\\'] : i === ls.length - 1 ? ['\\', '/'] : ['|', '|']; o += ends[0] + ' ' + l.padEnd(max) + ' ' + ends[1] + '\n'; });
+  o += ' ' + '-'.repeat(max + 2) + '\n';
+  return o + String.raw`        \   ^__^
+         \  (oo)\_______
+            (__)\       )\/\
+                ||----w |
+                ||     ||
+`;
+}
+def('cowsay', function (c) { c.out(cowText(c.args.join(' ') || c.stdin || '')); }, 'cowsay');
+var FORTUNES = ["Oz-oz o'rganib dono bo'lur, qatra-qatra yig'ilib daryo bo'lur.", "Yuz marta eshitgandan, bir marta ko'rgan yaxshi.", "Yaxshi so'z — jon ozig'i.", "Bugungi ishni ertaga qoldirma.", "Avval ishlating, keyin tezlashtiring.", "Katta g'oya — kichik birinchi qadamdan boshlanadi."];
+def('fortune', function (c) { c.out(FORTUNES[Math.floor(Math.random() * FORTUNES.length)] + '\n'); }, 'fortune');
+def('neofetch', function (c) {
+  var logo = ['   ____    ', '  / __ \\   ', ' | |  | |  ', ' | |__| |  ', '  \\___\\_\\  ', '           '];
+  var info = [C('1;36', 'user') + '@' + C('1;36', 'qobiq'), '-----------', C('36', 'OS') + ': Qobiq 1.0 (brauzer)', C('36', 'Qobiq') + ': qsh 1.0', C('36', 'Platform') + ': ' + (navigator.platform || 'web'),
+    C('36', 'Display') + ': ' + innerWidth + 'x' + innerHeight, C('36', 'Til') + ': ' + (navigator.language || '-'), C('36', 'Mavzu') + ': ' + theme, C('36', 'Paketlar') + ': ' + installed.size,
+    C('36', 'Uptime') + ': ' + Math.max(1, Math.floor((Date.now() - c.S.t0) / 60000)) + ' min'];
+  for (var i = 0; i < Math.max(logo.length, info.length); i++) c.out(C('36', logo[i] || '           ') + ' ' + (info[i] || '') + '\n');
+}, 'neofetch');
+def('node', async function (c) {
+  var a = c.args.slice(), code = null, file = null, printRes = false, argv = ['node'];
+  if (a[0] === '-e' || a[0] === '-p') { printRes = a[0] === '-p'; code = a[1] || ''; argv.push('[eval]'); }
+  else if (a[0]) { var n = getNode(c.p(a[0])); if (!n || n.t !== 'f') { c.err("node: Cannot find module '" + a[0] + "'\n"); return 1; } file = a[0]; code = n.d; argv.push(c.p(a[0])); argv = argv.concat(a.slice(1)); }
+  else { c.err('Foydalanish: node fayl.js   yoki   node -e "console.log(1+1)"   yoki   node -p "2**10"\n'); return 1; }
+  var fmt = function (arr) { return arr.map(inspect).join(' ') + '\n'; };
+  var con = { log: function () { c.live(fmt([].slice.call(arguments))); }, info: function () { c.live(fmt([].slice.call(arguments))); }, warn: function () { c.live(fmt([].slice.call(arguments)), 'err'); }, error: function () { c.live(fmt([].slice.call(arguments)), 'err'); } };
+  var fsmod = {
+    readFileSync: function (p) { var n = getNode(c.p(p)); if (!n || n.t !== 'f') throw new Error("ENOENT: no such file or directory, open '" + p + "'"); return n.d; },
+    writeFileSync: function (p, d) { var e = fsWrite(c.p(p), String(d), false); if (e) throw new Error(e + ", open '" + p + "'"); },
+    appendFileSync: function (p, d) { var e = fsWrite(c.p(p), String(d), true); if (e) throw new Error(e + ", open '" + p + "'"); },
+    existsSync: function (p) { return !!getNode(c.p(p)); },
+    readdirSync: function (p) { var n = getNode(c.p(p || '.')); if (!n || n.t !== 'd') throw new Error("ENOENT: no such directory, scandir '" + p + "'"); return names(n); }
+  };
+  var proc = { argv: argv, env: c.env, platform: 'qobiq', cwd: function () { return c.S.cwd; }, exit: function (k) { throw { exit: k || 0 }; }, stdout: { write: function (s) { c.live(String(s)); } } };
+  var req = function (m) { m = String(m).replace(/^node:/, ''); if (m === 'fs') return fsmod; if (m === 'process') return proc; throw new Error("Cannot find module '" + m + "'"); };
+  var AsyncFn = Object.getPrototypeOf(async function () {}).constructor;
+  var fn = new AsyncFn('console', 'require', 'process', printRes ? 'return (' + code + '\n)' : code);
+  var res = await fn(con, req, proc);
+  if (printRes) c.out(inspect(res) + '\n');
+}, 'nodejs');
+['python', 'python3', 'pip', 'git', 'curl', 'wget', 'ping'].forEach(function (n) {
+  def(n, function (c) { c.err(n + ": bu veb-versiyada mavjud emas (brauzer sandbox'i tarmoq va tizim jarayonlarini yopadi).\n" + (n.indexOf('python') === 0 ? "JavaScript uchun: pkg install nodejs, so'ng node -e \"console.log(2**10)\"\n" : '')); return 1; });
+});
+
+/* packages */
+var PKGS = { nodejs: "JavaScript ishga tushirish muhiti (node)", tree: "Papkalarni daraxt ko'rinishida chiqaradi", cowsay: "Gapiradigan sigir", fortune: "Tasodifiy maqollar", neofetch: "Tizim haqida qisqa ma'lumot" };
+function savePkgs() { LS.set('qobiq.pkgs', Array.from(installed)); }
+def(['pkg', 'apt', 'apt-get'], async function (c) {
+  var sub = c.args[0], rest = c.args.slice(1).filter(function (x) { return x[0] !== '-'; });
+  if (sub === 'install' || sub === 'add') {
+    if (!rest.length) { c.err('Foydalanish: pkg install paket...\n'); return 1; }
+    for (var i = 0; i < rest.length; i++) {
+      var p = rest[i];
+      if (!PKGS[p]) { c.live('E: Unable to locate package ' + p, 'err'); c.code = 100; continue; }
+      if (installed.has(p)) { c.live(C(90, p + ' allaqachon eng yangi versiyada.')); continue; }
+      c.live(C(36, '▸') + " " + p + " o'rnatilmoqda...");
+      await sleep(c.S, 350);
+      installed.add(p); savePkgs();
+      c.live(C(32, '✔') + ' ' + p + ' tayyor' + C(90, '  — ' + PKGS[p]));
+    }
+  } else if (sub === 'remove' || sub === 'uninstall' || sub === 'purge') {
+    rest.forEach(function (p) { if (installed.delete(p)) c.out(p + " o'chirildi\n"); else c.err(p + ": o'rnatilmagan\n"); }); savePkgs();
+  } else if (sub === 'list-installed') {
+    if (!installed.size) c.out(C(90, "Hech narsa o'rnatilmagan. pkg list-all — barcha paketlar.\n"));
+    installed.forEach(function (p) { c.out(p + C(90, ' — ' + PKGS[p]) + '\n'); });
+  } else if (sub === 'list-all' || sub === 'search') {
+    Object.keys(PKGS).filter(function (p) { return !rest[0] || p.indexOf(rest[0]) >= 0 || PKGS[p].toLowerCase().indexOf(rest[0].toLowerCase()) >= 0; })
+      .forEach(function (p) { c.out(C('1;36', p) + (installed.has(p) ? C(32, ' [o\'rnatilgan]') : '') + C(90, ' — ' + PKGS[p]) + '\n'); });
+  } else if (sub === 'update' || sub === 'upgrade') { c.out("Hamma narsa yangi.\n"); }
+  else { c.out("Foydalanish: pkg install|remove|list-all|list-installed|search\n"); c.code = sub ? 1 : 0; }
+});
+def('theme', function (c) {
+  if (!c.args[0]) { THEMES.forEach(function (t) { c.out((t[0] === theme ? C(32, '* ') : '  ') + t[0] + '\n'); }); c.out(C(90, 'Almashtirish: theme dracula\n')); return; }
+  if (!THEMES.some(function (t) { return t[0] === c.args[0]; })) { c.err('theme: bunday mavzu yo\'q\n'); return 1; }
+  applyTheme(c.args[0]); c.out(c.args[0] + ' mavzusi yoqildi\n');
+});
+def('font', function (c) {
+  var a = c.args[0];
+  if (a === '+') applyFont(fontPx + 1); else if (a === '-') applyFont(fontPx - 1); else if (a && !isNaN(+a)) applyFont(+a);
+  c.out('Shrift o\'lchami: ' + fontPx + 'px\n');
+});
+
+/* ---------- input handling ---------- */
+var mods = { ctrl: false, alt: false };
+function setMod(k, v) { mods[k] = v; var b = document.querySelector('[data-k="' + k + '"]'); if (b) b.classList.toggle('on', v); }
+function caret(p) { p = Math.max(0, Math.min(cmd.value.length, p)); cmd.setSelectionRange(p, p); }
+function insertText(t) { cmd.setRangeText(t, cmd.selectionStart, cmd.selectionEnd, 'end'); }
+function histMove(S, dir) {
+  if (dir < 0) { if (S.hi === -1) { S.draft = cmd.value; S.hi = S.hist.length; } if (S.hi > 0) S.hi--; cmd.value = S.hist[S.hi] || ''; }
+  else { if (S.hi === -1) return; S.hi++; if (S.hi >= S.hist.length) { S.hi = -1; cmd.value = S.draft; } else cmd.value = S.hist[S.hi]; }
+  caret(cmd.value.length);
+}
+function wordLeft(v, p) { var i = p; while (i > 0 && /\s/.test(v[i - 1])) i--; while (i > 0 && !/\s/.test(v[i - 1])) i--; return i; }
+function wordRight(v, p) { var i = p; while (i < v.length && /\s/.test(v[i])) i++; while (i < v.length && !/\s/.test(v[i])) i++; return i; }
+function lcp(a) { var p = a[0] || ''; a.forEach(function (s) { while (s.indexOf(p) !== 0) p = p.slice(0, -1); }); return p; }
+function complete(S) {
+  var v = cmd.value, p = cmd.selectionStart, before = v.slice(0, p), word = /(\S*)$/.exec(before)[1], start = p - word.length, cands = [];
+  var isCmd = /(^\s*|[|;&]\s*)$/.test(before.slice(0, start)) && word.indexOf('/') < 0;
+  if (isCmd) cands = availableCmds().filter(function (k) { return k.indexOf(word) === 0; });
+  else {
+    var dirp = word.slice(0, word.lastIndexOf('/') + 1), prefix = word.slice(dirp.length), dn = getNode(norm(S.cwd, dirp || '.'));
+    if (dn && dn.t === 'd') cands = names(dn).filter(function (k) { return k.indexOf(prefix) === 0 && (prefix[0] === '.' || k[0] !== '.'); }).map(function (k) { return dirp + k + (dn.c[k].t === 'd' ? '/' : ''); });
+  }
+  if (!cands.length) return;
+  var common = lcp(cands);
+  if (cands.length === 1) cmd.setRangeText(common + (common.slice(-1) === '/' ? '' : ' '), start, p, 'end');
+  else if (common.length > word.length) cmd.setRangeText(common, start, p, 'end');
+  else { echo(S, v); print(S, cands.map(function (x) { return x.slice(x.lastIndexOf('/', x.length - 2) + 1); }).join('  '), 'dim'); }
+}
+function ctrlKey(ch) {
+  var S = cur, v = cmd.value, p = cmd.selectionStart;
+  switch (ch) {
+    case 'c': if (S.busy) cancel(S); else { echo(S, v, C(90, '^C').replace(/\x1b\[[0-9;]*m/g, '')); cmd.value = ''; S.hi = -1; } break;
+    case 'l': S.el.innerHTML = ''; break;
+    case 'u': cmd.value = v.slice(p); caret(0); break;
+    case 'k': cmd.value = v.slice(0, p); break;
+    case 'a': caret(0); break;
+    case 'e': caret(v.length); break;
+    case 'w': var i = wordLeft(v, p); cmd.value = v.slice(0, i) + v.slice(p); caret(i); break;
+    case 'd': if (!v) { if (sessions.length > 1) closeSession(S); } break;
+    case 'p': histMove(S, -1); break;
+    case 'n': histMove(S, 1); break;
+    case 'b': caret(p - 1); break;
+    case 'f': caret(p + 1); break;
+  }
+}
+function press(k) {
+  var S = cur;
+  if (S.remote) { remotePress(S, k); return; }
+  switch (k) {
+    case 'paste': doPaste(); return;
+    case 'esc': if (S.busy) cancel(S); else cmd.value = ''; setMod('ctrl', false); setMod('alt', false); break;
+    case 'tab': complete(S); break;
+    case 'ctrl': setMod('ctrl', !mods.ctrl); break;
+    case 'alt': setMod('alt', !mods.alt); break;
+    case 'up': histMove(S, -1); break;
+    case 'down': histMove(S, 1); break;
+    case 'left': caret(mods.alt ? wordLeft(cmd.value, cmd.selectionStart) : cmd.selectionStart - 1); setMod('alt', false); break;
+    case 'right': caret(mods.alt ? wordRight(cmd.value, cmd.selectionStart) : cmd.selectionStart + 1); setMod('alt', false); break;
+    case 'home': caret(0); break;
+    case 'end': caret(cmd.value.length); break;
+    default: if (mods.ctrl && /^[a-z]$/i.test(k)) { ctrlKey(k.toLowerCase()); setMod('ctrl', false); } else insertText(k);
+  }
+  cmd.focus({ preventScroll: true });
+}
+cmd.addEventListener('beforeinput', function (e) {
+  if ((mods.ctrl || mods.alt) && e.inputType === 'insertText' && e.data && e.data.length === 1) {
+    e.preventDefault();
+    var ch = e.data.toLowerCase();
+    if (mods.ctrl) ctrlKey(ch); else if (mods.alt) { if (ch === 'b') caret(wordLeft(cmd.value, cmd.selectionStart)); else if (ch === 'f') caret(wordRight(cmd.value, cmd.selectionStart)); else if (ch === 'd') { var p = cmd.selectionStart, j = wordRight(cmd.value, p); cmd.value = cmd.value.slice(0, p) + cmd.value.slice(j); caret(p); } }
+    setMod('ctrl', false); setMod('alt', false);
+  }
+});
+cmd.addEventListener('keydown', function (e) {
+  if (e.ctrlKey && !e.metaKey && !e.altKey && e.key.length === 1) {
+    var k = e.key.toLowerCase();
+    if ('claukewdpnbf'.indexOf(k) >= 0) {
+      if (k === 'c' && cmd.selectionStart !== cmd.selectionEnd) return;
+      e.preventDefault(); ctrlKey(k); return;
+    }
+  }
+  if (e.key === 'ArrowUp') { e.preventDefault(); histMove(cur, -1); }
+  else if (e.key === 'ArrowDown') { e.preventDefault(); histMove(cur, 1); }
+  else if (e.key === 'Tab') { e.preventDefault(); complete(cur); }
+  else if (e.key === 'Escape') { e.preventDefault(); press('esc'); }
+});
+form.addEventListener('submit', function (e) {
+  e.preventDefault();
+  var S = cur; if (S.busy) return;
+  var line = cmd.value; cmd.value = ''; S.draft = ''; S.hi = -1;
+  echo(S, line);
+  if (!line.trim()) return;
+  if (S.hist[S.hist.length - 1] !== line) { S.hist.push(line); hist.push(line); hist = hist.slice(-200); LS.set('qobiq.hist', hist); }
+  runLine(S, line);
+});
+screen.addEventListener('click', function (e) {
+  var sel = window.getSelection && window.getSelection().toString();
+  if (!sel) cmd.focus({ preventScroll: true });
+});
+
+/* key rows */
+var ROW1 = [['ESC', 'esc'], ['TAB', 'tab'], ['CTRL', 'ctrl'], ['ALT', 'alt'], ['←', 'left'], ['↑', 'up'], ['↓', 'down'], ['→', 'right']];
+var ROW2 = [['JOYLASH', 'paste'], ['HOME', 'home'], ['END', 'end']].concat('| ~ / - _ > < & $ " \' * \\ ; [ ] { } ( ) = + : . ,'.split(' ').map(function (s) { return [s, s]; }));
+function buildKeys(host, defs) {
+  defs.forEach(function (d) {
+    var b = el('button', { class: 'k', type: 'button', 'data-k': d[1], 'aria-label': d[0] }, d[0]);
+    b.addEventListener('pointerdown', function (ev) { ev.preventDefault(); press(d[1]); });
+    b.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); press(d[1]); } });
+    host.appendChild(b);
+  });
+}
+buildKeys($('#row1'), ROW1); buildKeys($('#row2'), ROW2); applySym();
+
+/* ---------- sheets ---------- */
+var sheet = $('#sheet'), sheetBody = $('#sheetBody'), sheetRender = null;
+function openSheet(title, render) { $('#sheetTitle').textContent = title; sheetRender = render; sheet.hidden = false; render(); }
+function closeSheet() { sheet.hidden = true; sheetRender = null; cmd.focus({ preventScroll: true }); }
+function rerender() { if (sheetRender) sheetRender(); }
+$('#sheetClose').addEventListener('click', closeSheet);
+sheet.addEventListener('click', function (e) { if (e.target === sheet) closeSheet(); });
+function twoTap(btn, label, action) {
+  var armed = false, t;
+  btn.addEventListener('click', function (ev) {
+    ev.stopPropagation();
+    if (!armed) { armed = true; var old = btn.textContent; btn.textContent = label; btn.classList.add('warn'); t = setTimeout(function () { armed = false; btn.textContent = old; btn.classList.remove('warn'); }, 2500); }
+    else { clearTimeout(t); action(); }
+  });
+}
+function toast(msg) { var t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(function () { t.hidden = true; }, 1800); }
+
+function renderFiles() {
+  var S = cur, n = getNode(S.cwd); sheetBody.innerHTML = '';
+  $('#sheetTitle').textContent = S.cwd;
+  function cdTo(abs) { S.oldpwd = S.cwd; S.cwd = abs; S.env.PWD = abs; renderPrompt(); renderFiles(); }
+  if (S.cwd !== '/') sheetBody.appendChild(el('div', { class: 'item' }, el('button', { class: 'main d', onclick: function () { cdTo(norm(S.cwd, '..')); } }, [el('span', { class: 't' }, 'dir'), el('span', { class: 'n' }, '..')])));
+  names(n).forEach(function (k) {
+    var ch = n.c[k], isDir = ch.t === 'd', abs = S.cwd + (S.cwd === '/' ? '' : '/') + k;
+    var del = el('button', { class: 'btn del', 'aria-label': "O'chirish: " + k }, '×');
+    twoTap(del, 'Ishonchmi?', function () { fsRm(abs); renderFiles(); });
+    sheetBody.appendChild(el('div', { class: 'item' }, [
+      el('button', { class: 'main' + (isDir ? ' d' : ''), onclick: function () { if (isDir) cdTo(abs); else { closeSheetKeep(); openEditor(abs); } } },
+        [el('span', { class: 't' }, isDir ? 'dir' : 'fayl'), el('span', { class: 'n' }, k), el('span', { class: 's' }, isDir ? '' : sizeOf(ch) + ' B')]), del]));
+  });
+  if (!names(n).length) sheetBody.appendChild(el('p', { class: 'hint' }, "Papka bo'sh."));
+  var inp = el('input', { id: 'newName', type: 'text', placeholder: 'yangi nom', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': 'Yangi fayl yoki papka nomi' });
+  function make(dir) {
+    var nm = inp.value.trim(); if (!nm || nm.indexOf('/') >= 0) { toast("Nom noto'g'ri"); return; }
+    var abs = norm(S.cwd, nm), e = dir ? fsMkdir(abs, false) : (getNode(abs) ? 'File exists' : fsWrite(abs, '', false));
+    if (e) toast(e); else renderFiles();
+  }
+  sheetBody.appendChild(el('div', { class: 'field' }, [inp, el('button', { class: 'btn', onclick: function () { make(false); } }, 'Fayl'), el('button', { class: 'btn', onclick: function () { make(true); } }, 'Papka')]));
+}
+function closeSheetKeep() { sheet.hidden = true; sheetRender = null; }
+$('#btnFiles').addEventListener('click', function () { openSheet(cur.cwd, renderFiles); });
+
+function renderSnips() {
+  sheetBody.innerHTML = '';
+  sheetBody.appendChild(el('p', { class: 'hint' }, "Bosing — buyruq qatorga qo'yiladi. ▶ — darrov ishga tushiradi."));
+  snips.forEach(function (s, i) {
+    var del = el('button', { class: 'btn del', 'aria-label': "O'chirish" }, '×');
+    twoTap(del, 'Ishonchmi?', function () { snips.splice(i, 1); LS.set('qobiq.snips', snips); renderSnips(); });
+    sheetBody.appendChild(el('div', { class: 'item' }, [
+      el('button', { class: 'main', onclick: function () { closeSheet(); cmd.value = s; caret(s.length); } }, el('span', { class: 'n' }, s)),
+      el('button', { class: 'btn', 'aria-label': 'Ishga tushirish', onclick: function () { closeSheet(); cmd.value = s; form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event('submit', { cancelable: true })); } }, '▶'), del]));
+  });
+  var inp = el('input', { id: 'newSnip', type: 'text', placeholder: 'yangi buyruq', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': 'Yangi tayyor buyruq' });
+  sheetBody.appendChild(el('div', { class: 'field' }, [inp, el('button', { class: 'btn pri', onclick: function () { var v = inp.value.trim(); if (!v) return; snips.push(v); LS.set('qobiq.snips', snips); renderSnips(); } }, "Qo'shish")]));
+}
+$('#btnSnip').addEventListener('click', function () { openSheet('Tayyor buyruqlar', renderSnips); });
+
+function renderSettings() {
+  sheetBody.innerHTML = '';
+  sheetBody.appendChild(el('div', { class: 'lab' }, 'Mavzu'));
+  sheetBody.appendChild(el('div', { class: 'chips' }, THEMES.map(function (t) { return el('button', { class: 'chip' + (t[0] === theme ? ' on' : ''), onclick: function () { applyTheme(t[0]); renderSettings(); } }, t[1]); })));
+  sheetBody.appendChild(el('div', { class: 'lab' }, "Shrift o'lchami: " + fontPx + 'px'));
+  sheetBody.appendChild(el('div', { class: 'chips' }, [el('button', { class: 'chip', onclick: function () { applyFont(fontPx - 1); renderSettings(); } }, 'A−'), el('button', { class: 'chip', onclick: function () { applyFont(fontPx + 1); renderSettings(); } }, 'A+')]));
+  sheetBody.appendChild(el('div', { class: 'lab' }, 'Qo\'shimcha tugmalar qatori'));
+  sheetBody.appendChild(el('div', { class: 'chips' }, [el('button', { class: 'chip' + (showSym ? ' on' : ''), onclick: function () { showSym = !showSym; applySym(); renderSettings(); } }, showSym ? 'Ko\'rinadi' : 'Yashirin')]));
+  sheetBody.appendChild(el('div', { class: 'lab' }, 'Chiqish'));
+  sheetBody.appendChild(el('div', { class: 'chips' }, [
+    el('button', { class: 'chip', onclick: function () {
+      var txt = cur.el.innerText;
+      var done = function () { toast('Nusxalandi'); }, fail = function () { toast("Nusxalab bo'lmadi — matnni qo'lda belgilang"); };
+      try { navigator.clipboard.writeText(txt).then(done, fail); } catch (e) { fail(); }
+    } }, 'Chiqishni nusxalash'),
+    el('button', { class: 'chip', onclick: function () { cur.el.innerHTML = ''; closeSheet(); } }, 'Ekranni tozalash')]));
+  var reset = el('button', { class: 'chip' }, 'Fayllarni boshlang\'ich holatga qaytarish');
+  twoTap(reset, 'Hamma fayl o\'chadi — tasdiqlang', function () { root = seedFS(); saveFS(); sessions.forEach(function (S) { S.cwd = HOME; S.env.PWD = HOME; }); renderPrompt(); toast('Tiklandi'); renderSettings(); });
+  sheetBody.appendChild(el('div', { class: 'lab' }, 'Xavfli zona'));
+  sheetBody.appendChild(el('div', { class: 'chips' }, reset));
+  sheetBody.appendChild(el('p', { class: 'hint' }, "Bu to'liq Linux emas: buyruqlar JavaScript'da yozilgan, fayllar shu brauzerda saqlanadi. Tarmoq, git va Python yo'q."));
+}
+$('#btnSet').addEventListener('click', function () { openSheet('Sozlamalar', renderSettings); });
+$('#btnNew').addEventListener('click', function () { newSession(); cmd.focus({ preventScroll: true }); });
+
+/* ---------- paste & long-press menu ---------- */
+function insertPaste(t) {
+  var S = cur;
+  if (S.remote) {
+    if (!S.remote.ready) { toast('Ulanish tiklanmoqda — matn yuborilmadi, biroz kutib qayta joylang'); return; }
+    S.remote.term.paste(t); S.remote.term.focus(); toast(t.length + ' belgi joylandi'); return;
+  }
+  var multi = /\n/.test(t.replace(/\r?\n+$/, ''));
+  insertText(t.replace(/\\\r?\n/g, ' ').replace(/\r?\n+$/, '').replace(/\r?\n/g, '; ')); cmd.focus({ preventScroll: true });
+  if (multi) toast("Ko'p qatorli matn: qatorlar ';' bilan birlashtirildi");
+}
+function openPasteSheet() {
+  openSheet('Joylash', function () {
+    sheetBody.innerHTML = '';
+    sheetBody.appendChild(el('p', { class: 'hint' }, "Brauzer buferni to'g'ridan-to'g'ri o'qishga ruxsat bermadi. Quyidagi maydonni bosib turing, «Joylash» chiqadi, so'ng «Kiritish» ni bosing."));
+    var ta = el('textarea', { id: 'pasteBox', rows: '4', spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off', 'aria-label': 'Joylanadigan matn', class: 'pastebox' });
+    sheetBody.appendChild(ta);
+    sheetBody.appendChild(el('div', { class: 'field' }, [el('button', { class: 'btn pri', onclick: function () { var v = ta.value; closeSheet(); if (v) insertPaste(v); } }, 'Kiritish')]));
+    setTimeout(function () { ta.focus(); }, 50);
+  });
+}
+async function doPaste() {
+  var t = '';
+  try { t = await navigator.clipboard.readText(); } catch (e) { openPasteSheet(); return; }
+  if (!t) { toast("Buferda matn yo'q"); return; }
+  insertPaste(t);
+}
+function currentSelection() {
+  var S = cur;
+  if (S.remote) return S.remote.term.getSelection();
+  var a = cmd.selectionStart !== cmd.selectionEnd ? cmd.value.slice(cmd.selectionStart, cmd.selectionEnd) : '';
+  return a || String(window.getSelection ? window.getSelection() : '');
+}
+function copyText(t) {
+  var done = function () { toast('Nusxalandi'); }, fail = function () { toast("Nusxalab bo'lmadi — matnni qo'lda belgilang"); };
+  try { navigator.clipboard.writeText(t).then(done, fail); } catch (e) { fail(); }
+}
+var ctxMenu = $('#ctx');
+function hideCtx() { ctxMenu.hidden = true; }
+function showCtx(x, y) {
+  ctxMenu.innerHTML = '';
+  var sel = currentSelection();
+  ctxMenu.appendChild(el('button', { class: 'ctxb', onclick: function () { hideCtx(); doPaste(); } }, 'Joylash'));
+  ctxMenu.appendChild(el('button', { class: 'ctxb', onclick: function () { hideCtx(); var t = currentSelection(); if (t) copyText(t); else toast('Avval matnni belgilang'); } }, sel ? 'Nusxalash' : 'Nusxalash (belgilang)'));
+  if (!cur.remote) ctxMenu.appendChild(el('button', { class: 'ctxb', onclick: function () { hideCtx(); cur.el.innerHTML = ''; } }, 'Ekranni tozalash'));
+  ctxMenu.hidden = false;
+  var w = ctxMenu.offsetWidth, h = ctxMenu.offsetHeight;
+  ctxMenu.style.left = Math.max(8, Math.min(x - w / 2, window.innerWidth - w - 8)) + 'px';
+  ctxMenu.style.top = Math.max(8, Math.min(y - h - 14, window.innerHeight - h - 8)) + 'px';
+  if (navigator.vibrate) try { navigator.vibrate(8); } catch (e) {}
+}
+function attachLongPress(host, skip) {
+  var t = null, sx = 0, sy = 0;
+  function stop() { clearTimeout(t); t = null; }
+  host.addEventListener('touchstart', function (e) {
+    if (e.touches.length !== 1 || (skip && skip(e.target))) return;
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; stop();
+    t = setTimeout(function () { t = null; showCtx(sx, sy); }, 450);
+  }, { passive: true });
+  host.addEventListener('touchmove', function (e) { var p = e.touches[0]; if (Math.abs(p.clientX - sx) > 10 || Math.abs(p.clientY - sy) > 10) stop(); }, { passive: true });
+  host.addEventListener('touchend', stop); host.addEventListener('touchcancel', stop);
+  host.addEventListener('contextmenu', function (e) { if (skip && skip(e.target)) return; e.preventDefault(); showCtx(e.clientX, e.clientY); });
+}
+attachLongPress(screen, function (n) { return !!(n.closest && n.closest('.ln')); });
+attachLongPress($('#remotes'), function () { return false; });
+document.addEventListener('pointerdown', function (e) { if (!ctxMenu.hidden && !ctxMenu.contains(e.target)) hideCtx(); }, true);
+document.addEventListener('scroll', hideCtx, true);
+
+/* ---------- servers (SSH through the bridge) ---------- */
+var servers = LS.get('qobiq.servers', []);
+function saveServers() { LS.set('qobiq.servers', servers); }
+function xtermTheme() {
+  var cs = getComputedStyle(document.documentElement), g = function (n) { return cs.getPropertyValue(n).trim(); };
+  return { background: g('--bg'), foreground: g('--fg'), cursor: g('--accent'), cursorAccent: g('--bg'), selectionBackground: g('--accent') + '66',
+    black: g('--key'), red: g('--red'), green: g('--green'), yellow: g('--yellow'), blue: g('--blue'), magenta: g('--mag'), cyan: g('--cyan'), white: g('--fg'),
+    brightBlack: g('--dim'), brightRed: g('--red'), brightGreen: g('--green'), brightYellow: g('--yellow'), brightBlue: g('--blue'), brightMagenta: g('--mag'), brightCyan: g('--cyan'), brightWhite: g('--fg') };
+}
+function refreshRemoteLook() {
+  if (!sessions) return;
+  sessions.forEach(function (S) { if (S.remote) { S.remote.term.options.theme = xtermTheme(); S.remote.term.options.fontSize = Math.max(11, fontPx - 1); try { S.remote.fit.fit(); } catch (e) {} } });
+}
+var enc = new TextEncoder();
+var LIVE_KEY = 'qobiq.live';
+function liveSave() {
+  var arr = [];
+  sessions.forEach(function (S) { if (S.remote && S.remote.sid && !S.remote.fatal) arr.push({ name: S.remote.p.name, sid: S.remote.sid }); });
+  LS.set(LIVE_KEY, arr);
+}
+var wake = null;
+async function keepAwake() {
+  try { if (navigator.wakeLock && !wake && document.visibilityState === 'visible') { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', function () { wake = null; }); } } catch (e) {}
+}
+var lastWarn = 0;
+function remoteSend(R, str) {
+  if (!R.ws || R.ws.readyState !== 1 || !R.ready) { if (Date.now() - lastWarn > 2500) { lastWarn = Date.now(); toast(R.fatal ? 'Sessiya tugagan' : 'Ulanish tiklanmoqda — yozganingiz yuborilmadi'); } return false; }
+  var bytes = enc.encode(str);
+  for (var i = 0; i < bytes.length; i += 8192) R.ws.send(bytes.subarray(i, i + 8192));
+  return true;
+}
+function newRemoteSession(p) {
+  var S = { id: ++sidCounter, cwd: HOME, env: {}, hist: [], hi: -1, draft: '', busy: false, el: document.createElement('div'), rel: el('div', { class: 'rem' }), remote: { name: p.name, state: 'connecting', p: p, rx: 0, sid: null, retry: 0, fatal: false, byUser: false } };
+  $('#remotes').appendChild(S.rel); sessions.push(S); activate(S); return S;
+}
+function connectRemote(p, password, resume) {
+  if (typeof Terminal === 'undefined' || typeof FitAddon === 'undefined') { toast('Terminal kutubxonasi yuklanmadi'); return; }
+  var url = (p.bridge || '').trim();
+  if (!/^wss?:\/\//i.test(url)) { toast('Bridge manzili ws:// yoki wss:// bilan boshlanishi kerak'); return; }
+  if (location.protocol === 'https:' && /^ws:\/\//i.test(url) && !/^ws:\/\/(localhost|127\.0\.0\.1|\[::1\])/i.test(url)) { toast('HTTPS sahifada faqat wss:// ishlaydi'); return; }
+  var S = newRemoteSession(p), R = S.remote;
+  R.pw = password; if (resume) R.sid = resume.sid;
+  var term = new Terminal({ cursorBlink: true, fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--mono'), fontSize: Math.max(11, fontPx - 1), theme: xtermTheme(), scrollback: 5000, allowProposedApi: true, macOptionIsMeta: true });
+  var fit = new FitAddon.FitAddon(); term.loadAddon(fit); term.open(S.rel);
+  R.term = term; R.fit = fit; R.ready = false;
+  R.doFit = function () { if (S.rel.hidden || !S.rel.offsetWidth) return; try { fit.fit(); } catch (e) {} };
+  if (window.ResizeObserver) new ResizeObserver(R.doFit).observe(S.rel);
+  term.onData(function (d) {
+    if (mods.ctrl && d.length === 1) { var c = d.toUpperCase().charCodeAt(0); if (c >= 64 && c <= 95) d = String.fromCharCode(c & 31); setMod('ctrl', false); }
+    else if (mods.alt) { d = '\x1b' + d; setMod('alt', false); }
+    remoteSend(R, d);
+  });
+  term.onResize(function (sz) { if (R.ws && R.ws.readyState === 1 && R.ready) R.ws.send(JSON.stringify({ t: 'resize', cols: sz.cols, rows: sz.rows })); });
+  term.writeln('\x1b[90m' + p.name + ' — ' + p.user + '@' + p.host + ':' + (p.port || 22) + (R.sid ? ' sessiyasi tiklanmoqda...' : ' ga ulanmoqda...') + '\x1b[0m');
+  setTimeout(R.doFit, 30);
+  openWS(S);
+}
+function openWS(S) {
+  var R = S.remote, p = R.p, term = R.term, ws;
+  R.state = R.sid ? 'reconnecting' : 'connecting'; renderTabs();
+  try { ws = new WebSocket(p.bridge.trim()); } catch (e) { R.fatal = true; R.state = 'error'; term.writeln("\x1b[31mBridge manzili noto'g'ri\x1b[0m"); renderTabs(); return; }
+  ws.binaryType = 'arraybuffer'; R.ws = ws; R.ready = false;
+  var connectTimer = setTimeout(function () { if (ws.readyState === 0) ws.close(); }, 12000);
+  ws.onopen = function () {
+    clearTimeout(connectTimer); if (ws !== R.ws) return;
+    var dims = { cols: term.cols, rows: term.rows };
+    if (R.sid) ws.send(JSON.stringify({ t: 'resume', token: p.token, sid: R.sid, rx: R.rx, cols: dims.cols, rows: dims.rows }));
+    else { ws.send(JSON.stringify({ t: 'open', token: p.token, host: p.host, port: +p.port || 22, user: p.user, password: p.key ? undefined : R.pw, useKey: !!p.key, cols: dims.cols, rows: dims.rows })); R.pw = null; }
+    clearInterval(R.pinger); R.pinger = setInterval(function () { if (ws.readyState === 1) ws.send('{"t":"ping"}'); }, 20000);
+  };
+  ws.onmessage = function (ev) {
+    if (ws !== R.ws) return;
+    if (typeof ev.data !== 'string') { R.rx += ev.data.byteLength; term.write(new Uint8Array(ev.data)); return; }
+    var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+    if (m.t === 'pong') R.lastPong = Date.now();
+    else if (m.t === 'status') term.writeln('\x1b[90m' + m.msg + '\x1b[0m');
+    else if (m.t === 'ready') {
+      var wasResume = !!m.resumed; R.sid = m.sid; R.ready = true; R.state = 'ready'; R.retry = 0; R.lastPong = Date.now(); liveSave(); renderTabs();
+      if (wasResume) term.writeln('\x1b[32m[sessiya tiklandi]\x1b[0m');
+      R.doFit(); ws.send(JSON.stringify({ t: 'resize', cols: term.cols, rows: term.rows }));
+      if (S === cur) term.focus(); keepAwake();
+    }
+    else if (m.t === 'error') { R.fatal = true; R.state = 'error'; if (m.code === 'nosession' || m.code === 'auth') R.sid = null; liveSave(); term.writeln('\r\n\x1b[31m' + m.msg + '\x1b[0m'); renderTabs(); }
+    else if (m.t === 'closed') { R.fatal = true; R.state = 'closed'; R.sid = null; liveSave(); term.writeln('\r\n\x1b[90m[sessiya tugadi' + (m.msg ? ': ' + m.msg : '') + ']\x1b[0m'); renderTabs(); }
+  };
+  ws.onclose = function () {
+    clearTimeout(connectTimer); if (ws !== R.ws) return;
+    R.ready = false; clearInterval(R.pinger);
+    if (R.byUser || R.fatal) return;
+    if (R.sid) { R.state = 'reconnecting'; renderTabs(); scheduleReconnect(S); }
+    else { R.fatal = true; R.state = 'error'; term.writeln("\r\n\x1b[31mBridge bilan aloqa o'rnatilmadi. Manzil, token va TLS (wss) ni tekshiring.\x1b[0m"); renderTabs(); }
+  };
+}
+function scheduleReconnect(S) {
+  var R = S.remote; clearTimeout(R.rt);
+  if (R.retry === 0) R.term.writeln('\r\n\x1b[90m[aloqa uzildi — qayta ulanmoqda, sessiya serverda saqlanadi...]\x1b[0m');
+  var d = Math.min(15000, 1000 * Math.pow(2, R.retry++));
+  R.rt = setTimeout(function () { if (!R.byUser && !R.fatal) openWS(S); }, d);
+}
+function checkConnections() {
+  sessions.forEach(function (S) {
+    var R = S.remote; if (!R || R.fatal || R.byUser || !R.sid) return;
+    if (!R.ws || R.ws.readyState > 1) { clearTimeout(R.rt); R.retry = 0; openWS(S); }
+    else if (R.ws.readyState === 1 && R.ready) {   // looks open: make sure it is not a zombie after the phone slept
+      var t0 = Date.now(), ws = R.ws; try { ws.send('{"t":"ping"}'); } catch (e) {}
+      setTimeout(function () { if (R.ws === ws && (R.lastPong || 0) < t0) try { ws.close(); } catch (e) {} }, 2500);
+    }
+  });
+}
+document.addEventListener('visibilitychange', function () { if (!document.hidden) { checkConnections(); if (sessions.some(function (S) { return S.remote && S.remote.ready; })) keepAwake(); } });
+window.addEventListener('online', checkConnections); window.addEventListener('pageshow', checkConnections);
+function closeRemote(S) {
+  var R = S.remote; R.byUser = true; clearTimeout(R.rt); clearInterval(R.pinger);
+  try { if (R.ws && R.ws.readyState === 1) R.ws.send('{"t":"close"}'); if (R.ws) R.ws.close(); R.term && R.term.dispose(); } catch (e) {}
+  S.rel.remove();
+}
+function remotePress(S, k) {
+  var R = S.remote, arrows = { up: 'A', down: 'B', right: 'C', left: 'D', home: 'H', end: 'F' };
+  if (k === 'ctrl' || k === 'alt') { setMod(k, !mods[k]); R.term.focus(); return; }
+  if (k === 'paste') { doPaste(); return; }
+  if (k === 'esc') remoteSend(R, '\x1b');
+  else if (k === 'tab') remoteSend(R, '\t');
+  else if (arrows[k]) { var app = R.term.modes && R.term.modes.applicationCursorKeysMode; remoteSend(R, (app && k !== 'home' && k !== 'end' ? '\x1bO' : '\x1b[') + arrows[k]); }
+  else {
+    var ch = k;
+    if (mods.ctrl && /^[a-z]$/i.test(k)) ch = String.fromCharCode(k.toUpperCase().charCodeAt(0) & 31);
+    else if (mods.alt) ch = '\x1b' + k;
+    remoteSend(R, ch);
+  }
+  setMod('ctrl', false); setMod('alt', false); R.term.focus();
+}
+function fieldRow(id, label, type, value, ph, extra) {
+  var inp = el('input', Object.assign({ id: id, type: type, placeholder: ph || '', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': label }, extra || {}));
+  inp.value = value == null ? '' : value;
+  return { row: el('label', { class: 'fld', for: id }, [el('span', { class: 'lab2' }, label), inp]), input: inp };
+}
+function renderServers() {
+  sheetBody.innerHTML = '';
+  sheetBody.appendChild(el('p', { class: 'hint' }, "Haqiqiy SSH ulanish. Bu sahifa serverga bridge (server/ papkasi) orqali ulanadi. Parol hech qayerda saqlanmaydi."));
+  servers.forEach(function (sv) {
+    var del = el('button', { class: 'btn del', 'aria-label': "O'chirish: " + sv.name }, '×');
+    twoTap(del, 'Ishonchmi?', function () { servers = servers.filter(function (x) { return x !== sv; }); saveServers(); renderServers(); });
+    sheetBody.appendChild(el('div', { class: 'item' }, [
+      el('button', { class: 'main', onclick: function () { openSheet('Ulanish: ' + sv.name, function () { renderConnect(sv); }); } }, [el('span', { class: 'n' }, sv.name), el('span', { class: 's' }, sv.user + '@' + sv.host)]),
+      el('button', { class: 'btn del', 'aria-label': 'Tahrirlash', onclick: function () { renderServerForm(sv); } }, '✎'), del]));
+  });
+  if (!servers.length) sheetBody.appendChild(el('p', { class: 'hint' }, "Hali server yo'q."));
+  sheetBody.appendChild(el('div', { class: 'field' }, [el('button', { class: 'btn pri', onclick: function () { renderServerForm(null); } }, "+ Server qo'shish")]));
+}
+function defaultBridge() { return /^https?:$/.test(location.protocol) && !/github\.io$/.test(location.hostname) ? (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host : ''; }
+function renderServerForm(sv) {
+  sheetBody.innerHTML = '';
+  var f = {
+    name: fieldRow('sv_name', 'Nomi', 'text', sv && sv.name, 'masalan: vps'),
+    bridge: fieldRow('sv_bridge', 'Bridge manzili (wss://...)', 'url', sv ? sv.bridge : defaultBridge(), 'wss://bridge.sizning-domen.uz'),
+    token: fieldRow('sv_token', 'Bridge tokeni', 'password', sv && sv.token, '', { autocomplete: 'off' }),
+    host: fieldRow('sv_host', 'Server (host yoki IP)', 'text', sv && sv.host, 'example.com'),
+    port: fieldRow('sv_port', 'Port', 'number', sv && sv.port || 22, '22', { inputmode: 'numeric' }),
+    user: fieldRow('sv_user', 'Foydalanuvchi', 'text', sv && sv.user, 'root')
+  };
+  Object.keys(f).forEach(function (k) { sheetBody.appendChild(f[k].row); });
+  var key = el('input', { id: 'sv_key', type: 'checkbox' }); key.checked = !!(sv && sv.key);
+  sheetBody.appendChild(el('label', { class: 'chk', for: 'sv_key' }, [key, el('span', {}, "Parolsiz: bridge serveridagi SSH kalit bilan")]));
+  sheetBody.appendChild(el('div', { class: 'field' }, [
+    el('button', { class: 'btn pri', onclick: function () {
+      var v = { name: f.name.input.value.trim(), bridge: f.bridge.input.value.trim(), token: f.token.input.value, host: f.host.input.value.trim(), port: +f.port.input.value || 22, user: f.user.input.value.trim(), key: key.checked };
+      if (!v.name || !v.bridge || !v.token || !v.host || !v.user) { toast("Hamma maydonni to'ldiring"); return; }
+      if (!/^wss?:\/\//i.test(v.bridge)) { toast('Bridge manzili ws:// yoki wss:// bilan boshlansin'); return; }
+      if (sv) Object.assign(sv, v); else servers.push(v);
+      saveServers(); renderServers();
+    } }, 'Saqlash'),
+    el('button', { class: 'btn', onclick: renderServers }, 'Orqaga')]));
+}
+function renderConnect(sv) {
+  sheetBody.innerHTML = '';
+  sheetBody.appendChild(el('p', { class: 'hint' }, sv.user + '@' + sv.host + ':' + sv.port + '  ·  ' + sv.bridge));
+  var pw = null;
+  if (!sv.key) { pw = fieldRow('sv_pw', 'Parol', 'password', '', '', { autocomplete: 'current-password' }); sheetBody.appendChild(pw.row); }
+  function go() { var p = pw ? pw.input.value : null; closeSheetKeep(); connectRemote(sv, p); }
+  sheetBody.appendChild(el('div', { class: 'field' }, [el('button', { class: 'btn pri', onclick: go }, 'Ulanish'), el('button', { class: 'btn', onclick: renderServers }, 'Orqaga')]));
+  if (pw) { pw.input.addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); }); setTimeout(function () { pw.input.focus(); }, 50); }
+}
+$('#btnServers').addEventListener('click', function () { openSheet('Serverlar', renderServers); });
+def('ssh', function (c) {
+  var name = c.args.filter(function (a) { return a[0] !== '-'; })[0];
+  if (!name) { openSheet('Serverlar', renderServers); return; }
+  var sv = servers.filter(function (s) { return s.name === name || s.user + '@' + s.host === name; })[0];
+  if (!sv) { c.err("ssh: '" + name + "' nomli server yo'q. Serverlar tugmasi orqali qo'shing.\n"); return 1; }
+  setTimeout(function () { sv.key ? connectRemote(sv, null) : openSheet('Ulanish: ' + sv.name, function () { renderConnect(sv); }); }, 0);
+});
+def('servers', function (c) {
+  if (!servers.length) c.out(C(90, "Hali server yo'q. Tepadagi Serverlar tugmasi orqali qo'shing.\n"));
+  servers.forEach(function (s) { c.out(C('1;36', s.name) + C(90, '  ' + s.user + '@' + s.host + ':' + s.port) + '\n'); });
+});
+
+/* ---------- editor ---------- */
+var ed = $('#editor'), edText = $('#edText'), edPath = null, edClean = '', edArm = false;
+function openEditor(abs) {
+  var n = getNode(abs);
+  if (n && n.t === 'd') return 'Is a directory';
+  var sp = splitParent(abs), pd = getNode(sp.dir);
+  if (!pd || pd.t !== 'd') return 'No such file or directory';
+  edPath = abs; edText.value = n ? n.d : ''; edClean = edText.value; edArm = false;
+  $('#edTitle').textContent = abs; $('#edStat').textContent = n ? 'Ctrl+S — saqlash' : 'Yangi fayl · Ctrl+S — saqlash';
+  ed.hidden = false; edText.focus({ preventScroll: true }); return '';
+}
+function edSave() { var e = fsWrite(edPath, edText.value, false); if (e) { toast(e); return; } edClean = edText.value; edArm = false; $('#edStat').textContent = 'Saqlandi'; toast('Saqlandi'); }
+function edClose() {
+  if (edText.value !== edClean && !edArm) { edArm = true; $('#edStat').textContent = "Saqlanmagan o'zgarishlar! Yopish uchun yana bosing"; return; }
+  ed.hidden = true; edPath = null; cmd.focus({ preventScroll: true });
+}
+$('#edSave').addEventListener('click', edSave);
+$('#edClose').addEventListener('click', edClose);
+edText.addEventListener('input', function () { edArm = false; });
+edText.addEventListener('keydown', function (e) {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); edSave(); }
+  else if (e.key === 'Tab') { e.preventDefault(); edText.setRangeText('  ', edText.selectionStart, edText.selectionEnd, 'end'); }
+  else if (e.key === 'Escape') { e.preventDefault(); edClose(); }
+});
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !sheet.hidden) closeSheet(); });
+
+/* iOS keyboard: keep the app inside the visible area */
+if (window.visualViewport) {
+  var vv = window.visualViewport;
+  var fit = function () {
+    var keyboard = vv.height < window.innerHeight - 80;
+    $('#app').style.setProperty('--vvh', keyboard ? vv.height + 'px' : '100%');
+    if (keyboard) window.scrollTo(0, 0);
+    scrollBottom();
+  };
+  vv.addEventListener('resize', fit); vv.addEventListener('scroll', function () { if (vv.height < window.innerHeight - 80) window.scrollTo(0, 0); });
+}
+
+if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {});
+newSession();
+LS.get(LIVE_KEY, []).forEach(function (e) { var sv = servers.filter(function (x) { return x.name === e.name; })[0]; if (sv) connectRemote(sv, null, { sid: e.sid }); });
+if (!matchMedia('(pointer: coarse)').matches) cmd.focus();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+name: Hunter Hosting CI
+
+on:
+  push:
+    paths: ['hunter-hosting/**', '.github/workflows/hunter-hosting-ci.yml']
+  pull_request:
+    paths: ['hunter-hosting/**', '.github/workflows/hunter-hosting-ci.yml']
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: hunter-hosting
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: hunter_test
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -proot" --health-interval=10s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_mysql, mbstring, curl, intl, openssl
+      - name: Lint
+        run: find app cron bin tests public -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
+      - name: Install (test database)
+        env:
+          HH_DB_HOST: 127.0.0.1
+          HH_DB_NAME: hunter_test
+          HH_DB_USER: root
+          HH_DB_PASS: root
+          HH_ADMIN_EMAIL: admin@example.com
+          HH_ADMIN_PASSWORD: CiAdminPass123
+          HH_APP_URL: http://127.0.0.1:18088
+        run: |
+          mkdir -p storage/logs storage/sessions
+          php bin/install.php --demo
+      - name: Tests
+        env:
+          HH_TESTING: '1'
+        run: php tests/run.php

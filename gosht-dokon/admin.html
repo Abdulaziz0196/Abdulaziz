@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Go'shtBor Admin</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#121216">
+<link rel="icon" href="img/logo.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="style.css">
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="data.js"></script>
+<script>Theme.init("dark")</script>
+<style>
+.brand b{font-size:21px;color:var(--ink)}
+.brand small{font-weight:500;font-size:14px;color:var(--muted)}
+.brand img{width:44px}
+.ava{width:40px;height:40px;flex:none;border-radius:50%;background:linear-gradient(135deg,var(--red),var(--red2));color:#fff;font-weight:800;display:grid;place-items:center;font-size:16px}
+.statbox{margin:6px 16px 0;border-radius:22px;background:linear-gradient(180deg,var(--red) 0,var(--red2) 64px,var(--card) 64px);padding:14px 10px 10px;box-shadow:var(--shadow)}
+.statbox .h{display:flex;justify-content:space-between;align-items:center;color:#fff;font-weight:800;font-size:17px;padding:0 6px 14px}
+.statbox .h span{display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:var(--card2);border-radius:16px;padding:14px 10px;display:flex;align-items:center;gap:10px;min-width:0}
+.stat .c{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;color:#fff;flex:none}
+.stat .c .ico{width:26px;height:26px}
+.stat b{display:block;font-size:20px;font-weight:800;line-height:1.1;white-space:nowrap}
+.stat small{display:block;color:var(--muted);font-size:13.5px}
+.stat i{font-style:normal;font-size:13px;color:var(--green);font-weight:600}
+.stat i.neg{color:var(--red)}
+.qa{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 16px}
+.qa button{border-radius:16px;color:#fff;font-weight:700;font-size:13.5px;padding:14px 6px;display:flex;flex-direction:column;align-items:center;gap:6px;line-height:1.15;box-shadow:var(--shadow)}
+.qa .ico{width:28px;height:28px}
+.ord{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)}
+.ord:last-child{border-bottom:0}
+.ord img{width:62px;height:52px;border-radius:12px;object-fit:cover;flex:none}
+.ord .m{flex:1;min-width:0}
+.ord .m b{display:block;font-size:15px}
+.ord .m small{color:var(--muted);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ord .r{text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:5px;font-weight:700;font-size:14px}
+.ord .r small{color:var(--muted);font-weight:500}
+.cardh{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.cardh h3{font-size:18px}
+.drawer{position:fixed;top:0;left:0;bottom:0;width:min(290px,85%);background:var(--card);z-index:41;transform:translateX(-102%);transition:.25s;padding:20px 12px;display:flex;flex-direction:column;gap:4px}
+.drawer.on{transform:none}
+.drawer button{display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px;font-weight:600;text-align:left}
+.drawer button:hover,.drawer button.on{background:var(--card2);color:var(--red)}
+.login{min-height:100vh;display:grid;place-items:center;padding:16px}
+.login .card{width:100%;max-width:360px;margin:0;text-align:center}
+.login img{width:84px;margin:0 auto 6px}
+.pi{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.pi:last-child{border-bottom:0}
+.pi img{width:54px;height:54px;border-radius:12px;object-fit:cover;flex:none}
+.pi .m{flex:1;min-width:0}
+.pi .m b{display:block;font-size:14.5px}
+.pi .m small{color:var(--muted)}
+.mini{width:36px;height:36px;border-radius:10px;background:var(--card2);display:grid;place-items:center}
+.mini .ico{width:18px;height:18px}
+.bar{height:10px;border-radius:999px;background:var(--card2);overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:var(--red);border-radius:999px}
+.note{font-size:13px;color:var(--muted);background:var(--card2);border-radius:12px;padding:10px 12px;line-height:1.4}
+select.sts{width:auto;padding:5px 8px;font-size:13px;border-radius:9px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.upl{display:flex;gap:12px;align-items:center}
+.upl img{width:104px;height:104px;border-radius:16px;object-fit:cover;flex:none;background:var(--card2)}
+.gal{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}
+.gal img{width:58px;height:58px;border-radius:12px;object-fit:cover;cursor:pointer;flex:none;border:2px solid transparent}
+.gal img:hover{border-color:var(--red)}
+.heroPrev{width:100%;aspect-ratio:16/9;border-radius:16px;object-fit:cover;background:var(--card2)}
+.crow{display:flex;gap:10px;align-items:center}
+.crow img{width:56px;height:56px;border-radius:12px;object-fit:cover;flex:none}
+.crow input{flex:1;min-width:0}
+.crow label{flex:none;cursor:pointer}
+</style>
+</head>
+<body>
+
+<!-- KIRISH -->
+<div class="login" id="login">
+  <form class="card fld" id="loginForm">
+    <img src="img/logo.png" alt="">
+    <h2 style="font-size:22px">Go'shtBor Admin</h2>
+    <div class="note">Kirish uchun PIN-kodni kiriting</div>
+    <input id="pin" type="password" inputmode="numeric" placeholder="PIN-kod" autocomplete="current-password" required>
+    <button class="btn block">Kirish</button>
+  </form>
+</div>
+
+<div class="app" id="app" hidden>
+  <header class="top">
+    <button class="ibtn" id="menuBtn" aria-label="Menyu"></button>
+    <div class="brand"><img src="img/logo.png" alt=""><div><b id="shopName">Go'shtBor</b><small>Admin Panel</small></div></div>
+    <button class="ibtn" id="themeBtn" aria-label="Kunduzgi / tungi rejim"></button>
+    <button class="ibtn" id="bellBtn" aria-label="Yangi buyurtmalar"><span id="bellIco"></span><span class="dot" id="bellDot"></span></button>
+    <button class="ava" id="ava" data-go="settings" aria-label="Profil"></button>
+  </header>
+
+  <!-- DASHBOARD -->
+  <section class="page on" id="p-dash">
+    <div class="statbox">
+      <div class="h">Bugungi statistika <span id="today"></span></div>
+      <div class="stats" id="stats"></div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <div class="cardh"><h3>So'nggi buyurtmalar</h3><button class="link" data-go="orders">Barchasi <span class="arr"></span></button></div>
+      <div id="recent"></div>
+    </div>
+    <div class="qa" id="qa"></div>
+  </section>
+
+  <!-- MAHSULOTLAR -->
+  <section class="page" id="p-products">
+    <div class="sec" style="margin-top:6px"><h2>Mahsulotlar</h2><button class="btn" style="padding:10px 14px" id="addProd">+ Qo'shish</button></div>
+    <div class="card" id="prodList"></div>
+  </section>
+
+  <!-- BUYURTMALAR -->
+  <section class="page" id="p-orders">
+    <h1 class="pg-title">Buyurtmalar</h1>
+    <div class="chips" id="ordChips"></div>
+    <div id="ordList" style="margin-top:12px"></div>
+  </section>
+
+  <!-- MIJOZLAR -->
+  <section class="page" id="p-clients">
+    <h1 class="pg-title">Mijozlar</h1>
+    <div class="card" id="cliList"></div>
+  </section>
+
+  <!-- OMBOR -->
+  <section class="page" id="p-stock">
+    <h1 class="pg-title">Ombor</h1>
+    <div class="card" id="stockList"></div>
+  </section>
+
+  <!-- HISOBOTLAR -->
+  <section class="page" id="p-reports">
+    <h1 class="pg-title">Hisobotlar</h1>
+    <div class="chips" id="repChips"></div>
+    <div id="repBox" style="margin-top:12px"></div>
+  </section>
+
+  <!-- SOZLAMALAR -->
+  <section class="page" id="p-settings">
+    <h1 class="pg-title">Sozlamalar</h1>
+    <form class="card fld" id="setForm">
+      <div class="lbl">Do'kon nomi</div><input name="name">
+      <div class="lbl">Shior</div><input name="slogan">
+      <div class="lbl">Telefon</div><input name="phone" type="tel">
+      <div class="lbl">Telegram username (buyurtmalar shu yerga yuboriladi)</div><input name="telegram" placeholder="masalan: goshtbor_uz">
+      <div class="lbl">Manzil</div><input name="address">
+      <div class="lbl">Ish vaqti</div><input name="hours">
+      <div class="lbl">Admin ismi</div><input name="adminName">
+      <div class="lbl">Yangi PIN-kod (o'zgartirmasangiz bo'sh qoldiring)</div><input name="pin" type="password" inputmode="numeric" autocomplete="new-password">
+      <div class="kv" style="align-items:center"><b>Yetkazib berish (dostavka)</b><button type="button" class="switch" id="delSw" aria-label="Yetkazib berish"></button></div>
+      <div class="two"><div class="fld"><div class="lbl">Dostavka narxi (so'm)</div><input name="deliveryFee" type="number" min="0" step="1000"></div>
+        <div class="fld"><div class="lbl">Har km uchun (so'm)</div><input name="perKm" type="number" min="0" step="500"></div></div>
+      <div class="two"><div class="fld"><div class="lbl">Bepul — shu summadan</div><input name="freeFrom" type="number" min="0" step="10000" placeholder="0 = yo'q"></div>
+        <div class="fld"><div class="lbl">Eng uzoq masofa (km)</div><input name="maxKm" type="number" min="0" step="1" placeholder="0 = cheksiz"></div></div>
+      <div class="kv" style="align-items:center"><b>Tungi rejim</b><button type="button" class="switch" id="themeSw" aria-label="Tungi rejim"></button></div>
+      <button class="btn block">Saqlash</button>
+    </form>
+    <div class="card fld">
+      <h3 style="font-size:17px">Do'kon joylashuvi</h3>
+      <div class="note">Xaritani bosib yoki qizil belgini surib do'koningiz turgan joyni belgilang. Mijozlar shu nuqtaga yo'l topadi, dostavka masofasi ham shu yerdan hisoblanadi.</div>
+      <div class="map tall" id="shopMap"></div>
+      <button type="button" class="btn ghost block" id="shopLoc">📍 Hozir do'kondaman — joylashuvimni olish</button>
+      <button type="button" class="btn block" id="shopSave">Joylashuvni saqlash</button>
+    </div>
+    <div class="card fld" id="mediaCard"></div>
+    <div class="card fld">
+      <div class="lbl">Aksiyadagi mahsulot (bosh sahifada ko'rinadi)</div>
+      <select id="promoSel"></select>
+    </div>
+    <div class="card fld">
+      <a class="btn ghost block" href="index.html" target="_blank" rel="noopener">Do'konni ochish ↗</a>
+      <button class="btn ghost block" id="logout">Chiqish</button>
+      <button class="btn ghost block" id="resetAll" style="color:var(--red)">Barcha ma'lumotlarni tozalash</button>
+      <div class="note">⚠️ Hozircha ma'lumotlar shu qurilma brauzerida saqlanadi. Boshqa telefondan berilgan buyurtmalar bu yerga kelmaydi (ular Telegram orqali keladi). Haqiqiy ishlash uchun keyingi qadam — ma'lumotlar bazasini ulash.</div>
+    </div>
+  </section>
+</div>
+
+<nav class="nav" id="nav" hidden>
+  <button data-go="dash" class="on"><span data-i="home"></span>Dashboard</button>
+  <button data-go="products"><span data-i="box"></span>Mahsulotlar</button>
+  <button data-go="orders"><span data-i="cart"></span>Buyurtmalar<span class="dot" id="navDot"></span></button>
+  <button data-go="clients"><span data-i="users"></span>Mijozlar</button>
+  <button data-go="settings"><span data-i="user"></span>Profil</button>
+</nav>
+
+<div class="ov" id="ov"></div>
+<aside class="drawer" id="drawer"></aside>
+<div class="sheet" id="sheet"></div>
+
+<script>
+let D = DB.get();
+const P = id => D.products.find(p => p.id == id);
+const catName = id => (D.cats.find(c => c.id === id) || {}).name || id;
+const save = () => { if (DB.set(D)) renderAll(); else D = DB.get(); };
+let ordFilter = "all", repRange = "today";
+
+/* --- kirish (oddiy PIN; haqiqiy himoya emas — server ulanganda almashtiriladi) --- */
+function enter() { $("#login").hidden = true; $("#app").hidden = false; $("#nav").hidden = false; renderAll(); }
+try { if (sessionStorage.getItem("goshtbor_admin") === "1") enter(); } catch (e) {}
+$("#loginForm").onsubmit = e => {
+  e.preventDefault();
+  if ($("#pin").value === DB.get().shop.pin) { try { sessionStorage.setItem("goshtbor_admin", "1"); } catch (e) {} enter(); }
+  else { toast("PIN noto'g'ri"); $("#pin").value = ""; }
+};
+
+/* --- ikonlar --- */
+$("#menuBtn").innerHTML = ico("menu"); $("#bellIco").innerHTML = ico("bell");
+$$(".arr").forEach(e => e.innerHTML = ico("arrow").replace('class="ico ', 'style="width:18px;height:18px" class="ico '));
+$$("[data-i]").forEach(e => e.innerHTML = ico(e.dataset.i));
+function paintTheme() { $("#themeBtn").innerHTML = ico(Theme.isDark() ? "sun" : "moon"); $("#themeSw").classList.toggle("on", Theme.isDark()); }
+$("#themeBtn").onclick = $("#themeSw").onclick = () => { Theme.toggle(); paintTheme(); };
+
+/* --- navigatsiya --- */
+const MENU = [["dash", "home", "Dashboard"], ["products", "box", "Mahsulotlar"], ["orders", "cart", "Buyurtmalar"], ["clients", "users", "Mijozlar"], ["stock", "store", "Ombor"], ["reports", "chart", "Hisobotlar"], ["settings", "gear", "Sozlamalar"]];
+function go(p) {
+  $$(".page").forEach(s => s.classList.toggle("on", s.id === "p-" + p));
+  $$("#nav button").forEach(b => b.classList.toggle("on", b.dataset.go === p));
+  $$("#drawer button[data-go]").forEach(b => b.classList.toggle("on", b.dataset.go === p));
+  closeAll(); scrollTo({ top: 0 });
+  if (p === "settings") initShopMap();
+}
+document.addEventListener("click", e => {
+  const g = e.target.closest("[data-go]"); if (g) { if (g.dataset.f) ordFilter = g.dataset.f, renderOrders(); go(g.dataset.go); }
+});
+$("#drawer").innerHTML = `<div class="brand" style="padding:0 8px 14px;flex:none"><img src="img/logo.png" alt=""><div><b style="font-size:21px">Go'shtBor</b><small>Admin Panel</small></div></div>`
+  + MENU.map(([id, i, t]) => `<button data-go="${id}">${ico(i)}${t}</button>`).join("");
+$("#menuBtn").onclick = () => { $("#drawer").classList.add("on"); $("#ov").classList.add("on"); };
+function closeAll() { $("#drawer").classList.remove("on"); $("#sheet").classList.remove("on"); $("#ov").classList.remove("on"); }
+$("#ov").onclick = closeAll;
+function openSheet(h) { $("#sheet").innerHTML = h; $("#sheet").classList.add("on"); $("#ov").classList.add("on"); const x = $("#shX"); if (x) x.onclick = closeAll; }
+$("#bellBtn").onclick = () => { ordFilter = "yangi"; renderOrders(); go("orders"); };
+
+/* --- hisob-kitob --- */
+const valid = o => o.status !== "bekor";
+const kgOf = o => o.items.reduce((s, i) => s + i.qty, 0);
+function dayStats(day) {
+  const os = D.orders.filter(o => sameDay(o.at, day));
+  return { n: os.length, sum: os.filter(valid).reduce((s, o) => s + o.total, 0), kg: os.filter(valid).reduce((s, o) => s + kgOf(o), 0) };
+}
+const pct = (a, b) => b ? `<i class="${a < b ? "neg" : ""}">(${a >= b ? "+" : ""}${Math.round((a - b) / b * 100)}%)</i>` : "";
+const clients = () => {
+  const m = {};
+  D.orders.forEach(o => { const k = o.phone.replace(/\D/g, ""); const c = m[k] || (m[k] = { name: o.name, phone: o.phone, n: 0, sum: 0, last: 0 });
+    c.n++; if (valid(o)) c.sum += o.total; if (o.at > c.last) { c.last = o.at; c.name = o.name; } });
+  return Object.values(m).sort((a, b) => b.last - a.last);
+};
+
+/* --- dashboard --- */
+function renderDash() {
+  const t = dayStats(Date.now()), y = dayStats(Date.now() - 864e5);
+  $("#today").innerHTML = new Date().toLocaleDateString("ru-RU") + " " + ico("cal").replace('class="ico ', 'style="width:20px;height:20px" class="ico ');
+  const cl = clients(), newCl = cl.filter(c => sameDay(D.orders.filter(o => o.phone.replace(/\D/g, "") === c.phone.replace(/\D/g, "")).at(-1).at, Date.now())).length;
+  $("#stats").innerHTML = [
+    ["cart", "var(--red)", t.n, "Buyurtmalar", pct(t.n, y.n)],
+    ["money", "var(--green)", Math.round(t.sum).toLocaleString("ru-RU").replace(/ /g, " "), "So'm", pct(t.sum, y.sum)],
+    ["users", "var(--blue)", cl.length, "Mijozlar", newCl ? `<i>(+${newCl} bugun)</i>` : ""],
+    ["box", "var(--orange)", kg(t.kg), "Sotilgan go'sht", ""]
+  ].map(([i, c, v, l, d]) => `<div class="stat"><div class="c" style="background:${c}">${ico(i)}</div><div style="min-width:0"><b>${v}</b><small>${l}</small>${d}</div></div>`).join("");
+  const r = D.orders.slice(0, 3);
+  $("#recent").innerHTML = r.length ? r.map(ordRow).join("") : `<div class="empty">${ico("bag")}Hali buyurtma yo'q.<br>Do'kondan birinchi buyurtma tushganda shu yerda ko'rinadi.</div>`;
+  $("#qa").innerHTML = [
+    ["plus", "var(--red)", "Mahsulot<br>qo'shish", "addp"], ["cart", "var(--purple)", "Buyurtmalar", "orders"], ["users", "var(--blue)", "Mijozlar", "clients"],
+    ["store", "var(--green)", "Ombor", "stock"], ["chart", "var(--orange)", "Hisobotlar", "reports"], ["gear", "var(--gray)", "Sozlamalar", "settings"]
+  ].map(([i, c, t, g]) => `<button style="background:${c}" ${g === "addp" ? 'id="qaAdd"' : `data-go="${g}"`}>${ico(i)}<span>${t}</span></button>`).join("");
+  $("#qaAdd").onclick = () => editProd();
+}
+function ordRow(o) {
+  const first = o.items[0] || {};
+  return `<div class="ord" data-o="${o.id}" role="button" tabindex="0"><img src="${esc(first.img)}" alt="">
+    <div class="m"><b>#${o.id}</b><small>${esc(first.name)}${first.cut ? " · " + esc(first.cut) : ""} (${kg(first.qty)})${o.items.length > 1 ? " +" + (o.items.length - 1) : ""}</small><small>${esc(o.name)}</small></div>
+    <div class="r">${som(o.total)}<span class="st ${o.status}">${STATUSES[o.status]}</span><small>${hhmm(o.at)}</small></div></div>`;
+}
+document.addEventListener("click", e => { const r = e.target.closest("[data-o]"); if (r) showOrder(+r.dataset.o); });
+
+/* --- buyurtma tafsiloti --- */
+function showOrder(id) {
+  const o = D.orders.find(x => x.id === id); if (!o) return;
+  openSheet(`<h3>Buyurtma #${o.id} <button id="shX">${ico("x")}</button></h3>
+    ${o.items.map(i => `<div class="pi"><img src="${esc(i.img)}" alt=""><div class="m"><b>${esc(i.name)}</b>${i.cut ? `<span class="cutl">${esc(i.cut)}</span><br>` : ""}<small>${kg(i.qty)} × ${som(i.price)}</small></div><b>${som(i.qty * i.price)}</b></div>`).join("")}
+    ${o.fee !== undefined && o.type === "delivery" ? `<div class="sumrow" style="margin-top:8px"><span>Mahsulotlar</span><b>${som(o.sum)}</b></div><div class="sumrow"><span>Yetkazib berish</span><b>${o.fee ? som(o.fee) : "Bepul"}</b></div>` : ""}
+    <div class="sum" style="margin-top:10px"><span>Jami</span><span>${som(o.total)}</span></div>
+    <div class="kv"><span>Mijoz</span><b>${esc(o.name)}</b></div>
+    <div class="kv"><span>Telefon</span><a href="tel:${esc(o.phone)}" style="color:var(--red);font-weight:700">${esc(o.phone)}</a></div>
+    <div class="kv"><span>Usul</span><b>${o.type === "delivery" ? "🚚 Yetkazib berish" : "🛍️ Olib ketish"}</b></div>
+    ${o.address ? `<div class="kv"><span>Manzil</span><b style="text-align:right">${esc(o.address)}${o.flat ? ", " + esc(o.flat) : ""}${o.landmark ? `<br><small style="color:var(--muted)">Mo'ljal: ${esc(o.landmark)}</small>` : ""}</b></div>` : ""}
+    ${o.pos ? `<div class="map small" id="ordMap" style="margin:8px 0"></div>
+      <div class="navbtns"><a class="y" href="${MapKit.yandex(o.pos[0], o.pos[1])}" target="_blank" rel="noopener">${ico("nav")} Yandex</a>
+      <a href="${MapKit.google(o.pos[0], o.pos[1])}" target="_blank" rel="noopener">${ico("nav")} Google Maps</a></div>` : ""}
+    <div class="kv"><span>Qachon</span><b>${esc(o.when || "Imkon qadar tez")}</b></div>
+    <div class="kv"><span>To'lov</span><b>${PAYMENTS[o.pay] || "Naqd pul"}</b></div>
+    <div class="kv"><span>Izoh</span><b>${esc(o.note || "—")}</b></div>
+    <div class="kv"><span>Vaqt</span><b>${dmy(o.at)} ${hhmm(o.at)}</b></div>
+    <div class="lbl" style="margin:12px 0 8px">Holatini o'zgartirish</div>
+    <div class="chips" style="padding:0;flex-wrap:wrap">${Object.entries(STATUSES).map(([k, v]) => `<button class="chip ${o.status === k ? "on" : ""}" data-s="${k}">${v}</button>`).join("")}</div>`);
+  $$("#sheet [data-s]").forEach(b => b.onclick = () => setStatus(o.id, b.dataset.s));
+  if (o.pos) setTimeout(() => { const m = MapKit.make($("#ordMap"), o.pos[0], o.pos[1], { z: 16 });
+    if (m) { L.marker(o.pos, { icon: MapKit.icon("home") }).addTo(m); L.marker([D.shop.lat, D.shop.lng], { icon: MapKit.icon("shop") }).addTo(m);
+      m.fitBounds([o.pos, [D.shop.lat, D.shop.lng]], { padding: [40, 40], maxZoom: 16 }); } }, 260);
+}
+function setStatus(id, s) {
+  D = DB.get(); const o = D.orders.find(x => x.id === id); if (!o || o.status === s) return;
+  // bekor qilinsa — go'sht omborga qaytadi; bekordan qaytarilsa — yana ayiriladi
+  if (s === "bekor") o.items.forEach(i => { const p = P(i.pid); if (p) p.stock = Math.round((p.stock + i.qty) * 10) / 10; });
+  if (o.status === "bekor") o.items.forEach(i => { const p = P(i.pid); if (p) p.stock = Math.round((p.stock - i.qty) * 10) / 10; });
+  o.status = s; save(); showOrder(id); toast("Holat: " + STATUSES[s]);
+}
+
+/* --- buyurtmalar ro'yxati --- */
+function renderOrders() {
+  const cnt = k => D.orders.filter(o => k === "all" || o.status === k).length;
+  $("#ordChips").innerHTML = [["all", "Hammasi"], ...Object.entries(STATUSES)].map(([k, v]) => `<button class="chip ${ordFilter === k ? "on" : ""}" data-f2="${k}">${v} (${cnt(k)})</button>`).join("");
+  $$("[data-f2]").forEach(b => b.onclick = () => { ordFilter = b.dataset.f2; renderOrders(); });
+  const l = D.orders.filter(o => ordFilter === "all" || o.status === ordFilter);
+  $("#ordList").innerHTML = l.length ? `<div class="card">${l.map(ordRow).join("")}</div>` : `<div class="empty">${ico("bag")}Buyurtma yo'q</div>`;
+}
+
+/* --- mahsulotlar --- */
+function renderProducts() {
+  $("#prodList").innerHTML = D.products.length ? D.products.map(p => `<div class="pi" style="${p.active ? "" : "opacity:.5"}"><img src="${esc(p.img)}" alt="">
+    <div class="m"><b>${esc(p.name)}</b><small>${esc(catName(p.cat))} · ${som(p.price)}/kg${p.old > p.price ? ` · <s>${som(p.old)}</s>` : ""} · ${kg(p.stock)}${p.active ? "" : " · yashirin"}</small></div>
+    <button class="mini" data-ep="${p.id}" aria-label="Tahrirlash">${ico("edit")}</button></div>`).join("") : `<div class="empty">${ico("box")}Mahsulot yo'q</div>`;
+  $$("[data-ep]").forEach(b => b.onclick = () => editProd(+b.dataset.ep));
+}
+$("#addProd").onclick = () => editProd();
+function editProd(id) {
+  const p = id ? P(id) : { cat: D.cats[0].id, name: "", price: "", old: "", stock: "", desc: "", img: "img/hero.jpg", active: true, cuts: ["Butun", "Bo'laklab"] };
+  const imgs = ["img/hero.jpg", "img/t1.jpg", "img/t2.jpg", "img/t3.jpg", "img/qiyma.jpg", "img/suyak.svg", "img/mol.jpg", "img/qoy.jpg", "img/tovuq.jpg"];
+  openSheet(`<h3>${id ? "Mahsulotni tahrirlash" : "Yangi mahsulot"} <button id="shX">${ico("x")}</button></h3>
+    <form class="fld" id="pf">
+      <div class="lbl">Nomi</div><input name="name" required value="${esc(p.name)}" placeholder="Masalan: Mol go'shti (son)">
+      <div class="lbl">Kategoriya</div><select name="cat">${D.cats.map(c => `<option value="${c.id}" ${c.id === p.cat ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
+      <div class="two"><div class="fld"><div class="lbl">Narx (1 kg, so'm)</div><input name="price" type="number" min="0" step="500" required value="${p.price}"></div>
+      <div class="fld"><div class="lbl">Eski narx (aksiya)</div><input name="old" type="number" min="0" step="500" value="${p.old || ""}" placeholder="ixtiyoriy"></div></div>
+      <div class="lbl">Omborda (kg)</div><input name="stock" type="number" min="0" step="0.5" required value="${p.stock}">
+      <div class="lbl">Qisqa tavsif</div><input name="desc" value="${esc(p.desc)}">
+      <div class="lbl">Kesish turlari (vergul bilan; bo'sh qoldirsangiz — so'ralmaydi)</div><input name="cuts" value="${esc((p.cuts || []).join(", "))}" placeholder="Butun, Bo'laklab, Qiyma qilib">
+      <div class="lbl">Rasm</div>
+      <div class="upl"><img id="pImg" src="${esc(p.img)}" alt="">
+        <div class="fld" style="flex:1"><label class="btn block">${ico("camera")} Rasm yuklash<input type="file" accept="image/*" id="pFile" hidden></label>
+        <small style="color:var(--muted)">Telefon kamerasi yoki galereyadan</small></div></div>
+      <input type="hidden" name="img" value="${esc(p.img)}">
+      <div class="lbl">yoki tayyor rasmlardan</div>
+      <div class="gal">${imgs.map(u => `<img src="${u}" data-img="${u}" alt="">`).join("")}</div>
+      <div class="kv" style="align-items:center"><b>Do'konda ko'rinsin</b><button type="button" class="switch ${p.active ? "on" : ""}" id="actSw" aria-label="Ko'rinish"></button></div>
+      <button class="btn block">Saqlash</button>
+      ${id ? `<button type="button" class="btn ghost block" id="delP" style="color:var(--red)">${ico("trash")} O'chirish</button>` : ""}
+    </form>`);
+  $$("[data-img]").forEach(i => i.onclick = () => { $("#pf").img.value = i.dataset.img; $("#pImg").src = i.dataset.img; });
+  $("#pFile").onchange = async e => { try { const d = await pickImage(e.target.files[0]); $("#pf").img.value = d; $("#pImg").src = d; toast("Rasm tayyor — Saqlash'ni bosing"); } catch (err) { toast(err.message); } };
+  $("#actSw").onclick = e => e.currentTarget.classList.toggle("on");
+  $("#pf").onsubmit = e => {
+    e.preventDefault(); const f = new FormData(e.target);
+    const v = { name: f.get("name").trim(), cat: f.get("cat"), price: +f.get("price"), old: +f.get("old") || 0, stock: +f.get("stock"), desc: f.get("desc").trim(), cuts: f.get("cuts").split(",").map(x => x.trim()).filter(Boolean), img: f.get("img").trim() || "img/hero.jpg", active: $("#actSw").classList.contains("on") };
+    D = DB.get();
+    if (id) Object.assign(P(id), v); else D.products.push({ id: Math.max(0, ...D.products.map(x => x.id)) + 1, ...v });
+    save(); closeAll(); toast("Saqlandi ✅");
+  };
+  if (id) $("#delP").onclick = () => { if (confirm("Mahsulot o'chirilsinmi?")) { D = DB.get(); D.products = D.products.filter(x => x.id !== id); save(); closeAll(); toast("O'chirildi"); } };
+}
+
+/* --- mijozlar --- */
+function renderClients() {
+  const cl = clients();
+  $("#cliList").innerHTML = cl.length ? cl.map(c => `<div class="pi"><div class="ava" style="flex:none">${esc((c.name || "?")[0].toUpperCase())}</div>
+    <div class="m"><b>${esc(c.name)}</b><small>${c.n} ta buyurtma · ${som(c.sum)}</small></div>
+    <a class="mini" href="tel:${esc(c.phone)}" aria-label="Qo'ng'iroq">${ico("phone")}</a></div>`).join("") : `<div class="empty">${ico("users")}Mijozlar buyurtma berganda shu yerda paydo bo'ladi</div>`;
+}
+
+/* --- ombor --- */
+function renderStock() {
+  const max = Math.max(1, ...D.products.map(p => p.stock));
+  $("#stockList").innerHTML = D.products.map(p => `<div class="pi"><img src="${esc(p.img)}" alt=""><div class="m"><b>${esc(p.name)}</b>
+    <small style="color:${p.stock <= 5 ? "var(--red)" : "var(--muted)"}">${p.stock <= 0 ? "Tugagan" : p.stock <= 5 ? "Kam qoldi: " + kg(p.stock) : kg(p.stock)}</small>
+    <div class="bar"><i style="width:${Math.min(100, p.stock / max * 100)}%"></i></div></div>
+    <div class="qty"><button data-st="${p.id}" data-d="-1">−</button><button data-st="${p.id}" data-d="5">+5</button></div></div>`).join("");
+  $$("[data-st]").forEach(b => b.onclick = () => { D = DB.get(); const p = P(b.dataset.st); p.stock = Math.max(0, Math.round((p.stock + +b.dataset.d) * 10) / 10); save(); });
+}
+
+/* --- hisobotlar --- */
+function renderReports() {
+  const R = { today: ["Bugun", 1], week: ["7 kun", 7], month: ["30 kun", 30], all: ["Hammasi", 1e5] };
+  $("#repChips").innerHTML = Object.entries(R).map(([k, [t]]) => `<button class="chip ${repRange === k ? "on" : ""}" data-r="${k}">${t}</button>`).join("");
+  $$("[data-r]").forEach(b => b.onclick = () => { repRange = b.dataset.r; renderReports(); });
+  const from = new Date(); from.setHours(0, 0, 0, 0); from.setDate(from.getDate() - (R[repRange][1] - 1));
+  const os = D.orders.filter(o => o.at >= from && valid(o));
+  const sum = os.reduce((s, o) => s + o.total, 0), kgs = os.reduce((s, o) => s + kgOf(o), 0);
+  const by = {}; os.forEach(o => o.items.forEach(i => { const b = by[i.name] || (by[i.name] = { kg: 0, sum: 0 }); b.kg += i.qty; b.sum += i.qty * i.price; }));
+  const top = Object.entries(by).sort((a, b) => b[1].sum - a[1].sum), mx = top.length ? top[0][1].sum : 1;
+  $("#repBox").innerHTML = `<div class="stats" style="margin:0 16px 12px">
+      <div class="stat"><div class="c" style="background:var(--green)">${ico("money")}</div><div><b>${som(sum).replace(" so'm", "")}</b><small>So'm tushum</small></div></div>
+      <div class="stat"><div class="c" style="background:var(--red)">${ico("cart")}</div><div><b>${os.length}</b><small>Buyurtma</small></div></div>
+      <div class="stat"><div class="c" style="background:var(--orange)">${ico("box")}</div><div><b>${kg(kgs)}</b><small>Sotilgan</small></div></div>
+      <div class="stat"><div class="c" style="background:var(--blue)">${ico("chart")}</div><div><b>${os.length ? som(sum / os.length).replace(" so'm", "") : 0}</b><small>O'rtacha chek</small></div></div></div>
+    <div class="card"><h3 style="font-size:17px;margin-bottom:6px">Eng ko'p sotilgan</h3>${top.length ? top.map(([n, v]) => `<div style="padding:8px 0">
+      <div style="display:flex;justify-content:space-between;font-size:14px"><b>${esc(n)}</b><span>${kg(v.kg)} · ${som(v.sum)}</span></div><div class="bar"><i style="width:${v.sum / mx * 100}%"></i></div></div>`).join("")
+      : `<div class="empty">${ico("chart")}Bu davrda sotuv yo'q</div>`}</div>`;
+}
+
+/* --- rasmlar: bosh sahifa va kategoriyalar --- */
+function renderMedia() {
+  $("#mediaCard").innerHTML = `<h3 style="font-size:17px">Rasmlar</h3>
+    <div class="lbl">Bosh sahifadagi katta rasm</div>
+    <img class="heroPrev" src="${esc(D.shop.heroImg)}" alt="">
+    <label class="btn ghost block">${ico("camera")} Rasmni almashtirish<input type="file" accept="image/*" id="heroFile" hidden></label>
+    <div class="lbl" style="margin-top:6px">Kategoriyalar</div>
+    ${D.cats.map(c => `<div class="crow"><img src="${esc(c.img)}" alt=""><input data-cn="${c.id}" value="${esc(c.name)}">
+      <label class="mini" aria-label="Rasm yuklash">${ico("camera")}<input type="file" accept="image/*" data-cf="${c.id}" hidden></label>
+      ${D.products.some(p => p.cat === c.id) ? "" : `<button class="mini" data-cd="${c.id}" aria-label="O'chirish">${ico("trash")}</button>`}</div>`).join("")}
+    <button class="btn ghost block" id="addCat">+ Kategoriya qo'shish</button>
+    <div class="note">📸 Maslahat: go'shtni kunduzi, yorug' joyda, yaqindan suratga oling — sayt rasmni o'zi kichraytirib, tiniq holda saqlaydi.</div>`;
+  $("#heroFile").onchange = async e => { try { const d = await pickImage(e.target.files[0], 1400); D = DB.get(); D.shop.heroImg = d; save(); toast("Rasm yangilandi ✅"); } catch (err) { toast(err.message); } };
+  $$("[data-cf]").forEach(i => i.onchange = async e => { try { const d = await pickImage(e.target.files[0], 700); D = DB.get(); D.cats.find(c => c.id === i.dataset.cf).img = d; save(); toast("Rasm yangilandi ✅"); } catch (err) { toast(err.message); } });
+  $$("[data-cn]").forEach(i => i.onchange = () => { const v = i.value.trim(); if (!v) return; D = DB.get(); D.cats.find(c => c.id === i.dataset.cn).name = v; save(); toast("Saqlandi ✅"); });
+  $$("[data-cd]").forEach(b => b.onclick = () => { if (confirm("Kategoriya o'chirilsinmi?")) { D = DB.get(); D.cats = D.cats.filter(c => c.id !== b.dataset.cd); save(); } });
+  $("#addCat").onclick = () => { const n = prompt("Yangi kategoriya nomi (masalan: Ot go'shti)"); if (!n || !n.trim()) return; D = DB.get(); D.cats.push({ id: "c" + Date.now(), name: n.trim(), img: "img/hero.jpg" }); save(); toast("Qo'shildi ✅"); };
+}
+
+/* --- do'kon joylashuvi xaritada --- */
+let shopMapObj = null, shopMarker = null, shopPos = null;
+function initShopMap() {
+  if (shopMapObj) { setTimeout(() => shopMapObj.invalidateSize(), 200); return; }
+  const s = D.shop; shopPos = [s.lat, s.lng];
+  shopMapObj = MapKit.make($("#shopMap"), s.lat, s.lng, { z: 16 });
+  if (!shopMapObj) return;
+  shopMarker = L.marker(shopPos, { icon: MapKit.icon("shop"), draggable: true }).addTo(shopMapObj);
+  shopMarker.on("dragend", () => { const ll = shopMarker.getLatLng(); shopPos = [ll.lat, ll.lng]; });
+  shopMapObj.on("click", e => { shopPos = [e.latlng.lat, e.latlng.lng]; shopMarker.setLatLng(shopPos); });
+}
+$("#shopLoc").onclick = async () => {
+  try { const pos = await MapKit.locate(); initShopMap(); shopPos = pos; if (shopMapObj) { shopMarker.setLatLng(pos); shopMapObj.setView(pos, 17); } toast("Joylashuv olindi — Saqlash'ni bosing"); }
+  catch (e) { toast(e.message); }
+};
+$("#shopSave").onclick = async () => {
+  if (!shopPos) return;
+  D = DB.get(); D.shop.lat = +shopPos[0].toFixed(6); D.shop.lng = +shopPos[1].toFixed(6);
+  if (/Sozlamalar'da yozing/.test(D.shop.address)) { const a = await MapKit.address(D.shop.lat, D.shop.lng); if (a) D.shop.address = a; }
+  save(); toast("Do'kon joylashuvi saqlandi ✅");
+};
+
+/* --- sozlamalar --- */
+function renderSettings() {
+  const f = $("#setForm"), s = D.shop;
+  ["name", "slogan", "phone", "telegram", "address", "hours", "adminName", "deliveryFee", "perKm", "freeFrom", "maxKm"].forEach(k => { if (document.activeElement !== f[k]) f[k].value = s[k] ?? ""; });
+  $("#delSw").classList.toggle("on", !!s.delivery);
+  $("#promoSel").innerHTML = D.products.map(p => `<option value="${p.id}" ${p.id == D.promo.pid ? "selected" : ""}>${esc(p.name)}</option>`).join("");
+}
+$("#delSw").onclick = e => e.currentTarget.classList.toggle("on");
+$("#setForm").onsubmit = e => {
+  e.preventDefault(); const f = new FormData(e.target); D = DB.get();
+  ["name", "slogan", "phone", "address", "hours", "adminName"].forEach(k => D.shop[k] = f.get(k).trim());
+  D.shop.telegram = f.get("telegram").trim().replace(/^@/, "").replace(/^https?:\/\/t\.me\//, "");
+  if (f.get("pin").trim()) { if (f.get("pin").trim().length < 4) { toast("PIN kamida 4 ta raqam bo'lsin"); return; } D.shop.pin = f.get("pin").trim(); }
+  D.shop.delivery = $("#delSw").classList.contains("on");
+  ["deliveryFee", "perKm", "freeFrom", "maxKm"].forEach(k => D.shop[k] = Math.max(0, +f.get(k) || 0));
+  e.target.pin.value = ""; save(); toast("Saqlandi ✅");
+};
+$("#promoSel").onchange = e => { D = DB.get(); D.promo.pid = +e.target.value; save(); toast("Aksiya yangilandi"); };
+$("#logout").onclick = () => { try { sessionStorage.removeItem("goshtbor_admin"); } catch (e) {} location.reload(); };
+$("#resetAll").onclick = () => { if (confirm("Barcha mahsulot, buyurtma va sozlamalar boshlang'ich holatga qaytadi. Davom etilsinmi?")) { DB.reset(); try { sessionStorage.removeItem("goshtbor_admin"); } catch (e) {} location.reload(); } };
+
+function renderAll() {
+  D = DB.get();
+  $("#shopName").textContent = D.shop.name;
+  $("#ava").textContent = (D.shop.adminName || "A")[0].toUpperCase();
+  const n = D.orders.filter(o => o.status === "yangi").length;
+  $("#bellDot").textContent = n || ""; $("#navDot").textContent = n || "";
+  renderDash(); renderOrders(); renderProducts(); renderClients(); renderStock(); renderReports(); renderSettings(); renderMedia(); paintTheme();
+}
+/* do'kondan yangi buyurtma tushsa (shu qurilmada boshqa oynada) — avtomatik yangilanadi */
+addEventListener("storage", e => { if (e.key === DB.KEY && !$("#app").hidden) { const before = D.orders.length; renderAll(); if (D.orders.length > before) toast("🔔 Yangi buyurtma!"); } });
+paintTheme();
+</script>
+</body>
+</html>
