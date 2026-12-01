@@ -339,7 +339,7 @@ function activate(S) {
 function closeSession(S) {
   if (sessions.length < 2) return;
   var i = sessions.indexOf(S); sessions.splice(i, 1); S.el.remove();
-  if (S.remote) { try { S.remote.ws && S.remote.ws.close(); S.remote.term && S.remote.term.dispose(); } catch (e) {} S.rel.remove(); }
+  if (S.remote) { closeRemote(S); liveSave(); }
   if (cur === S) { cur = null; activate(sessions[Math.max(0, i - 1)]); } else renderTabs();
 }
 function renderTabs() {
@@ -347,7 +347,11 @@ function renderTabs() {
   sessions.forEach(function (S) {
     var on = S === cur;
     var b = el('button', { class: 'tab' + (on ? ' on' : ''), role: 'tab', 'aria-selected': on ? 'true' : 'false', onclick: function () { activate(S); cmd.focus({ preventScroll: true }); } }, S.remote ? (S.remote.state === 'ready' ? '● ' : S.remote.state === 'connecting' ? '◌ ' : '○ ') + S.remote.name : 'sh ' + S.id);
-    if (sessions.length > 1) b.appendChild(el('span', { class: 'x', 'aria-label': 'Sessiyani yopish', onclick: function (ev) { ev.stopPropagation(); closeSession(S); } }, '×'));
+    if (sessions.length > 1) b.appendChild(el('span', { class: 'x', 'aria-label': 'Sessiyani yopish', onclick: function (ev) {
+      ev.stopPropagation();
+      if (S.remote && S.remote.sid && !S._arm) { S._arm = true; toast("Sessiya serverda yopiladi. Tasdiqlash uchun × ni yana bosing"); setTimeout(function () { S._arm = false; }, 3000); return; }
+      closeSession(S);
+    } }, '×'));
     t.appendChild(b);
     if (on) requestAnimationFrame(function () { b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
   });
@@ -1001,10 +1005,13 @@ $('#btnNew').addEventListener('click', function () { newSession(); cmd.focus({ p
 /* ---------- paste & long-press menu ---------- */
 function insertPaste(t) {
   var S = cur;
-  if (S.remote) { S.remote.term.paste(t); S.remote.term.focus(); return; }
-  var one = t.replace(/\r?\n+$/, '').replace(/\r?\n/g, '; ');
-  insertText(one); cmd.focus({ preventScroll: true });
-  if (/\n/.test(t.replace(/\n+$/, ''))) toast("Ko'p qatorli matn bir qatorga birlashtirildi");
+  if (S.remote) {
+    if (!S.remote.ready) { toast('Ulanish tiklanmoqda — matn yuborilmadi, biroz kutib qayta joylang'); return; }
+    S.remote.term.paste(t); S.remote.term.focus(); toast(t.length + ' belgi joylandi'); return;
+  }
+  var multi = /\n/.test(t.replace(/\r?\n+$/, ''));
+  insertText(t.replace(/\\\r?\n/g, ' ').replace(/\r?\n+$/, '').replace(/\r?\n/g, '; ')); cmd.focus({ preventScroll: true });
+  if (multi) toast("Ko'p qatorli matn: qatorlar ';' bilan birlashtirildi");
 }
 function openPasteSheet() {
   openSheet('Joylash', function () {
@@ -1077,48 +1084,107 @@ function refreshRemoteLook() {
   sessions.forEach(function (S) { if (S.remote) { S.remote.term.options.theme = xtermTheme(); S.remote.term.options.fontSize = Math.max(11, fontPx - 1); try { S.remote.fit.fit(); } catch (e) {} } });
 }
 var enc = new TextEncoder();
-function remoteSend(R, str) { if (R.ws.readyState === 1 && R.ready) R.ws.send(enc.encode(str)); }
+var LIVE_KEY = 'qobiq.live';
+function liveSave() {
+  var arr = [];
+  sessions.forEach(function (S) { if (S.remote && S.remote.sid && !S.remote.fatal) arr.push({ name: S.remote.p.name, sid: S.remote.sid }); });
+  LS.set(LIVE_KEY, arr);
+}
+var wake = null;
+async function keepAwake() {
+  try { if (navigator.wakeLock && !wake && document.visibilityState === 'visible') { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', function () { wake = null; }); } } catch (e) {}
+}
+var lastWarn = 0;
+function remoteSend(R, str) {
+  if (!R.ws || R.ws.readyState !== 1 || !R.ready) { if (Date.now() - lastWarn > 2500) { lastWarn = Date.now(); toast(R.fatal ? 'Sessiya tugagan' : 'Ulanish tiklanmoqda — yozganingiz yuborilmadi'); } return false; }
+  var bytes = enc.encode(str);
+  for (var i = 0; i < bytes.length; i += 8192) R.ws.send(bytes.subarray(i, i + 8192));
+  return true;
+}
 function newRemoteSession(p) {
-  var S = { id: ++sidCounter, cwd: HOME, env: {}, hist: [], hi: -1, draft: '', busy: false, el: document.createElement('div'), rel: el('div', { class: 'rem' }), remote: { name: p.name, state: 'connecting' } };
+  var S = { id: ++sidCounter, cwd: HOME, env: {}, hist: [], hi: -1, draft: '', busy: false, el: document.createElement('div'), rel: el('div', { class: 'rem' }), remote: { name: p.name, state: 'connecting', p: p, rx: 0, sid: null, retry: 0, fatal: false, byUser: false } };
   $('#remotes').appendChild(S.rel); sessions.push(S); activate(S); return S;
 }
-function connectRemote(p, password) {
+function connectRemote(p, password, resume) {
   if (typeof Terminal === 'undefined' || typeof FitAddon === 'undefined') { toast('Terminal kutubxonasi yuklanmadi'); return; }
   var url = (p.bridge || '').trim();
   if (!/^wss?:\/\//i.test(url)) { toast('Bridge manzili ws:// yoki wss:// bilan boshlanishi kerak'); return; }
   if (location.protocol === 'https:' && /^ws:\/\//i.test(url) && !/^ws:\/\/(localhost|127\.0\.0\.1|\[::1\])/i.test(url)) { toast('HTTPS sahifada faqat wss:// ishlaydi'); return; }
   var S = newRemoteSession(p), R = S.remote;
+  R.pw = password; if (resume) R.sid = resume.sid;
   var term = new Terminal({ cursorBlink: true, fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--mono'), fontSize: Math.max(11, fontPx - 1), theme: xtermTheme(), scrollback: 5000, allowProposedApi: true, macOptionIsMeta: true });
   var fit = new FitAddon.FitAddon(); term.loadAddon(fit); term.open(S.rel);
   R.term = term; R.fit = fit; R.ready = false;
-  function doFit() { if (S.rel.hidden || !S.rel.offsetWidth) return; try { fit.fit(); } catch (e) {} }
-  R.doFit = doFit;
-  if (window.ResizeObserver) new ResizeObserver(doFit).observe(S.rel);
-  term.writeln('\x1b[90m' + p.name + ' — ' + p.user + '@' + p.host + ':' + (p.port || 22) + ' ga ulanmoqda...\x1b[0m');
-  var ws;
-  try { ws = new WebSocket(url); } catch (e) { term.writeln('\x1b[31mBridge manzili noto\'g\'ri\x1b[0m'); R.state = 'error'; renderTabs(); return; }
-  ws.binaryType = 'arraybuffer'; R.ws = ws;
-  ws.onopen = function () {
-    ws.send(JSON.stringify({ t: 'open', token: p.token, host: p.host, port: +p.port || 22, user: p.user, password: p.key ? undefined : password, useKey: !!p.key, cols: term.cols, rows: term.rows }));
-    password = null;
-  };
-  ws.onmessage = function (ev) {
-    if (typeof ev.data === 'string') {
-      var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
-      if (m.t === 'status') term.writeln('\x1b[90m' + m.msg + '\x1b[0m');
-      else if (m.t === 'ready') { R.ready = true; R.state = 'ready'; renderTabs(); doFit(); ws.send(JSON.stringify({ t: 'resize', cols: term.cols, rows: term.rows })); term.focus(); }
-      else if (m.t === 'error') { term.writeln('\x1b[31m' + m.msg + '\x1b[0m'); R.state = 'error'; renderTabs(); }
-    } else term.write(new Uint8Array(ev.data));
-  };
-  ws.onerror = function () { term.writeln('\r\n\x1b[31mBridge bilan aloqa o\'rnatilmadi. Manzil, token va TLS (wss) ni tekshiring.\x1b[0m'); };
-  ws.onclose = function () { if (R.state !== 'error') R.state = 'closed'; R.ready = false; term.writeln('\r\n\x1b[90m[ulanish yopildi]\x1b[0m'); renderTabs(); };
+  R.doFit = function () { if (S.rel.hidden || !S.rel.offsetWidth) return; try { fit.fit(); } catch (e) {} };
+  if (window.ResizeObserver) new ResizeObserver(R.doFit).observe(S.rel);
   term.onData(function (d) {
     if (mods.ctrl && d.length === 1) { var c = d.toUpperCase().charCodeAt(0); if (c >= 64 && c <= 95) d = String.fromCharCode(c & 31); setMod('ctrl', false); }
     else if (mods.alt) { d = '\x1b' + d; setMod('alt', false); }
     remoteSend(R, d);
   });
-  term.onResize(function (sz) { if (R.ws.readyState === 1 && R.ready) R.ws.send(JSON.stringify({ t: 'resize', cols: sz.cols, rows: sz.rows })); });
-  setTimeout(doFit, 30);
+  term.onResize(function (sz) { if (R.ws && R.ws.readyState === 1 && R.ready) R.ws.send(JSON.stringify({ t: 'resize', cols: sz.cols, rows: sz.rows })); });
+  term.writeln('\x1b[90m' + p.name + ' — ' + p.user + '@' + p.host + ':' + (p.port || 22) + (R.sid ? ' sessiyasi tiklanmoqda...' : ' ga ulanmoqda...') + '\x1b[0m');
+  setTimeout(R.doFit, 30);
+  openWS(S);
+}
+function openWS(S) {
+  var R = S.remote, p = R.p, term = R.term, ws;
+  R.state = R.sid ? 'reconnecting' : 'connecting'; renderTabs();
+  try { ws = new WebSocket(p.bridge.trim()); } catch (e) { R.fatal = true; R.state = 'error'; term.writeln("\x1b[31mBridge manzili noto'g'ri\x1b[0m"); renderTabs(); return; }
+  ws.binaryType = 'arraybuffer'; R.ws = ws; R.ready = false;
+  var connectTimer = setTimeout(function () { if (ws.readyState === 0) ws.close(); }, 12000);
+  ws.onopen = function () {
+    clearTimeout(connectTimer); if (ws !== R.ws) return;
+    var dims = { cols: term.cols, rows: term.rows };
+    if (R.sid) ws.send(JSON.stringify({ t: 'resume', token: p.token, sid: R.sid, rx: R.rx, cols: dims.cols, rows: dims.rows }));
+    else { ws.send(JSON.stringify({ t: 'open', token: p.token, host: p.host, port: +p.port || 22, user: p.user, password: p.key ? undefined : R.pw, useKey: !!p.key, cols: dims.cols, rows: dims.rows })); R.pw = null; }
+    clearInterval(R.pinger); R.pinger = setInterval(function () { if (ws.readyState === 1) ws.send('{"t":"ping"}'); }, 20000);
+  };
+  ws.onmessage = function (ev) {
+    if (ws !== R.ws) return;
+    if (typeof ev.data !== 'string') { R.rx += ev.data.byteLength; term.write(new Uint8Array(ev.data)); return; }
+    var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+    if (m.t === 'pong') R.lastPong = Date.now();
+    else if (m.t === 'status') term.writeln('\x1b[90m' + m.msg + '\x1b[0m');
+    else if (m.t === 'ready') {
+      var wasResume = !!m.resumed; R.sid = m.sid; R.ready = true; R.state = 'ready'; R.retry = 0; R.lastPong = Date.now(); liveSave(); renderTabs();
+      if (wasResume) term.writeln('\x1b[32m[sessiya tiklandi]\x1b[0m');
+      R.doFit(); ws.send(JSON.stringify({ t: 'resize', cols: term.cols, rows: term.rows }));
+      if (S === cur) term.focus(); keepAwake();
+    }
+    else if (m.t === 'error') { R.fatal = true; R.state = 'error'; if (m.code === 'nosession' || m.code === 'auth') R.sid = null; liveSave(); term.writeln('\r\n\x1b[31m' + m.msg + '\x1b[0m'); renderTabs(); }
+    else if (m.t === 'closed') { R.fatal = true; R.state = 'closed'; R.sid = null; liveSave(); term.writeln('\r\n\x1b[90m[sessiya tugadi' + (m.msg ? ': ' + m.msg : '') + ']\x1b[0m'); renderTabs(); }
+  };
+  ws.onclose = function () {
+    clearTimeout(connectTimer); if (ws !== R.ws) return;
+    R.ready = false; clearInterval(R.pinger);
+    if (R.byUser || R.fatal) return;
+    if (R.sid) { R.state = 'reconnecting'; renderTabs(); scheduleReconnect(S); }
+    else { R.fatal = true; R.state = 'error'; term.writeln("\r\n\x1b[31mBridge bilan aloqa o'rnatilmadi. Manzil, token va TLS (wss) ni tekshiring.\x1b[0m"); renderTabs(); }
+  };
+}
+function scheduleReconnect(S) {
+  var R = S.remote; clearTimeout(R.rt);
+  if (R.retry === 0) R.term.writeln('\r\n\x1b[90m[aloqa uzildi — qayta ulanmoqda, sessiya serverda saqlanadi...]\x1b[0m');
+  var d = Math.min(15000, 1000 * Math.pow(2, R.retry++));
+  R.rt = setTimeout(function () { if (!R.byUser && !R.fatal) openWS(S); }, d);
+}
+function checkConnections() {
+  sessions.forEach(function (S) {
+    var R = S.remote; if (!R || R.fatal || R.byUser || !R.sid) return;
+    if (!R.ws || R.ws.readyState > 1) { clearTimeout(R.rt); R.retry = 0; openWS(S); }
+    else if (R.ws.readyState === 1 && R.ready) {   // looks open: make sure it is not a zombie after the phone slept
+      var t0 = Date.now(), ws = R.ws; try { ws.send('{"t":"ping"}'); } catch (e) {}
+      setTimeout(function () { if (R.ws === ws && (R.lastPong || 0) < t0) try { ws.close(); } catch (e) {} }, 2500);
+    }
+  });
+}
+document.addEventListener('visibilitychange', function () { if (!document.hidden) { checkConnections(); if (sessions.some(function (S) { return S.remote && S.remote.ready; })) keepAwake(); } });
+window.addEventListener('online', checkConnections); window.addEventListener('pageshow', checkConnections);
+function closeRemote(S) {
+  var R = S.remote; R.byUser = true; clearTimeout(R.rt); clearInterval(R.pinger);
+  try { if (R.ws && R.ws.readyState === 1) R.ws.send('{"t":"close"}'); if (R.ws) R.ws.close(); R.term && R.term.dispose(); } catch (e) {}
+  S.rel.remove();
 }
 function remotePress(S, k) {
   var R = S.remote, arrows = { up: 'A', down: 'B', right: 'C', left: 'D', home: 'H', end: 'F' };
@@ -1153,11 +1219,12 @@ function renderServers() {
   if (!servers.length) sheetBody.appendChild(el('p', { class: 'hint' }, "Hali server yo'q."));
   sheetBody.appendChild(el('div', { class: 'field' }, [el('button', { class: 'btn pri', onclick: function () { renderServerForm(null); } }, "+ Server qo'shish")]));
 }
+function defaultBridge() { return /^https?:$/.test(location.protocol) && !/github\.io$/.test(location.hostname) ? (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host : ''; }
 function renderServerForm(sv) {
   sheetBody.innerHTML = '';
   var f = {
     name: fieldRow('sv_name', 'Nomi', 'text', sv && sv.name, 'masalan: vps'),
-    bridge: fieldRow('sv_bridge', 'Bridge manzili (wss://...)', 'url', sv && sv.bridge, 'wss://bridge.sizning-domen.uz'),
+    bridge: fieldRow('sv_bridge', 'Bridge manzili (wss://...)', 'url', sv ? sv.bridge : defaultBridge(), 'wss://bridge.sizning-domen.uz'),
     token: fieldRow('sv_token', 'Bridge tokeni', 'password', sv && sv.token, '', { autocomplete: 'off' }),
     host: fieldRow('sv_host', 'Server (host yoki IP)', 'text', sv && sv.host, 'example.com'),
     port: fieldRow('sv_port', 'Port', 'number', sv && sv.port || 22, '22', { inputmode: 'numeric' }),
@@ -1238,6 +1305,7 @@ if (window.visualViewport) {
 
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {});
 newSession();
+LS.get(LIVE_KEY, []).forEach(function (e) { var sv = servers.filter(function (x) { return x.name === e.name; })[0]; if (sv) connectRemote(sv, null, { sid: e.sid }); });
 if (!matchMedia('(pointer: coarse)').matches) cmd.focus();
 })();
 </script>

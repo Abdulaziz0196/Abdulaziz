@@ -1,0 +1,18 @@
+# /etc/systemd/system/qobiq-bridge.service
+# Edit the three values marked CHANGE, then:  systemctl daemon-reload && systemctl enable --now qobiq-bridge
+[Unit]
+Description=Qobiq bridge (web terminal and SSH)
+After=network-online.target
+
+[Service]
+WorkingDirectory=/opt/qobiq/server
+Environment=BRIDGE_TOKEN=CHANGE_ME_LONG_RANDOM_TOKEN
+Environment=ALLOW_HOSTS=127.0.0.1,CHANGE_ME_YOUR_SERVER
+Environment=TRUST_PROXY=1
+ExecStart=/usr/bin/node bridge.js
+Restart=always
+User=qobiq
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
