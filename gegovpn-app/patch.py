@@ -86,4 +86,17 @@ adaptive = ('<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:androi
 for name in ("ic_launcher.xml", "ic_launcher_round.xml"):
     (res / "mipmap-anydpi-v26" / name).write_text(adaptive)
 print("ok ikonkalar")
+# 7. Oddiy bosh ekran (logo, ulash tugmasi, server, "Kalitni qo'yish"); kirish (intro) sahifasi o'tkazib yuboriladi
+(root / "lib/features/home/widget/home_page.dart").write_text((here / "gego_home_page.dart").read_text(encoding="utf-8"), encoding="utf-8")
+(root / "lib/features/home/widget/gego_home_view.dart").write_text((here / "gego_home_view.dart").read_text(encoding="utf-8"), encoding="utf-8")
+logo.resize((256, 256), Image.LANCZOS).save(root / "assets/images/gego_logo.png")
+edit("pubspec.yaml", sub1("    - assets/images/logo.svg\n", "    - assets/images/logo.svg\n    - assets/images/gego_logo.png\n"))
+edit("lib/core/preferences/general_preferences.dart", sub1('"intro_completed",\n    false,', '"intro_completed",\n    true,'))
+# 8. Ochilish ekrani: animatsiyasiz, qorong'i fonda GegoVPN logosi
+for f in ("values/colors.xml", "values-night/colors.xml"):
+    edit(f"android/app/src/main/res/{f}", lambda s: re.sub(r'(<color name="splash_background">)#[0-9A-Fa-f]{6}', r'\g<1>#0B0714', s))
+logo.resize((324, 324), Image.LANCZOS).save(res / "drawable-xxxhdpi/splash.png")
+(res / "drawable/android12splash.xml").write_text('<?xml version="1.0" encoding="utf-8"?>\n'
+    '<inset xmlns:android="http://schemas.android.com/apk/res/android" android:drawable="@drawable/gego_launcher_fg" android:inset="0dp"/>\n')
+print("ok bosh ekran va splash")
 print("GegoVPN moslash tugadi")

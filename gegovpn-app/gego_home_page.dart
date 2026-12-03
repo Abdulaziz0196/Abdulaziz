@@ -1,0 +1,144 @@
+// GegoVPN: oddiy bosh ekran. Logo, katta ulash tugmasi, server, "Kalitni qo'yish".
+// patch.py bu faylni lib/features/home/widget/home_page.dart o'rniga qo'yadi.
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
+import 'package:hiddify/core/localization/locale_preferences.dart';
+import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/features/connection/model/connection_status.dart';
+import 'package:hiddify/features/home/widget/gego_home_view.dart';
+import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
+import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
+import 'package:hiddify/features/profile/notifier/profile_notifier.dart';
+import 'package:hiddify/features/proxy/active/active_proxy_notifier.dart';
+import 'package:hiddify/features/proxy/model/proxy_entity.dart';
+import 'package:hiddify/utils/uri_utils.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+const _card = Color(0xFF171024);
+const _mut = Color(0xFF9B8FB5);
+const _botUrl = 'https://t.me/gegovpnapp';
+
+/// Faqat sinov uchun: kalit o'rniga "admin1" yozilsa, bepul test serverlar qo'shiladi
+/// (Cloudflare WARP va Psiphon, har xil davlatlar). Haqiqiy mijoz kaliti emas.
+const _testProfile = '''
+//profile-title: GegoVPN TEST
+//profile-update-interval: 0
+warp://auto#WARP (Cloudflare)
+psiphon://psiphon?region=DE#Germaniya
+psiphon://psiphon?region=NL#Niderlandiya
+psiphon://psiphon?region=FI#Finlandiya
+psiphon://psiphon?region=GB#Angliya
+psiphon://psiphon?region=US#AQSH
+psiphon://psiphon?region=SG#Singapur
+psiphon://psiphon?region=JP#Yaponiya
+''';
+
+class HomePage extends HookConsumerWidget {
+  const HomePage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = GegoTexts(switch (ref.watch(localePreferencesProvider)) {
+      AppLocale.uz => 'uz',
+      AppLocale.ru => 'ru',
+      _ => 'en',
+    });
+    final status = ref.watch(connectionNotifierProvider);
+    final profile = ref.watch(activeProfileProvider).valueOrNull;
+    final adding = ref.watch(addProfileNotifierProvider).isLoading;
+
+    final st = status.valueOrNull;
+    final failed = status is AsyncError || (st is Disconnected && st.connectionFailure != null);
+    final connected = st is Connected || st is NoAvailableProxies || st is HotReloading;
+    final busy = st is Connecting || st is Waiting || st is Disconnecting;
+    final label = switch (st) {
+      _ when failed => s.fail,
+      Connected() || HotReloading() => s.on,
+      NoAvailableProxies() => s.on,
+      Connecting() || Waiting() => s.wait,
+      Disconnecting() => s.stop,
+      _ => s.off,
+    };
+
+    String serverName = s.auto;
+    if (st != null && st.isRunning) {
+      final active = ref.watch(activeProxyNotifierProvider).valueOrNull;
+      if (active != null && active.name.isNotEmpty) serverName = active.name;
+    }
+
+    return GegoHomeView(
+      s: s,
+      label: label,
+      connected: connected,
+      busy: busy,
+      failed: failed,
+      hasKey: profile != null,
+      keyName: profile?.name ?? '',
+      serverName: serverName,
+      adding: adding,
+      onPower: busy && st is Disconnecting ? null : () => _toggle(context, ref, s, st),
+      onServer: st != null && st.isRunning ? () => context.goNamed('proxies') : null,
+      onKey: () => _addKey(context, ref, s),
+      onBuy: () => UriUtils.tryLaunch(Uri.parse(_botUrl)),
+      onSettings: () => context.goNamed('settings'),
+    );
+  }
+
+  Future<void> _toggle(BuildContext context, WidgetRef ref, GegoTexts s, ConnectionStatus? st) async {
+    final notifier = ref.read(connectionNotifierProvider.notifier);
+    if (st == null || st is Disconnected) {
+      if (ref.read(activeProfileProvider).valueOrNull == null) {
+        await _addKey(context, ref, s);
+        return;
+      }
+      if (!await ref.read(dialogNotifierProvider.notifier).showExperimentalFeatureNotice()) return;
+    }
+    await HapticFeedback.lightImpact();
+    await notifier.toggleConnection();
+  }
+
+  /// Avval buferdagi matnni oladi; u kalitga o'xshamasa, yozish oynasini ochadi.
+  Future<void> _addKey(BuildContext context, WidgetRef ref, GegoTexts s) async {
+    final clip = (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim() ?? '';
+    String? input = _looksLikeKey(clip) ? clip : null;
+    if (input == null) {
+      if (!context.mounted) return;
+      input = await _askKey(context, s, clip);
+    }
+    if (input == null || input.trim().isEmpty) return;
+    input = input.trim();
+    if (input.toLowerCase() == 'admin1') input = _testProfile;
+    await ref.read(addProfileNotifierProvider.notifier).addClipboard(input);
+  }
+
+  static bool _looksLikeKey(String v) =>
+      v.isNotEmpty && (v.contains('://') || v.toLowerCase() == 'admin1') && !v.contains(' ');
+
+  Future<String?> _askKey(BuildContext context, GegoTexts s, String initial) {
+    final c = TextEditingController(text: initial.length < 4000 ? initial : '');
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: _card,
+        title: Text(s.dlgTitle, style: const TextStyle(color: Colors.white)),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          maxLines: 3,
+          minLines: 1,
+          style: const TextStyle(color: Colors.white),
+          decoration: InputDecoration(
+            hintText: s.dlgHint,
+            hintStyle: const TextStyle(color: _mut),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(s.cancel)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: Text(s.ok)),
+        ],
+      ),
+    );
+  }
+}
