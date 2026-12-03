@@ -89,6 +89,17 @@ class HomePage extends HookConsumerWidget {
           )
         : ('', '');
 
+    // logoni 3 soniya ichida 5 marta bosish -> yashirin konsol
+    final taps = useRef(<DateTime>[]);
+    void onLogoTap() {
+      final now = DateTime.now();
+      taps.value = [...taps.value.where((t) => now.difference(t) < const Duration(seconds: 3)), now];
+      if (taps.value.length >= 5) {
+        taps.value = [];
+        _console(context, ref, s);
+      }
+    }
+
     String serverName = s.auto;
     if (st != null && st.isRunning) {
       final active = ref.watch(activeProxyNotifierProvider).valueOrNull;
@@ -110,6 +121,7 @@ class HomePage extends HookConsumerWidget {
       onKey: () => _addKey(context, ref, s),
       onBuy: () => UriUtils.tryLaunch(Uri.parse(_botUrl)),
       onSettings: () => context.goNamed('settings'),
+      onLogoTap: onLogoTap,
       elapsed: elapsed,
       down: down,
       up: up,
@@ -152,6 +164,58 @@ class HomePage extends HookConsumerWidget {
     input = input.trim();
     if (input.toLowerCase() == 'admin1') input = _testProfile;
     await ref.read(addProfileNotifierProvider.notifier).addClipboard(input);
+  }
+
+  /// Yashirin konsol: `admin1` - bepul test serverlar (WARP + Psiphon davlatlari).
+  Future<void> _console(BuildContext context, WidgetRef ref, GegoTexts s) async {
+    await HapticFeedback.mediumImpact();
+    if (!context.mounted) return;
+    final c = TextEditingController();
+    const mono = TextStyle(color: Color(0xFF34D399), fontFamily: 'monospace', fontSize: 15);
+    final cmd = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF05030A),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: Color(0x3334D399)),
+        ),
+        title: Row(
+          children: [
+            const Icon(Icons.terminal_rounded, color: Color(0xFF34D399)),
+            const SizedBox(width: 8),
+            Text(s.console, style: const TextStyle(color: Colors.white)),
+          ],
+        ),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          autocorrect: false,
+          enableSuggestions: false,
+          style: mono,
+          cursorColor: const Color(0xFF34D399),
+          onSubmitted: (v) => Navigator.pop(ctx, v),
+          decoration: const InputDecoration(
+            prefixText: '> ',
+            prefixStyle: mono,
+            hintText: 'admin1',
+            hintStyle: TextStyle(color: Color(0x5534D399), fontFamily: 'monospace'),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(s.cancel)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: Text(s.run)),
+        ],
+      ),
+    );
+    final v = cmd?.trim().toLowerCase() ?? '';
+    if (v.isEmpty || !context.mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (v == 'admin1') {
+      await ref.read(addProfileNotifierProvider.notifier).addClipboard(_testProfile);
+    } else {
+      messenger?.showSnackBar(SnackBar(content: Text('${s.unknown}: $v')));
+    }
   }
 
   static bool _looksLikeKey(String v) =>

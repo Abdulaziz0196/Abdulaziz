@@ -41,6 +41,9 @@ class GegoTexts {
   String get dlgHint => _p("vless://… yoki https://…", "vless://… или https://…", "vless://… or https://…");
   String get cancel => _p("Bekor", "Отмена", "Cancel");
   String get ok => _p("Qo'shish", "Добавить", "Add");
+  String get console => _p("Konsol", "Консоль", "Console");
+  String get run => _p("Bajarish", "Выполнить", "Run");
+  String get unknown => _p("Noma'lum buyruq", "Неизвестная команда", "Unknown command");
 }
 
 class GegoHomeView extends StatelessWidget {
@@ -60,6 +63,7 @@ class GegoHomeView extends StatelessWidget {
     required this.onKey,
     required this.onBuy,
     required this.onSettings,
+    this.onLogoTap,
     this.elapsed = '',
     this.down = '',
     this.up = '',
@@ -78,6 +82,9 @@ class GegoHomeView extends StatelessWidget {
   final VoidCallback onKey;
   final VoidCallback onBuy;
   final VoidCallback onSettings;
+
+  /// Logoni bosish (5 marta ketma-ket bosilsa yashirin konsol ochiladi).
+  final VoidCallback? onLogoTap;
 
   /// Ulanganidan beri o'tgan vaqt (00:12:45), tezliklar ("1.2 MB/s").
   final String elapsed;
@@ -158,9 +165,12 @@ class GegoHomeView extends StatelessWidget {
   Widget _header() {
     return Row(
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(11),
-          child: Image.asset('assets/images/gego_logo.png', width: 38, height: 38),
+        GestureDetector(
+          onTap: onLogoTap,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(11),
+            child: Image.asset('assets/images/gego_logo.png', width: 38, height: 38),
+          ),
         ),
         const SizedBox(width: 10),
         Column(
