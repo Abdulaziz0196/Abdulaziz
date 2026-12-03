@@ -11,7 +11,6 @@ on:
 # Hiddify'ning aynan shu versiyasi olinadi (patch shunga moslab yozilgan).
 env:
   HIDDIFY_REF: 66c17f83a55233ef4a1c80a4606df811227cc210
-  CHANNEL: prod
 
 jobs:
   apk:
@@ -57,6 +56,8 @@ jobs:
 
       - name: Paketlar, kod generatsiyasi va VPN yadrosi
         working-directory: hiddify-app
+        env:
+          CHANNEL: prod
         run: make android-apk-prepare
 
       # Doimiy imzo kaliti (yangilanishlar uchun) bo'lsa ishlatiladi; bo'lmasa sinov imzosi.
