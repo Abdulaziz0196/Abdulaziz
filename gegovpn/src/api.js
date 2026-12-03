@@ -27,6 +27,8 @@ function createApi({ cfg, core, tgApi = null }) {
   let broadcasting = false;
   const send = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
 
+  // tarix yozuvini oddiy turga aylantiradi (ichki izohni foydalanuvchiga ko'rsatmaymiz)
+  const kind = (r) => (/^buy/.test(r) ? 'buy' : /^promo/.test(r) ? 'promo' : /^referral/.test(r) ? 'ref' : /^refund/.test(r) ? 'refund' : /^admin/.test(r) ? 'bonus' : 'topup');
   function me(u) {
     const rate = core.getRate(); const sub = core.sub(u.id); const active = !!sub && sub.expire > core.clock();
     return {
@@ -36,12 +38,19 @@ function createApi({ cfg, core, tgApi = null }) {
       trial_available: !u.trial_used && !u.paid_once,
       ref_link: `https://t.me/${cfg.botUsername}?start=ref_${u.id}`,
       prices: { monthly: P.MONTHLY, extra_device: P.EXTRA_DEVICE, max_devices: P.MAX_DEVICES, referral: P.REFERRAL_BONUS, trial_days: P.TRIAL_DAYS },
-      countries: cfg.countries, support: cfg.support,
+      countries: cfg.countries, support: cfg.support, site: cfg.siteUrl, bot: cfg.botUsername,
+      name: u.username || '', id: u.id,
+      history: core.history(u.id, 15).map((h) => ({ rub: h.delta / 100, ts: h.ts, kind: kind(h.reason) })),
     };
   }
 
   async function handle(req, res) {
     const url = req.url.split('?')[0];
+    const STATIC = { '/logo.png': 'image/png', '/icon.png': 'image/png', '/banner.jpg': 'image/jpeg' };
+    if (req.method === 'GET' && STATIC[url]) {
+      res.writeHead(200, { 'content-type': STATIC[url], 'cache-control': 'public, max-age=86400' });
+      return res.end(page(url.slice(1)));
+    }
     if (req.method === 'GET' && (url === '/' || url === '/app' || url === '/admin')) {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
       return res.end(page(url === '/admin' ? 'admin.html' : 'index.html'));
@@ -75,6 +84,11 @@ function createApi({ cfg, core, tgApi = null }) {
           return send(res, 200, { method, invoice: inv.id, card: method === 'ru' ? p.ruCard : p.uzCard, owner: method === 'ru' ? p.ruOwner : '', amount, currency: inv.currency, send_proof: true });
         }
         return send(res, 400, { error: 'method' });
+      }
+      if (url === '/api/promo') {
+        const r = core.redeemPromo(u.id, body.code);
+        if (!r.ok) return send(res, 400, { error: r.reason });
+        return send(res, 200, { ...me(core.user(u.id)), added: r.kop / 100 });
       }
       if (url === '/api/invoice') { const inv = core.invoice(Number(body.id)); return send(res, 200, inv && inv.user_id === u.id ? { status: inv.status } : { status: 'none' }); }
       return send(res, 404, { error: 'not_found' });
@@ -116,6 +130,9 @@ function createApi({ cfg, core, tgApi = null }) {
       if (r > 0) notify(id, `🎁 Balansingizga +${r} ₽ qo'shildi.`);
       return send(res, 200, { ok: true, balance: rub(core.user(id).balance) });
     }
+    if (op === 'promos') return send(res, 200, core.promos().map((p) => ({ code: p.code, rub: p.kop / 100, left: p.uses_left, used: p.used })));
+    if (op === 'promo_add') { try { const p = core.createPromo(body.code, Number(body.rub), Number(body.uses)); return send(res, 200, { ok: true, code: p.code }); } catch { return send(res, 400, { error: 'bad' }); } }
+    if (op === 'promo_del') return send(res, 200, { ok: core.deletePromo(body.code) });
     if (op === 'rate') { const v = Number(body.rate); if (!(v > 0 && v < 10000)) return send(res, 400, { error: 'bad' }); core.setRate(v); return send(res, 200, { ok: true, rate: v }); }
     if (op === 'broadcast') {
       const text = String(body.text || '').trim();

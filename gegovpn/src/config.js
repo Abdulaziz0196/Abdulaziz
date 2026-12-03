@@ -30,6 +30,8 @@ module.exports = {
   pay: { humoCard: env.HUMO_CARD, humoOwner: env.HUMO_OWNER, uzCard: env.UZ_MANUAL_CARD,
     ruCard: env.RU_MANUAL_CARD, ruOwner: env.RU_MANUAL_OWNER },
   support: env.SUPPORT_USERNAME || '',
+  // ilovani yuklab olish sahifasi (APK)
+  siteUrl: env.SITE_URL || 'https://abdulaziz0196.github.io/Abdulaziz/gegovpn/',
   countries: list(env.COUNTRIES || 'Germany,Finland,Netherlands,Turkey,Kazakhstan,USA'),
   dbPath: env.DB_PATH || './data/gegovpn.db',
 };

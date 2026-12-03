@@ -2,87 +2,134 @@
 <html lang="uz">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>GegoVPN</title>
+<link rel="icon" href="/icon.png">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-:root{--bg:#07040F;--gl:rgba(255,255,255,.055);--ln:rgba(255,255,255,.09);--tx:#F4F1FA;--mut:#9B8FB5;--a1:#7C3AED;--a2:#D946EF;--ok:#34D399;--bad:#F87171;--gr:linear-gradient(135deg,var(--a1),var(--a2))}
+:root{--bg:#06030D;--gl:rgba(255,255,255,.05);--ln:rgba(255,255,255,.08);--tx:#F6F3FC;--mut:#A096B8;--a1:#7C3AED;--a2:#C026D3;--a3:#E879F9;--ok:#34D399;--bad:#FB7185;--gr:linear-gradient(135deg,#8B5CF6,#D946EF)}
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--bg);color:var(--tx);font:15px/1.45 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;padding:14px 14px 96px;min-height:100vh;-webkit-tap-highlight-color:transparent;overflow-x:hidden}
-body:before{content:"";position:fixed;inset:-20% -30% auto;height:70vh;background:radial-gradient(closest-side,rgba(124,58,237,.35),transparent),radial-gradient(closest-side at 80% 30%,rgba(217,70,239,.22),transparent);z-index:-1;pointer-events:none}
-svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
-.top{display:flex;align-items:center;gap:10px;margin:4px 2px 16px}
-.logo{width:38px;height:38px;border-radius:12px;background:var(--gr);display:grid;place-items:center;box-shadow:0 6px 20px rgba(124,58,237,.45)}
-.logo svg{width:22px;height:22px;color:#fff}
-.brand{font-weight:800;font-size:19px;letter-spacing:.2px;background:linear-gradient(90deg,#fff,#E9D5FF);-webkit-background-clip:text;color:transparent}
-.pill{margin-left:auto;font-size:12px;padding:6px 10px;border-radius:99px;background:var(--gl);border:1px solid var(--ln);display:flex;align-items:center;gap:6px}
-.dot{width:8px;height:8px;border-radius:50%;background:var(--mut)}.dot.on{background:var(--ok);box-shadow:0 0 10px var(--ok)}
-.card{background:var(--gl);border:1px solid var(--ln);border-radius:22px;padding:18px;margin-bottom:12px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);animation:up .35s ease both}
-@keyframes up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-.hero{background:linear-gradient(145deg,rgba(124,58,237,.35),rgba(217,70,239,.16) 60%,rgba(255,255,255,.04));border-color:rgba(217,70,239,.25);position:relative;overflow:hidden}
-.hero:after{content:"";position:absolute;right:-40px;top:-40px;width:160px;height:160px;border-radius:50%;background:radial-gradient(closest-side,rgba(255,255,255,.18),transparent)}
-h2{font-size:16px;font-weight:700;margin-bottom:12px;display:flex;align-items:center;gap:8px}h2 svg{color:#C4B5FD}
-.lbl{color:var(--mut);font-size:13px}.mut{color:var(--mut);font-size:13.5px}
-.big{font-size:34px;font-weight:800;letter-spacing:-.5px}.big small{font-size:16px;font-weight:600;color:var(--mut);margin-left:4px}
-.row{display:flex;gap:8px;flex-wrap:wrap}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-button{font:inherit;border:0;border-radius:14px;padding:13px 16px;background:var(--gr);color:#fff;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:transform .12s,opacity .2s;box-shadow:0 8px 22px rgba(124,58,237,.35)}
-button:active{transform:scale(.97)}button.w{width:100%}
-button.sec{background:rgba(255,255,255,.07);border:1px solid var(--ln);box-shadow:none;color:var(--tx);font-weight:600}
-button:disabled{opacity:.5}
-.opt{flex:1;min-width:0;flex-direction:column;gap:2px;padding:14px 6px;background:rgba(255,255,255,.05);border:1px solid var(--ln);box-shadow:none;color:var(--tx);position:relative}
-.opt b{font-size:17px}.opt span{font-size:12px;color:var(--mut);font-weight:500}
-.opt.sel{background:linear-gradient(145deg,rgba(124,58,237,.45),rgba(217,70,239,.25));border-color:var(--a2)}
-.opt s{font-size:11px;color:var(--mut)}.tag{position:absolute;top:-8px;right:6px;font-size:10px;padding:2px 7px;border-radius:99px;background:var(--ok);color:#052e1c;font-weight:800}
-.step{display:flex;align-items:center;justify-content:space-between;background:rgba(0,0,0,.25);border:1px solid var(--ln);border-radius:16px;padding:6px}
-.step button{width:46px;height:46px;padding:0;font-size:22px}
-.key{background:rgba(0,0,0,.35);border:1px dashed rgba(196,181,253,.3);border-radius:12px;padding:11px;word-break:break-all;font:12.5px ui-monospace,Menlo,monospace;margin:8px 0;color:#E9D5FF}
+html,body{background:var(--bg)}
+body{color:var(--tx);font:15px/1.45 "SF Pro Display",-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;padding:12px 14px 104px;min-height:100vh;-webkit-tap-highlight-color:transparent;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+.bgfx{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+.bgfx i{position:absolute;border-radius:50%;filter:blur(70px);opacity:.55;animation:fl 14s ease-in-out infinite alternate}
+.bgfx i:nth-child(1){width:340px;height:340px;background:#6D28D9;left:-120px;top:-80px}
+.bgfx i:nth-child(2){width:280px;height:280px;background:#C026D3;right:-120px;top:120px;animation-delay:-5s;opacity:.35}
+.bgfx i:nth-child(3){width:260px;height:260px;background:#4F46E5;left:30%;bottom:-140px;animation-delay:-9s;opacity:.3}
+@keyframes fl{to{transform:translate(40px,30px) scale(1.15)}}
+svg{width:22px;height:22px;fill:currentColor;flex:none}
+/* header */
+.top{display:flex;align-items:center;gap:12px;margin:2px 2px 16px}
+.top img{width:46px;height:46px;border-radius:15px;box-shadow:0 8px 24px rgba(139,92,246,.5),0 0 0 1px rgba(255,255,255,.1)}
+.top b{display:block;font-size:19px;font-weight:800;letter-spacing:-.2px}.top b span{background:var(--gr);-webkit-background-clip:text;color:transparent}
+.top small{color:var(--mut);font-size:13px}
+.pill{margin-left:auto;font-size:12px;font-weight:700;padding:7px 11px;border-radius:99px;background:var(--gl);border:1px solid var(--ln);display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:#6B6280}.dot.on{background:var(--ok);box-shadow:0 0 0 4px rgba(52,211,153,.18);animation:pu 2s infinite}
+@keyframes pu{50%{box-shadow:0 0 0 7px rgba(52,211,153,0)}}
+/* cards */
+.card{background:linear-gradient(180deg,rgba(255,255,255,.065),rgba(255,255,255,.03));border:1px solid var(--ln);border-radius:24px;padding:18px;margin-bottom:12px;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);animation:up .4s cubic-bezier(.2,.8,.2,1) both}
+.card:nth-child(2){animation-delay:.05s}.card:nth-child(3){animation-delay:.1s}.card:nth-child(4){animation-delay:.15s}
+@keyframes up{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.hero{position:relative;overflow:hidden;background:radial-gradient(120% 100% at 100% 0%,rgba(217,70,239,.35),transparent 55%),linear-gradient(150deg,rgba(124,58,237,.5),rgba(76,29,149,.25));border-color:rgba(232,121,249,.28);box-shadow:0 20px 50px -20px rgba(139,92,246,.6)}
+h2{font-size:16px;font-weight:750;margin-bottom:14px;display:flex;align-items:center;gap:10px}
+.lbl{color:var(--mut);font-size:13px;font-weight:500}.mut{color:var(--mut);font-size:13.5px}
+.big{font-size:38px;font-weight:800;letter-spacing:-1px;line-height:1.1}.big small{font-size:16px;font-weight:600;color:rgba(255,255,255,.7);margin-left:5px;letter-spacing:0}
+.row{display:flex;gap:8px;flex-wrap:wrap}.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+/* status ring */
+.st{display:flex;align-items:center;gap:18px}
+.ring{width:108px;height:108px;flex:none;position:relative}
+.ring svg{width:108px;height:108px;transform:rotate(-90deg);fill:none}
+.ring circle{stroke-width:10;fill:none}.ring .bg{stroke:rgba(255,255,255,.12)}.ring .fg{stroke:url(#rg);stroke-linecap:round;transition:stroke-dashoffset 1s}
+.ring .c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.ring .c b{font-size:30px;font-weight:800}.ring .c span{font-size:10.5px;color:rgba(255,255,255,.75);margin-top:4px;white-space:nowrap}
+.chips{display:flex;gap:8px;margin-top:16px}.chips div{flex:1;background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.06);border-radius:16px;padding:10px 12px}.chips b{display:block;font-size:15px;margin-top:1px}
+/* buttons */
+button{font:inherit;border:0;border-radius:16px;padding:14px 18px;background:var(--gr);color:#fff;font-weight:750;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:transform .15s,filter .2s;box-shadow:0 10px 26px -8px rgba(192,38,211,.6),inset 0 1px 0 rgba(255,255,255,.25)}
+button:active{transform:scale(.96)}button.w{width:100%}button svg{width:20px;height:20px}
+button.sec{background:rgba(255,255,255,.07);border:1px solid var(--ln);box-shadow:none;color:var(--tx);font-weight:650}
+/* quick actions */
+.qa{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}
+.qa button{flex-direction:column;gap:7px;background:none;box-shadow:none;padding:4px 0;color:var(--tx);font-size:11.5px;font-weight:650;border-radius:18px}
+.ti{width:56px;height:56px;border-radius:19px;display:grid;place-items:center;color:#fff;position:relative;overflow:hidden;box-shadow:0 10px 22px -10px currentColor}
+.ti:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.32),transparent 48%);border-radius:inherit}
+.ti svg{width:26px;height:26px;position:relative;z-index:1;color:#fff}
+.t1{background:linear-gradient(140deg,#A78BFA,#7C3AED);color:#7C3AED}.t2{background:linear-gradient(140deg,#F0ABFC,#C026D3);color:#C026D3}
+.t3{background:linear-gradient(140deg,#6EE7B7,#059669);color:#059669}.t4{background:linear-gradient(140deg,#FDBA74,#EA580C);color:#EA580C}
+.t5{background:linear-gradient(140deg,#7DD3FC,#2563EB);color:#2563EB}.t6{background:linear-gradient(140deg,#FDA4AF,#E11D48);color:#E11D48}
+.t7{background:linear-gradient(140deg,#FDE68A,#D97706);color:#D97706}.t8{background:linear-gradient(140deg,#C4B5FD,#4F46E5);color:#4F46E5}
+.ti.s{width:42px;height:42px;border-radius:14px}.ti.s svg{width:21px;height:21px}
+/* plans */
+.opt{flex:1;min-width:0;flex-direction:column;gap:3px;padding:16px 6px 14px;background:rgba(255,255,255,.04);border:1.5px solid var(--ln);box-shadow:none;color:var(--tx);position:relative;border-radius:20px}
+.opt b{font-size:19px;font-weight:800}.opt span{font-size:12px;color:var(--mut);font-weight:600}.opt s{font-size:11px;color:var(--mut)}
+.opt.sel{background:linear-gradient(160deg,rgba(139,92,246,.4),rgba(217,70,239,.18));border-color:var(--a3);box-shadow:0 10px 30px -12px rgba(217,70,239,.8)}
+.tag{position:absolute;top:-9px;left:50%;transform:translateX(-50%);font-size:10px;padding:3px 8px;border-radius:99px;background:linear-gradient(90deg,#10B981,#34D399);color:#022c1c;font-weight:800;font-style:normal;white-space:nowrap}
+.feat{display:flex;flex-direction:column;gap:9px;margin-top:2px}.feat div{display:flex;align-items:center;gap:10px;font-size:14px}.feat svg{width:18px;height:18px;color:var(--ok)}
+.step{display:flex;align-items:center;justify-content:space-between;background:rgba(0,0,0,.28);border:1px solid var(--ln);border-radius:20px;padding:7px}
+.step button{width:50px;height:50px;padding:0;font-size:24px;border-radius:15px}
+/* lists */
+.key{background:rgba(0,0,0,.38);border:1px dashed rgba(232,121,249,.35);border-radius:14px;padding:12px;word-break:break-all;font:12.5px ui-monospace,Menlo,monospace;margin:8px 0 10px;color:#F5D0FE}
 .list{display:flex;flex-direction:column;gap:8px}
-.it{display:flex;align-items:center;gap:12px;padding:13px;border-radius:16px;background:rgba(255,255,255,.04);border:1px solid var(--ln);cursor:pointer;color:var(--tx);font-weight:600;text-align:left;box-shadow:none;justify-content:flex-start;width:100%}
-.ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--gr);color:#fff}.ic.g{background:linear-gradient(135deg,#10B981,#34D399)}.ic.b{background:linear-gradient(135deg,#2563EB,#38BDF8)}.ic.r{background:linear-gradient(135deg,#DC2626,#F97316)}
-.it small{display:block;color:var(--mut);font-weight:500;font-size:12px}.it .ch{margin-left:auto;color:var(--mut)}
-.flags{display:flex;flex-wrap:wrap;gap:6px}.flags span{padding:7px 11px;border-radius:99px;background:rgba(255,255,255,.06);border:1px solid var(--ln);font-size:13px}
+.it{display:flex;align-items:center;gap:13px;padding:12px;border-radius:18px;background:rgba(255,255,255,.04);border:1px solid var(--ln);color:var(--tx);font-weight:650;text-align:left;box-shadow:none;justify-content:flex-start;width:100%}
+.it small{display:block;color:var(--mut);font-weight:500;font-size:12px;margin-top:1px}.it .ch{margin-left:auto;color:var(--mut)}.it .ch svg{width:18px;height:18px}
+.hist{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--ln)}.hist:last-child{border:0}
+.hist .v{margin-left:auto;font-weight:800}.plus{color:var(--ok)}.minus{color:var(--tx)}
+.flags{display:flex;flex-wrap:wrap;gap:7px}.flags span{padding:8px 12px;border-radius:99px;background:rgba(255,255,255,.06);border:1px solid var(--ln);font-size:13px;font-weight:600}
+input{flex:1;min-width:0;font:inherit;font-weight:700;letter-spacing:1px;text-transform:uppercase;background:rgba(0,0,0,.35);color:var(--tx);border:1px solid var(--ln);border-radius:16px;padding:14px;outline:none}input:focus{border-color:var(--a3)}input::placeholder{letter-spacing:0;text-transform:none;font-weight:500;color:var(--mut)}
+.steps{counter-reset:s;display:flex;flex-direction:column;gap:12px}.steps div{display:flex;gap:12px;align-items:flex-start;font-size:14px}
+.steps div:before{counter-increment:s;content:counter(s);width:26px;height:26px;flex:none;border-radius:9px;background:var(--gr);display:grid;place-items:center;font-weight:800;font-size:13px}
 .ok{color:var(--ok)}.bad{color:var(--bad)}
-.stat{display:flex;gap:10px;margin-top:14px}.stat div{flex:1;background:rgba(0,0,0,.22);border-radius:14px;padding:10px 12px}.stat b{display:block;font-size:15px}
-nav{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));display:flex;background:rgba(20,12,34,.82);border:1px solid var(--ln);border-radius:22px;padding:6px;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 10px 30px rgba(0,0,0,.5)}
-nav button{flex:1;flex-direction:column;gap:3px;background:none;box-shadow:none;color:var(--mut);font-size:11px;font-weight:600;padding:8px 2px;border-radius:16px}
-nav button.on{color:#fff;background:linear-gradient(145deg,rgba(124,58,237,.5),rgba(217,70,239,.3))}
-.toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:rgba(30,18,50,.95);border:1px solid var(--ln);padding:11px 18px;border-radius:14px;z-index:9;font-weight:600;animation:up .25s}
-.sk{height:120px;border-radius:22px;background:linear-gradient(90deg,var(--gl),rgba(255,255,255,.1),var(--gl));background-size:200% 100%;animation:sh 1.2s infinite;margin-bottom:12px}@keyframes sh{to{background-position:-200% 0}}
+/* nav */
+nav{position:fixed;left:14px;right:14px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;gap:4px;background:rgba(18,10,32,.78);border:1px solid rgba(255,255,255,.1);border-radius:26px;padding:7px;backdrop-filter:blur(24px) saturate(160%);-webkit-backdrop-filter:blur(24px) saturate(160%);box-shadow:0 16px 40px rgba(0,0,0,.55)}
+nav button{flex:1;flex-direction:column;gap:3px;background:none;box-shadow:none;color:var(--mut);font-size:10.5px;font-weight:700;padding:8px 2px;border-radius:19px}
+nav button svg{width:23px;height:23px}
+nav button.on{color:#fff;background:var(--gr);box-shadow:0 8px 20px -6px rgba(192,38,211,.7)}
+.toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:rgba(28,16,48,.96);border:1px solid var(--ln);padding:12px 18px;border-radius:16px;z-index:9;font-weight:650;animation:up .25s;box-shadow:0 10px 30px rgba(0,0,0,.5);white-space:nowrap}
+.sk{height:130px;border-radius:24px;background:linear-gradient(90deg,var(--gl),rgba(255,255,255,.09),var(--gl));background-size:200% 100%;animation:sh 1.2s infinite;margin-bottom:12px}@keyframes sh{to{background-position:-200% 0}}
 </style>
 </head>
 <body>
+<div class="bgfx"><i></i><i></i><i></i></div>
+<svg width="0" height="0" style="position:absolute"><defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#C4B5FD"/><stop offset="1" stop-color="#F0ABFC"/></linearGradient></defs></svg>
 <div class="top">
-  <div class="logo"><svg viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5z"/><path d="M9 12l2 2 4-4"/></svg></div>
-  <div class="brand">GegoVPN</div>
+  <img src="/icon.png" alt="">
+  <div><b>Gego<span>VPN</span></b><small id="hi">Tez · Xavfsiz · Reklamasiz</small></div>
   <div class="pill" id="pill"><span class="dot"></span><span>…</span></div>
 </div>
-<div id="app"><div class="sk"></div><div class="sk"></div></div>
-<nav>
-  <button data-t="home" class="on"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Asosiy</button>
-  <button data-t="buy"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>Tarif</button>
-  <button data-t="bal"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/></svg>Balans</button>
-  <button data-t="ref"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6"/><path d="M19 8v6M16 11h6"/></svg>Do'stlar</button>
-</nav>
+<div id="app"><div class="sk"></div><div class="sk" style="height:90px"></div><div class="sk"></div></div>
+<nav id="nav"></nav>
 <script>
-const tg = window.Telegram?.WebApp; tg?.ready(); tg?.expand(); try { tg?.setHeaderColor('#07040F'); tg?.setBackgroundColor('#07040F'); } catch {}
-let S = null, tab = 'home', buy = { m: 1, d: 1 }, tp = null;
+const tg = window.Telegram?.WebApp; tg?.ready(); tg?.expand();
+try { tg?.setHeaderColor('#06030D'); tg?.setBackgroundColor('#06030D'); tg?.setBottomBarColor?.('#06030D'); tg?.disableVerticalSwipes?.(); } catch {}
+let S = null, tab = 'home', buy = { m: 3, d: 1 }, tp = null;
 const $ = (s) => document.querySelector(s), app = $('#app');
 const fmt = (n) => Math.round(n).toLocaleString('ru-RU');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const I = {
-  key: '<svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/></svg>',
-  gift: '<svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8c-2-4-6-4-6-1s6 1 6 1 6 2 6-1-4-3-6 1"/></svg>',
-  globe: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2c3 3 3 17 0 20M12 2c-3 3-3 17 0 20"/></svg>',
-  copy: '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 012-2h10"/></svg>',
-  bolt: '<svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>',
-  card: '<svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/></svg>',
-  chev: '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',
-  back: '<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>',
-  send: '<svg viewBox="0 0 24 24"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg>',
-  help: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9 9a3 3 0 115 2c-1 1-2 1.5-2 3M12 17h.01"/></svg>',
+const js = (s) => esc(JSON.stringify(String(s)));
+// Material Symbols Rounded (to'ldirilgan) ikonkalar
+const P = {
+  home: 'M4 19v-8.5q0-.48.21-.9.21-.43.59-.7l6-4.5q.53-.4 1.2-.4t1.2.4l6 4.5q.38.27.59.7.21.42.21.9V19q0 .83-.59 1.41Q18.83 21 18 21h-3q-.43 0-.71-.29Q14 20.43 14 20v-5q0-.43-.29-.71Q13.43 14 13 14h-2q-.43 0-.71.29Q10 14.57 10 15v5q0 .43-.29.71Q9.43 21 9 21H6q-.83 0-1.41-.59Q4 19.83 4 19Z',
+  bolt: 'M11.13 21.65 13 15H8.04q-.62 0-.92-.55-.3-.55.04-1.07L13.3 3.4q.33-.5.87-.33.55.18.47.75L13.5 10h4.6q.62 0 .89.56.27.56-.1 1.06l-6.95 9.75q-.35.48-.88.3-.53-.18-.43-.72Z',
+  wallet: 'M5 21q-.83 0-1.41-.59Q3 19.83 3 19V5q0-.83.59-1.41Q4.17 3 5 3h14q.83 0 1.41.59Q21 4.17 21 5v2.5h-8q-1.78 0-2.89 1.11Q9 9.73 9 11.5v1q0 1.78 1.11 2.89Q11.23 16.5 13 16.5h8V19q0 .83-.59 1.41Q19.83 21 19 21Zm8-6.5q-.83 0-1.41-.59Q11 13.33 11 12.5v-1q0-.83.59-1.41Q12.17 9.5 13 9.5h7q.83 0 1.41.59Q22 10.67 22 11.5v1q0 .83-.59 1.41-.58.59-1.41.59Zm3-1.5q.65 0 1.08-.43.42-.42.42-1.07t-.42-1.07Q16.65 11 16 11t-1.07.43q-.43.42-.43 1.07t.43 1.07Q15.35 13 16 13Z',
+  group: 'M1 18.2q0-.85.44-1.56.43-.71 1.16-1.09 1.55-.77 3.15-1.16Q7.35 14 9 14t3.25.39q1.6.39 3.15 1.16.73.38 1.16 1.09.44.71.44 1.56v.8q0 .83-.59 1.41Q15.83 21 15 21H3q-.83 0-1.41-.59Q1 19.83 1 19Zm18.45 2.8q.28-.45.41-.96.14-.51.14-1.04v-1q0-1.1-.61-2.11-.61-1.01-1.74-1.74 1.28.15 2.4.51 1.13.36 2.1.89.9.5 1.38 1.11Q24 17.28 24 18v1q0 .83-.59 1.41Q22.83 21 22 21ZM9 12q-1.65 0-2.83-1.18Q5 9.65 5 8t1.17-2.83Q7.35 4 9 4t2.83 1.17Q13 6.35 13 8t-1.17 2.82Q10.65 12 9 12Zm10-4q0 1.65-1.18 2.82Q16.65 12 15 12q-.28 0-.71-.06-.43-.06-.71-.14.68-.8 1.04-1.78Q15 9.05 15 8t-.36-2.03q-.36-.97-1.04-1.77.35-.13.71-.16Q14.68 4 15 4q1.65 0 2.82 1.17Q19 6.35 19 8Z',
+  key: 'M7 15q1.25 0 2.13-.88Q10 13.25 10 12t-.87-2.13Q8.25 9 7 9t-2.12.87Q4 10.75 4 12t.88 2.12Q5.75 15 7 15Zm0 3q-2.5 0-4.25-1.75T1 12q0-2.5 1.75-4.25T7 6q2.03 0 3.53 1.11 1.5 1.12 2.12 2.89h8.5q.2 0 .38.08.17.07.32.22l1.5 1.5q.15.15.21.32.06.18.06.38t-.06.38q-.06.17-.21.32l-3.08 3.07q-.13.13-.3.21-.17.07-.35.09-.18.03-.35-.02-.17-.05-.32-.18L18 15.5l-1.15.88q-.13.1-.3.15-.17.05-.33.05t-.33-.06q-.17-.07-.29-.17L14.35 15H12.6q-.6 1.75-2.1 2.88Q9 19 7 19Z',
+  gift: 'M4 20v-8q-.83 0-1.41-.59Q2 10.83 2 10V8q0-.83.59-1.41Q3.17 6 4 6h3.2q-.13-.23-.16-.48Q7 5.28 7 5q0-1.25.88-2.13Q8.75 2 10 2q.58 0 1.08.21.5.22.92.59.43-.4.93-.6.5-.2 1.07-.2 1.25 0 2.13.87Q17 3.75 17 5q0 .28-.04.51-.04.24-.16.49H20q.83 0 1.41.59Q22 7.17 22 8v2q0 .83-.59 1.41Q20.83 12 20 12v8q0 .83-.59 1.41Q18.83 22 18 22H6q-.83 0-1.41-.59Q4 20.83 4 20ZM14 4q-.43 0-.71.29Q13 4.58 13 5t.29.71Q13.58 6 14 6t.71-.29Q15 5.43 15 5t-.29-.71Q14.43 4 14 4ZM9 5q0 .43.29.71Q9.58 6 10 6t.71-.29Q11 5.43 11 5t-.29-.71Q10.43 4 10 4t-.71.29Q9 4.58 9 5Zm2 15v-8H6v8Zm2 0h5v-8h-5Zm-9-10h7V8H4Zm9 0h7V8h-7Z',
+  ticket: 'M12 17q.43 0 .71-.29.29-.28.29-.71t-.29-.71Q12.43 15 12 15t-.71.29Q11 15.58 11 16t.29.71q.28.29.71.29Zm0-4q.43 0 .71-.29Q13 12.43 13 12t-.29-.71Q12.43 11 12 11t-.71.29Q11 11.58 11 12t.29.71q.28.29.71.29Zm0-4q.43 0 .71-.29Q13 8.43 13 8t-.29-.71Q12.43 7 12 7t-.71.29Q11 7.58 11 8t.29.71Q11.58 9 12 9Zm8 11H4q-.83 0-1.41-.59Q2 18.83 2 18v-3.38q0-.27.18-.48.17-.22.45-.29.6-.2.99-.72Q4 12.6 4 12t-.39-1.13q-.39-.52-.99-.72-.28-.08-.45-.29Q2 9.65 2 9.38V6q0-.83.59-1.41Q3.17 4 4 4h16q.83 0 1.41.59Q22 5.17 22 6v3.38q0 .27-.17.48-.18.22-.46.29-.6.2-.98.72Q20 11.4 20 12t.39 1.12q.38.53.98.73.28.07.46.29.17.21.17.48V18q0 .83-.59 1.41Q20.83 20 20 20Z',
+  download: 'M12 15.58q-.2 0-.37-.06-.18-.07-.33-.22l-3.6-3.6q-.3-.3-.29-.7.01-.4.29-.7.3-.3.71-.31.41-.01.71.29L11 12.15V5q0-.43.29-.71Q11.58 4 12 4t.71.29Q13 4.57 13 5v7.15l1.88-1.87q.3-.3.71-.29.41.01.71.31.27.3.28.69.02.4-.28.71l-3.6 3.6q-.15.15-.33.22-.17.06-.37.06ZM6 20q-.83 0-1.41-.59Q4 18.83 4 18v-2q0-.43.29-.71Q4.58 15 5 15t.71.29Q6 15.57 6 16v2h12v-2q0-.43.29-.71Q18.57 15 19 15t.71.29Q20 15.57 20 16v2q0 .83-.59 1.41Q18.83 20 18 20Z',
+  book: 'M6.5 22q-1.45 0-2.48-1.02Q3 19.95 3 18.5v-13q0-1.45 1.02-2.48Q5.05 2 6.5 2H19q.83 0 1.41.59Q21 3.17 21 4v12.68q0 .2-.16.37-.17.18-.44.33-.35.18-.57.5-.23.32-.23.72t.21.73q.22.33.56.49.3.13.47.35.16.21.16.46v.32q0 .42-.29.73-.29.32-.71.32Zm-.5-6.9q.35-.15.72-.23.36-.07.78-.07H7V4h-.5q-.63 0-1.06.44Q5 4.88 5 5.5v9.6Zm.5 4.9h11.3q-.15-.35-.22-.72-.08-.36-.08-.78 0-.4.06-.77.07-.38.24-.73H6.5q-.65 0-1.07.44Q5 17.88 5 18.5q0 .65.43 1.07.42.43 1.07.43Z',
+  chat: 'M6 18 3.7 20.3q-.48.48-1.09.21Q2 20.25 2 19.58V4q0-.83.59-1.41Q3.17 2 4 2h16q.83 0 1.41.59Q22 3.17 22 4v12q0 .83-.59 1.41Q20.83 18 20 18Zm1-4h6q.43 0 .71-.29Q14 13.43 14 13t-.29-.71Q13.43 12 13 12H7q-.43 0-.71.29Q6 12.57 6 13t.29.71Q6.58 14 7 14Zm0-3h10q.43 0 .71-.29Q18 10.43 18 10t-.29-.71Q17.43 9 17 9H7q-.43 0-.71.29Q6 9.58 6 10t.29.71Q6.58 11 7 11Zm0-3h10q.43 0 .71-.29Q18 7.43 18 7t-.29-.71Q17.43 6 17 6H7q-.43 0-.71.29Q6 6.57 6 7t.29.71Q6.58 8 7 8Z',
+  globe: 'M12 22q-2.08 0-3.9-.79-1.83-.79-3.18-2.14-1.35-1.35-2.13-3.17Q2 14.07 2 12t.79-3.9q.78-1.82 2.13-3.17Q6.27 3.57 8.1 2.79 9.93 2 12 2t3.9.79q1.82.78 3.17 2.14 1.36 1.35 2.14 3.17Q22 9.93 22 12t-.79 3.9q-.78 1.82-2.14 3.17-1.35 1.36-3.17 2.14Q14.07 22 12 22Zm0-2.05q.65-.9 1.13-1.88.47-.97.77-2.07h-3.8q.3 1.1.77 2.07.48.98 1.13 1.88Zm-2.6-.4q-.45-.83-.79-1.71-.33-.89-.56-1.84H5.1q.73 1.25 1.82 2.17 1.08.93 2.48 1.38Zm5.2 0q1.4-.45 2.48-1.38 1.09-.92 1.82-2.17h-2.95q-.23.95-.56 1.84-.34.88-.79 1.71ZM4.25 14h3.4q-.08-.5-.11-.99Q7.5 12.53 7.5 12t.04-1.01q.03-.49.11-.99h-3.4q-.13.5-.19.99Q4 11.48 4 12t.06 1.01q.06.49.19.99Zm5.4 0h4.7q.08-.5.11-.99.04-.48.04-1.01t-.04-1.01q-.03-.49-.11-.99h-4.7q-.08.5-.11.99-.04.48-.04 1.01t.04 1.01q.03.49.11.99Zm6.7 0h3.4q.13-.5.19-.99Q20 12.52 20 12t-.06-1.01q-.06-.49-.19-.99h-3.4q.08.5.11.99.04.48.04 1.01t-.04 1.01q-.03.49-.11.99Zm-.4-6h2.95q-.73-1.25-1.82-2.17Q16 4.9 14.6 4.45q.45.82.79 1.71.33.89.56 1.84ZM10.1 8h3.8q-.3-1.1-.77-2.07-.48-.98-1.13-1.88-.65.9-1.12 1.88Q10.4 6.9 10.1 8Zm-5 0h2.95q.23-.95.56-1.84.34-.89.79-1.71-1.4.45-2.47 1.38Q5.85 6.75 5.1 8Z',
+  copy: 'M9 18q-.83 0-1.41-.59Q7 16.83 7 16V4q0-.83.59-1.41Q8.17 2 9 2h9q.83 0 1.41.59Q20 3.17 20 4v12q0 .83-.59 1.41Q18.83 18 18 18Zm-4 4q-.83 0-1.41-.59Q3 20.83 3 20V7q0-.43.29-.71Q3.58 6 4 6t.71.29Q5 6.58 5 7v13h10q.43 0 .71.29.29.28.29.71t-.29.71Q15.43 22 15 22Z',
+  send: 'M4.4 19.43q-.5.2-.95-.09Q3 19.05 3 18.5V14l8-2-8-2V5.5q0-.55.45-.84.45-.29.95-.09l15.4 6.5q.63.28.63.93t-.63.92Z',
+  check: 'm9.55 15.15 8.48-8.48q.3-.3.7-.3.4 0 .7.3.3.3.3.71 0 .42-.3.72l-9.17 9.2q-.3.3-.71.3-.42 0-.72-.3l-4.3-4.3q-.3-.3-.29-.72.01-.41.31-.71.3-.3.71-.3.42 0 .72.3Z',
+  chev: 'M12.6 12 8.7 8.1q-.27-.28-.27-.7 0-.43.27-.7.28-.28.7-.28.43 0 .7.28l4.6 4.6q.15.15.21.33.06.17.06.37t-.06.37q-.06.18-.21.33l-4.6 4.6q-.27.27-.7.27-.42 0-.7-.27-.27-.28-.27-.7 0-.43.27-.7Z',
+  back: 'm10.8 12 3.9 3.9q.27.27.27.7 0 .42-.27.7-.28.27-.7.27-.43 0-.7-.27l-4.6-4.6q-.15-.15-.21-.33-.06-.17-.06-.37t.06-.37q.06-.18.21-.33l4.6-4.6q.27-.28.7-.28.42 0 .7.28.27.27.27.7 0 .42-.27.7Z',
+  card: 'M4 20q-.83 0-1.41-.59Q2 18.83 2 18V6q0-.83.59-1.41Q3.17 4 4 4h16q.83 0 1.41.59Q22 5.17 22 6v12q0 .83-.59 1.41Q20.83 20 20 20Zm0-8h16V8H4Z',
+  shield: 'M12 21.9q-.18 0-.33-.03-.15-.02-.3-.07Q8 20.67 6 17.64 4 14.6 4 11.1V6.38q0-.63.36-1.13.37-.5.94-.73l6-2.25q.35-.12.7-.12.35 0 .7.12l6 2.25q.58.23.94.73.36.5.36 1.13v4.72q0 3.5-2 6.54-2 3.03-5.37 4.16-.15.05-.3.07-.15.03-.33.03Zm-1.05-8.75-1.4-1.4q-.3-.3-.71-.3-.42 0-.72.3-.3.3-.3.7 0 .4.3.7l2.13 2.15q.3.3.7.3.4 0 .7-.3l4.25-4.25q.3-.3.3-.7 0-.4-.3-.7-.3-.3-.71-.3-.42 0-.72.3Z',
 };
+const I = (n) => `<svg viewBox="0 0 24 24"><path d="${P[n]}"/></svg>`;
 const toast = (t) => { document.querySelectorAll('.toast').forEach((e) => e.remove()); const e = document.createElement('div'); e.className = 'toast'; e.textContent = t; document.body.append(e); setTimeout(() => e.remove(), 2400); };
 const hap = (t = 'light') => tg?.HapticFeedback?.impactOccurred(t);
+const good = () => tg?.HapticFeedback?.notificationOccurred('success');
 async function api(path, body) {
   const r = await fetch('/api/' + path, { method: body ? 'POST' : 'GET', headers: { 'x-init-data': tg?.initData || '', 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || 'xato'), { data: j, status: r.status }); return j;
@@ -90,76 +137,116 @@ async function api(path, body) {
 const price = (m, d) => m * S.prices.monthly[m] + (d - 1) * S.prices.extra_device * m;
 const date = (ts) => new Date(ts * 1000).toLocaleDateString('ru-RU');
 const daysLeft = (ts) => Math.max(0, Math.ceil((ts * 1000 - Date.now()) / 864e5));
-const copy = (t) => { navigator.clipboard?.writeText(t); toast('Nusxalandi ✓'); tg?.HapticFeedback?.notificationOccurred('success'); };
+const copy = (t) => { navigator.clipboard?.writeText(t); toast('Nusxalandi ✓'); good(); };
+const openLink = (u) => (/^https:\/\/t\.me\//.test(u) ? tg?.openTelegramLink(u) : tg?.openLink ? tg.openLink(u) : window.open(u));
+const tile = (n, c, s) => `<span class="ti t${c} ${s ? 's' : ''}">${I(n)}</span>`;
+const supportUrl = () => S.support ? 'https://t.me/' + S.support.replace('@', '') : '';
+
+const TABS = [['home', 'home', 'Asosiy'], ['buy', 'bolt', 'Tariflar'], ['bal', 'wallet', 'Hamyon'], ['ref', 'group', "Do'stlar"]];
+$('#nav').innerHTML = TABS.map(([t, ic, l]) => `<button data-t="${t}">${I(ic)}${l}</button>`).join('');
+document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => go(b.dataset.t)));
 
 function pill() {
   const on = S?.sub?.active;
-  $('#pill').innerHTML = `<span class="dot ${on ? 'on' : ''}"></span><span>${on ? 'Faol' : 'Faol emas'}</span>`;
+  $('#pill').innerHTML = `<span class="dot ${on ? 'on' : ''}"></span><span>${on ? 'Himoyalangan' : 'Faol emas'}</span>`;
+  if (S.name) $('#hi').textContent = 'Salom, @' + S.name + ' 👋';
 }
 function home() {
   const s = S.sub; let h = '';
-  if (s && s.active) h += `<div class="card hero"><div class="lbl">Obuna faol</div><div class="big">${daysLeft(s.expire)}<small>kun qoldi</small></div>
-    <div class="stat"><div><span class="lbl">Tugaydi</span><b>${date(s.expire)}</b></div><div><span class="lbl">Qurilma</span><b>${s.devices} ta</b></div><div><span class="lbl">Balans</span><b>${S.balance_rub} ₽</b></div></div></div>`;
-  else h += `<div class="card hero"><div class="lbl">${s ? 'Obuna muddati tugagan' : 'Xush kelibsiz!'}</div><div class="big" style="font-size:26px;margin:4px 0 6px">Tez · Xavfsiz · Reklamasiz</div>
-    <p class="mut" style="margin-bottom:14px">Bitta kalit — barcha davlatlar. Balans: <b style="color:#fff">${S.balance_rub} ₽</b></p>` +
-    (S.trial_available ? `<button class="w" onclick="trial()">${I.gift} ${S.prices.trial_days} kun bepul sinash</button>` : `<button class="w" onclick="go('buy')">${I.bolt} ${s ? 'Uzaytirish' : 'Tarif tanlash'}</button>`) + `</div>`;
-  if (S.keys.length) {
-    h += `<div class="card"><h2>${I.key} Kalitlaringiz</h2>` + S.keys.map((k) => `<div class="lbl">Qurilma ${k.idx}</div><div class="key">${esc(k.url)}</div><button class="sec w" onclick="copy(${esc(JSON.stringify(k.url))})">${I.copy} Nusxalash</button>`).join('<div style="height:14px"></div>') +
-      `<p class="mut" style="margin-top:12px">Kalitni nusxalang → <b style="color:#fff">GegoVPN</b> ilovasida «Kalitni qo'yish» → ulaning.</p></div>`;
+  if (s && s.active) {
+    const left = daysLeft(s.expire), total = Math.max(left, 30), C = 2 * Math.PI * 44, off = C * (1 - Math.min(1, left / total));
+    h += `<div class="card hero"><div class="st"><div class="ring"><svg viewBox="0 0 108 108"><circle class="bg" cx="54" cy="54" r="44"/><circle class="fg" cx="54" cy="54" r="44" stroke-dasharray="${C}" stroke-dashoffset="${off}"/></svg><div class="c"><b>${left}</b><span>kun qoldi</span></div></div>
+      <div><div class="lbl" style="color:rgba(255,255,255,.75)">Obuna faol</div><div style="font-size:21px;font-weight:800;margin:2px 0 10px">Siz himoyadasiz</div><button class="sec" style="padding:10px 14px" onclick="go('buy')">${I('bolt')} Uzaytirish</button></div></div>
+      <div class="chips"><div><span class="lbl">Tugaydi</span><b>${date(s.expire)}</b></div><div><span class="lbl">Qurilma</span><b>${s.devices} ta</b></div><div><span class="lbl">Balans</span><b>${S.balance_rub} ₽</b></div></div></div>`;
+  } else {
+    h += `<div class="card hero"><div class="lbl" style="color:rgba(255,255,255,.8)">${s ? 'Obuna muddati tugagan' : 'Xush kelibsiz!'}</div>
+      <div style="font-size:26px;font-weight:800;letter-spacing:-.5px;margin:4px 0 6px">${s ? 'Himoyani qayta yoqing' : 'Internet — tez va xavfsiz'}</div>
+      <p style="color:rgba(255,255,255,.75);margin-bottom:16px;font-size:14px">Bitta kalit — barcha davlatlar. Reklamasiz.</p>` +
+      (S.trial_available ? `<button class="w" onclick="trial()">${I('gift')} ${S.prices.trial_days} kun bepul sinash</button>` : `<button class="w" onclick="go('buy')">${I('bolt')} Tarif tanlash — 75 ₽/oy dan</button>`) + `</div>`;
   }
-  h += `<div class="card"><h2>${I.globe} Davlatlar</h2><div class="flags">${S.countries.map((c) => `<span>${esc(c)}</span>`).join('')}</div></div>`;
-  if (S.support) h += `<div class="list"><button class="it" onclick="tg?.openTelegramLink('https://t.me/${esc(S.support.replace('@', ''))}')"><span class="ic b">${I.help}</span><span>Yordam<small>${esc(S.support)}</small></span><span class="ch">${I.chev}</span></button></div>`;
+  h += `<div class="qa">
+    <button onclick="keysOpen()">${tile('key', 1)}Kalitlar</button>
+    <button onclick="go('buy')">${tile('bolt', 2)}Tariflar</button>
+    <button onclick="go('bal');pick('humo')">${tile('wallet', 3)}To'ldirish</button>
+    <button onclick="go('bal');setTimeout(()=>$('#pc')?.focus(),250)">${tile('ticket', 4)}Promokod</button>
+    <button onclick="openLink(S.site)">${tile('download', 5)}Ilova</button>
+    <button onclick="guideOpen()">${tile('book', 8)}Qo'llanma</button>
+    <button onclick="go('ref')">${tile('group', 7)}Do'stlar</button>
+    <button onclick="supportUrl()?openLink(supportUrl()):toast('Yordam: botga yozing')">${tile('chat', 6)}Yordam</button></div>`;
+  if (S.keys.length) {
+    h += `<div class="card" id="keys"><h2>${tile('key', 1, 1)} Kalitlaringiz</h2>` + S.keys.map((k) => `<div class="lbl">Qurilma ${k.idx}</div><div class="key">${esc(k.url)}</div><button class="sec w" onclick="copy(${js(k.url)})">${I('copy')} Nusxalash</button>`).join('<div style="height:16px"></div>') +
+      `<p class="mut" style="margin-top:12px">Nusxalang → GegoVPN ilovasida <b style="color:#fff">«Kalitni qo'yish»</b> → ulaning.</p></div>`;
+  }
+  h += `<div class="card" id="guide"><h2>${tile('book', 8, 1)} Qanday ulanadi?</h2><div class="steps">
+    <div><span><b>GegoVPN</b> ilovasini yuklab oling</span></div><div><span>Kalitni nusxalang (yuqorida)</span></div>
+    <div><span>Ilovada <b>«Kalitni qo'yish»</b> ni bosing</span></div><div><span>Katta tugmani bosing — tayyor ⚡</span></div></div>
+    <button class="w" style="margin-top:16px" onclick="openLink(S.site)">${I('download')} Ilovani yuklab olish</button></div>`;
+  h += `<div class="card"><h2>${tile('globe', 5, 1)} Davlatlar</h2><div class="flags">${S.countries.map((c) => `<span>${esc(c)}</span>`).join('')}</div></div>`;
   return h;
 }
+function keysOpen() { if (!S.keys.length) { toast(S.trial_available ? 'Avval 3 kun bepul oling 🎁' : 'Avval tarif tanlang'); return go(S.trial_available ? 'home' : 'buy'); } $('#keys').scrollIntoView({ behavior: 'smooth' }); hap(); }
+function guideOpen() { $('#guide').scrollIntoView({ behavior: 'smooth' }); hap(); }
 function buyView() {
   const { m, d } = buy, p = price(m, d), enough = S.balance_rub >= p, base = S.prices.monthly[1];
   const mc = Object.keys(S.prices.monthly).map((x) => { const save = (base - S.prices.monthly[x]) * x;
-    return `<button class="opt ${m == x ? 'sel' : ''}" onclick="buy.m=${x};hap();render()">${save > 0 ? `<i class="tag">−${save} ₽</i>` : ''}<b>${x} oy</b><span>${S.prices.monthly[x]} ₽/oy</span>${save > 0 ? `<s>${base * x} ₽</s>` : ''}</button>`; }).join('');
-  return `<div class="card"><h2>${I.bolt} Muddat</h2><div class="row">${mc}</div></div>
-  <div class="card"><h2>${I.key} Qurilmalar</h2><div class="step"><button class="sec" onclick="dev(-1)">−</button><div class="big" style="font-size:28px">${d}</div><button class="sec" onclick="dev(1)">+</button></div>
-    <p class="mut" style="margin-top:10px">Har bir qo'shimcha qurilma: +${S.prices.extra_device} ₽/oy · maks. ${S.prices.max_devices}</p></div>
-  <div class="card hero"><div class="lbl">Jami</div><div class="big">${p}<small>₽</small></div><div class="mut">≈ ${fmt(p * S.rate)} so'm · balans: ${S.balance_rub} ₽</div>
-  <div style="margin-top:14px">${enough ? `<button class="w" onclick="doBuy()">✓ Balansdan to'lash</button>` : `<p class="bad" style="margin-bottom:10px">Yetmaydi: ${(p - S.balance_rub).toFixed(2).replace(/\.00$/, '')} ₽</p><button class="w" onclick="go('bal')">${I.card} Balansni to'ldirish</button>`}</div></div>`;
+    return `<button class="opt ${m == x ? 'sel' : ''}" onclick="buy.m=${x};hap();render()">${save > 0 ? `<i class="tag">−${save} ₽</i>` : ''}<b>${x} oy</b><span>${S.prices.monthly[x]} ₽/oy</span>${save > 0 ? `<s>${base * x} ₽</s>` : '<s style="visibility:hidden">0</s>'}</button>`; }).join('');
+  return `<div class="card"><h2>${tile('bolt', 2, 1)} Muddatni tanlang</h2><div class="row" style="margin-top:6px">${mc}</div>
+    <div class="feat" style="margin-top:16px"><div>${I('check')} Cheksiz trafik va tezlik</div><div>${I('check')} Barcha davlatlar bitta kalitda</div><div>${I('check')} Reklamasiz, loglarsiz</div></div></div>
+  <div class="card"><h2>${tile('key', 1, 1)} Qurilmalar soni</h2><div class="step"><button class="sec" onclick="dev(-1)">−</button><div class="big" style="font-size:30px">${d}</div><button class="sec" onclick="dev(1)">+</button></div>
+    <p class="mut" style="margin-top:10px">Har bir qo'shimcha qurilma +${S.prices.extra_device} ₽/oy · maks. ${S.prices.max_devices} ta</p></div>
+  <div class="card hero"><div class="lbl" style="color:rgba(255,255,255,.75)">Jami to'lov</div><div class="big">${p}<small>₽</small></div><div style="color:rgba(255,255,255,.7);font-size:13px">≈ ${fmt(p * S.rate)} so'm · balans: ${S.balance_rub} ₽</div>
+  <div style="margin-top:16px">${enough ? `<button class="w" onclick="doBuy()">${I('check')} Balansdan to'lash</button>` : `<p style="margin-bottom:10px;color:#FECDD3;font-weight:600">Yetmaydi: ${(p - S.balance_rub).toFixed(2).replace(/\.00$/, '')} ₽</p><button class="w" onclick="go('bal')">${I('wallet')} Balansni to'ldirish</button>`}</div></div>`;
 }
+const KIND = { topup: ['wallet', 3, "To'ldirish"], buy: ['bolt', 2, 'Obuna'], promo: ['ticket', 4, 'Promokod'], ref: ['group', 7, 'Referal bonus'], refund: ['back', 5, 'Qaytarildi'], bonus: ['gift', 6, 'Bonus'] };
 function balView() {
   if (tp) return topView();
-  return `<div class="card hero"><div class="lbl">Balans</div><div class="big">${S.balance_rub}<small>₽</small></div><div class="mut">≈ ${fmt(S.balance_uzs)} so'm · 1 ₽ = ${S.rate} so'm</div></div>
-  <div class="card"><h2>${I.card} To'ldirish</h2><div class="list">
-  <button class="it" onclick="pick('humo')"><span class="ic g">${I.bolt}</span><span>Humo<small>Avtomatik · darhol tushadi</small></span><span class="ch">${I.chev}</span></button>
-  <button class="it" onclick="pick('uz')"><span class="ic">🇺🇿</span><span>O'zbek karta<small>Chek yuborasiz · admin tasdiqlaydi</small></span><span class="ch">${I.chev}</span></button>
-  <button class="it" onclick="pick('ru')"><span class="ic r">🇷🇺</span><span>Rus karta (₽)<small>Chek yuborasiz · admin tasdiqlaydi</small></span><span class="ch">${I.chev}</span></button></div></div>`;
+  const hist = S.history || [];
+  return `<div class="card hero"><div class="lbl" style="color:rgba(255,255,255,.75)">Balans</div><div class="big">${S.balance_rub}<small>₽</small></div><div style="color:rgba(255,255,255,.7);font-size:13px">≈ ${fmt(S.balance_uzs)} so'm · 1 ₽ = ${S.rate} so'm</div></div>
+  <div class="card"><h2>${tile('card', 3, 1)} To'ldirish</h2><div class="list">
+  <button class="it" onclick="pick('humo')">${tile('bolt', 3, 1)}<span>Humo<small>Avtomatik · darhol tushadi</small></span><span class="ch">${I('chev')}</span></button>
+  <button class="it" onclick="pick('uz')">${tile('card', 5, 1)}<span>Uzcard / Humo<small>Chek yuborasiz · admin tasdiqlaydi</small></span><span class="ch">${I('chev')}</span></button>
+  <button class="it" onclick="pick('ru')">${tile('card', 6, 1)}<span>Rus karta (₽)<small>Chek yuborasiz · admin tasdiqlaydi</small></span><span class="ch">${I('chev')}</span></button></div></div>
+  <div class="card"><h2>${tile('ticket', 4, 1)} Promokod</h2><div class="row"><input id="pc" placeholder="Promokodni kiriting" autocomplete="off"><button onclick="promo()">Faollash</button></div></div>
+  <div class="card"><h2>${tile('book', 8, 1)} Tarix</h2>${hist.length ? hist.map((x) => { const k = KIND[x.kind] || KIND.topup;
+    return `<div class="hist">${tile(k[0], k[1], 1)}<div><b style="font-weight:650">${k[2]}</b><div class="mut" style="font-size:12px">${new Date(x.ts * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</div></div><div class="v ${x.rub > 0 ? 'plus' : 'minus'}">${x.rub > 0 ? '+' : ''}${x.rub} ₽</div></div>`; }).join('') : '<p class="mut">Hali amallar yo\'q</p>'}</div>`;
 }
 function topView() {
   if (tp.result) { const r = tp.result;
-    return `<div class="card"><h2>${r.method === 'humo' ? I.bolt + ' Humo to\'lov' : I.card + ' Qo\'lda to\'lov'}</h2>
-    <div class="lbl">Karta</div><div class="key" style="font-size:17px;letter-spacing:1px">${esc(r.card)}</div><button class="sec w" onclick="copy(${esc(JSON.stringify(String(r.card).replace(/\s/g, '')))})">${I.copy} Kartani nusxalash</button>
-    ${r.owner ? `<p class="mut" style="margin-top:8px">Egasi: ${esc(r.owner)}</p>` : ''}
-    <div class="lbl" style="margin-top:14px">O'tkazing</div><div class="big">${fmt(r.amount)}<small>${r.currency === 'RUB' ? '₽' : "so'm"}</small></div>
-    ${r.method === 'humo' ? `<p class="bad" style="margin-top:8px">Aynan shu summani o'tkazing (so'migacha). 30 daqiqa ichida o'zi tushadi.</p>` : `<p style="margin-top:8px">To'lagach <b>chek rasmini botga yuboring</b>. Admin tasdiqlagach balansga tushadi.</p><button class="w" style="margin-top:12px" onclick="tg?.close()">${I.send} Botga o'tish</button>`}
-    <button class="sec w" style="margin-top:10px" onclick="tp=null;render()">${I.back} Orqaga</button></div>`; }
+    return `<div class="card"><h2>${tile(r.method === 'humo' ? 'bolt' : 'card', 3, 1)} ${r.method === 'humo' ? 'Humo to\'lov' : 'Karta orqali to\'lov'}</h2>
+    <div class="lbl">Karta raqami</div><div class="key" style="font-size:18px;letter-spacing:1.5px;text-align:center">${esc(r.card)}</div><button class="sec w" onclick="copy(${js(String(r.card).replace(/\s/g, ''))})">${I('copy')} Kartani nusxalash</button>
+    ${r.owner ? `<p class="mut" style="margin-top:10px;text-align:center">Egasi: ${esc(r.owner)}</p>` : ''}
+    <div style="text-align:center;margin-top:18px"><div class="lbl">O'tkazish kerak</div><div class="big">${fmt(r.amount)}<small>${r.currency === 'RUB' ? '₽' : "so'm"}</small></div></div>
+    ${r.method === 'humo' ? `<p class="mut" style="margin-top:10px;text-align:center">⚠️ Aynan shu summani o'tkazing (so'migacha). 30 daqiqa ichida <b style="color:#fff">o'zi tushadi</b>.</p>` : `<p class="mut" style="margin-top:10px;text-align:center">To'lagach <b style="color:#fff">chek rasmini botga yuboring</b> — admin tasdiqlagach tushadi.</p><button class="w" style="margin-top:14px" onclick="tg?.close()">${I('send')} Chekni botga yuborish</button>`}
+    <button class="sec w" style="margin-top:10px" onclick="tp=null;render()">${I('back')} Orqaga</button></div>`; }
   const ru = tp.method === 'ru', amts = ru ? [100, 200, 300, 500] : [20000, 30000, 50000, 100000];
-  return `<div class="card"><h2>${I.card} Summani tanlang</h2><div class="grid2">${amts.map((a) => `<button class="opt" onclick="topup(${a})"><b>${fmt(a)}</b><span>${ru ? '₽' : "so'm"}</span></button>`).join('')}</div>
-  <button class="sec w" style="margin-top:12px" onclick="tp=null;render()">${I.back} Orqaga</button></div>`;
+  return `<div class="card"><h2>${tile('wallet', 3, 1)} Summani tanlang</h2><div class="g2">${amts.map((a) => `<button class="opt" onclick="topup(${a})"><b>${fmt(a)}</b><span>${ru ? '₽' : "so'm"}</span></button>`).join('')}</div>
+  <button class="sec w" style="margin-top:12px" onclick="tp=null;render()">${I('back')} Orqaga</button></div>`;
 }
 function refView() {
   const link = S.ref_link;
-  return `<div class="card hero"><div class="lbl">Har bir do'stingiz uchun</div><div class="big">+${S.prices.referral}<small>₽</small></div><p class="mut">Do'stingiz havolangiz orqali kirib, birinchi xaridini qilsa — balansingizga tushadi.</p></div>
-  <div class="card"><h2>${I.send} Sizning havolangiz</h2><div class="key">${esc(link)}</div><div class="grid2"><button onclick="copy(${esc(JSON.stringify(link))})">${I.copy} Nusxalash</button><button class="sec" onclick="share()">${I.send} Ulashish</button></div></div>`;
+  return `<div class="card hero" style="text-align:center"><div style="display:flex;justify-content:center;margin-bottom:10px">${tile('gift', 7)}</div><div class="lbl" style="color:rgba(255,255,255,.75)">Har bir do'stingiz uchun</div><div class="big">+${S.prices.referral}<small>₽</small></div><p style="color:rgba(255,255,255,.75);font-size:14px;margin-top:6px">Do'stingiz havolangiz orqali kirib, birinchi xaridini qilsa — balansingizga tushadi. Cheklov yo'q!</p></div>
+  <div class="card"><h2>${tile('send', 5, 1)} Sizning havolangiz</h2><div class="key">${esc(link)}</div><div class="g2"><button onclick="share()">${I('send')} Ulashish</button><button class="sec" onclick="copy(${js(link)})">${I('copy')} Nusxalash</button></div></div>
+  <div class="card"><h2>${tile('book', 8, 1)} Qanday ishlaydi?</h2><div class="steps"><div><span>Havolani do'stlaringizga yuboring</span></div><div><span>Do'stingiz 3 kun bepul sinaydi</span></div><div><span>Birinchi xaridida sizga <b>+${S.prices.referral} ₽</b></span></div></div></div>`;
 }
-function share() { tg?.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(S.ref_link) + '&text=' + encodeURIComponent('GegoVPN — tez va reklamasiz VPN, 3 kun bepul 🎁')); }
+function share() { openLink('https://t.me/share/url?url=' + encodeURIComponent(S.ref_link) + '&text=' + encodeURIComponent('GegoVPN — tez va reklamasiz VPN, 3 kun bepul 🎁')); }
 function render() {
   document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.t === tab));
   if (!S) return; pill();
   app.innerHTML = { home, buy: buyView, bal: balView, ref: refView }[tab]();
 }
-function go(t) { hap(); tab = t; if (t !== 'bal') tp = null; render(); scrollTo(0, 0); }
+function go(t) { hap(); tab = t; if (t !== 'bal') tp = null; render(); scrollTo({ top: 0 }); }
 function dev(x) { hap(); buy.d = Math.min(S.prices.max_devices, Math.max(1, buy.d + x)); render(); }
 function pick(m) { hap(); tp = { method: m }; render(); }
-async function load() { try { S = await api('me'); } catch (e) { app.innerHTML = '<div class="card"><h2>Telegram ichida oching</h2><p class="mut">Botga /start yozing va «Ilovani ochish» tugmasini bosing.</p></div>'; return; } render(); }
-async function trial() { try { S = await api('trial', {}); toast('3 kun bepul faol 🎁'); tg?.HapticFeedback?.notificationOccurred('success'); render(); } catch { toast('Sinov allaqachon ishlatilgan'); } }
+async function load() { try { S = await api('me'); } catch (e) { app.innerHTML = `<div class="card" style="text-align:center"><img src="/logo.png" style="width:120px;border-radius:28px;margin-bottom:12px"><h2 style="justify-content:center">Telegram ichida oching</h2><p class="mut">@gegovpnapp botiga /start yozing va «Ilovani ochish» ni bosing.</p></div>`; return; } render(); }
+async function trial() { try { S = await api('trial', {}); toast('3 kun bepul yoqildi 🎁'); good(); render(); } catch { toast('Sinov allaqachon ishlatilgan'); } }
 async function doBuy() {
-  try { S = await api('buy', { months: buy.m, devices: buy.d }); toast('To\'lov qabul qilindi ✓'); tg?.HapticFeedback?.notificationOccurred('success'); tab = 'home'; render(); }
+  try { S = await api('buy', { months: buy.m, devices: buy.d }); toast('Tayyor! Obuna faol ✓'); good(); tab = 'home'; render(); }
   catch (e) { toast(e.status === 402 ? 'Balans yetmaydi' : 'Xato, qayta urining'); }
+}
+async function promo() {
+  const code = $('#pc').value.trim(); if (!code) return;
+  try { const r = await api('promo', { code }); S = r; good(); toast(`Promokod: +${r.added} ₽ 🎉`); render(); }
+  catch (e) { tg?.HapticFeedback?.notificationOccurred('error'); toast({ none: 'Bunday promokod yo\'q', used: 'Siz uni ishlatgansiz', empty: 'Promokod tugagan' }[e.message] || 'Xato'); }
 }
 async function topup(a) {
   try { tp.result = await api('topup', { method: tp.method, amount: a }); render(); if (tp.result.method === 'humo') poll(tp.result.invoice); }
@@ -169,12 +256,11 @@ async function poll(id) {
   for (let i = 0; i < 120 && tp?.result?.invoice === id; i++) {
     await new Promise((r) => setTimeout(r, 5000));
     const { status } = await api('invoice', { id }).catch(() => ({}));
-    if (status === 'paid') { S = await api('me'); tp = null; toast('To\'lov keldi ✓'); tab = 'home'; return render(); }
+    if (status === 'paid') { S = await api('me'); tp = null; toast('To\'lov keldi ✓'); good(); tab = 'home'; return render(); }
     if (status === 'rejected') return;
   }
 }
-document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => go(b.dataset.t)));
-load();
+render(); load();
 </script>
 </body>
 </html>

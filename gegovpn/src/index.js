@@ -50,10 +50,12 @@ if (cfg.publicUrl) {
       await bot.init();
       await bot.api.setWebhook(cfg.publicUrl + tgPath, { secret_token: tgSecret });
       console.log(`bot @${bot.botInfo.username} webhook rejimida: ${cfg.publicUrl}/tg/…`);
+      bot.setupUi();
     } catch (e) { console.error('webhook o\'rnatilmadi (token yoki PUBLIC_URL ni tekshiring):', e.message); setTimeout(hook, 60e3).unref(); }
   };
   await hook();
 } else {
-  bot.start({ onStart: (me) => console.log(`bot @${me.username} polling rejimida ishga tushdi`) });
+  bot.start({ onStart: (me) => { console.log(`bot @${me.username} polling rejimida ishga tushdi`); bot.setupUi(); } });
 }
+bot.startReminders();
 })().catch((e) => { console.error('ishga tushmadi:', e); process.exit(1); });

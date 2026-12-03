@@ -118,3 +118,29 @@ test('qo\'lda to\'lov: RUB to\'g\'ridan-to\'g\'ri, UZS kurs bilan; rad etilsa pu
   assert.equal(core.settle(x.id), null);
   m.srv.closeAllConnections(); m.srv.close();
 });
+
+test('promokod: bir kishi bir marta, soni tugasa ishlamaydi', async () => {
+  const { m, core } = await setup();
+  core.ensureUser(1, 'a'); core.ensureUser(2, 'b');
+  core.createPromo('gego50', 50, 1);
+  assert.deepEqual(core.redeemPromo(1, 'GEGO50'), { ok: true, kop: 5000 });
+  assert.equal(core.redeemPromo(1, 'gego50').reason, 'empty');
+  core.createPromo('GEGO50', 50, 5);
+  assert.equal(core.redeemPromo(1, 'gego50').reason, 'used');
+  assert.equal(core.redeemPromo(2, 'gego50').ok, true);
+  assert.equal(core.redeemPromo(2, 'yoq').reason, 'none');
+  assert.equal(core.user(1).balance, 5000); assert.equal(core.promos()[0].used, 2);
+  assert.throws(() => core.createPromo('a b', 10, 1));
+  assert.equal(core.history(1)[0].reason, 'promo GEGO50');
+  m.srv.closeAllConnections(); m.srv.close();
+});
+
+test('eslatma: tugashiga 1 kun qolganda bir marta', async () => {
+  const { m, core, adv } = await setup();
+  core.ensureUser(1, 'a'); await core.startTrial(1);
+  assert.equal(core.dueReminders().length, 0);
+  adv(2 * DAY + 3600);
+  assert.equal(core.dueReminders().length, 1);
+  assert.equal(core.dueReminders().length, 0);
+  m.srv.closeAllConnections(); m.srv.close();
+});

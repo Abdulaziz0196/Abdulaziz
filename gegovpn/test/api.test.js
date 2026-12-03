@@ -50,6 +50,9 @@ test('API: me, sinov, balans yetmaydi, humo to\'ldirish, xarid', async () => {
   assert.equal(core.user(7).balance, 1000);
   [s] = await call('buy', { months: 9, devices: 1 }); assert.equal(s, 500);
   [s] = await call('topup', { method: 'humo', amount: 5 }); assert.equal(s, 400);
+  core.createPromo('BONUS', 7, 5);
+  [s, me] = await call('promo', { code: 'bonus' }); assert.equal(s, 200); assert.equal(me.added, 7); assert.equal(me.history[0].kind, 'promo');
+  [s, me] = await call('promo', { code: 'bonus' }); assert.equal(me.error, 'used');
   srv.closeAllConnections(); srv.close();
 });
 
@@ -78,6 +81,10 @@ test('admin API: faqat ADMIN_IDS, stat, chek tasdiqlash, balans, kurs, qidiruv',
   [s, j] = await call(1, 'rate', { rate: 160 }); assert.equal(core.getRate(), 160);
   [s, j] = await call(1, 'users', { q: '@al' }); assert.equal(j.length, 1); assert.equal(j[0].id, 5);
   [s, j] = await call(1, 'users', { q: '5' }); assert.equal(j[0].username, 'ali');
+  [s, j] = await call(1, 'promo_add', { code: 'gego50', rub: 50, uses: 3 }); assert.equal(j.code, 'GEGO50');
+  [s] = await call(1, 'promo_add', { code: 'x', rub: 50, uses: 3 }); assert.equal(s, 400);
+  [s, j] = await call(1, 'promos'); assert.deepEqual(j[0], { code: 'GEGO50', rub: 50, left: 3, used: 0 });
+  assert.equal((await fetch(base + '/banner.jpg')).headers.get('content-type'), 'image/jpeg');
   [s, j] = await call(1, 'broadcast', { text: 'salom' }); assert.equal(j.count, 1);
   await new Promise((r) => setTimeout(r, 200)); assert.ok(sent.some(([, t]) => t === 'salom'));
   srv.closeAllConnections(); srv.close();
