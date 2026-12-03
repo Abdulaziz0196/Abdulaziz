@@ -150,6 +150,7 @@ function home() {
       <p style="color:rgba(255,255,255,.8);margin-bottom:16px;font-size:14px">Bitta kalit — barcha davlatlar. Reklamasiz.</p>` +
       (S.trial_available ? `<button class="wh w" onclick="trial()">${I('gift')} ${S.prices.trial_days} kun bepul sinash</button>` : `<button class="wh w" onclick="go('buy')">${I('bolt')} Tarif tanlash — ${perMonth(3)} ₽/oy dan</button>`) + `</div>`;
   }
+  if (S.is_admin) h += `<button class="w" style="margin-bottom:12px;background:linear-gradient(135deg,#F59E0B,#EF4444)" onclick="location.href='admin.html'+location.hash">${I('settings')} Admin panel</button>`;
   h += saleBox();
   h += `<div class="qa">
     <button onclick="keysOpen()">${T('key', 1, 1)}Kalitlar</button>

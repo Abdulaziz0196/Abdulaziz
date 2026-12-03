@@ -23,6 +23,7 @@ if (!empty($me['ok'])) {
     $r = tg('setWebhook', ['url' => public_url() . '/webhook.php', 'secret_token' => tg_secret(), 'allowed_updates' => ['message', 'callback_query'], 'max_connections' => 20]);
     $rows[] = [$ok(!empty($r['ok'])), 'Webhook ulandi' . (empty($r['ok']) ? ': ' . esc($r['description'] ?? '') : '')];
     tg('setMyCommands', ['commands' => [['command' => 'start', 'description' => '🏠 Bosh menyu'], ['command' => 'promo', 'description' => '🎟 Promokod'], ['command' => 'help', 'description' => '💬 Adminga yozish']]]);
+    foreach (cfg('admin_ids') as $aid) tg('setMyCommands', ['scope' => ['type' => 'chat', 'chat_id' => $aid], 'commands' => [['command' => 'start', 'description' => '🏠 Bosh menyu'], ['command' => 'admin', 'description' => '🛠 Admin panel'], ['command' => 'promo', 'description' => '🎟 Promokod'], ['command' => 'help', 'description' => '💬 Adminga yozish']]]);
     $r = tg('setChatMenuButton', ['menu_button' => ['type' => 'web_app', 'text' => 'GegoVPN', 'web_app' => ['url' => webapp_url()]]]);
     $rows[] = [$ok(!empty($r['ok'])), 'Chat pastidagi «GegoVPN» tugmasi'];
     tg('setMyShortDescription', ['short_description' => 'Tez, xavfsiz va reklamasiz VPN. 3 kun bepul 🎁']);

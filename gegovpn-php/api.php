@@ -77,6 +77,7 @@ function me_json(Core $c, array $u): array {
         'keys' => array_map(function ($k) { return ['idx' => (int)$k['idx'], 'url' => $k['sub_url']]; }, $c->keys((int)$u['id'])),
         'trial_available' => !$u['trial_used'] && !$u['paid_once'],
         'ref_link' => 'https://t.me/' . cfg('bot_username') . '?start=ref_' . $u['id'],
+        'is_admin' => is_admin($u['id']),
         'sale' => $c->sale(), 'topup_bonus' => $c->topupBonus(),
         'price_table' => array_map(function ($m) use ($c) { return array_map(function ($d) use ($c, $m) { return $c->price($m, $d); }, range(1, Price::MAX_DEVICES)); }, array_combine(Price::PLANS, Price::PLANS)),
         'prices' => ['monthly' => Price::MONTHLY, 'extra_device' => Price::EXTRA_DEVICE, 'max_devices' => Price::MAX_DEVICES, 'referral' => Price::REFERRAL_BONUS, 'trial_days' => Price::TRIAL_DAYS],
