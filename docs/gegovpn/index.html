@@ -68,6 +68,7 @@ footer{border-top:1px solid #ffffff12;padding:32px 0;color:var(--mut);font-size:
 .sv{display:inline-block;background:#34d39918;border:1px solid #34d39944;color:var(--ok);font-weight:700;font-size:13px;border-radius:999px;padding:3px 12px;margin-bottom:6px}
 .sv.none{background:#ffffff0a;border-color:var(--line);color:var(--mut);font-weight:600}
 .res s{display:block;font-size:15px}
+.upd{margin-top:10px;font-size:12.5px;opacity:.85}.upd b{font-weight:600;color:#d9c2ff}
 </style>
 </head>
 <body>
@@ -178,6 +179,7 @@ footer{border-top:1px solid #ffffff12;padding:32px 0;color:var(--mut);font-size:
 <footer><div class="w">
   <p>© GegoVPN · <a href="https://t.me/gegovpnapp">Telegram</a></p>
   <p style="margin-top:6px" data-i="legal"></p>
+  <p class="upd" id="upd"></p>
 </div></footer>
 <div class="sticky"><a class="btn" href="#download" data-i="cta1"></a></div>
 
@@ -272,7 +274,16 @@ function setLang(l){L=l;document.documentElement.lang=l;
  document.querySelectorAll('[data-i]').forEach(e=>{let v=T[l][e.dataset.i];if(v!==undefined)e.innerHTML=v.replace('{dl}',IC.dl+' ').replace('{tg}',IC.tg+' ')});
  document.querySelectorAll('.lang button').forEach(b=>b.classList.toggle('on',b.dataset.l===l));
  document.title='GegoVPN — '+({uz:"tez va reklamasiz VPN",ru:"быстрый VPN без рекламы",en:"fast VPN with no ads"})[l];
- try{localStorage.setItem('l',l)}catch(e){};calc()}
+ try{localStorage.setItem('l',l)}catch(e){};calc();upd()}
+// Sahifa oxirgi marta qachon yangilangani (GitHub Pages Last-Modified), Toshkent va Moskva vaqtida
+function upd(){const d=new Date(document.lastModified);const el=document.getElementById('upd');if(!el||isNaN(d))return;
+ const loc={uz:'uz-UZ',ru:'ru-RU',en:'en-GB'}[L];
+ const UZM=['yanvar','fevral','mart','aprel','may','iyun','iyul','avgust','sentabr','oktabr','noyabr','dekabr'];
+ const f=tz=>{try{if(L==='uz'){const o={};new Intl.DateTimeFormat('en-GB',{timeZone:tz,day:'numeric',month:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(d).forEach(x=>o[x.type]=x.value);
+  return (+o.day)+'-'+UZM[o.month-1]+' '+o.year+', '+o.hour+':'+o.minute}
+  return d.toLocaleString(loc,{timeZone:tz,day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})}catch(e){return d.toLocaleString()}};
+ const w={uz:['Yangilangan','Toshkent','Moskva'],ru:['Обновлено','Ташкент','Москва'],en:['Updated','Tashkent','Moscow']}[L];
+ el.innerHTML=w[0]+': <b>'+f('Asia/Tashkent')+'</b> ('+w[1]+') · <b>'+f('Europe/Moscow')+'</b> ('+w[2]+')'}
 document.querySelectorAll('.lang button').forEach(b=>b.onclick=()=>setLang(b.dataset.l));
 function seg(id,fn){document.querySelectorAll('#'+id+' button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#'+id+' button').forEach(x=>x.classList.remove('on'));b.classList.add('on');fn(+b.dataset.v);calc()})}
 seg('sm',v=>M=v);seg('sd',v=>D=v);
