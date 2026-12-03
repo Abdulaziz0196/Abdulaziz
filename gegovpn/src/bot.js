@@ -13,14 +13,25 @@ function createBot({ cfg, core }) {
   const waitingProof = new Map(); // userId -> invoiceId
   const H = { parse_mode: 'HTML', link_preview_options: { is_disabled: true } };
 
-  const mainMenu = () => new InlineKeyboard()
-    .text('🛒 Sotib olish', 'buy').text('🎁 3 kun bepul', 'trial').row()
-    .text('🔑 Kalitlarim', 'keys').text('💰 Balans', 'bal').row()
-    .text('👥 Referal', 'ref').text('🌍 Davlatlar', 'countries').row()
-    .text('🆘 Yordam', 'help');
+  const adminUrl = () => { try { return new URL('/admin', cfg.webappUrl).href; } catch { return ''; } };
+  const mainMenu = (id) => {
+    const kb = new InlineKeyboard();
+    if (cfg.webappUrl) kb.webApp('⚡ Ilovani ochish', cfg.webappUrl).row();
+    kb.text('🛒 Tarif tanlash', 'buy').text('🎁 3 kun bepul', 'trial').row()
+      .text('🔑 Kalitlarim', 'keys').text('💳 Balans', 'bal').row()
+      .text('🤝 Do\'st taklif', 'ref').text('🌍 Davlatlar', 'countries').row()
+      .text('💬 Yordam', 'help');
+    if (id && isAdmin(id) && adminUrl()) kb.row().webApp('🛠 Admin panel', adminUrl());
+    return kb;
+  };
 
   const balanceLine = (u) => `💰 Balans: <b>${rub(u.balance)}</b> (≈ ${uzs((u.balance / 100) * core.getRate())})`;
-  const home = (u) => `<b>GegoVPN</b> — tez, reklamasiz VPN.\n\n${balanceLine(u)}`;
+  const home = (u) => {
+    const sb = core.sub(u.id); const on = sb && sb.expire > core.clock();
+    const st = on ? `🟢 Obuna faol · <b>${date(sb.expire)}</b> gacha · ${sb.devices} qurilma` : sb ? '🔴 Obuna muddati tugagan' : '⚪️ Obuna yo\'q';
+    return `🛡 <b>GegoVPN</b>\n<i>Tez · Xavfsiz · Reklamasiz</i>\n\n${st}\n${balanceLine(u)}\n\n` +
+      `<blockquote>💎 1 oy — <b>99 ₽</b>\n💎 3 oy — <b>75 ₽/oy</b> (tejamkor)\n🎁 Yangi foydalanuvchiga 3 kun bepul</blockquote>`;
+  };
   const reply = (ctx, text, kb) => (ctx.callbackQuery
     ? ctx.editMessageText(text, { ...H, reply_markup: kb }).catch(() => ctx.reply(text, { ...H, reply_markup: kb }))
     : ctx.reply(text, { ...H, reply_markup: kb }));
@@ -36,13 +47,14 @@ function createBot({ cfg, core }) {
   bot.command('start', async (ctx) => {
     const m = /^ref_(\d+)$/.exec(ctx.match || '');
     const u = core.ensureUser(ctx.from.id, ctx.from.username, m ? Number(m[1]) : null);
-    if (cfg.webappUrl) {
-      return ctx.reply('<b>GegoVPN</b> — tez va reklamasiz VPN.\n\nSotib olish va kalit olish uchun ilovani oching 👇',
-        { ...H, reply_markup: new InlineKeyboard().webApp('🚀 GegoVPN\'ni ochish', cfg.webappUrl) });
-    }
-    await ctx.reply(home(u), { ...H, reply_markup: mainMenu() });
+    await ctx.reply(home(u), { ...H, reply_markup: mainMenu(ctx.from.id) });
   });
-  bot.callbackQuery('menu', async (ctx) => { await ctx.answerCallbackQuery(); await reply(ctx, home(me(ctx)), mainMenu()); });
+  bot.command('admin', async (ctx) => {
+    if (!isAdmin(ctx.from.id)) return;
+    if (!adminUrl()) return ctx.reply('Admin panel uchun .env da PUBLIC_URL yoki WEBAPP_URL kerak.');
+    await ctx.reply('🛠 <b>Admin panel</b>\nStatistika, cheklar, foydalanuvchilar, xabar yuborish.', { ...H, reply_markup: new InlineKeyboard().webApp('🛠 Ochish', adminUrl()) });
+  });
+  bot.callbackQuery('menu', async (ctx) => { await ctx.answerCallbackQuery(); await reply(ctx, home(me(ctx)), mainMenu(ctx.from.id)); });
 
   // ---- sinov
   bot.callbackQuery('trial', async (ctx) => {

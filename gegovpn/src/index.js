@@ -15,7 +15,7 @@ for (const k of ['botToken']) if (!cfg[k]) { console.error(`.env to'ldirilmagan:
 (async () => {
 const core = new Core({ db: await openAsync(cfg.dbPath), marzban: new Marzban(cfg.mz), defaultRate: cfg.defaultRate });
 const bot = createBot({ cfg, core });
-const api = createApi({ cfg, core });
+const api = createApi({ cfg, core, tgApi: bot.api });
 // Telegram webhook yo'li: tokendan olingan sir (tashqaridan topib bo'lmaydi)
 const tgPath = '/tg/' + crypto.createHash('sha256').update(cfg.botToken).digest('hex').slice(0, 32);
 const tgSecret = crypto.createHash('sha256').update('secret:' + cfg.botToken).digest('hex').slice(0, 48);

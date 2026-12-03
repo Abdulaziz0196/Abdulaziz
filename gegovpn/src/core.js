@@ -137,6 +137,28 @@ class Core {
       .get(amountUzs, this.clock());
     return inv ? this.settle(inv.id, 'humo') : null;
   }
+  // ---- admin panel
+  adminStats() {
+    const q = (s, ...a) => this.db.prepare(s).get(...a); const t = this.clock();
+    const inc = (since) => q("SELECT COALESCE(SUM(delta),0) s FROM ledger WHERE delta>0 AND ts>? AND (reason LIKE 'manual%' OR reason LIKE 'humo%' OR reason LIKE 'topup%')", since).s;
+    return { ...this.stats(), rate: this.getRate(),
+      today: q('SELECT COUNT(*) c FROM users WHERE created>?', t - DAY).c,
+      trials: q('SELECT COUNT(*) c FROM users WHERE trial_used=1').c,
+      pending: q("SELECT COUNT(*) c FROM invoices WHERE method='manual' AND status='pending' AND proof IS NOT NULL").c,
+      income7: inc(t - 7 * DAY), income30: inc(t - 30 * DAY) };
+  }
+  pendingInvoices() {
+    return this.db.prepare(`SELECT i.*, u.username FROM invoices i LEFT JOIN users u ON u.id=i.user_id
+      WHERE i.method='manual' AND i.status='pending' AND i.proof IS NOT NULL ORDER BY i.id DESC LIMIT 50`).all();
+  }
+  findUsers(q) {
+    q = String(q || '').trim().replace(/^@/, '');
+    const sel = `SELECT u.*, s.expire, s.devices FROM users u LEFT JOIN subs s ON s.user_id=u.id`;
+    if (!q) return this.db.prepare(`${sel} ORDER BY u.created DESC LIMIT 30`).all();
+    if (/^\d+$/.test(q)) return this.db.prepare(`${sel} WHERE u.id=?`).all(Number(q));
+    return this.db.prepare(`${sel} WHERE u.username LIKE ? ORDER BY u.created DESC LIMIT 30`).all(`%${q}%`);
+  }
+  userIds() { return this.db.prepare('SELECT id FROM users').all().map((r) => r.id); }
   stats() {
     const q = (s) => this.db.prepare(s).get();
     return { users: q('SELECT COUNT(*) c FROM users').c, active: q('SELECT COUNT(*) c FROM subs WHERE expire>' + this.clock()).c,

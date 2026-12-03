@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>GegoVPN · Admin</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#07040F;--gl:rgba(255,255,255,.055);--ln:rgba(255,255,255,.09);--tx:#F4F1FA;--mut:#9B8FB5;--a1:#7C3AED;--a2:#D946EF;--ok:#34D399;--bad:#F87171;--gr:linear-gradient(135deg,var(--a1),var(--a2))}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--tx);font:15px/1.45 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;padding:14px 14px 96px;min-height:100vh;-webkit-tap-highlight-color:transparent}
+body:before{content:"";position:fixed;inset:-20% -30% auto;height:60vh;background:radial-gradient(closest-side,rgba(124,58,237,.3),transparent),radial-gradient(closest-side at 80% 30%,rgba(217,70,239,.18),transparent);z-index:-1;pointer-events:none}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.top{display:flex;align-items:center;gap:10px;margin:4px 2px 16px}
+.logo{width:38px;height:38px;border-radius:12px;background:var(--gr);display:grid;place-items:center;color:#fff;box-shadow:0 6px 20px rgba(124,58,237,.45)}
+.brand{font-weight:800;font-size:19px}.brand span{font-size:12px;font-weight:700;margin-left:6px;padding:3px 8px;border-radius:99px;background:rgba(217,70,239,.2);color:#F0ABFC;vertical-align:middle}
+.rf{margin-left:auto;width:38px;height:38px;padding:0;border-radius:12px}
+.card{background:var(--gl);border:1px solid var(--ln);border-radius:20px;padding:16px;margin-bottom:12px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);animation:up .3s ease both}
+@keyframes up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+h2{font-size:16px;font-weight:700;margin-bottom:12px;display:flex;align-items:center;gap:8px}h2 svg{color:#C4B5FD}
+.mut{color:var(--mut);font-size:13px}
+.kpi{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.k{background:var(--gl);border:1px solid var(--ln);border-radius:18px;padding:14px;animation:up .3s ease both}
+.k .v{font-size:24px;font-weight:800;margin-top:2px}.k.hl{background:linear-gradient(145deg,rgba(124,58,237,.4),rgba(217,70,239,.18));border-color:rgba(217,70,239,.3)}
+.k .l{color:var(--mut);font-size:12.5px;display:flex;align-items:center;gap:6px}.k .l svg{width:15px;height:15px}
+button{font:inherit;border:0;border-radius:13px;padding:11px 14px;background:var(--gr);color:#fff;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:transform .12s}
+button:active{transform:scale(.97)}button.sec{background:rgba(255,255,255,.07);border:1px solid var(--ln);color:var(--tx);font-weight:600}
+button.okb{background:linear-gradient(135deg,#059669,#34D399)}button.nob{background:rgba(248,113,113,.15);color:var(--bad);border:1px solid rgba(248,113,113,.3)}
+button:disabled{opacity:.5}.w{width:100%}
+input,textarea{width:100%;font:inherit;background:rgba(0,0,0,.35);color:var(--tx);border:1px solid var(--ln);border-radius:13px;padding:12px;outline:none}
+input:focus,textarea:focus{border-color:var(--a2)}textarea{min-height:120px;resize:vertical}
+.row{display:flex;gap:8px;align-items:center}
+.inv{border:1px solid var(--ln);border-radius:16px;padding:12px;margin-bottom:10px;background:rgba(0,0,0,.2)}
+.inv img{width:100%;border-radius:12px;margin:10px 0;max-height:420px;object-fit:contain;background:#000}
+.amt{font-size:20px;font-weight:800}
+.u{display:flex;align-items:center;gap:12px;padding:12px;border-radius:16px;border:1px solid var(--ln);background:rgba(0,0,0,.18);margin-bottom:8px;cursor:pointer}
+.av{width:40px;height:40px;border-radius:50%;background:var(--gr);display:grid;place-items:center;font-weight:800;flex:none}
+.u .r{margin-left:auto;text-align:right}.badge{font-size:11px;padding:2px 8px;border-radius:99px;background:rgba(255,255,255,.08);color:var(--mut);font-weight:700}
+.badge.on{background:rgba(52,211,153,.15);color:var(--ok)}
+.empty{text-align:center;padding:26px 10px;color:var(--mut)}
+nav{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));display:flex;background:rgba(20,12,34,.85);border:1px solid var(--ln);border-radius:22px;padding:6px;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 10px 30px rgba(0,0,0,.5)}
+nav button{flex:1;flex-direction:column;gap:3px;background:none;color:var(--mut);font-size:11px;font-weight:600;padding:8px 2px;border-radius:16px;position:relative}
+nav button.on{color:#fff;background:linear-gradient(145deg,rgba(124,58,237,.5),rgba(217,70,239,.3))}
+.nb{position:absolute;top:2px;right:calc(50% - 20px);min-width:18px;height:18px;border-radius:9px;background:var(--a2);color:#fff;font-size:10px;display:grid;place-items:center;padding:0 4px}
+.toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:rgba(30,18,50,.95);border:1px solid var(--ln);padding:11px 18px;border-radius:14px;z-index:9;font-weight:600}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;z-index:8}
+.sheet>div{width:100%;background:#120A20;border-top:1px solid var(--ln);border-radius:24px 24px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));animation:up .25s}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.chips button{padding:8px 12px;font-size:13px}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="logo"><svg viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5z"/></svg></div>
+  <div class="brand">GegoVPN<span>ADMIN</span></div>
+  <button class="sec rf" onclick="load(true)"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 11-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
+</div>
+<div id="app"><p class="mut">Yuklanmoqda…</p></div>
+<nav>
+  <button data-t="dash" class="on"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>Statistika</button>
+  <button data-t="pay"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/></svg>Cheklar<i class="nb" id="nb" hidden></i></button>
+  <button data-t="users"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 8M22 21c0-3-2-5-4-5.5"/></svg>Mijozlar</button>
+  <button data-t="msg"><svg viewBox="0 0 24 24"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg>Xabar</button>
+</nav>
+<script>
+const tg = window.Telegram?.WebApp; tg?.ready(); tg?.expand(); try { tg?.setHeaderColor('#07040F'); tg?.setBackgroundColor('#07040F'); } catch {}
+const $ = (s) => document.querySelector(s), app = $('#app');
+let tab = 'dash', ST = null, INV = [], US = [], q = '';
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (n) => Number(n).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+const dt = (ts) => new Date(ts * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const toast = (t) => { document.querySelectorAll('.toast').forEach((e) => e.remove()); const e = document.createElement('div'); e.className = 'toast'; e.textContent = t; document.body.append(e); setTimeout(() => e.remove(), 2400); };
+const ok = () => tg?.HapticFeedback?.notificationOccurred('success');
+async function api(op, body = {}, raw) {
+  const r = await fetch('/api/admin/' + op, { method: 'POST', headers: { 'x-init-data': tg?.initData || '', 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (raw) { if (!r.ok) throw new Error(r.status); return r.blob(); }
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || r.status), { status: r.status }); return j;
+}
+const K = (l, v, ic, hl) => `<div class="k ${hl ? 'hl' : ''}"><div class="l">${ic || ''}${l}</div><div class="v">${v}</div></div>`;
+function dash() {
+  if (!ST) return '';
+  return `<div class="kpi">${K('Mijozlar', fmt(ST.users), '', 1)}${K('Faol obuna', fmt(ST.active), '', 1)}
+  ${K('Bugun yangi', '+' + fmt(ST.today))}${K('To\'laganlar', fmt(ST.paid))}
+  ${K('Daromad 7 kun', fmt(ST.income7) + ' ₽')}${K('Daromad 30 kun', fmt(ST.income30) + ' ₽')}
+  ${K('Sinov olgan', fmt(ST.trials))}${K('Balanslar jami', fmt(ST.balance) + ' ₽')}</div>
+  <div class="card"><h2>Kurs (1 ₽ = ? so'm)</h2><div class="row"><input id="rate" type="number" inputmode="decimal" value="${ST.rate}"><button onclick="setRate()">Saqlash</button></div>
+  <p class="mut" style="margin-top:8px">So'mdagi to'lovlar shu kurs bo'yicha rublga o'giriladi.</p></div>
+  ${ST.pending ? `<div class="card" style="cursor:pointer" onclick="go('pay')"><h2>🧾 ${ST.pending} ta chek tasdiq kutmoqda</h2><p class="mut">Ko'rish uchun bosing</p></div>` : ''}`;
+}
+function pay() {
+  if (!INV.length) return `<div class="card empty">✓ Kutayotgan chek yo'q</div>`;
+  return INV.map((i) => `<div class="inv" id="inv${i.id}"><div class="row"><div><div class="amt">${fmt(i.amount)} ${i.currency === 'RUB' ? '₽' : "so'm"}</div>
+    <div class="mut">#${i.id} · ${i.username ? '@' + esc(i.username) : i.user_id} · ${dt(i.created)}</div></div></div>
+    <div id="img${i.id}"><button class="sec w" style="margin:10px 0" onclick="proof(${i.id})">🖼 Chekni ko'rish</button></div>
+    <div class="row"><button class="okb" style="flex:1" onclick="decide(${i.id},'ok')">✓ Tasdiqlash</button><button class="nob" style="flex:1" onclick="decide(${i.id},'no')">✕ Rad etish</button></div></div>`).join('');
+}
+function users() {
+  return `<div class="card" style="padding:10px"><div class="row"><input id="q" placeholder="ID yoki @username" value="${esc(q)}" onkeydown="if(event.key==='Enter')search()"><button onclick="search()">Qidirish</button></div></div>` +
+    (US.length ? US.map((u) => `<div class="u" onclick="openUser(${u.id})"><div class="av">${esc((u.username || '#')[0].toUpperCase())}</div>
+      <div><b>${u.username ? '@' + esc(u.username) : 'ID ' + u.id}</b><div class="mut">${u.id} · ${new Date(u.created * 1000).toLocaleDateString('ru-RU')}</div></div>
+      <div class="r"><b>${fmt(u.balance)} ₽</b><br><span class="badge ${u.active ? 'on' : ''}">${u.active ? 'faol · ' + u.devices : u.trial ? 'sinov' : 'yo\'q'}</span></div></div>`).join('') : `<div class="card empty">Topilmadi</div>`);
+}
+function msg() {
+  return `<div class="card"><h2>Hammaga xabar</h2><textarea id="txt" placeholder="Masalan: Yangi server qo'shildi 🇩🇪"></textarea>
+  <button class="w" style="margin-top:10px" onclick="broadcast()">Yuborish (${ST ? fmt(ST.users) : 0} kishi)</button>
+  <p class="mut" style="margin-top:8px">Xabar fonda yuboriladi (~25 ta/soniya).</p></div>`;
+}
+function render() {
+  document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.t === tab));
+  const nb = $('#nb'); nb.hidden = !INV.length; nb.textContent = INV.length;
+  app.innerHTML = { dash, pay, users, msg }[tab]();
+}
+function go(t) { tg?.HapticFeedback?.impactOccurred('light'); tab = t; render(); scrollTo(0, 0); }
+async function load(t) {
+  try { [ST, INV, US] = await Promise.all([api('stats'), api('invoices'), api('users', { q })]); render(); if (t) toast('Yangilandi'); }
+  catch (e) { app.innerHTML = `<div class="card empty">${e.status === 403 ? '⛔ Siz admin emassiz' : 'Telegram ichida, bot orqali oching (/admin)'}</div>`; }
+}
+async function setRate() { try { await api('rate', { rate: Number($('#rate').value) }); ok(); toast('Kurs saqlandi'); ST = await api('stats'); } catch { toast('Noto\'g\'ri qiymat'); } }
+async function proof(id) {
+  const box = $('#img' + id); box.innerHTML = '<p class="mut" style="margin:10px 0">Yuklanmoqda…</p>';
+  try { const b = await api('proof', { id }, true); box.innerHTML = `<img src="${URL.createObjectURL(b)}">`; } catch { box.innerHTML = '<p class="mut" style="margin:10px 0">Rasm ochilmadi</p>'; }
+}
+async function decide(id, action) {
+  const go2 = () => api('invoice', { id, action }).then(() => { ok(); toast(action === 'ok' ? 'Tasdiqlandi ✓' : 'Rad etildi'); }).catch(() => toast('Allaqachon ko\'rilgan')).finally(async () => { INV = await api('invoices'); ST = await api('stats'); render(); });
+  if (action === 'no' && tg?.showConfirm) return tg.showConfirm('Rad etilsinmi?', (y) => y && go2());
+  go2();
+}
+async function search() { q = $('#q').value; US = await api('users', { q }).catch(() => []); render(); }
+function openUser(id) {
+  const u = US.find((x) => x.id === id); if (!u) return;
+  const d = document.createElement('div'); d.className = 'sheet'; d.onclick = (e) => { if (e.target === d) d.remove(); };
+  d.innerHTML = `<div><h2>${u.username ? '@' + esc(u.username) : 'ID ' + u.id}</h2>
+    <p class="mut">ID: ${u.id} · Balans: <b style="color:#fff">${fmt(u.balance)} ₽</b><br>Obuna: ${u.expire ? new Date(u.expire * 1000).toLocaleDateString('ru-RU') + (u.active ? ' gacha · ' + u.devices + ' qurilma' : ' (tugagan)') : 'yo\'q'} · ${u.paid ? 'to\'lagan' : 'to\'lamagan'}</p>
+    <div class="chips">${[50, 99, 100, 200, 500].map((r) => `<button class="sec" onclick="$('#cr').value=${r}">+${r}</button>`).join('')}</div>
+    <div class="row"><input id="cr" type="number" inputmode="decimal" placeholder="₽ (minus = yechish)"><button onclick="credit(${u.id})">Balansga</button></div>
+    ${u.username ? `<button class="sec w" style="margin-top:10px" onclick="tg?.openTelegramLink('https://t.me/${esc(u.username)}')">Telegramda yozish</button>` : ''}</div>`;
+  document.body.append(d);
+}
+async function credit(id) {
+  const rub = Number($('#cr').value); if (!rub) return;
+  try { const r = await api('credit', { id, rub }); ok(); toast('Balans: ' + fmt(r.balance) + ' ₽'); document.querySelector('.sheet')?.remove(); US = await api('users', { q }); ST = await api('stats'); render(); }
+  catch { toast('Xato'); }
+}
+async function broadcast() {
+  const text = $('#txt').value.trim(); if (!text) return;
+  const send = async () => { try { const r = await api('broadcast', { text }); ok(); toast(r.count + ' kishiga yuborilmoqda'); $('#txt').value = ''; } catch (e) { toast(e.status === 409 ? 'Oldingi xabar hali yuborilmoqda' : 'Xato'); } };
+  if (tg?.showConfirm) tg.showConfirm('Hammaga yuborilsinmi?', (y) => y && send()); else send();
+}
+document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => go(b.dataset.t)));
+load();
+</script>
+</body>
+</html>
