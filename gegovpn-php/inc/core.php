@@ -40,7 +40,14 @@ function gego_db(string $path): PDO {
       CREATE TABLE IF NOT EXISTS promos(code TEXT PRIMARY KEY, kop INTEGER NOT NULL, uses_left INTEGER NOT NULL, created INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS promo_uses(code TEXT NOT NULL, user_id INTEGER NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY(code, user_id));
       CREATE TABLE IF NOT EXISTS reminders(user_id INTEGER NOT NULL, expire INTEGER NOT NULL, PRIMARY KEY(user_id, expire));
+      CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, dir TEXT NOT NULL, text TEXT NOT NULL, ts INTEGER NOT NULL, seen INTEGER NOT NULL DEFAULT 0);
+      CREATE INDEX IF NOT EXISTS messages_user ON messages(user_id, id);
+      CREATE TABLE IF NOT EXISTS expenses(id INTEGER PRIMARY KEY AUTOINCREMENT, kop INTEGER NOT NULL, note TEXT NOT NULL, ts INTEGER NOT NULL);
     ");
+    // eski bazaga yangi ustunlar (yangilanganda ma'lumot yo'qolmaydi)
+    $cols = array_column($db->query('PRAGMA table_info(users)')->fetchAll(), 'name');
+    foreach (['blocked' => 'INTEGER NOT NULL DEFAULT 0', 'bot_blocked' => 'INTEGER NOT NULL DEFAULT 0', 'last_seen' => 'INTEGER', 'first_name' => 'TEXT', 'state' => 'TEXT'] as $col => $def)
+        if (!in_array($col, $cols, true)) $db->exec("ALTER TABLE users ADD COLUMN $col $def");
     return $db;
 }
 
@@ -71,12 +78,11 @@ final class Core {
     function ensureUser(int $id, $username = null, $refBy = null, $firstName = null) {
         $u = $this->user($id);
         if ($u) {
-            if (($username && $username !== $u['username']) || ($firstName && $firstName !== $u['first_name']))
-                $this->q('UPDATE users SET username=COALESCE(?,username), first_name=COALESCE(?,first_name) WHERE id=?', [$username, $firstName, $id]);
+            $this->q('UPDATE users SET username=COALESCE(?,username), first_name=COALESCE(?,first_name), last_seen=?, bot_blocked=0 WHERE id=?', [$username, $firstName, $this->now(), $id]);
             return $this->user($id);
         }
         if ($refBy && ($refBy == $id || !$this->user((int)$refBy))) $refBy = null;
-        $this->q('INSERT INTO users(id,username,first_name,ref_by,created) VALUES(?,?,?,?,?)', [$id, $username, $firstName, $refBy, $this->now()]);
+        $this->q('INSERT INTO users(id,username,first_name,ref_by,created,last_seen) VALUES(?,?,?,?,?,?)', [$id, $username, $firstName, $refBy, $this->now(), $this->now()]);
         return $this->user($id);
     }
     function setState(int $id, $state): void { $this->q('UPDATE users SET state=? WHERE id=?', [$state, $id]); }
@@ -113,7 +119,7 @@ final class Core {
         return ['ok' => true, 'keys' => $this->keys($id), 'sub' => $this->sub($id)];
     }
     function purchase(int $id, int $months, int $devices): array {
-        $cost = Price::kop(Price::rub($months, $devices));
+        $cost = Price::kop($this->price($months, $devices));
         $u = $this->user($id);
         if (!$u) throw new RuntimeException('Foydalanuvchi topilmadi');
         if ($u['balance'] < $cost) return ['ok' => false, 'reason' => 'balance', 'need' => $cost - $u['balance'], 'cost' => $cost];
@@ -170,7 +176,9 @@ final class Core {
             $k = $this->kopFor($inv);
             $this->q("UPDATE invoices SET status='paid' WHERE id=?", [$id]);
             $this->ledger((int)$inv['user_id'], $k, "$note #$id {$inv['amount']} {$inv['currency']}");
-            return ['inv' => $inv, 'kop' => $k];
+            $bonus = (int)floor($k * $this->topupBonus() / 100);
+            if ($bonus > 0) $this->ledger((int)$inv['user_id'], $bonus, "bonus topup #$id");
+            return ['inv' => $inv, 'kop' => $k, 'bonus' => $bonus];
         });
     }
     function reject(int $id): bool { return $this->q("UPDATE invoices SET status='rejected' WHERE id=? AND status='pending'", [$id])->rowCount() > 0; }
@@ -202,6 +210,66 @@ final class Core {
         });
     }
 
+    // ---- chegirma va bonus (admin paneldan)
+    function sale(): array {
+        $pct = (int)$this->get('sale_pct', 0); $until = (int)$this->get('sale_until', 0);
+        if ($pct <= 0 || ($until && $until < $this->now())) return ['pct' => 0, 'until' => 0];
+        return ['pct' => $pct, 'until' => $until];
+    }
+    function setSale(int $pct, int $days): void { $this->set('sale_pct', max(0, min(90, $pct))); $this->set('sale_until', $days > 0 ? $this->now() + $days * DAY : 0); }
+    function topupBonus(): int { return max(0, min(100, (int)$this->get('topup_bonus', 0))); }
+    function setTopupBonus(int $pct): void { $this->set('topup_bonus', max(0, min(100, $pct))); }
+    // Chegirma qo'llangan narx (rubl, butun)
+    function price(int $months, int $devices): int {
+        $base = Price::rub($months, $devices); $p = $this->sale()['pct'];
+        return $p ? (int)round($base * (100 - $p) / 100) : $base;
+    }
+
+    // ---- bloklash
+    function block(int $id, bool $on): bool { return $this->q('UPDATE users SET blocked=? WHERE id=?', [$on ? 1 : 0, $id])->rowCount() > 0; }
+    function markBotBlocked(int $id): void { $this->q('UPDATE users SET bot_blocked=1 WHERE id=?', [$id]); }
+
+    // ---- xabarlar (mijoz <-> admin, bot orqali)
+    function addMessage(int $userId, string $dir, string $text): void {
+        $this->q('INSERT INTO messages(user_id,dir,text,ts,seen) VALUES(?,?,?,?,?)', [$userId, $dir, mb_substr($text, 0, 3500), $this->now(), $dir === 'out' ? 1 : 0]);
+    }
+    function inbox(): array {
+        return $this->q("SELECT m.user_id, u.username, u.first_name, m.text, m.dir, m.ts,
+            (SELECT COUNT(*) FROM messages x WHERE x.user_id=m.user_id AND x.dir='in' AND x.seen=0) unread
+            FROM messages m JOIN (SELECT user_id, MAX(id) mid FROM messages GROUP BY user_id) l ON l.mid=m.id
+            LEFT JOIN users u ON u.id=m.user_id ORDER BY m.id DESC LIMIT 100")->fetchAll();
+    }
+    function thread(int $userId): array {
+        $this->q("UPDATE messages SET seen=1 WHERE user_id=? AND dir='in'", [$userId]);
+        return array_reverse($this->q('SELECT dir, text, ts FROM messages WHERE user_id=? ORDER BY id DESC LIMIT 100', [$userId])->fetchAll());
+    }
+    function unread(): int { return (int)$this->one("SELECT COUNT(*) c FROM messages WHERE dir='in' AND seen=0")['c']; }
+
+    // ---- kirim-chiqim
+    function addExpense($rub, string $note): void {
+        if (!($rub > 0 && $rub < 10000000)) throw new InvalidArgumentException('bad');
+        $this->q('INSERT INTO expenses(kop,note,ts) VALUES(?,?,?)', [Price::kop($rub), mb_substr(trim($note) ?: 'Xarajat', 0, 120), $this->now()]);
+    }
+    function expenses(): array { return $this->q('SELECT * FROM expenses ORDER BY id DESC LIMIT 50')->fetchAll(); }
+    function deleteExpense(int $id): bool { return $this->q('DELETE FROM expenses WHERE id=?', [$id])->rowCount() > 0; }
+    // Kirim = mijozlar to'lagan pul (to'ldirishlar). Bonus/promokod/referal kirim emas.
+    function finance(int $days = 30): array {
+        $t = $this->now(); $since = $t - $days * DAY;
+        $inc = "delta>0 AND (reason LIKE 'manual%' OR reason LIKE 'humo%' OR reason LIKE 'topup%')";
+        $sum = function ($sql, $a) { return (int)$this->one($sql, $a)['c']; };
+        $byDay = [];
+        for ($i = $days - 1; $i >= 0; $i--) $byDay[date('Y-m-d', $t - $i * DAY)] = ['in' => 0, 'out' => 0];
+        foreach ($this->q("SELECT delta, ts FROM ledger WHERE $inc AND ts>?", [$since])->fetchAll() as $r) { $d = date('Y-m-d', (int)$r['ts']); if (isset($byDay[$d])) $byDay[$d]['in'] += $r['delta']; }
+        foreach ($this->q('SELECT kop, ts FROM expenses WHERE ts>?', [$since])->fetchAll() as $r) { $d = date('Y-m-d', (int)$r['ts']); if (isset($byDay[$d])) $byDay[$d]['out'] += $r['kop']; }
+        $month = strtotime(date('Y-m-01 00:00:00', $t));
+        $in = function ($from) use ($sum, $inc) { return $sum("SELECT COALESCE(SUM(delta),0) c FROM ledger WHERE $inc AND ts>=?", [$from]); };
+        $out = function ($from) use ($sum) { return $sum('SELECT COALESCE(SUM(kop),0) c FROM expenses WHERE ts>=?', [$from]); };
+        $spent = function ($from) use ($sum) { return -$sum("SELECT COALESCE(SUM(delta),0) c FROM ledger WHERE delta<0 AND reason LIKE 'buy%' AND ts>=?", [$from]); };
+        return ['days' => $byDay,
+            'month' => ['in' => $in($month), 'out' => $out($month), 'sales' => $spent($month)],
+            'all' => ['in' => $in(0), 'out' => $out(0), 'sales' => $spent(0)]];
+    }
+
     // ---- tarix, eslatma, statistika
     function history(int $id, int $limit = 15): array { return $this->q('SELECT delta, reason, ts FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT ' . (int)$limit, [$id])->fetchAll(); }
     function dueReminders(int $within = DAY): array {
@@ -218,7 +286,10 @@ final class Core {
             'paid' => $c('SELECT COUNT(*) c FROM users WHERE paid_once=1'), 'balance' => $c('SELECT COALESCE(SUM(balance),0) c FROM users'),
             'today' => $c('SELECT COUNT(*) c FROM users WHERE created>?', [$t - DAY]), 'trials' => $c('SELECT COUNT(*) c FROM users WHERE trial_used=1'),
             'pending' => $c("SELECT COUNT(*) c FROM invoices WHERE method='manual' AND status='pending' AND proof IS NOT NULL"),
-            'income7' => $inc($t - 7 * DAY), 'income30' => $inc($t - 30 * DAY), 'rate' => $this->rate()];
+            'income7' => $inc($t - 7 * DAY), 'income30' => $inc($t - 30 * DAY), 'rate' => $this->rate(),
+            'online' => $c('SELECT COUNT(*) c FROM users WHERE last_seen>?', [$t - DAY]),
+            'blocked' => $c('SELECT COUNT(*) c FROM users WHERE blocked=1'), 'bot_blocked' => $c('SELECT COUNT(*) c FROM users WHERE bot_blocked=1'),
+            'unread' => $this->unread()];
     }
     function pendingInvoices(): array {
         return $this->q("SELECT i.*, u.username FROM invoices i LEFT JOIN users u ON u.id=i.user_id WHERE i.method='manual' AND i.status='pending' AND i.proof IS NOT NULL ORDER BY i.id DESC LIMIT 50")->fetchAll();
@@ -230,7 +301,7 @@ final class Core {
         if (ctype_digit($q)) return $this->q("$sel WHERE u.id=?", [(int)$q])->fetchAll();
         return $this->q("$sel WHERE u.username LIKE ? OR u.first_name LIKE ? ORDER BY u.created DESC LIMIT 30", ["%$q%", "%$q%"])->fetchAll();
     }
-    function userIds(): array { return array_map('intval', array_column($this->q('SELECT id FROM users')->fetchAll(), 'id')); }
+    function userIds(): array { return array_map('intval', array_column($this->q('SELECT id FROM users WHERE blocked=0 AND bot_blocked=0')->fetchAll(), 'id')); }
 }
 
 // ---- Marzban REST API (token settings jadvalida saqlanadi — PHP har so'rovda qaytadan ishga tushadi)

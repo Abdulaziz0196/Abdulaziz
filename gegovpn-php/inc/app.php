@@ -19,6 +19,7 @@ function cfg(?string $k = null) {
     return $k === null ? $c : ($c[$k] ?? null);
 }
 function core(): Core {
+    if (isset($GLOBALS['CORE'])) return $GLOBALS['CORE']; // testlar uchun
     static $core = null;
     if ($core === null) {
         $mz = new Marzban(cfg());
@@ -28,15 +29,22 @@ function core(): Core {
     return $core;
 }
 function is_admin($id): bool { return in_array((int)$id, cfg('admin_ids'), true); }
-function webapp_url(): string { return cfg('public_url') ? cfg('public_url') . '/' : ''; }
-function admin_url(): string { return cfg('public_url') ? cfg('public_url') . '/admin.html' : ''; }
+// Sayt manzili: config.php da bo'sh bo'lsa, setup.php ochilganda o'zi aniqlab saqlaydi
+function public_url(): string {
+    $u = (string)($GLOBALS['PUBLIC_URL'] ?? cfg('public_url')); // PUBLIC_URL — testlar uchun
+    if ($u === '' || strpos($u, 'sizningdomen') !== false) $u = (string)core()->get('public_url', '');
+    return rtrim($u, '/');
+}
+function webapp_url(): string { return public_url() ? public_url() . '/' : ''; }
+function admin_url(): string { return public_url() ? public_url() . '/admin.html' : ''; }
 // Telegram webhook siri: tokendan olinadi (tashqaridan topib bo'lmaydi)
 function tg_secret(): string { return substr(hash('sha256', 'secret:' . cfg('bot_token')), 0, 48); }
 
 // ---- Telegram Bot API
 $GLOBALS['TG_HOOK'] = null; // testlarda so'rovlarni ushlab qolish uchun
 function tg(string $method, array $p = []) {
-    if (is_callable($GLOBALS['TG_HOOK'])) return ($GLOBALS['TG_HOOK'])($method, $p);
+    if (is_callable($GLOBALS['TG_HOOK'] ?? null)) { $res = null; $j = ($GLOBALS['TG_HOOK'])($method, $p); }   // testlar uchun
+    else {
     $multipart = false;
     foreach ($p as $k => $v) {
         if ($v instanceof CURLFile) $multipart = true;
@@ -47,7 +55,14 @@ function tg(string $method, array $p = []) {
         CURLOPT_POSTFIELDS => $multipart ? $p : http_build_query($p)]);
     $res = curl_exec($ch); curl_close($ch);
     $j = $res ? json_decode($res, true) : null;
-    if (!$j || empty($j['ok'])) { error_log("tg $method: " . ($res ?: 'tarmoq xatosi')); return ['ok' => false, 'description' => $j['description'] ?? '']; }
+    }
+    if (!$j || empty($j['ok'])) {
+        $desc = $j['description'] ?? '';
+        // mijoz botni bloklagan bo'lsa — belgilab qo'yamiz (statistika va xabar tarqatish uchun)
+        if (isset($p['chat_id']) && preg_match('/blocked by the user|user is deactivated|chat not found/i', $desc)) { try { core()->markBotBlocked((int)$p['chat_id']); } catch (Throwable $e) {} }
+        else error_log("tg $method: " . ($res ?: 'tarmoq xatosi'));
+        return ['ok' => false, 'description' => $desc, 'error_code' => $j['error_code'] ?? 0];
+    }
     return $j;
 }
 

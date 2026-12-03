@@ -77,6 +77,11 @@ nav button{flex:1;flex-direction:column;gap:4px;background:none;color:#7A7290;fo
 nav button .ic{width:22px;height:22px;stroke-width:1.9}
 nav button.on{color:#fff;background:rgba(139,92,246,.22)}nav button.on .ic{color:#C4B5FD}
 .toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#1C142D;border:1px solid var(--ln);padding:11px 18px;border-radius:14px;z-index:9;font-weight:600;font-size:14px;animation:up .25s;box-shadow:0 10px 30px rgba(0,0,0,.5);white-space:nowrap}
+.sale{display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:18px;margin-bottom:12px;background:linear-gradient(135deg,rgba(251,191,36,.16),rgba(244,114,182,.14));border:1px solid rgba(251,191,36,.28);font-size:14px;font-weight:600;animation:up .45s both}
+.sale small{display:block;color:#FCD9A8;font-weight:500;font-size:12px}
+textarea{width:100%;min-height:110px;resize:vertical;font:inherit;background:rgba(0,0,0,.3);color:var(--tx);border:1px solid var(--ln);border-radius:15px;padding:14px;outline:none}textarea:focus{border-color:#A78BFA}
+.msg{max-width:84%;padding:10px 13px;border-radius:16px;margin:6px 0;font-size:14px;white-space:pre-wrap;word-wrap:break-word}.msg i{display:block;font-style:normal;font-size:11px;opacity:.6;margin-top:3px}
+.msg.in{background:rgba(139,92,246,.22);margin-left:auto;border-bottom-right-radius:6px}.msg.out{background:rgba(255,255,255,.06);border:1px solid var(--ln);border-bottom-left-radius:6px}
 .sk{height:130px;border-radius:22px;background:linear-gradient(90deg,var(--card),rgba(255,255,255,.08),var(--card));background-size:200% 100%;animation:sh 1.2s infinite;margin-bottom:12px}@keyframes sh{to{background-position:-200% 0}}
 </style>
 </head>
@@ -107,7 +112,13 @@ async function api(r, body) {
   const res = await fetch('api.php?r=' + r, { method: body ? 'POST' : 'GET', headers: { 'x-init-data': tg?.initData || '', 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   const j = await res.json().catch(() => ({})); if (!res.ok) throw Object.assign(new Error(j.error || 'xato'), { status: res.status }); return j;
 }
-const price = (m, d) => m * S.prices.monthly[m] + (d - 1) * S.prices.extra_device * m;
+const price = (m, d) => S.price_table[m][d - 1];
+const full = (m, d) => m * S.prices.monthly[m] + (d - 1) * S.prices.extra_device * m;
+const perMonth = (m) => Math.round(price(m, 1) / m);
+function saleBox() { const s = S.sale, b = S.topup_bonus; let h = '';
+  if (s && s.pct) h += `<div class="sale">${T('sparkles', 4)}<div>Chegirma −${s.pct}%${s.until ? `<small>${date(s.until)} gacha</small>` : '<small>Barcha tariflarga</small>'}</div></div>`;
+  if (b) h += `<div class="sale">${T('gift', 6)}<div>To'ldirishga +${b}% bonus<small>Har bir to'lovga avtomatik qo'shiladi</small></div></div>`;
+  return h; }
 const date = (ts) => new Date(ts * 1000).toLocaleDateString('ru-RU');
 const daysLeft = (ts) => Math.max(0, Math.ceil((ts * 1000 - Date.now()) / 864e5));
 const copy = (t) => { navigator.clipboard?.writeText(t); toast('Nusxalandi'); good(); };
@@ -134,8 +145,9 @@ function home() {
     h += `<div class="card hero"><div class="l">${s ? 'Obuna muddati tugagan' : 'Xush kelibsiz'}</div>
       <div style="font-size:25px;font-weight:700;letter-spacing:-.6px;margin:4px 0 6px;line-height:1.2">${s ? 'Himoyani qayta yoqing' : 'Internet — tez va xavfsiz'}</div>
       <p style="color:rgba(255,255,255,.8);margin-bottom:16px;font-size:14px">Bitta kalit — barcha davlatlar. Reklamasiz.</p>` +
-      (S.trial_available ? `<button class="wh w" onclick="trial()">${I('gift')} ${S.prices.trial_days} kun bepul sinash</button>` : `<button class="wh w" onclick="go('buy')">${I('bolt')} Tarif tanlash — 75 ₽/oy dan</button>`) + `</div>`;
+      (S.trial_available ? `<button class="wh w" onclick="trial()">${I('gift')} ${S.prices.trial_days} kun bepul sinash</button>` : `<button class="wh w" onclick="go('buy')">${I('bolt')} Tarif tanlash — ${perMonth(3)} ₽/oy dan</button>`) + `</div>`;
   }
+  h += saleBox();
   h += `<div class="qa">
     <button onclick="keysOpen()">${T('key', 1, 1)}Kalitlar</button>
     <button onclick="go('buy')">${T('bolt', 2, 1)}Tariflar</button>
@@ -144,7 +156,7 @@ function home() {
     <button onclick="open_(S.site)">${T('download', 5, 1)}Ilova</button>
     <button onclick="$('#guide').scrollIntoView({behavior:'smooth'})">${T('book', 7, 1)}Qo'llanma</button>
     <button onclick="go('ref')">${T('users', 8, 1)}Do'stlar</button>
-    <button onclick="support()?open_(support()):toast('Botga yozing')">${T('chat', 6, 1)}Yordam</button></div>`;
+    <button onclick="go('sup')">${T('chat', 6, 1)}Adminga yozish</button></div>`;
   if (S.keys.length) h += `<div class="card" id="keys"><div class="h">${T('key', 1)} Kalitlaringiz</div>` + S.keys.map((k) => `<div class="mut">Qurilma ${k.idx}</div><div class="key">${esc(k.url)}</div><button class="sec w" onclick="copy(${js(k.url)})">${I('copy')} Nusxalash</button>`).join('<div style="height:16px"></div>') + `</div>`;
   h += `<div class="card" id="guide"><div class="h">${T('book', 7)} Qanday ulanadi?</div><div class="steps">
     <div>GegoVPN ilovasini yuklab oling</div><div>Kalitni nusxalang</div><div>Ilovada «Kalitni qo'yish» ni bosing</div><div>Katta tugmani bosing — tayyor</div></div>
@@ -155,13 +167,13 @@ function home() {
 function keysOpen() { hap(); if (!S.keys.length) { toast(S.trial_available ? 'Avval 3 kun bepul oling' : 'Avval tarif tanlang'); return S.trial_available ? 0 : go('buy'); } $('#keys').scrollIntoView({ behavior: 'smooth' }); }
 function buyView() {
   const { m, d } = buy, p = price(m, d), enough = S.balance_rub >= p, base = S.prices.monthly[1];
-  const mc = Object.keys(S.prices.monthly).map((x) => { const save = (base - S.prices.monthly[x]) * x;
-    return `<button class="opt ${m == x ? 'sel' : ''}" onclick="buy.m=${x};hap();render()">${save > 0 ? `<i class="tag">−${save} ₽</i>` : ''}<b>${x} oy</b><span>${S.prices.monthly[x]} ₽/oy</span><s style="${save > 0 ? '' : 'visibility:hidden'}">${base * x} ₽</s></button>`; }).join('');
-  return `<div class="card"><div class="h">${T('bolt', 2)} Muddat</div><div class="row">${mc}</div>
+  const mc = Object.keys(S.prices.monthly).map((x) => { const save = base * x - price(x, 1);
+    return `<button class="opt ${m == x ? 'sel' : ''}" onclick="buy.m=${x};hap();render()">${save > 0 ? `<i class="tag">−${save} ₽</i>` : ''}<b>${x} oy</b><span>${perMonth(x)} ₽/oy</span><s style="${save > 0 ? '' : 'visibility:hidden'}">${base * x} ₽</s></button>`; }).join('');
+  return saleBox() + `<div class="card"><div class="h">${T('bolt', 2)} Muddat</div><div class="row">${mc}</div>
     <div class="feat"><div>${I('check')} Cheksiz trafik va yuqori tezlik</div><div>${I('check')} Barcha davlatlar bitta kalitda</div><div>${I('check')} Reklamasiz, loglarsiz</div></div></div>
   <div class="card"><div class="h">${T('phone', 1)} Qurilmalar</div><div class="step"><button class="sec" onclick="dev(-1)">${I('minus')}</button><div class="big" style="font-size:30px">${d}</div><button class="sec" onclick="dev(1)">${I('plus')}</button></div>
     <p class="mut" style="margin-top:10px">Qo'shimcha qurilma +${S.prices.extra_device} ₽/oy · maks. ${S.prices.max_devices} ta</p></div>
-  <div class="card hero"><div class="l">Jami</div><div class="big">${p}<small>₽</small></div><div style="opacity:.8;font-size:13px">≈ ${fmt(p * S.rate)} so'm · balans ${S.balance_rub} ₽</div>
+  <div class="card hero"><div class="l">Jami</div><div class="big">${p}<small>₽</small>${full(m, d) > p ? `<s style="font-size:17px;opacity:.6;margin-left:8px;font-weight:600">${full(m, d)} ₽</s>` : ''}</div><div style="opacity:.8;font-size:13px">≈ ${fmt(p * S.rate)} so'm · balans ${S.balance_rub} ₽</div>
   <div style="margin-top:16px">${enough ? `<button class="wh w" onclick="doBuy()">${I('check')} Balansdan to'lash</button>` : `<p style="margin-bottom:10px;font-weight:600">Yetmaydi: ${(p - S.balance_rub).toFixed(2).replace(/\.00$/, '')} ₽</p><button class="wh w" onclick="go('bal')">${I('wallet')} Balansni to'ldirish</button>`}</div></div>`;
 }
 const KIND = { topup: ['card', 3, "To'ldirish"], buy: ['bolt', 2, 'Obuna'], promo: ['ticket', 4, 'Promokod'], ref: ['users', 8, 'Referal'], refund: ['refresh', 5, 'Qaytarildi'], bonus: ['gift', 6, 'Bonus'] };
@@ -169,6 +181,7 @@ function balView() {
   if (tp) return topView();
   const hist = S.history || [];
   return `<div class="card hero"><div class="l">Balans</div><div class="big">${S.balance_rub}<small>₽</small></div><div style="opacity:.8;font-size:13px">≈ ${fmt(S.balance_uzs)} so'm · 1 ₽ = ${S.rate} so'm</div></div>
+  ${S.topup_bonus ? `<div class="sale">${T('gift', 6)}<div>Har bir to'ldirishga +${S.topup_bonus}% bonus<small>Masalan, 100 ₽ to'lasangiz — ${100 + S.topup_bonus} ₽ tushadi</small></div></div>` : ''}
   <div class="card" style="padding:8px 16px"><button class="it" onclick="pick('humo')">${T('bolt', 3)}<span>Humo<small>Avtomatik — darhol tushadi</small></span><span class="ar">${I('chev')}</span></button>
   <button class="it" onclick="pick('uz')">${T('card', 5)}<span>Uzcard / Humo<small>Chek yuborasiz, admin tasdiqlaydi</small></span><span class="ar">${I('chev')}</span></button>
   <button class="it" onclick="pick('ru')">${T('card', 6)}<span>Rus karta (₽)<small>Chek yuborasiz, admin tasdiqlaydi</small></span><span class="ar">${I('chev')}</span></button></div>
@@ -194,18 +207,30 @@ function refView() {
   <div class="card"><div class="h">${T('users', 8)} Havolangiz</div><div class="key">${esc(S.ref_link)}</div><button class="sec w" onclick="copy(${js(S.ref_link)})">${I('copy')} Nusxalash</button></div>
   <div class="card"><div class="h">${T('sparkles', 4)} Qanday ishlaydi?</div><div class="steps"><div>Havolani do'stlaringizga yuboring</div><div>Do'stingiz 3 kun bepul sinaydi</div><div>Birinchi xaridida sizga +${S.prices.referral} ₽</div></div></div>`;
 }
+function supView() {
+  const ms = S.msgs || [];
+  return `<div class="card"><div class="h">${T('chat', 6)} Adminga yozish</div><p class="mut" style="margin-bottom:12px">Savol, muammo yoki taklif — yozing. Javob shu yerga va botga keladi.</p>
+    <textarea id="sm" maxlength="2000" placeholder="Xabaringiz…"></textarea><button class="w" style="margin-top:10px" onclick="sendSup()">${I('send')} Yuborish</button></div>` +
+    (ms.length ? `<div class="card"><div class="h">${T('history', 1)} Yozishmalar</div>${ms.slice().reverse().map((x) => `<div class="msg ${x.dir}">${esc(x.text)}<i>${x.dir === 'out' ? 'Admin · ' : ''}${new Date(x.ts * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</i></div>`).join('')}</div>` : '') +
+    `<button class="sec w" onclick="go('home')">${I('back')} Orqaga</button>`;
+}
+async function sendSup() {
+  const text = $('#sm').value.trim(); if (!text) return toast('Xabar yozing');
+  try { await api('support', { text }); good(); toast('Yuborildi ✓'); S.msgs = await api('messages').catch(() => S.msgs); render(); }
+  catch (e) { toast(e.status === 429 ? 'Biroz kuting' : 'Xato, qayta urining'); }
+}
 function share() { open_('https://t.me/share/url?url=' + encodeURIComponent(S.ref_link) + '&text=' + encodeURIComponent('GegoVPN — tez va reklamasiz VPN, 3 kun bepul 🎁')); }
 function render() {
   document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.t === tab));
   if (!S) return; head();
-  app.innerHTML = { home, buy: buyView, bal: balView, ref: refView }[tab]();
+  app.innerHTML = { home, buy: buyView, bal: balView, ref: refView, sup: supView }[tab]();
 }
-function go(t) { hap(); tab = t; if (t !== 'bal') tp = null; render(); scrollTo({ top: 0 }); }
+function go(t) { hap(); tab = t; if (t !== 'bal') tp = null; render(); scrollTo({ top: 0 }); if (t === 'sup') api('messages').then((m) => { S.msgs = m; if (tab === 'sup') render(); }).catch(() => {}); }
 function dev(x) { hap(); buy.d = Math.min(S.prices.max_devices, Math.max(1, buy.d + x)); render(); }
 function pick(m) { hap(); tp = { method: m }; render(); }
 async function load() {
   try { S = await api('me'); render(); }
-  catch (e) { app.innerHTML = `<div class="card" style="text-align:center;padding:28px 18px"><img src="assets/logo.png" style="width:110px;border-radius:26px;margin-bottom:14px"><div class="h" style="justify-content:center">Telegram ichida oching</div><p class="mut">Botga /start yozing va «Ilovani ochish» ni bosing.</p></div>`; }
+  catch (e) { if (e.status === 403) { app.innerHTML = `<div class="card" style="text-align:center;padding:28px 18px">${T('lock', 6, 1)}<div class="h" style="justify-content:center;margin-top:12px">Hisobingiz bloklangan</div><p class="mut">Savol bo'lsa adminga murojaat qiling.</p></div>`; $('#nav').style.display = 'none'; return; } app.innerHTML = `<div class="card" style="text-align:center;padding:28px 18px"><img src="assets/logo.png" style="width:110px;border-radius:26px;margin-bottom:14px"><div class="h" style="justify-content:center">Telegram ichida oching</div><p class="mut">Botga /start yozing va «Ilovani ochish» ni bosing.</p></div>`; }
 }
 async function trial() { try { S = await api('trial', {}); toast('3 kun bepul yoqildi'); good(); render(); } catch { toast('Sinov allaqachon ishlatilgan'); } }
 async function doBuy() { try { S = await api('buy', { months: buy.m, devices: buy.d }); toast('Tayyor! Obuna faol'); good(); tab = 'home'; render(); } catch (e) { toast(e.status === 402 ? 'Balans yetmaydi' : 'Xato, qayta urining'); } }

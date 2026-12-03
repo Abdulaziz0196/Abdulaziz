@@ -9,8 +9,8 @@ return [
     'bot_username' => 'gegovpnapp',
     // Adminlarning Telegram ID raqamlari (@userinfobot dan bilib olasiz)
     'admin_ids'    => [123456789],
-    // Sayt manzili (https bilan, oxirida / siz). Masalan: https://bot.gegovpn.uz
-    'public_url'   => 'https://bot.sizningdomen.uz',
+    // Sayt manzili. Bo'sh qoldiring — setup.php ochilganda o'zi aniqlaydi.
+    'public_url'   => '',
 
     // To'lov kartalari
     'humo_card'    => '9860 0000 0000 0000',

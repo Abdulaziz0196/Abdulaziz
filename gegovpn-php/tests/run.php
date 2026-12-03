@@ -2,7 +2,7 @@
 // Testlar: php tests/run.php   (hostingga yuklash shart emas)
 require_once __DIR__ . '/../inc/bot.php';
 
-$pass = 0; $fail = 0;
+$pass = 0; $fail = 0; $GLOBALS['PUBLIC_URL'] = 'https://gego.test';
 function t(string $name, callable $fn) {
     global $pass, $fail;
     try { $fn(); $pass++; echo "✓ $name\n"; }
@@ -111,5 +111,42 @@ t('bot oqimi: start → banner, menyu, promokod, sinov, humo, xarid, referal', f
     $GLOBALS['TG_HOOK'] = null;
 });
 
+t('chegirma, bonus, blok, xabarlar, kirim-chiqim', function () {
+    $c = mk($t); $c->ensureUser(1, 'a');
+    eq($c->price(1, 1), 99); $c->setSale(20, 2); eq($c->sale()['pct'], 20); eq($c->price(1, 1), 79); eq($c->price(3, 1), 180);
+    $c->credit(1, 7900, 't'); $r = $c->purchase(1, 1, 1); ok($r['ok'], 'chegirmali xarid'); eq($c->user(1)['balance'], 0);
+    $t += 3 * DAY; eq($c->sale()['pct'], 0, 'muddati tugadi'); eq($c->price(1, 1), 99);
+    $c->setTopupBonus(10); $inv = $c->createManualInvoice(1, 'RUB', 100); $c->attachProof((int)$inv['id'], 'f');
+    $r = $c->settle((int)$inv['id'], 'manual'); eq($r['bonus'], 1000); eq($c->user(1)['balance'], 11000);
+    $c->ensureUser(2, 'b'); ok($c->block(2, true)); eq($c->userIds(), [1]); $c->markBotBlocked(1); eq($c->userIds(), []);
+    $c->ensureUser(1); eq($c->userIds(), [1], 'qaytib kelsa bot_blocked=0');
+    $c->addMessage(1, 'in', 'salom'); $c->addMessage(1, 'in', 'yordam'); eq($c->unread(), 2); eq($c->inbox()[0]['unread'], 2);
+    eq(count($c->thread(1)), 2); eq($c->unread(), 0); $c->addMessage(1, 'out', 'javob'); eq($c->inbox()[0]['dir'], 'out');
+    $c->addExpense(500, 'Server'); $f = $c->finance(30); eq($f['month']['out'], 50000); eq($f['all']['in'], 10000); eq(count($f['days']), 30);
+    eq(array_sum(array_column($f['days'], 'in')), 10000);
+    $id = (int)$c->expenses()[0]['id']; ok($c->deleteExpense($id)); eq($c->finance()['all']['out'], 0);
+    $s = $c->stats(); eq($s['blocked'], 1);
+});
+t('bot: blok, adminga yozish va javob', function () {
+    $calls = [];
+    $GLOBALS['TG_HOOK'] = function ($m, $p) use (&$calls) { $calls[] = [$m, $p];
+        if (($p['chat_id'] ?? 0) === 99) return ['ok' => false, 'error_code' => 403, 'description' => 'Forbidden: bot was blocked by the user'];
+        return ['ok' => true, 'result' => ['message_id' => 1]]; };
+    $c = mk($t); $GLOBALS['CORE'] = $c; $bot = new Bot($c); $adm = cfg('admin_ids')[0];
+    $msg = function ($id, $text) { return ['message' => ['message_id' => 9, 'chat' => ['id' => $id, 'type' => 'private'], 'from' => ['id' => $id, 'first_name' => 'U' . $id], 'text' => $text]]; };
+    $bot->handle($msg(5, '/help')); eq($c->user(5)['state'], 'support');
+    $bot->handle($msg(5, 'Ulanmayapti')); eq($c->unread(), 1);
+    $toAdm = array_values(array_filter($calls, function ($x) { return ($x[1]['chat_id'] ?? 0) === cfg('admin_ids')[0]; }));
+    ok($toAdm && strpos($toAdm[0][1]['text'], 'Ulanmayapti') !== false, 'adminga keldi');
+    ok(strpos(json_encode($toAdm[0][1]['reply_markup']), 'rep:5') !== false, 'javob tugmasi');
+    $bot->handle(['callback_query' => ['id' => 'q', 'from' => ['id' => $adm], 'data' => 'rep:5', 'message' => ['message_id' => 1, 'chat' => ['id' => $adm]]]]);
+    eq($c->user($adm)['state'], 'reply:5');
+    $calls = []; $bot->handle($msg($adm, 'Ilovani yangilang'));
+    ok(array_filter($calls, function ($x) { return ($x[1]['chat_id'] ?? 0) === 5 && strpos($x[1]['text'] ?? '', 'Ilovani yangilang') !== false; }), 'mijozga javob');
+    $th = $c->thread(5); eq($th[count($th) - 1]['dir'], 'out');
+    $c->ensureUser(99); ok(!admin_message(99, 'x'), 'bloklagan'); eq($c->user(99)['bot_blocked'], 1);
+    $c->block(5, true); $calls = []; $bot->handle($msg(5, '/start')); ok(strpos($calls[0][1]['text'], 'bloklangansiz') !== false);
+    $GLOBALS['TG_HOOK'] = null; unset($GLOBALS['CORE']);
+});
 echo "\n$pass ta o'tdi, $fail ta xato\n";
 exit($fail ? 1 : 0);
