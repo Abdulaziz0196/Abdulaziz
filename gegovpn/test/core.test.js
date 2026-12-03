@@ -3,7 +3,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const P = require('../src/pricing');
-const { open } = require('../src/db');
+const { open, openAsync } = require('../src/db');
+// GEGO_DB=sqljs: xuddi shu testlar eski Node (hosting) uchun sql.js bazasida
+const mkdb = () => (process.env.GEGO_DB === 'sqljs' ? openAsync(':memory:', { forceSqlJs: true }) : open(':memory:'));
 const { Marzban } = require('../src/marzban');
 const { Core, DAY } = require('../src/core');
 
@@ -28,7 +30,7 @@ function mockMarzban() {
 async function setup() {
   const m = await mockMarzban();
   let t = 1_700_000_000;
-  const core = new Core({ db: open(':memory:'), marzban: new Marzban({ url: m.url, user: 'a', pass: 'b' }), defaultRate: 150, clock: () => t });
+  const core = new Core({ db: await mkdb(), marzban: new Marzban({ url: m.url, user: 'a', pass: 'b' }), defaultRate: 150, clock: () => t });
   return { m, core, adv: (s) => (t += s) };
 }
 

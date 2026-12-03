@@ -2,11 +2,12 @@
 // Marzban REST API klienti. Har bir "qurilma" = alohida Marzban foydalanuvchisi (alohida kalit).
 class Marzban {
   constructor({ url, user, pass, inbounds = [], flow = 'xtls-rprx-vision', fetchImpl = fetch }) {
-    this.url = url.replace(/\/$/, ''); this.user = user; this.pass = pass;
+    this.url = (url || '').replace(/\/$/, ''); this.user = user; this.pass = pass;
     this.inbounds = inbounds; this.flow = flow; this.fetch = fetchImpl;
     this.token = null; this.tokenAt = 0;
   }
   async auth(force) {
+    if (!this.url) throw new Error('Marzban ulanmagan (MARZBAN_URL bo\'sh): VPN serveri hali yo\'q');
     if (!force && this.token && Date.now() - this.tokenAt < 30 * 60e3) return this.token;
     const r = await this.fetch(`${this.url}/api/admin/token`, {
       method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },

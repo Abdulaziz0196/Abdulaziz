@@ -38,9 +38,34 @@ Har bir qurilma = alohida kalit (Marzban'da `g<id>_1`, `g<id>_2` …). Qurilma s
 
 ## O'rnatish
 1. **Panel serveri** (VPS): Marzban o'rnatiladi, `VLESS + Reality` inbound qo'shiladi. Keyin Marzban "Nodes" bo'limidan boshqa davlatlardagi serverlar ulanadi — foydalanuvchi bitta kalitda barcha davlatlarni ko'radi.
-2. `cp .env.example .env`, to'ldiring, `npm install`, `npm start` (Node 22.5+).
+2. `cp .env.example .env`, to'ldiring, `npm install`, `npm start` (Node 18+; 22.5+ bo'lsa tezroq o'rnatilgan baza ishlatiladi).
 3. systemd yoki `pm2` bilan doimiy ishga tushiring. Webhook portini faqat Humo dasturi manzilidan oching yoki Caddy/HTTPS orqasiga qo'ying.
 4. Test: `npm test`.
+
+## Hostingga o'rnatish (cPanel "Setup Node.js App", sysdc.uz kabi) — beta uchun
+VPS hali yo'q bo'lsa, botni oddiy hostingda ishga tushirsa bo'ladi. Hostingda doimiy jarayon o'chirib qo'yiladi, shuning uchun bot **webhook** rejimida ishlaydi: Telegram har xabarni saytingizga yuboradi va bot o'zi uyg'onadi.
+
+1. **Subdomen** oching, masalan `bot.gegovpn.uz`, va unga **SSL (HTTPS)** yoqing (panelda "SSL/TLS" yoki "Let's Encrypt").
+2. Fayllarni yuklang: `https://abdulaziz0196.github.io/Abdulaziz/gegovpn/bot.zip` ni yuklab, panel "File Manager"da masalan `gegovpn-bot/` papkasiga **Extract** qiling.
+3. **Setup Node.js App → Create Application**:
+   - Node.js version: **eng yangisini** tanlang (22 bo'lsa 22; 18/20 ham ishlaydi).
+   - Application mode: Production
+   - Application root: `gegovpn-bot`
+   - Application URL: `bot.gegovpn.uz`
+   - Application startup file: `src/index.js`
+4. Shu sahifada **Run NPM Install** ni bosing.
+5. `gegovpn-bot/.env` faylini yarating (`.env.example` dan nusxa) va to'ldiring. Eng kamida:
+   ```
+   BOT_TOKEN=BotFather bergan token
+   ADMIN_IDS=sizning Telegram ID raqamingiz
+   BOT_USERNAME=gegovpnapp
+   PUBLIC_URL=https://bot.gegovpn.uz
+   WEBAPP_URL=https://bot.gegovpn.uz
+   ```
+   (`PORT` yozmang — hosting o'zi beradi.)
+6. **Restart** ni bosing, keyin brauzerda `https://bot.gegovpn.uz/health` oching: `{"ok":true}` chiqsa, bot ishlayapti. Telegramda @gegovpnapp ga `/start` yozing.
+
+**Beta cheklovi:** Marzban (VPN serveri) hali ulanmagan bo'lsa, menyu, Mini App, balans va to'lovlar ishlaydi, lekin **kalit berilmaydi** (sinov/sotib olishda xato chiqadi, pul qaytariladi). VPS + Marzban ulangach `.env` ga `MARZBAN_*` qatorlarini yozib Restart qilasiz.
 
 ## 1000 foydalanuvchi uchun VPS (taxminiy, narxlarni tekshiring)
 Cheklov protsessor emas, **trafik va kanal**. Taxmin: bir vaqtda 300–400 kishi, oyiga o'rtacha 15–30 GB/kishi → jami **15–30 TB/oy**.
