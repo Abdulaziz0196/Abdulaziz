@@ -60,7 +60,11 @@ for lang in ("uz", "ru", "en"):
     def tr(s):
         out = []
         for line in s.split("\n"):
-            out.append(line if ("Hiddify" in line and ("Made with" in line or "❤" in line)) else line.replace("Hiddify", "GegoVPN"))
+            m = re.match(r'^(\s*"[^"]*"\s*:\s*)(.*)$', line)   # faqat qiymat qismi; kalit nomlari tegilmaydi
+            if not m or "Made with" in line or "❤" in line:
+                out.append(line)
+            else:
+                out.append(m.group(1) + m.group(2).replace("Hiddify", "GegoVPN"))
         return "\n".join(out)
     edit(f"assets/translations/{lang}.i18n.json", tr)
 # 6. Ikonka: moslashuvchan (adaptive) ikonka + eski ikonkalar
