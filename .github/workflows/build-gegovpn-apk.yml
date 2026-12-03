@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
-      contents: read
+      contents: write   # faqat qoralama (draft) Release yaratish uchun
     env:
       HAS_KEYSTORE: ${{ secrets.GEGO_KEYSTORE_B64 != '' }}
     steps:
@@ -87,3 +87,21 @@ jobs:
           name: GegoVPN-apk
           path: hiddify-app/build/app/outputs/flutter-apk/*.apk
           if-no-files-found: error
+
+      - name: APK tekshiruvi (paket, nom, versiya)
+        run: |
+          AAPT=$(ls $ANDROID_HOME/build-tools/*/aapt2 | tail -1)
+          for f in hiddify-app/build/app/outputs/flutter-apk/*.apk; do
+            echo "== $f"; "$AAPT" dump badging "$f" | grep -E "^package:|application-label:|launchable-activity|uses-permission: name='android.permission.(INTERNET|BIND_VPN_SERVICE)'" | cut -c1-160
+          done
+
+      # Qoralama (draft) Release: faqat repo egalari ko'radi, hech kimga ochiq emas.
+      - name: Qoralama Release (APK yuklab olish uchun)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="gegovpn-test-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --prerelease \
+            --title "GegoVPN APK (sinov) #${GITHUB_RUN_NUMBER}" \
+            --notes "Sinov imzosi bilan yig'ilgan APK. Telefon uchun odatda app-arm64-v8a-release.apk. Commit: ${GITHUB_SHA::7}" \
+            hiddify-app/build/app/outputs/flutter-apk/*.apk
