@@ -11,6 +11,7 @@ import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/features/connection/model/connection_status.dart';
 import 'package:hiddify/features/home/widget/gego_home_view.dart';
+import 'package:hiddify/features/home/widget/gego_sheets.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/profile/notifier/profile_notifier.dart';
@@ -20,7 +21,7 @@ import 'package:hiddify/features/stats/notifier/stats_notifier.dart';
 import 'package:hiddify/utils/uri_utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-const _card = Color(0xFF171024);
+const _card = gegoSheet;
 const _mut = Color(0xFF9B8FB5);
 const _botUrl = 'https://t.me/gegovpnapp';
 
@@ -101,9 +102,19 @@ class HomePage extends HookConsumerWidget {
     }
 
     String serverName = s.auto;
+    var ping = 0;
+    var ip = '';
+    var cc = '';
     if (st != null && st.isRunning) {
       final active = ref.watch(activeProxyNotifierProvider).valueOrNull;
-      if (active != null && active.name.isNotEmpty) serverName = active.name;
+      if (active != null) {
+        final n = active.tagDisplay.isNotEmpty ? active.tagDisplay : active.name;
+        if (n.isNotEmpty) serverName = n;
+        final d = active.urlTestDelay;
+        if (d > 0 && d < 65000) ping = d;
+        if (active.hasIp) ip = active.ipinfo.ip;
+        cc = active.ipinfo.countryCode;
+      }
     }
 
     return GegoHomeView(
@@ -117,7 +128,11 @@ class HomePage extends HookConsumerWidget {
       serverName: serverName,
       adding: adding,
       onPower: busy && st is Disconnecting ? null : () => _toggle(context, ref, s, st),
-      onServer: st != null && st.isRunning ? () => context.goNamed('proxies') : null,
+      onServer: () => showGegoSheet(context, GegoCountrySheet(s: s)),
+      onSpeed: () => showGegoSheet(context, GegoSpeedSheet(s: s)),
+      ping: ping,
+      ip: ip,
+      countryCode: cc,
       onKey: () => _addKey(context, ref, s),
       onBuy: () => UriUtils.tryLaunch(Uri.parse(_botUrl)),
       onSettings: () => context.goNamed('settings'),

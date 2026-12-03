@@ -89,6 +89,7 @@ print("ok ikonkalar")
 # 7. Oddiy bosh ekran (logo, ulash tugmasi, server, "Kalitni qo'yish"); kirish (intro) sahifasi o'tkazib yuboriladi
 (root / "lib/features/home/widget/home_page.dart").write_text((here / "gego_home_page.dart").read_text(encoding="utf-8"), encoding="utf-8")
 (root / "lib/features/home/widget/gego_home_view.dart").write_text((here / "gego_home_view.dart").read_text(encoding="utf-8"), encoding="utf-8")
+(root / "lib/features/home/widget/gego_sheets.dart").write_text((here / "gego_sheets.dart").read_text(encoding="utf-8"), encoding="utf-8")
 logo.resize((256, 256), Image.LANCZOS).save(root / "assets/images/gego_logo.png")
 edit("pubspec.yaml", sub1("    - assets/images/logo.svg\n", "    - assets/images/logo.svg\n    - assets/images/gego_logo.png\n"))
 edit("lib/core/preferences/general_preferences.dart", sub1('"intro_completed",\n    false,', '"intro_completed",\n    true,'))
