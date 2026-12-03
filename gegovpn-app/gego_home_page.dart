@@ -1,6 +1,9 @@
 // GegoVPN: oddiy bosh ekran. Logo, katta ulash tugmasi, server, "Kalitni qo'yish".
 // patch.py bu faylni lib/features/home/widget/home_page.dart o'rniga qo'yadi.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/locale_preferences.dart';
@@ -13,6 +16,7 @@ import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/profile/notifier/profile_notifier.dart';
 import 'package:hiddify/features/proxy/active/active_proxy_notifier.dart';
 import 'package:hiddify/features/proxy/model/proxy_entity.dart';
+import 'package:hiddify/features/stats/notifier/stats_notifier.dart';
 import 'package:hiddify/utils/uri_utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -62,6 +66,40 @@ class HomePage extends HookConsumerWidget {
       _ => s.off,
     };
 
+    // ulanganidan beri o'tgan vaqt: har soniyada yangilanadi, faqat ulangan paytda
+    final since = useRef<DateTime?>(null);
+    final tick = useState(0);
+    if (connected) {
+      since.value ??= DateTime.now();
+    } else if (!busy) {
+      since.value = null;
+    }
+    useEffect(() {
+      if (!connected) return null;
+      final t = Timer.periodic(const Duration(seconds: 1), (_) => tick.value++);
+      return t.cancel;
+    }, [connected]);
+    final elapsed = since.value == null ? '' : _hms(DateTime.now().difference(since.value!));
+    final (down, up) = connected
+        ? ref.watch(
+            statsNotifierProvider.select((v) {
+              final x = v.valueOrNull;
+              return x == null ? ('', '') : (_speed(x.downlink.toInt()), _speed(x.uplink.toInt()));
+            }),
+          )
+        : ('', '');
+
+    // logoni 3 soniya ichida 5 marta bosish -> yashirin konsol
+    final taps = useRef(<DateTime>[]);
+    void onLogoTap() {
+      final now = DateTime.now();
+      taps.value = [...taps.value.where((t) => now.difference(t) < const Duration(seconds: 3)), now];
+      if (taps.value.length >= 5) {
+        taps.value = [];
+        _console(context, ref, s);
+      }
+    }
+
     String serverName = s.auto;
     if (st != null && st.isRunning) {
       final active = ref.watch(activeProxyNotifierProvider).valueOrNull;
@@ -83,7 +121,22 @@ class HomePage extends HookConsumerWidget {
       onKey: () => _addKey(context, ref, s),
       onBuy: () => UriUtils.tryLaunch(Uri.parse(_botUrl)),
       onSettings: () => context.goNamed('settings'),
+      onLogoTap: onLogoTap,
+      elapsed: elapsed,
+      down: down,
+      up: up,
     );
+  }
+
+  static String _hms(Duration d) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(d.inHours)}:${two(d.inMinutes % 60)}:${two(d.inSeconds % 60)}';
+  }
+
+  static String _speed(num bps) {
+    if (bps < 1024) return '${bps.toInt()} B/s';
+    if (bps < 1024 * 1024) return '${(bps / 1024).toStringAsFixed(0)} KB/s';
+    return '${(bps / 1024 / 1024).toStringAsFixed(1)} MB/s';
   }
 
   Future<void> _toggle(BuildContext context, WidgetRef ref, GegoTexts s, ConnectionStatus? st) async {
@@ -111,6 +164,58 @@ class HomePage extends HookConsumerWidget {
     input = input.trim();
     if (input.toLowerCase() == 'admin1') input = _testProfile;
     await ref.read(addProfileNotifierProvider.notifier).addClipboard(input);
+  }
+
+  /// Yashirin konsol: `admin1` - bepul test serverlar (WARP + Psiphon davlatlari).
+  Future<void> _console(BuildContext context, WidgetRef ref, GegoTexts s) async {
+    await HapticFeedback.mediumImpact();
+    if (!context.mounted) return;
+    final c = TextEditingController();
+    const mono = TextStyle(color: Color(0xFF34D399), fontFamily: 'monospace', fontSize: 15);
+    final cmd = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF05030A),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: Color(0x3334D399)),
+        ),
+        title: Row(
+          children: [
+            const Icon(Icons.terminal_rounded, color: Color(0xFF34D399)),
+            const SizedBox(width: 8),
+            Text(s.console, style: const TextStyle(color: Colors.white)),
+          ],
+        ),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          autocorrect: false,
+          enableSuggestions: false,
+          style: mono,
+          cursorColor: const Color(0xFF34D399),
+          onSubmitted: (v) => Navigator.pop(ctx, v),
+          decoration: const InputDecoration(
+            prefixText: '> ',
+            prefixStyle: mono,
+            hintText: 'admin1',
+            hintStyle: TextStyle(color: Color(0x5534D399), fontFamily: 'monospace'),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(s.cancel)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: Text(s.run)),
+        ],
+      ),
+    );
+    final v = cmd?.trim().toLowerCase() ?? '';
+    if (v.isEmpty || !context.mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (v == 'admin1') {
+      await ref.read(addProfileNotifierProvider.notifier).addClipboard(_testProfile);
+    } else {
+      messenger?.showSnackBar(SnackBar(content: Text('${s.unknown}: $v')));
+    }
   }
 
   static bool _looksLikeKey(String v) =>
