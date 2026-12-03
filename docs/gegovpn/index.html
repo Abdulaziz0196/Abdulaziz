@@ -60,6 +60,14 @@ footer{border-top:1px solid #ffffff12;padding:32px 0;color:var(--mut);font-size:
 @media(max-width:860px){.hero{grid-template-columns:1fr;padding-top:36px}.phone{display:none}.g3,.g4{grid-template-columns:1fr}.links{display:none}.calc{grid-template-columns:1fr}.res{text-align:left}.lang{margin-left:auto}
  .sticky{display:block;position:fixed;left:12px;right:12px;bottom:12px;z-index:30}.sticky .btn{width:100%}body{padding-bottom:78px}}
 @media(min-width:861px) and (max-width:1000px){.g4{grid-template-columns:1fr 1fr}}
+.i{width:1.15em;height:1.15em;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ico{color:#c9a9ff;font-size:24px}.btn .i{width:1.2em;height:1.2em}.power{color:#d9c2ff}.power .i{width:52px;height:52px}
+.cd{font-style:normal;font-size:12px;font-weight:800;background:#7c3aed33;color:#d9c2ff;border-radius:8px;padding:2px 7px;margin-right:9px}
+.old{color:var(--mut);text-decoration:line-through;text-decoration-thickness:2px;font-size:22px;font-weight:600;margin-right:8px;letter-spacing:0}
+.price .tot s,.res s{color:var(--mut);text-decoration-thickness:1.5px}.price .tot b{color:#fff}
+.sv{display:inline-block;background:#34d39918;border:1px solid #34d39944;color:var(--ok);font-weight:700;font-size:13px;border-radius:999px;padding:3px 12px;margin-bottom:6px}
+.sv.none{background:#ffffff0a;border-color:var(--line);color:var(--mut);font-weight:600}
+.res s{display:block;font-size:15px}
 </style>
 </head>
 <body>
@@ -81,7 +89,7 @@ footer{border-top:1px solid #ffffff12;padding:32px 0;color:var(--mut);font-size:
   </div>
   <div class="phone" aria-hidden="true">
     <div class="pbrand">GeGoVPN<small>Fast • Secure • Unlimited</small></div>
-    <div class="power">⏻</div>
+    <div class="power"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></svg></div>
     <div class="pst"><span data-i="ph1"></span><small data-i="ph2"></small></div>
     <div class="pstats"><div><b>24.8</b>Mbps ↓</div><div><b>32 ms</b>Ping</div><div><b>18.6</b>Mbps ↑</div></div>
   </div>
@@ -90,31 +98,28 @@ footer{border-top:1px solid #ffffff12;padding:32px 0;color:var(--mut);font-size:
 <section id="features"><div class="w">
   <div class="t"><h2 data-i="ft"></h2><p data-i="fs"></p></div>
   <div class="grid g3">
-    <div class="card"><div class="ico">⚡</div><h3 data-i="c1t"></h3><p data-i="c1"></p></div>
-    <div class="card"><div class="ico">🚫</div><h3 data-i="c2t"></h3><p data-i="c2"></p></div>
-    <div class="card"><div class="ico">🔒</div><h3 data-i="c3t"></h3><p data-i="c3"></p></div>
-    <div class="card"><div class="ico">📱</div><h3 data-i="c4t"></h3><p data-i="c4"></p></div>
-    <div class="card"><div class="ico">🌍</div><h3 data-i="c5t"></h3><p data-i="c5"></p></div>
-    <div class="card"><div class="ico">🔑</div><h3 data-i="c6t"></h3><p data-i="c6"></p></div>
+    <div class="card"><div class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg></div><h3 data-i="c1t"></h3><p data-i="c1"></p></div>
+    <div class="card"><div class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></svg></div><h3 data-i="c2t"></h3><p data-i="c2"></p></div>
+    <div class="card"><div class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></div><h3 data-i="c3t"></h3><p data-i="c3"></p></div>
+    <div class="card"><div class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg></div><h3 data-i="c4t"></h3><p data-i="c4"></p></div>
+    <div class="card"><div class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20z"/></svg></div><h3 data-i="c5t"></h3><p data-i="c5"></p></div>
+    <div class="card"><div class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8"/><path d="m16 7 3 3"/></svg></div><h3 data-i="c6t"></h3><p data-i="c6"></p></div>
   </div>
 </div></section>
 
 <section id="pricing" style="background:var(--bg2)"><div class="w">
   <div class="t"><h2 data-i="pt"></h2><p data-i="ps"></p></div>
   <div class="grid g3">
-    <div class="card price"><div class="n" data-i="m1"></div><div class="p">99 ₽<small data-i="mo"></small></div><div class="tot"><span data-i="tot"></span> 99 ₽</div>
-      <ul><li data-i="pl1"></li><li data-i="pl2"></li><li data-i="pl3"></li></ul><a class="btn sec" style="width:100%" href="https://t.me/gegovpnapp" data-i="buy"></a></div>
-    <div class="card price"><div class="n" data-i="m2"></div><div class="p">83 ₽<small data-i="mo"></small><span class="save">−16%</span></div><div class="tot"><span data-i="tot"></span> 166 ₽</div>
-      <ul><li data-i="pl1"></li><li data-i="pl2"></li><li data-i="pl3"></li></ul><a class="btn sec" style="width:100%" href="https://t.me/gegovpnapp" data-i="buy"></a></div>
-    <div class="card price hot"><span class="badge" data-i="best"></span><div class="n" data-i="m3"></div><div class="p">75 ₽<small data-i="mo"></small><span class="save">−24%</span></div><div class="tot"><span data-i="tot"></span> 225 ₽</div>
-      <ul><li data-i="pl1"></li><li data-i="pl2"></li><li data-i="pl3"></li></ul><a class="btn" style="width:100%" href="https://t.me/gegovpnapp" data-i="buy"></a></div>
+    <div class="card price"><div class="n" data-i="m1"></div><div class="p">99 ₽<small data-i="mo"></small></div><div class="tot"><span data-i="tot"></span> <b>99 ₽</b></div><div class="sv none" data-i="nod"></div><ul><li data-i="pl1"></li><li data-i="pl2"></li><li data-i="pl3"></li></ul><a class="btn sec" style="width:100%" href="https://t.me/gegovpnapp" data-i="buy"></a></div>
+    <div class="card price"><div class="n" data-i="m2"></div><div class="p"><span class="old">99 ₽</span>83 ₽<small data-i="mo"></small><span class="save">−16%</span></div><div class="tot"><span data-i="tot"></span> <s>198 ₽</s> <b>166 ₽</b></div><div class="sv"><span data-i="sv"></span> 32 ₽</div><ul><li data-i="pl1"></li><li data-i="pl2"></li><li data-i="pl3"></li></ul><a class="btn sec" style="width:100%" href="https://t.me/gegovpnapp" data-i="buy"></a></div>
+    <div class="card price hot"><span class="badge" data-i="best"></span><div class="n" data-i="m3"></div><div class="p"><span class="old">99 ₽</span>75 ₽<small data-i="mo"></small><span class="save">−24%</span></div><div class="tot"><span data-i="tot"></span> <s>297 ₽</s> <b>225 ₽</b></div><div class="sv"><span data-i="sv"></span> 72 ₽</div><ul><li data-i="pl1"></li><li data-i="pl2"></li><li data-i="pl3"></li></ul><a class="btn" style="width:100%" href="https://t.me/gegovpnapp" data-i="buy"></a></div>
   </div>
   <div class="card" style="margin-top:18px">
     <h3 data-i="ct"></h3><p class="mut" style="color:var(--mut)" data-i="cs"></p>
     <div class="calc">
       <div><label data-i="cl1"></label><div class="seg" id="sm"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3" class="on">3</button></div></div>
       <div><label data-i="cl2"></label><div class="seg" id="sd"><button data-v="1" class="on">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div></div>
-      <div class="res"><b id="rt">225 ₽</b><span id="rs"></span></div>
+      <div class="res"><s id="ro"></s><b id="rt">225 ₽</b><span id="rs"></span></div>
     </div>
   </div>
   <p class="note" data-i="pn"></p>
@@ -123,9 +128,9 @@ footer{border-top:1px solid #ffffff12;padding:32px 0;color:var(--mut);font-size:
 <section id="bonus"><div class="w">
   <div class="t"><h2 data-i="bt"></h2></div>
   <div class="grid g3">
-    <div class="card bonus"><div class="ico">🎁</div><div><h3 data-i="b1t"></h3><p data-i="b1"></p></div></div>
-    <div class="card bonus"><div class="ico">👥</div><div><h3 data-i="b2t"></h3><p data-i="b2"></p></div></div>
-    <div class="card bonus"><div class="ico">💳</div><div><h3 data-i="b3t"></h3><p data-i="b3"></p></div></div>
+    <div class="card bonus"><div class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg></div><div><h3 data-i="b1t"></h3><p data-i="b1"></p></div></div>
+    <div class="card bonus"><div class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/></svg></div><div><h3 data-i="b2t"></h3><p data-i="b2"></p></div></div>
+    <div class="card bonus"><div class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg></div><div><h3 data-i="b3t"></h3><p data-i="b3"></p></div></div>
   </div>
 </div></section>
 
@@ -141,7 +146,7 @@ footer{border-top:1px solid #ffffff12;padding:32px 0;color:var(--mut);font-size:
 
 <section><div class="w">
   <div class="t"><h2 data-i="ut"></h2><p data-i="us"></p></div>
-  <div class="cc"><span>🇩🇪 Germany</span><span>🇫🇮 Finland</span><span>🇳🇱 Netherlands</span><span>🇹🇷 Türkiye</span><span>🇰🇿 Kazakhstan</span><span>🇺🇸 USA</span></div>
+  <div class="cc"><span><i class="cd">DE</i>Germany</span><span><i class="cd">FI</i>Finland</span><span><i class="cd">NL</i>Netherlands</span><span><i class="cd">TR</i>Türkiye</span><span><i class="cd">KZ</i>Kazakhstan</span><span><i class="cd">US</i>USA</span></div>
   <p class="note" data-i="un"></p>
 </div></section>
 
@@ -178,7 +183,7 @@ footer{border-top:1px solid #ffffff12;padding:32px 0;color:var(--mut);font-size:
 
 <script>
 const T={
-uz:{n1:"Imkoniyatlar",n2:"Tariflar",n3:"Bonuslar",n4:"Savollar",pill:"3 kun bepul · reklamasiz",h1a:"Tez va xavfsiz",h1b:"VPN — reklamasiz",lead:"Bloklarsiz internet, tez ulanish va barqaror tezlik. Bitta kalit bilan hamma davlatlar va qurilmalar.",cta1:"⬇️ Yuklab olish",cta2:"💬 Telegram bot",
+uz:{sv:"Tejaysiz:",nod:"Chegirmasiz narx",n1:"Imkoniyatlar",n2:"Tariflar",n3:"Bonuslar",n4:"Savollar",pill:"3 kun bepul · reklamasiz",h1a:"Tez va xavfsiz",h1b:"VPN — reklamasiz",lead:"Bloklarsiz internet, tez ulanish va barqaror tezlik. Bitta kalit bilan hamma davlatlar va qurilmalar.",cta1:"{dl}Yuklab olish",cta2:"{tg}Telegram bot",
  f1b:"3 kun",f1:"bepul sinov",f2b:"99 ₽",f2:"oyiga dan",f3b:"0",f3:"reklama",ph1:"Ulangan",ph2:"Germany",
  ft:"Nega GegoVPN?",fs:"Oddiy, tez va hech qanday ortiqcha narsasiz.",
  c1t:"Tez va barqaror",c1:"Zamonaviy VLESS Reality protokoli: yuqori tezlik va past ping, video va o'yinlar uchun ham.",
@@ -202,9 +207,9 @@ uz:{n1:"Imkoniyatlar",n2:"Tariflar",n3:"Bonuslar",n4:"Savollar",pill:"3 kun bepu
  q4:"Muddat tugasa nima bo'ladi?",a4:"Kalit to'xtaydi. Botda tarifni uzaytirsangiz, yangi muddat eski muddat ustiga qo'shiladi.",
  q5:"iPhone'da ishlaydimi?",a5:"GegoVPN ilovasi hozircha Android uchun. iPhone'da App Store'dagi Streisand, V2Box yoki Happ ilovasiga botdan olgan kalitni qo'shing.",
  q6:"Ma'lumotlarimni saqlaysizmi?",a6:"Xizmat ishlashi uchun faqat zarur ma'lumot saqlanadi: Telegram ID va xarid tarixi.",
- dt:"GegoVPN'ni yuklab oling",ds:"Android uchun APK. O'rnatganda telefon \"noma'lum manbadan o'rnatish\" ruxsatini so'raydi, uni bering.",d1:"⬇️ Android (APK)",d2:"Eski telefonlar (32-bit)",
+ dt:"GegoVPN'ni yuklab oling",ds:"Android uchun APK. O'rnatganda telefon \"noma'lum manbadan o'rnatish\" ruxsatini so'raydi, uni bering.",d1:"{dl}Android (APK)",d2:"Eski telefonlar (32-bit)",
  ios:"iPhone: Streisand, V2Box yoki Happ ilovasini o'rnatib, botdan olgan kalitni qo'shing.",legal:"Ilova ochiq manbali Hiddify (GPL-3.0) asosida. Dastur kodi GitHub'da ochiq."},
-ru:{n1:"Возможности",n2:"Тарифы",n3:"Бонусы",n4:"Вопросы",pill:"3 дня бесплатно · без рекламы",h1a:"Быстрый и безопасный",h1b:"VPN без рекламы",lead:"Интернет без блокировок, быстрое подключение и стабильная скорость. Один ключ для всех стран и устройств.",cta1:"⬇️ Скачать",cta2:"💬 Telegram-бот",
+ru:{sv:"Экономия:",nod:"Без скидки",n1:"Возможности",n2:"Тарифы",n3:"Бонусы",n4:"Вопросы",pill:"3 дня бесплатно · без рекламы",h1a:"Быстрый и безопасный",h1b:"VPN без рекламы",lead:"Интернет без блокировок, быстрое подключение и стабильная скорость. Один ключ для всех стран и устройств.",cta1:"{dl}Скачать",cta2:"{tg}Telegram-бот",
  f1b:"3 дня",f1:"бесплатно",f2b:"99 ₽",f2:"в месяц от",f3b:"0",f3:"рекламы",ph1:"Подключено",ph2:"Germany",
  ft:"Почему GegoVPN?",fs:"Просто, быстро и ничего лишнего.",
  c1t:"Быстро и стабильно",c1:"Современный протокол VLESS Reality: высокая скорость и низкий пинг, в том числе для видео и игр.",
@@ -228,9 +233,9 @@ ru:{n1:"Возможности",n2:"Тарифы",n3:"Бонусы",n4:"Вопр
  q4:"Что будет, когда срок закончится?",a4:"Ключ перестанет работать. Если продлить в боте, новый срок добавится к старому.",
  q5:"Работает ли на iPhone?",a5:"Приложение GegoVPN пока только для Android. На iPhone добавьте ключ из бота в Streisand, V2Box или Happ из App Store.",
  q6:"Храните ли вы мои данные?",a6:"Для работы сервиса хранится только необходимое: Telegram ID и история покупок.",
- dt:"Скачайте GegoVPN",ds:"APK для Android. При установке телефон попросит разрешить «установку из неизвестных источников», разрешите.",d1:"⬇️ Android (APK)",d2:"Старые телефоны (32-bit)",
+ dt:"Скачайте GegoVPN",ds:"APK для Android. При установке телефон попросит разрешить «установку из неизвестных источников», разрешите.",d1:"{dl}Android (APK)",d2:"Старые телефоны (32-bit)",
  ios:"iPhone: установите Streisand, V2Box или Happ и добавьте ключ из бота.",legal:"Приложение основано на открытом Hiddify (GPL-3.0). Код доступен на GitHub."},
-en:{n1:"Features",n2:"Pricing",n3:"Bonuses",n4:"FAQ",pill:"3 days free · no ads",h1a:"Fast, secure",h1b:"VPN with no ads",lead:"Unblocked internet, quick connection and steady speed. One key for all countries and devices.",cta1:"⬇️ Download",cta2:"💬 Telegram bot",
+en:{sv:"You save:",nod:"No discount",n1:"Features",n2:"Pricing",n3:"Bonuses",n4:"FAQ",pill:"3 days free · no ads",h1a:"Fast, secure",h1b:"VPN with no ads",lead:"Unblocked internet, quick connection and steady speed. One key for all countries and devices.",cta1:"{dl}Download",cta2:"{tg}Telegram bot",
  f1b:"3 days",f1:"free trial",f2b:"99 ₽",f2:"per month from",f3b:"0",f3:"ads",ph1:"Connected",ph2:"Germany",
  ft:"Why GegoVPN?",fs:"Simple, fast and nothing extra.",
  c1t:"Fast and stable",c1:"Modern VLESS Reality protocol: high speed and low ping, even for video and games.",
@@ -254,15 +259,17 @@ en:{n1:"Features",n2:"Pricing",n3:"Bonuses",n4:"FAQ",pill:"3 days free · no ads
  q4:"What happens when the plan ends?",a4:"The key stops working. If you renew in the bot, the new period is added on top of the old one.",
  q5:"Does it work on iPhone?",a5:"The GegoVPN app is Android-only for now. On iPhone, add the key from the bot to Streisand, V2Box or Happ from the App Store.",
  q6:"Do you store my data?",a6:"Only what is needed to run the service is stored: Telegram ID and purchase history.",
- dt:"Download GegoVPN",ds:"Android APK. When installing, your phone will ask to allow “install from unknown sources”, allow it.",d1:"⬇️ Android (APK)",d2:"Older phones (32-bit)",
+ dt:"Download GegoVPN",ds:"Android APK. When installing, your phone will ask to allow “install from unknown sources”, allow it.",d1:"{dl}Android (APK)",d2:"Older phones (32-bit)",
  ios:"iPhone: install Streisand, V2Box or Happ and add the key from the bot.",legal:"The app is based on open-source Hiddify (GPL-3.0). Source code is on GitHub."}};
+const IC={dl:'<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>',tg:'<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></svg>'};
 const RATE={1:99,2:83,3:75};let L='uz',M=3,D=1;
 const total=(m,d)=>m*RATE[m]+(d-1)*50*m;
-function calc(){const t=total(M,D);document.getElementById('rt').textContent=t+' ₽';
+function calc(){const t=total(M,D),o=M*99+(D-1)*50*M,sv=o-t;document.getElementById('rt').textContent=t+' ₽';
+ document.getElementById('ro').textContent=sv>0?o+' ₽':'';
  const per=(t/M).toFixed(t%M?1:0).replace(/\.0$/,'');
- document.getElementById('rs').textContent={uz:`≈ ${per} ₽/oy · ${D} qurilma`,ru:`≈ ${per} ₽/мес · ${D} устр.`,en:`≈ ${per} ₽/mo · ${D} device${D>1?'s':''}`}[L]}
+ document.getElementById('rs').textContent={uz:`≈ ${per} ₽/oy · ${D} qurilma`,ru:`≈ ${per} ₽/мес · ${D} устр.`,en:`≈ ${per} ₽/mo · ${D} device${D>1?'s':''}`}[L]+(sv>0?' · '+{uz:'Tejaysiz',ru:'Экономия',en:'You save'}[L]+' '+sv+' ₽':'')}
 function setLang(l){L=l;document.documentElement.lang=l;
- document.querySelectorAll('[data-i]').forEach(e=>{const v=T[l][e.dataset.i];if(v!==undefined)e.innerHTML=v});
+ document.querySelectorAll('[data-i]').forEach(e=>{let v=T[l][e.dataset.i];if(v!==undefined)e.innerHTML=v.replace('{dl}',IC.dl+' ').replace('{tg}',IC.tg+' ')});
  document.querySelectorAll('.lang button').forEach(b=>b.classList.toggle('on',b.dataset.l===l));
  document.title='GegoVPN — '+({uz:"tez va reklamasiz VPN",ru:"быстрый VPN без рекламы",en:"fast VPN with no ads"})[l];
  try{localStorage.setItem('l',l)}catch(e){};calc()}
