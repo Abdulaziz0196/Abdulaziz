@@ -4,59 +4,273 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>GegoVPN — tez va reklamasiz VPN</title>
-<meta name="description" content="GegoVPN: tez, xavfsiz va reklamasiz VPN. 3 kun bepul.">
+<meta name="description" content="GegoVPN: tez, xavfsiz va reklamasiz VPN. 3 kun bepul. 99 ₽/oy dan.">
+<meta name="theme-color" content="#0b0714">
 <link rel="icon" href="logo.png">
 <style>
-:root{--bg:#0b0714;--card:#150e24;--line:#2a1d44;--tx:#f1ecfb;--mut:#9a8fb5;--acc:#7c3aed;--acc2:#a855f7}
-*{box-sizing:border-box;margin:0}body{background:radial-gradient(900px 500px at 50% -10%,#2a1457 0,transparent 70%),var(--bg);color:var(--tx);font:16px/1.5 system-ui,sans-serif;min-height:100vh}
-.w{max-width:560px;margin:0 auto;padding:20px 18px 60px}
-.lang{display:flex;gap:6px;justify-content:flex-end}.lang button{background:#1b1230;color:var(--mut);border:1px solid var(--line);border-radius:10px;padding:6px 12px;font:inherit;cursor:pointer}.lang button.on{color:#fff;border-color:var(--acc)}
-.hero{text-align:center;padding:24px 0 8px}.hero img{width:150px;height:150px;border-radius:34px;box-shadow:0 0 60px #7c3aed66}
-h1{font-size:30px;margin:18px 0 6px}.mut{color:var(--mut)}
-.btn{display:block;text-align:center;text-decoration:none;color:#fff;background:linear-gradient(135deg,var(--acc),var(--acc2));font-weight:700;border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 8px 30px #7c3aed55}
-.btn.sec{background:#1b1230;box-shadow:none;border:1px solid var(--line);font-weight:600}
-.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-top:14px}
-.card h2{font-size:17px;margin-bottom:8px}ol{padding-left:20px}li{margin:6px 0}
-.pill{display:inline-block;background:#1b1230;border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:13px;color:var(--mut);margin:3px 2px}
-small{display:block;text-align:center;color:var(--mut);margin-top:22px;font-size:13px}
+:root{--bg:#0b0714;--bg2:#120a22;--card:#160e27;--line:#2b1d47;--tx:#f3eefc;--mut:#a094bd;--acc:#7c3aed;--acc2:#a855f7;--ok:#34d399}
+*{box-sizing:border-box;margin:0;padding:0}html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--tx);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:hidden}
+a{color:inherit}.w{max-width:1080px;margin:0 auto;padding:0 20px}
+.glow{position:absolute;inset:0 0 auto 0;height:720px;background:radial-gradient(700px 380px at 75% 0,#5b21b655,transparent 70%),radial-gradient(600px 400px at 10% 20%,#7c3aed33,transparent 70%);z-index:-1}
+header{position:sticky;top:0;z-index:20;background:#0b0714cc;backdrop-filter:blur(14px);border-bottom:1px solid #ffffff10}
+.nav{display:flex;align-items:center;gap:14px;height:64px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;text-decoration:none}.brand img{width:34px;height:34px;border-radius:9px}
+.links{display:flex;gap:22px;margin-left:auto}.links a{color:var(--mut);text-decoration:none;font-size:15px}.links a:hover{color:#fff}
+.lang{display:flex;gap:4px}.lang button{background:none;border:1px solid var(--line);color:var(--mut);border-radius:9px;padding:5px 10px;font:600 13px inherit;cursor:pointer}.lang button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;font-weight:700;border-radius:14px;padding:14px 24px;border:0;cursor:pointer;font-size:16px;color:#fff;background:linear-gradient(135deg,var(--acc),var(--acc2));box-shadow:0 10px 34px #7c3aed55;transition:transform .15s}
+.btn:hover{transform:translateY(-2px)}.btn.sec{background:#ffffff0d;border:1px solid #ffffff22;box-shadow:none}
+.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:30px;align-items:center;padding:64px 20px 48px}
+.pill{display:inline-block;background:#7c3aed22;border:1px solid #7c3aed66;color:#d8c2ff;border-radius:999px;padding:5px 14px;font-size:13px;font-weight:600}
+h1{font-size:clamp(34px,6vw,58px);line-height:1.08;margin:16px 0;letter-spacing:-.02em}
+h1 span{background:linear-gradient(135deg,#c4a1ff,#7c3aed);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead{color:var(--mut);font-size:18px;max-width:520px}.cta{display:flex;gap:12px;flex-wrap:wrap;margin-top:26px}
+.facts{display:flex;gap:22px;flex-wrap:wrap;margin-top:28px;color:var(--mut);font-size:14px}.facts b{color:#fff;display:block;font-size:20px}
+.phone{justify-self:center;width:260px;height:520px;border-radius:40px;border:2px solid #ffffff22;background:linear-gradient(180deg,#1a0f33,#0d0719);padding:22px 18px;box-shadow:0 30px 90px #7c3aed55;position:relative}
+.phone:before{content:"";position:absolute;top:10px;left:50%;width:70px;height:6px;background:#ffffff22;border-radius:9px;transform:translateX(-50%)}
+.pbrand{text-align:center;font-weight:800;margin-top:14px}.pbrand small{display:block;color:var(--mut);font-weight:500;font-size:11px}
+.power{width:130px;height:130px;margin:44px auto 14px;border-radius:50%;border:3px solid #a855f7;display:grid;place-items:center;box-shadow:0 0 50px #7c3aed99,inset 0 0 30px #7c3aed66;font-size:48px;animation:pulse 3s infinite}
+@keyframes pulse{50%{box-shadow:0 0 80px #a855f7bb,inset 0 0 40px #7c3aed88}}
+.pst{text-align:center;color:var(--ok);font-weight:700}.pst small{display:block;color:var(--mut);font-weight:500}
+.pstats{display:flex;justify-content:space-between;margin-top:34px;background:#ffffff0a;border-radius:16px;padding:12px;font-size:12px;color:var(--mut)}.pstats b{color:#fff;display:block;font-size:15px}
+section{padding:64px 0}.t{text-align:center;max-width:640px;margin:0 auto 38px}.t h2{font-size:clamp(26px,4vw,38px);letter-spacing:-.01em}.t p{color:var(--mut);margin-top:10px}
+.grid{display:grid;gap:16px}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:24px}
+.ico{width:46px;height:46px;border-radius:14px;background:linear-gradient(135deg,#7c3aed44,#a855f722);display:grid;place-items:center;font-size:22px;margin-bottom:14px}
+.card h3{font-size:18px;margin-bottom:6px}.card p{color:var(--mut);font-size:15px}
+.price{position:relative;text-align:center}.price.hot{border-color:var(--acc2);background:linear-gradient(180deg,#24104a,#160e27);box-shadow:0 20px 60px #7c3aed44}
+.badge{position:absolute;top:-12px;left:50%;transform:translateX(-50%);background:linear-gradient(135deg,var(--acc),var(--acc2));font-size:12px;font-weight:800;padding:4px 14px;border-radius:999px;white-space:nowrap}
+.price .n{font-size:15px;color:var(--mut);margin-top:4px}.price .p{font-size:46px;font-weight:800;margin:10px 0 0;letter-spacing:-.02em}.price .p small{font-size:16px;color:var(--mut);font-weight:500}
+.price .tot{color:var(--mut);font-size:14px;margin-bottom:14px}.price ul{list-style:none;text-align:left;margin:14px 0 20px;font-size:14.5px;color:#d8d0ea}.price li{padding:5px 0 5px 24px;position:relative}.price li:before{content:"✓";position:absolute;left:0;color:var(--ok);font-weight:800}
+.save{display:inline-block;background:#34d39922;color:var(--ok);font-size:12px;font-weight:700;border-radius:8px;padding:2px 8px;margin-left:6px}
+.calc{margin-top:22px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:18px;align-items:center}
+.calc label{font-size:13px;color:var(--mut);display:block;margin-bottom:6px}
+.seg{display:flex;gap:6px}.seg button{flex:1;background:#ffffff0a;border:1px solid var(--line);color:var(--tx);border-radius:10px;padding:10px 0;font:600 15px inherit;cursor:pointer}.seg button.on{background:var(--acc);border-color:var(--acc)}
+.res{text-align:right}.res b{font-size:36px;display:block;line-height:1.1}.res span{color:var(--mut);font-size:14px}
+.bonus{display:flex;gap:16px;align-items:flex-start}.bonus .ico{flex:none;margin:0}.bonus b{color:#d8c2ff}
+.steps{counter-reset:s}.step{position:relative;padding-top:6px}.step:before{counter-increment:s;content:counter(s);display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,var(--acc),var(--acc2));font-weight:800;margin-bottom:12px}
+.cc{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}.cc span{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 18px;font-weight:600}
+.note{text-align:center;color:var(--mut);font-size:13px;margin-top:14px}
+details{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px;margin-bottom:10px}summary{cursor:pointer;font-weight:700;list-style:none;display:flex;justify-content:space-between;gap:12px}summary:after{content:"+";color:var(--acc2);font-size:22px;line-height:1}details[open] summary:after{content:"−"}details p{color:var(--mut);margin-top:10px;font-size:15px}
+.dl{background:linear-gradient(135deg,#2b1259,#160e27);border:1px solid #7c3aed66;border-radius:28px;padding:44px 28px;text-align:center}
+.dl .cta{justify-content:center}.dl p{color:#cfc3ea;max-width:560px;margin:10px auto 0}
+.ios{margin-top:16px;font-size:14px;color:var(--mut)}
+footer{border-top:1px solid #ffffff12;padding:32px 0;color:var(--mut);font-size:14px;text-align:center}footer a{color:#cdb4ff}
+.sticky{display:none}
+@media(max-width:860px){.hero{grid-template-columns:1fr;padding-top:36px}.phone{display:none}.g3,.g4{grid-template-columns:1fr}.links{display:none}.calc{grid-template-columns:1fr}.res{text-align:left}.lang{margin-left:auto}
+ .sticky{display:block;position:fixed;left:12px;right:12px;bottom:12px;z-index:30}.sticky .btn{width:100%}body{padding-bottom:78px}}
+@media(min-width:861px) and (max-width:1000px){.g4{grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body>
-<div class="w">
-  <div class="lang"><button data-l="uz" class="on">O'zbekcha</button><button data-l="ru">Русский</button><button data-l="en">English</button></div>
-  <div class="hero">
-    <img src="logo.png" alt="GegoVPN">
-    <h1>GegoVPN</h1>
-    <p class="mut" data-k="tag"></p>
-    <p style="margin-top:10px"><span class="pill" data-k="p1"></span><span class="pill" data-k="p2"></span><span class="pill" data-k="p3"></span></p>
+<div class="glow"></div>
+<header><div class="w nav">
+  <a class="brand" href="#top"><img src="logo.png" alt="">GegoVPN</a>
+  <nav class="links"><a href="#features" data-i="n1"></a><a href="#pricing" data-i="n2"></a><a href="#bonus" data-i="n3"></a><a href="#faq" data-i="n4"></a></nav>
+  <div class="lang"><button data-l="uz">UZ</button><button data-l="ru">RU</button><button data-l="en">EN</button></div>
+</div></header>
+
+<main id="top">
+<div class="w hero">
+  <div>
+    <span class="pill" data-i="pill"></span>
+    <h1><span data-i="h1a"></span> <span data-i="h1b" style="background:none;color:#fff;-webkit-text-fill-color:#fff"></span></h1>
+    <p class="lead" data-i="lead"></p>
+    <div class="cta"><a class="btn" href="#download" data-i="cta1"></a><a class="btn sec" href="https://t.me/gegovpnapp" data-i="cta2"></a></div>
+    <div class="facts"><div><b data-i="f1b"></b><span data-i="f1"></span></div><div><b data-i="f2b"></b><span data-i="f2"></span></div><div><b data-i="f3b"></b><span data-i="f3"></span></div></div>
   </div>
-
-  <a class="btn" id="dl" href="https://github.com/Abdulaziz0196/Abdulaziz/releases/download/gegovpn-latest/GegoVPN-arm64.apk" data-k="dl"></a>
-  <a class="btn sec" id="dl32" href="https://github.com/Abdulaziz0196/Abdulaziz/releases/download/gegovpn-latest/GegoVPN-arm32.apk" data-k="dl32"></a>
-  <a class="btn sec" href="https://t.me/gegovpnapp" data-k="tg"></a>
-
-  <div class="card"><h2 data-k="h1"></h2>
-    <ol><li data-k="s1"></li><li data-k="s2"></li><li data-k="s3"></li><li data-k="s4"></li></ol></div>
-
-  <div class="card"><h2>iPhone / iPad</h2><p class="mut" data-k="ios"></p></div>
-
-  <small>© GegoVPN · <span data-k="foot"></span></small>
+  <div class="phone" aria-hidden="true">
+    <div class="pbrand">GeGoVPN<small>Fast • Secure • Unlimited</small></div>
+    <div class="power">⏻</div>
+    <div class="pst"><span data-i="ph1"></span><small data-i="ph2"></small></div>
+    <div class="pstats"><div><b>24.8</b>Mbps ↓</div><div><b>32 ms</b>Ping</div><div><b>18.6</b>Mbps ↑</div></div>
+  </div>
 </div>
+
+<section id="features"><div class="w">
+  <div class="t"><h2 data-i="ft"></h2><p data-i="fs"></p></div>
+  <div class="grid g3">
+    <div class="card"><div class="ico">⚡</div><h3 data-i="c1t"></h3><p data-i="c1"></p></div>
+    <div class="card"><div class="ico">🚫</div><h3 data-i="c2t"></h3><p data-i="c2"></p></div>
+    <div class="card"><div class="ico">🔒</div><h3 data-i="c3t"></h3><p data-i="c3"></p></div>
+    <div class="card"><div class="ico">📱</div><h3 data-i="c4t"></h3><p data-i="c4"></p></div>
+    <div class="card"><div class="ico">🌍</div><h3 data-i="c5t"></h3><p data-i="c5"></p></div>
+    <div class="card"><div class="ico">🔑</div><h3 data-i="c6t"></h3><p data-i="c6"></p></div>
+  </div>
+</div></section>
+
+<section id="pricing" style="background:var(--bg2)"><div class="w">
+  <div class="t"><h2 data-i="pt"></h2><p data-i="ps"></p></div>
+  <div class="grid g3">
+    <div class="card price"><div class="n" data-i="m1"></div><div class="p">99 ₽<small data-i="mo"></small></div><div class="tot"><span data-i="tot"></span> 99 ₽</div>
+      <ul><li data-i="pl1"></li><li data-i="pl2"></li><li data-i="pl3"></li></ul><a class="btn sec" style="width:100%" href="https://t.me/gegovpnapp" data-i="buy"></a></div>
+    <div class="card price"><div class="n" data-i="m2"></div><div class="p">83 ₽<small data-i="mo"></small><span class="save">−16%</span></div><div class="tot"><span data-i="tot"></span> 166 ₽</div>
+      <ul><li data-i="pl1"></li><li data-i="pl2"></li><li data-i="pl3"></li></ul><a class="btn sec" style="width:100%" href="https://t.me/gegovpnapp" data-i="buy"></a></div>
+    <div class="card price hot"><span class="badge" data-i="best"></span><div class="n" data-i="m3"></div><div class="p">75 ₽<small data-i="mo"></small><span class="save">−24%</span></div><div class="tot"><span data-i="tot"></span> 225 ₽</div>
+      <ul><li data-i="pl1"></li><li data-i="pl2"></li><li data-i="pl3"></li></ul><a class="btn" style="width:100%" href="https://t.me/gegovpnapp" data-i="buy"></a></div>
+  </div>
+  <div class="card" style="margin-top:18px">
+    <h3 data-i="ct"></h3><p class="mut" style="color:var(--mut)" data-i="cs"></p>
+    <div class="calc">
+      <div><label data-i="cl1"></label><div class="seg" id="sm"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3" class="on">3</button></div></div>
+      <div><label data-i="cl2"></label><div class="seg" id="sd"><button data-v="1" class="on">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div></div>
+      <div class="res"><b id="rt">225 ₽</b><span id="rs"></span></div>
+    </div>
+  </div>
+  <p class="note" data-i="pn"></p>
+</div></section>
+
+<section id="bonus"><div class="w">
+  <div class="t"><h2 data-i="bt"></h2></div>
+  <div class="grid g3">
+    <div class="card bonus"><div class="ico">🎁</div><div><h3 data-i="b1t"></h3><p data-i="b1"></p></div></div>
+    <div class="card bonus"><div class="ico">👥</div><div><h3 data-i="b2t"></h3><p data-i="b2"></p></div></div>
+    <div class="card bonus"><div class="ico">💳</div><div><h3 data-i="b3t"></h3><p data-i="b3"></p></div></div>
+  </div>
+</div></section>
+
+<section style="background:var(--bg2)"><div class="w">
+  <div class="t"><h2 data-i="st"></h2></div>
+  <div class="grid g4 steps">
+    <div class="step"><h3 data-i="s1t"></h3><p class="mut" style="color:var(--mut)" data-i="s1"></p></div>
+    <div class="step"><h3 data-i="s2t"></h3><p class="mut" style="color:var(--mut)" data-i="s2"></p></div>
+    <div class="step"><h3 data-i="s3t"></h3><p class="mut" style="color:var(--mut)" data-i="s3"></p></div>
+    <div class="step"><h3 data-i="s4t"></h3><p class="mut" style="color:var(--mut)" data-i="s4"></p></div>
+  </div>
+</div></section>
+
+<section><div class="w">
+  <div class="t"><h2 data-i="ut"></h2><p data-i="us"></p></div>
+  <div class="cc"><span>🇩🇪 Germany</span><span>🇫🇮 Finland</span><span>🇳🇱 Netherlands</span><span>🇹🇷 Türkiye</span><span>🇰🇿 Kazakhstan</span><span>🇺🇸 USA</span></div>
+  <p class="note" data-i="un"></p>
+</div></section>
+
+<section id="faq" style="background:var(--bg2)"><div class="w" style="max-width:780px">
+  <div class="t"><h2 data-i="qt"></h2></div>
+  <details><summary data-i="q1"></summary><p data-i="a1"></p></details>
+  <details><summary data-i="q2"></summary><p data-i="a2"></p></details>
+  <details><summary data-i="q3"></summary><p data-i="a3"></p></details>
+  <details><summary data-i="q4"></summary><p data-i="a4"></p></details>
+  <details><summary data-i="q5"></summary><p data-i="a5"></p></details>
+  <details><summary data-i="q6"></summary><p data-i="a6"></p></details>
+</div></section>
+
+<section id="download"><div class="w">
+  <div class="dl">
+    <img src="logo.png" alt="" width="84" height="84" style="border-radius:22px;box-shadow:0 0 50px #7c3aed88">
+    <h2 style="font-size:clamp(26px,4vw,38px);margin-top:16px" data-i="dt"></h2>
+    <p data-i="ds"></p>
+    <div class="cta">
+      <a class="btn" href="https://github.com/Abdulaziz0196/Abdulaziz/releases/download/gegovpn-latest/GegoVPN-arm64.apk" data-i="d1"></a>
+      <a class="btn sec" href="https://github.com/Abdulaziz0196/Abdulaziz/releases/download/gegovpn-latest/GegoVPN-arm32.apk" data-i="d2"></a>
+      <a class="btn sec" href="https://t.me/gegovpnapp" data-i="cta2"></a>
+    </div>
+    <p class="ios" data-i="ios"></p>
+  </div>
+</div></section>
+</main>
+
+<footer><div class="w">
+  <p>© GegoVPN · <a href="https://t.me/gegovpnapp">Telegram</a></p>
+  <p style="margin-top:6px" data-i="legal"></p>
+</div></footer>
+<div class="sticky"><a class="btn" href="#download" data-i="cta1"></a></div>
+
 <script>
 const T={
-uz:{tag:"Tez, xavfsiz va reklamasiz VPN",p1:"Tez",p2:"Reklamasiz",p3:"3 kun bepul",dl:"⬇️ Android uchun yuklab olish (APK)",dl32:"Eski telefonlar uchun (32-bit)",tg:"💬 Telegram botda sotib olish",
- h1:"O'rnatish",s1:"APK faylni yuklab oling va oching.",s2:"Telefon so'rasa, \"Noma'lum manbalardan o'rnatish\" ruxsatini bering.",s3:"Telegramda botga kirib, kalitni oling (3 kun bepul).",s4:"Ilovada kalitni qo'shing va ulaning.",
- ios:"iPhone uchun hozircha tayyor ilova (Streisand, V2Box yoki Happ) ni App Store'dan o'rnating va botdan olgan kalitni unga qo'shing.",foot:"Reklama yo'q"},
-ru:{tag:"Быстрый, безопасный VPN без рекламы",p1:"Быстро",p2:"Без рекламы",p3:"3 дня бесплатно",dl:"⬇️ Скачать для Android (APK)",dl32:"Для старых телефонов (32-bit)",tg:"💬 Купить в Telegram-боте",
- h1:"Установка",s1:"Скачайте APK и откройте его.",s2:"Если телефон попросит, разрешите «Установку из неизвестных источников».",s3:"Откройте бота в Telegram и получите ключ (3 дня бесплатно).",s4:"Добавьте ключ в приложении и подключитесь.",
- ios:"Для iPhone пока установите готовое приложение (Streisand, V2Box или Happ) из App Store и добавьте в него ключ из бота.",foot:"Без рекламы"},
-en:{tag:"Fast, secure VPN with no ads",p1:"Fast",p2:"No ads",p3:"3 days free",dl:"⬇️ Download for Android (APK)",dl32:"For older phones (32-bit)",tg:"💬 Buy in the Telegram bot",
- h1:"How to install",s1:"Download the APK and open it.",s2:"If asked, allow “Install from unknown sources”.",s3:"Open the bot in Telegram and get your key (3 days free).",s4:"Add the key in the app and connect.",
- ios:"On iPhone, for now install a ready-made app (Streisand, V2Box or Happ) from the App Store and add the key from the bot.",foot:"No ads"}};
-function setLang(l){document.documentElement.lang=l;document.querySelectorAll('[data-k]').forEach(e=>e.textContent=T[l][e.dataset.k]);
- document.querySelectorAll('.lang button').forEach(b=>b.classList.toggle('on',b.dataset.l===l));document.title='GegoVPN — '+T[l].tag;localStorage.setItem('l',l)}
+uz:{n1:"Imkoniyatlar",n2:"Tariflar",n3:"Bonuslar",n4:"Savollar",pill:"3 kun bepul · reklamasiz",h1a:"Tez va xavfsiz",h1b:"VPN — reklamasiz",lead:"Bloklarsiz internet, tez ulanish va barqaror tezlik. Bitta kalit bilan hamma davlatlar va qurilmalar.",cta1:"⬇️ Yuklab olish",cta2:"💬 Telegram bot",
+ f1b:"3 kun",f1:"bepul sinov",f2b:"99 ₽",f2:"oyiga dan",f3b:"0",f3:"reklama",ph1:"Ulangan",ph2:"Germany",
+ ft:"Nega GegoVPN?",fs:"Oddiy, tez va hech qanday ortiqcha narsasiz.",
+ c1t:"Tez va barqaror",c1:"Zamonaviy VLESS Reality protokoli: yuqori tezlik va past ping, video va o'yinlar uchun ham.",
+ c2t:"Reklamasiz",c2:"Ilovada ham, ulanishda ham reklama yo'q. Faqat VPN.",
+ c3t:"Xavfsiz",c3:"Trafigingiz shifrlanadi. Ochiq Wi-Fi'da ham himoyalangansiz.",
+ c4t:"Ko'p qurilma",c4:"Har bir qurilmaga alohida kalit: telefon, planshet, kompyuter. Kerak bo'lsa qo'shimcha qurilma qo'shasiz.",
+ c5t:"Ko'p davlat",c5:"Bitta kalitda bir nechta davlat serverlari. Ilovadan ro'yxatdan tanlaysiz.",
+ c6t:"Oson ulanish",c6:"Telegram botda sotib olasiz, kalitni ilovaga bir bosishda qo'shasiz.",
+ pt:"Tariflar",ps:"Muddat uzoq bo'lsa, oyiga arzonroq. Narxlar 1 ta qurilma uchun.",m1:"1 oy",m2:"2 oy",m3:"3 oy",mo:" /oy",tot:"Jami:",best:"ENG FOYDALI",buy:"Sotib olish",
+ pl1:"Reklamasiz, cheksiz tezlik",pl2:"Barcha davlatlar",pl3:"Ilova va Telegram bot",
+ ct:"Narx kalkulyatori",cs:"Qo'shimcha qurilma: har biri +50 ₽/oy (eng ko'pi 5 ta).",cl1:"Muddat (oy)",cl2:"Qurilmalar soni",pn:"To'lov so'mda ham qilinadi: kurs bo'yicha rublga o'giriladi, balansda ikkala valyutada ko'rinadi.",
+ bt:"Bonuslar",b1t:"3 kun bepul",b1:"Yangi foydalanuvchiga 3 kunlik bepul sinov, karta kerak emas.",
+ b2t:"Do'stni taklif qiling",b2:"Do'stingiz birinchi xaridini qilsa, balansingizga <b>+10 ₽</b> tushadi.",
+ b3t:"Qulay to'lov",b3:"Humo (avtomatik), O'zbek karta yoki Rus karta. So'mda to'laysiz, balans rublda ham ko'rinadi.",
+ st:"Qanday boshlanadi",s1t:"Botni oching",s1:"Telegramda @gegovpnapp ni oching va ilovani ishga tushiring.",s2t:"Sinab ko'ring yoki tanlang",s2:"3 kun bepul oling yoki tarif tanlab to'lang.",s3t:"Kalitni oling",s3:"Kalit shu zahoti tayyor, nusxalang yoki \"Ilovada ochish\" ni bosing.",s4t:"Ulaning",s4:"GegoVPN ilovasida ulanish tugmasini bosing, tamom.",
+ ut:"Davlatlar",us:"Bitta kalit, bir nechta davlat. Ilovada ping bilan ko'rasiz.",un:"Ro'yxat kengayib boradi. Aniq serverlar ilovada ko'rinadi.",
+ qt:"Ko'p so'raladigan savollar",
+ q1:"Bepul sinov qanday ishlaydi?",a1:"Yangi foydalanuvchi botdan 3 kunlik bepul kalit oladi (1 qurilma). Sinovdan keyin tarif tanlash mumkin. Sinov bir marta beriladi.",
+ q2:"Nechta qurilmada ishlatsam bo'ladi?",a2:"Tarifga 1 ta qurilma kiradi. Har bir qo'shimcha qurilma +50 ₽/oy, jami 5 tagacha. Har qurilmaga alohida kalit beriladi.",
+ q3:"Qanday to'layman?",a3:"Botda balansni to'ldirasiz: Humo (avtomatik), O'zbek karta yoki Rus karta. Keyin balansdan tarifni to'laysiz.",
+ q4:"Muddat tugasa nima bo'ladi?",a4:"Kalit to'xtaydi. Botda tarifni uzaytirsangiz, yangi muddat eski muddat ustiga qo'shiladi.",
+ q5:"iPhone'da ishlaydimi?",a5:"GegoVPN ilovasi hozircha Android uchun. iPhone'da App Store'dagi Streisand, V2Box yoki Happ ilovasiga botdan olgan kalitni qo'shing.",
+ q6:"Ma'lumotlarimni saqlaysizmi?",a6:"Xizmat ishlashi uchun faqat zarur ma'lumot saqlanadi: Telegram ID va xarid tarixi.",
+ dt:"GegoVPN'ni yuklab oling",ds:"Android uchun APK. O'rnatganda telefon \"noma'lum manbadan o'rnatish\" ruxsatini so'raydi, uni bering.",d1:"⬇️ Android (APK)",d2:"Eski telefonlar (32-bit)",
+ ios:"iPhone: Streisand, V2Box yoki Happ ilovasini o'rnatib, botdan olgan kalitni qo'shing.",legal:"Ilova ochiq manbali Hiddify (GPL-3.0) asosida. Dastur kodi GitHub'da ochiq."},
+ru:{n1:"Возможности",n2:"Тарифы",n3:"Бонусы",n4:"Вопросы",pill:"3 дня бесплатно · без рекламы",h1a:"Быстрый и безопасный",h1b:"VPN без рекламы",lead:"Интернет без блокировок, быстрое подключение и стабильная скорость. Один ключ для всех стран и устройств.",cta1:"⬇️ Скачать",cta2:"💬 Telegram-бот",
+ f1b:"3 дня",f1:"бесплатно",f2b:"99 ₽",f2:"в месяц от",f3b:"0",f3:"рекламы",ph1:"Подключено",ph2:"Germany",
+ ft:"Почему GegoVPN?",fs:"Просто, быстро и ничего лишнего.",
+ c1t:"Быстро и стабильно",c1:"Современный протокол VLESS Reality: высокая скорость и низкий пинг, в том числе для видео и игр.",
+ c2t:"Без рекламы",c2:"Ни в приложении, ни при подключении. Только VPN.",
+ c3t:"Безопасно",c3:"Ваш трафик зашифрован. Вы защищены даже в открытом Wi-Fi.",
+ c4t:"Несколько устройств",c4:"Отдельный ключ для каждого устройства: телефон, планшет, компьютер. Можно добавить устройства.",
+ c5t:"Много стран",c5:"Серверы разных стран в одном ключе. Страну выбираете в приложении.",
+ c6t:"Простое подключение",c6:"Покупаете в Telegram-боте, ключ добавляется в приложение одним нажатием.",
+ pt:"Тарифы",ps:"Чем дольше срок, тем дешевле в месяц. Цены за 1 устройство.",m1:"1 месяц",m2:"2 месяца",m3:"3 месяца",mo:" /мес",tot:"Итого:",best:"ВЫГОДНЕЕ ВСЕГО",buy:"Купить",
+ pl1:"Без рекламы, без лимита скорости",pl2:"Все страны",pl3:"Приложение и Telegram-бот",
+ ct:"Калькулятор цены",cs:"Дополнительное устройство: +50 ₽/мес за каждое (максимум 5).",cl1:"Срок (месяцы)",cl2:"Количество устройств",pn:"Оплата возможна и в сумах: по курсу пересчитывается в рубли, баланс виден в двух валютах.",
+ bt:"Бонусы",b1t:"3 дня бесплатно",b1:"Новому пользователю 3 дня бесплатного теста, карта не нужна.",
+ b2t:"Приглашайте друзей",b2:"Когда друг сделает первую покупку, на ваш баланс придёт <b>+10 ₽</b>.",
+ b3t:"Удобная оплата",b3:"Humo (автоматически), узбекская или российская карта. Платите в сумах, баланс виден и в рублях.",
+ st:"Как начать",s1t:"Откройте бота",s1:"Откройте @gegovpnapp в Telegram и запустите приложение.",s2t:"Тест или тариф",s2:"Получите 3 дня бесплатно или выберите тариф и оплатите.",s3t:"Получите ключ",s3:"Ключ готов сразу: скопируйте или нажмите «Открыть в приложении».",s4t:"Подключайтесь",s4:"В приложении GegoVPN нажмите кнопку подключения. Готово.",
+ ut:"Страны",us:"Один ключ, несколько стран. В приложении виден пинг.",un:"Список будет расширяться. Точные серверы видны в приложении.",
+ qt:"Частые вопросы",
+ q1:"Как работает бесплатный тест?",a1:"Новый пользователь получает в боте ключ на 3 дня (1 устройство). После теста можно выбрать тариф. Тест даётся один раз.",
+ q2:"На скольких устройствах можно использовать?",a2:"В тариф входит 1 устройство. Каждое дополнительное +50 ₽/мес, всего до 5. На каждое устройство выдаётся отдельный ключ.",
+ q3:"Как оплатить?",a3:"Пополняете баланс в боте: Humo (автоматически), узбекская или российская карта. Затем оплачиваете тариф с баланса.",
+ q4:"Что будет, когда срок закончится?",a4:"Ключ перестанет работать. Если продлить в боте, новый срок добавится к старому.",
+ q5:"Работает ли на iPhone?",a5:"Приложение GegoVPN пока только для Android. На iPhone добавьте ключ из бота в Streisand, V2Box или Happ из App Store.",
+ q6:"Храните ли вы мои данные?",a6:"Для работы сервиса хранится только необходимое: Telegram ID и история покупок.",
+ dt:"Скачайте GegoVPN",ds:"APK для Android. При установке телефон попросит разрешить «установку из неизвестных источников», разрешите.",d1:"⬇️ Android (APK)",d2:"Старые телефоны (32-bit)",
+ ios:"iPhone: установите Streisand, V2Box или Happ и добавьте ключ из бота.",legal:"Приложение основано на открытом Hiddify (GPL-3.0). Код доступен на GitHub."},
+en:{n1:"Features",n2:"Pricing",n3:"Bonuses",n4:"FAQ",pill:"3 days free · no ads",h1a:"Fast, secure",h1b:"VPN with no ads",lead:"Unblocked internet, quick connection and steady speed. One key for all countries and devices.",cta1:"⬇️ Download",cta2:"💬 Telegram bot",
+ f1b:"3 days",f1:"free trial",f2b:"99 ₽",f2:"per month from",f3b:"0",f3:"ads",ph1:"Connected",ph2:"Germany",
+ ft:"Why GegoVPN?",fs:"Simple, fast and nothing extra.",
+ c1t:"Fast and stable",c1:"Modern VLESS Reality protocol: high speed and low ping, even for video and games.",
+ c2t:"No ads",c2:"None in the app, none while connected. Just VPN.",
+ c3t:"Secure",c3:"Your traffic is encrypted. Protected even on public Wi-Fi.",
+ c4t:"Multiple devices",c4:"A separate key for every device: phone, tablet, computer. Add more devices when you need them.",
+ c5t:"Many countries",c5:"Servers in several countries in one key. Pick one in the app.",
+ c6t:"Easy connection",c6:"Buy in the Telegram bot, add the key to the app in one tap.",
+ pt:"Pricing",ps:"The longer the plan, the cheaper per month. Prices are for 1 device.",m1:"1 month",m2:"2 months",m3:"3 months",mo:" /mo",tot:"Total:",best:"BEST VALUE",buy:"Buy",
+ pl1:"No ads, no speed limit",pl2:"All countries",pl3:"App and Telegram bot",
+ ct:"Price calculator",cs:"Extra device: +50 ₽/month each (up to 5 devices).",cl1:"Months",cl2:"Devices",pn:"You can also pay in UZS: it is converted to rubles at the current rate, and your balance shows both currencies.",
+ bt:"Bonuses",b1t:"3 days free",b1:"New users get a 3-day free trial, no card needed.",
+ b2t:"Invite friends",b2:"When a friend makes their first purchase, <b>+10 ₽</b> lands on your balance.",
+ b3t:"Easy payment",b3:"Humo (automatic), Uzbek card or Russian card. Pay in UZS, balance shows rubles too.",
+ st:"How to start",s1t:"Open the bot",s1:"Open @gegovpnapp in Telegram and launch the app.",s2t:"Try or choose",s2:"Get 3 days free, or pick a plan and pay.",s3t:"Get your key",s3:"The key is ready at once: copy it or tap “Open in app”.",s4t:"Connect",s4:"Tap the connect button in the GegoVPN app. Done.",
+ ut:"Countries",us:"One key, several countries. The app shows live ping.",un:"The list will grow. Exact servers are shown in the app.",
+ qt:"FAQ",
+ q1:"How does the free trial work?",a1:"New users get a 3-day key (1 device) from the bot. After the trial you can pick a plan. The trial is given once.",
+ q2:"How many devices can I use?",a2:"A plan includes 1 device. Each extra device is +50 ₽/month, up to 5 in total. Every device gets its own key.",
+ q3:"How do I pay?",a3:"Top up your balance in the bot: Humo (automatic), Uzbek card or Russian card. Then pay for a plan from the balance.",
+ q4:"What happens when the plan ends?",a4:"The key stops working. If you renew in the bot, the new period is added on top of the old one.",
+ q5:"Does it work on iPhone?",a5:"The GegoVPN app is Android-only for now. On iPhone, add the key from the bot to Streisand, V2Box or Happ from the App Store.",
+ q6:"Do you store my data?",a6:"Only what is needed to run the service is stored: Telegram ID and purchase history.",
+ dt:"Download GegoVPN",ds:"Android APK. When installing, your phone will ask to allow “install from unknown sources”, allow it.",d1:"⬇️ Android (APK)",d2:"Older phones (32-bit)",
+ ios:"iPhone: install Streisand, V2Box or Happ and add the key from the bot.",legal:"The app is based on open-source Hiddify (GPL-3.0). Source code is on GitHub."}};
+const RATE={1:99,2:83,3:75};let L='uz',M=3,D=1;
+const total=(m,d)=>m*RATE[m]+(d-1)*50*m;
+function calc(){const t=total(M,D);document.getElementById('rt').textContent=t+' ₽';
+ const per=(t/M).toFixed(t%M?1:0).replace(/\.0$/,'');
+ document.getElementById('rs').textContent={uz:`≈ ${per} ₽/oy · ${D} qurilma`,ru:`≈ ${per} ₽/мес · ${D} устр.`,en:`≈ ${per} ₽/mo · ${D} device${D>1?'s':''}`}[L]}
+function setLang(l){L=l;document.documentElement.lang=l;
+ document.querySelectorAll('[data-i]').forEach(e=>{const v=T[l][e.dataset.i];if(v!==undefined)e.innerHTML=v});
+ document.querySelectorAll('.lang button').forEach(b=>b.classList.toggle('on',b.dataset.l===l));
+ document.title='GegoVPN — '+({uz:"tez va reklamasiz VPN",ru:"быстрый VPN без рекламы",en:"fast VPN with no ads"})[l];
+ try{localStorage.setItem('l',l)}catch(e){};calc()}
 document.querySelectorAll('.lang button').forEach(b=>b.onclick=()=>setLang(b.dataset.l));
-setLang(localStorage.getItem('l')||'uz');
+function seg(id,fn){document.querySelectorAll('#'+id+' button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#'+id+' button').forEach(x=>x.classList.remove('on'));b.classList.add('on');fn(+b.dataset.v);calc()})}
+seg('sm',v=>M=v);seg('sd',v=>D=v);
+let s;try{s=localStorage.getItem('l')}catch(e){}
+setLang(s||((navigator.language||'').startsWith('ru')?'ru':'uz'));
 </script>
 </body>
 </html>
