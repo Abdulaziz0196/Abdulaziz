@@ -2,6 +2,13 @@
 
 Reklamasiz VPN uchun bot. Mijoz botga kiradi → 3 kun bepul sinaydi yoki sotib oladi → bot Marzban panelida kalit yaratib beradi.
 
+## Mini App (menyusiz oqim)
+`/start` bosilsa bot faqat qisqa xabar va bitta **"GegoVPN'ni ochish"** tugmasini beradi. Tugma Telegram ichida sayt (`public/index.html`) ochadi: sinov, sotib olish, balans to'ldirish, kalit, referal. Foydalanuvchini Telegram o'zi tanitadi (parol yo'q, `initData` imzosi serverda tekshiriladi). Mijoz kalitni nusxalab APK ilovaga kiritadi.
+- `.env` da `WEBAPP_URL` (HTTPS manzil) ni yozing. Bo'sh bo'lsa, bot eski tugmali menyuga qaytadi.
+- BotFather: `/mybots → Bot Settings → Menu Button` ga ham shu manzilni qo'yish mumkin.
+- Mini App uchun HTTPS majburiy: Caddy (`server/Caddyfile` namunasi bor) yoki Cloudflare orqali `HTTP_PORT` ga yo'naltiring.
+- Qo'lda to'lov: Mini App kartani ko'rsatadi, mijoz chekni **botga rasm qilib** yuboradi, adminga tasdiqlash tugmasi boradi.
+
 ## Narxlar (`src/pricing.js`)
 | Muddat | 1 qurilma | Oyiga |
 |---|---|---|

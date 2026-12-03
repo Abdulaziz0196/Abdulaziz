@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>GegoVPN</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#0e1116;--card:#171c24;--line:#262d38;--tx:#eef2f7;--mut:#8b96a8;--acc:#2f9bff;--ok:#2ecc71;--bad:#ff5d5d}
+*{box-sizing:border-box;margin:0}body{background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,sans-serif;padding:14px 14px 90px;-webkit-tap-highlight-color:transparent}
+h1{font-size:20px}h2{font-size:17px;margin-bottom:10px}.mut{color:var(--mut);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+.big{font-size:30px;font-weight:700}.row{display:flex;gap:8px;flex-wrap:wrap}
+button{font:inherit;border:0;border-radius:12px;padding:12px 16px;background:var(--acc);color:#fff;font-weight:600;cursor:pointer}
+button.sec{background:#222a36;color:var(--tx)}button.sel{outline:2px solid var(--acc)}button:disabled{opacity:.5}
+.chip{flex:1;min-width:90px;background:#222a36;text-align:center;padding:12px 6px}
+.key{background:#0b0e13;border:1px dashed var(--line);border-radius:10px;padding:10px;word-break:break-all;font:13px ui-monospace,monospace;margin:6px 0}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#10141b;border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+nav button{flex:1;background:none;color:var(--mut);font-size:12px;padding:8px 2px}nav button.on{color:var(--acc)}
+input{width:100%;font:inherit;background:#0b0e13;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:12px;margin:8px 0}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.hide{display:none}.toast{position:fixed;top:12px;left:50%;transform:translateX(-50%);background:#222a36;padding:10px 16px;border-radius:12px;z-index:9}
+</style>
+</head>
+<body>
+<div id="app"><p class="mut">Yuklanmoqda…</p></div>
+<nav>
+  <button data-t="home" class="on">🏠<br>Asosiy</button>
+  <button data-t="buy">🛒<br>Sotib olish</button>
+  <button data-t="bal">💰<br>Balans</button>
+  <button data-t="ref">👥<br>Referal</button>
+</nav>
+<script>
+const tg = window.Telegram?.WebApp; tg?.ready(); tg?.expand();
+let S = null, tab = 'home', buy = { m: 1, d: 1 }, tp = null;
+const $ = (s) => document.querySelector(s), app = $('#app');
+const fmt = (n) => Math.round(n).toLocaleString('ru-RU') ;
+const toast = (t) => { const e = document.createElement('div'); e.className = 'toast'; e.textContent = t; document.body.append(e); setTimeout(() => e.remove(), 2500); };
+async function api(path, body) {
+  const r = await fetch('/api/' + path, { method: body ? 'POST' : 'GET', headers: { 'x-init-data': tg?.initData || '', 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || 'xato'), { data: j, status: r.status }); return j;
+}
+const price = (m, d) => m * S.prices.monthly[m] + (d - 1) * S.prices.extra_device * m;
+const date = (ts) => new Date(ts * 1000).toLocaleDateString('ru-RU');
+const copy = (t) => { navigator.clipboard?.writeText(t); toast('Nusxalandi ✅'); tg?.HapticFeedback?.notificationOccurred('success'); };
+
+function home() {
+  const s = S.sub; let h = '';
+  h += `<div class="card"><div class="mut">Balans</div><div class="big">${S.balance_rub} ₽</div><div class="mut">≈ ${fmt(S.balance_uzs)} so'm</div></div>`;
+  if (s && s.active) h += `<div class="card"><h2>✅ Obuna faol</h2><div class="mut">${date(s.expire)} gacha · ${s.devices} qurilma</div></div>`;
+  else if (s) h += `<div class="card"><h2 class="bad">❌ Muddat tugagan</h2><button onclick="go('buy')">Uzaytirish</button></div>`;
+  else h += `<div class="card"><h2>Boshlash</h2><p class="mut" style="margin-bottom:12px">Reklamasiz, tez VPN.</p>` +
+    (S.trial_available ? `<button onclick="trial()">🎁 ${S.prices.trial_days} kun bepul sinash</button>` : `<button onclick="go('buy')">🛒 Sotib olish</button>`) + `</div>`;
+  if (S.keys.length) {
+    h += `<div class="card"><h2>🔑 Kalitlaringiz</h2>` + S.keys.map((k) => `<div class="mut">Qurilma ${k.idx}</div><div class="key">${k.url}</div><button class="sec" onclick="copy('${k.url}')">Nusxalash</button>`).join('<hr style="border:0;border-top:1px solid var(--line);margin:12px 0">') +
+      `<p class="mut" style="margin-top:12px">Kalitni nusxalab, <b>GegoVPN ilovasiga</b> kiriting va ulaning. Davlatni ilovadan tanlaysiz.</p></div>`;
+  }
+  h += `<div class="card"><h2>🌍 Davlatlar</h2><div class="mut">${S.countries.join(' · ')}</div></div>`;
+  if (S.support) h += `<p class="mut" style="text-align:center">Yordam: ${S.support}</p>`;
+  return h;
+}
+function buyView() {
+  const { m, d } = buy, p = price(m, d), enough = S.balance_rub >= p;
+  const mc = Object.keys(S.prices.monthly).map((x) => `<button class="chip ${m == x ? 'sel' : ''}" onclick="buy.m=${x};render()">${x} oy<br><span class="mut">${S.prices.monthly[x]} ₽/oy</span></button>`).join('');
+  return `<div class="card"><h2>Muddat</h2><div class="row">${mc}</div></div>
+  <div class="card"><h2>Qurilmalar</h2><div class="row" style="align-items:center;justify-content:space-between">
+    <button class="sec" onclick="dev(-1)">−</button><div class="big">${d}</div><button class="sec" onclick="dev(1)">+</button></div>
+    <p class="mut" style="margin-top:8px">Qo'shimcha qurilma: +${S.prices.extra_device} ₽/oy</p></div>
+  <div class="card"><div class="mut">Jami</div><div class="big">${p} ₽</div><div class="mut">≈ ${fmt(p * S.rate)} so'm · balans: ${S.balance_rub} ₽</div>
+  <div style="margin-top:12px">${enough ? `<button style="width:100%" onclick="doBuy()">✅ Balansdan to'lash</button>` : `<p class="bad" style="margin-bottom:10px">Yetmaydi: ${(p - S.balance_rub).toFixed(2).replace(/\.00$/, '')} ₽ kerak</p><button style="width:100%" onclick="go('bal')">💳 Balansni to'ldirish</button>`}</div></div>`;
+}
+function balView() {
+  if (tp) return topView();
+  return `<div class="card"><div class="mut">Balans</div><div class="big">${S.balance_rub} ₽</div><div class="mut">≈ ${fmt(S.balance_uzs)} so'm · kurs: 1 ₽ = ${S.rate} so'm</div></div>
+  <div class="card"><h2>To'ldirish</h2>
+  <button style="width:100%;margin-bottom:8px" onclick="pick('humo')">⚡ Humo (avtomatik)</button>
+  <button class="sec" style="width:100%;margin-bottom:8px" onclick="pick('uz')">🇺🇿 O'zbek karta (qo'lda)</button>
+  <button class="sec" style="width:100%" onclick="pick('ru')">🇷🇺 Rus karta, ₽ (qo'lda)</button></div>`;
+}
+function topView() {
+  if (tp.result) { const r = tp.result;
+    return `<div class="card"><h2>${r.method === 'humo' ? '⚡ Humo' : 'Qo\'lda to\'lov'}</h2>
+    <div class="mut">Karta</div><div class="key">${r.card}</div><button class="sec" onclick="copy('${r.card.replace(/\s/g, '')}')">Nusxalash</button>
+    ${r.owner ? `<p class="mut" style="margin-top:8px">Egasi: ${r.owner}</p>` : ''}
+    <div class="mut" style="margin-top:12px">O'tkazing</div><div class="big">${fmt(r.amount)} ${r.currency === 'RUB' ? '₽' : "so'm"}</div>
+    ${r.method === 'humo' ? `<p class="bad" style="margin-top:8px">Aynan shu summani (so'mgacha) o'tkazing. Muddat: 30 daqiqa. To'lov o'zi tushadi.</p>` : `<p style="margin-top:8px">To'lagach <b>chek rasmini botga yuboring</b>. Admin tasdiqlagach balansga tushadi.</p><button style="margin-top:8px" onclick="tg?.close()">Botga o'tish</button>`}
+    <button class="sec" style="margin-top:12px" onclick="tp=null;render()">« Orqaga</button></div>`; }
+  const ru = tp.method === 'ru', amts = ru ? [100, 200, 300, 500] : [20000, 30000, 50000, 100000];
+  return `<div class="card"><h2>Summani tanlang</h2><div class="row">${amts.map((a) => `<button class="chip" onclick="topup(${a})">${fmt(a)} ${ru ? '₽' : "so'm"}</button>`).join('')}</div>
+  <button class="sec" style="margin-top:12px" onclick="tp=null;render()">« Orqaga</button></div>`;
+}
+function refView() {
+  return `<div class="card"><h2>👥 Referal</h2><p>Do'stingiz sizning havolangiz orqali kirib, birinchi xaridini qilsa, balansingizga <b>+${S.prices.referral} ₽</b> tushadi.</p>
+  <div class="key">${S.ref_link}</div><div class="row"><button onclick="copy('${S.ref_link}')">Nusxalash</button><button class="sec" onclick="tg?.openTelegramLink('https://t.me/share/url?url='+encodeURIComponent('${S.ref_link}'))">Yuborish</button></div></div>`;
+}
+function render() {
+  document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.t === tab));
+  app.innerHTML = !S ? '<p class="mut">Yuklanmoqda…</p>' : { home, buy: buyView, bal: balView, ref: refView }[tab]();
+}
+function go(t) { tab = t; if (t !== 'bal') tp = null; render(); scrollTo(0, 0); }
+function dev(x) { buy.d = Math.min(S.prices.max_devices, Math.max(1, buy.d + x)); render(); }
+function pick(m) { tp = { method: m }; render(); }
+async function load() { try { S = await api('me'); } catch (e) { app.innerHTML = '<div class="card bad">Telegram ichida oching: botga /start yozing.</div>'; return; } render(); }
+async function trial() { try { S = await api('trial', {}); toast('3 kun bepul faol 🎁'); render(); } catch { toast('Sinov allaqachon ishlatilgan'); } }
+async function doBuy() {
+  try { S = await api('buy', buy); toast('To\'lov qabul qilindi ✅'); tab = 'home'; render(); }
+  catch (e) { toast(e.status === 402 ? 'Balans yetmaydi' : 'Xato, qayta urining'); }
+}
+async function topup(a) {
+  try { tp.result = await api('topup', { method: tp.method, amount: a }); render(); if (tp.result.method === 'humo') poll(tp.result.invoice); }
+  catch { toast('Xato, qayta urining'); }
+}
+async function poll(id) {
+  for (let i = 0; i < 120 && tp?.result?.invoice === id; i++) {
+    await new Promise((r) => setTimeout(r, 5000));
+    const { status } = await api('invoice', { id }).catch(() => ({}));
+    if (status === 'paid') { S = await api('me'); tp = null; toast('To\'lov keldi ✅'); tab = 'home'; return render(); }
+    if (status === 'rejected') return;
+  }
+}
+document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => go(b.dataset.t)));
+load();
+</script>
+</body>
+</html>

@@ -115,6 +115,7 @@ class Core {
       .run(userId, 'manual', currency, amount, 'pending', t, t + 24 * 3600);
     return this.invoice(Number(r.lastInsertRowid));
   }
+  awaitingProof(userId) { return this.db.prepare("SELECT * FROM invoices WHERE user_id=? AND method='manual' AND status='pending' AND proof IS NULL AND expires>? ORDER BY id DESC LIMIT 1").get(userId, this.clock()); }
   invoice(id) { return this.db.prepare('SELECT * FROM invoices WHERE id=?').get(id); }
   attachProof(invoiceId, proof) { this.db.prepare("UPDATE invoices SET proof=? WHERE id=? AND status='pending'").run(proof, invoiceId); }
   _kopFor(inv) { return inv.currency === 'RUB' ? P.kop(inv.amount) : P.uzsToKop(inv.amount, this.getRate()); }
