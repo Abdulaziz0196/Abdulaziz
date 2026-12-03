@@ -1,0 +1,86 @@
+# GegoVPN Android APK: Hiddify (GPL-3.0) manba kodini olib, gegovpn-app/patch.py bilan moslab yig'adi.
+name: Build GegoVPN APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'gegovpn-app/**'
+      - '.github/workflows/build-gegovpn-apk.yml'
+
+# Hiddify'ning aynan shu versiyasi olinadi (patch shunga moslab yozilgan).
+env:
+  HIDDIFY_REF: 66c17f83a55233ef4a1c80a4606df811227cc210
+  CHANNEL: prod
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      HAS_KEYSTORE: ${{ secrets.GEGO_KEYSTORE_B64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: hiddify/hiddify-app
+          ref: ${{ env.HIDDIFY_REF }}
+          path: hiddify-app
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: GegoVPN moslash (patch)
+        run: |
+          pip install --quiet pillow
+          python3 gegovpn-app/patch.py hiddify-app
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.38.5
+          channel: stable
+          cache: true
+
+      - name: Paketlar, kod generatsiyasi va VPN yadrosi
+        working-directory: hiddify-app
+        run: make android-apk-prepare
+
+      # Doimiy imzo kaliti (yangilanishlar uchun) bo'lsa ishlatiladi; bo'lmasa sinov imzosi.
+      - name: Imzo kaliti (ixtiyoriy)
+        if: env.HAS_KEYSTORE == 'true'
+        working-directory: hiddify-app
+        env:
+          KEYSTORE_B64: ${{ secrets.GEGO_KEYSTORE_B64 }}
+          STORE_PASS: ${{ secrets.GEGO_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.GEGO_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.GEGO_KEY_ALIAS }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 --decode > android/key.jks
+          printf '%s=%s\n' storeFile "$PWD/android/key.jks" storePassword "$STORE_PASS" \
+            keyPassword "$KEY_PASS" keyAlias "$KEY_ALIAS" > android/key.properties
+
+      - name: APK yig'ish
+        working-directory: hiddify-app
+        run: |
+          flutter build apk --release --target lib/main_prod.dart \
+            --target-platform android-arm,android-arm64,android-x64 --split-per-abi \
+            --dart-define=sentry_dsn= --dart-define=commit=${GITHUB_SHA::7}
+          ls -la build/app/outputs/flutter-apk/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GegoVPN-apk
+          path: hiddify-app/build/app/outputs/flutter-apk/*.apk
+          if-no-files-found: error
