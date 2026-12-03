@@ -36,6 +36,10 @@ function createBot({ cfg, core }) {
   bot.command('start', async (ctx) => {
     const m = /^ref_(\d+)$/.exec(ctx.match || '');
     const u = core.ensureUser(ctx.from.id, ctx.from.username, m ? Number(m[1]) : null);
+    if (cfg.webappUrl) {
+      return ctx.reply('<b>GegoVPN</b> — tez va reklamasiz VPN.\n\nSotib olish va kalit olish uchun ilovani oching 👇',
+        { ...H, reply_markup: new InlineKeyboard().webApp('🚀 GegoVPN\'ni ochish', cfg.webappUrl) });
+    }
     await ctx.reply(home(u), { ...H, reply_markup: mainMenu() });
   });
   bot.callbackQuery('menu', async (ctx) => { await ctx.answerCallbackQuery(); await reply(ctx, home(me(ctx)), mainMenu()); });
@@ -144,10 +148,9 @@ function createBot({ cfg, core }) {
       `To'lagach, <b>chek rasmini shu yerga yuboring</b>. Admin tasdiqlagach balansga tushadi.`, new InlineKeyboard().text('« Menyu', 'menu'));
   });
   bot.on('message:photo', async (ctx) => {
-    const invId = waitingProof.get(ctx.from.id);
-    if (!invId) return;
-    const inv = core.invoice(invId);
-    if (!inv || inv.status !== 'pending') return waitingProof.delete(ctx.from.id);
+    const inv = core.awaitingProof(ctx.from.id);
+    if (!inv) return;
+    const invId = inv.id;
     core.attachProof(invId, ctx.message.photo.at(-1).file_id); waitingProof.delete(ctx.from.id);
     const kb = new InlineKeyboard().text('✅ Tasdiqlash', `adm:ok:${invId}`).text('❌ Rad etish', `adm:no:${invId}`);
     for (const a of cfg.adminIds) {
