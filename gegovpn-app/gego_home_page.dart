@@ -14,6 +14,7 @@ import 'package:hiddify/features/home/widget/gego_home_view.dart';
 import 'package:hiddify/features/home/widget/gego_sheets.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
+import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/notifier/profile_notifier.dart';
 import 'package:hiddify/features/proxy/active/active_proxy_notifier.dart';
 import 'package:hiddify/features/proxy/model/proxy_entity.dart';
@@ -25,20 +26,31 @@ const _card = gegoSheet;
 const _mut = Color(0xFF9B8FB5);
 const _botUrl = 'https://t.me/gegovpnapp';
 
-/// Faqat sinov uchun: kalit o'rniga "admin1" yozilsa, bepul test serverlar qo'shiladi
-/// (Cloudflare WARP va Psiphon, har xil davlatlar). Haqiqiy mijoz kaliti emas.
+/// Faqat sinov uchun (yashirin konsol yoki kalit o'rniga yozish). Haqiqiy mijoz kaliti emas.
+/// admin1 — Psiphon (davlatlar bo'yicha) + Cloudflare WARP, Hiddify'ning o'z formatida.
 const _testProfile = '''
 //profile-title: GegoVPN TEST
 //profile-update-interval: 0
-warp://auto#WARP (Cloudflare)
-psiphon://psiphon?region=DE#Germaniya
-psiphon://psiphon?region=NL#Niderlandiya
-psiphon://psiphon?region=FI#Finlandiya
-psiphon://psiphon?region=GB#Angliya
-psiphon://psiphon?region=US#AQSH
-psiphon://psiphon?region=SG#Singapur
-psiphon://psiphon?region=JP#Yaponiya
+psiphon://auto/#⚡️ Psiphon (avtomatik)
+psiphon://auto/?region=DE#🇩🇪 Germaniya
+psiphon://auto/?region=NL#🇳🇱 Niderlandiya
+psiphon://auto/?region=FI#🇫🇮 Finlandiya
+psiphon://auto/?region=GB#🇬🇧 Angliya
+psiphon://auto/?region=FR#🇫🇷 Fransiya
+psiphon://auto/?region=US#🇺🇸 AQSH
+psiphon://auto/?region=CA#🇨🇦 Kanada
+psiphon://auto/?region=SG#🇸🇬 Singapur
+psiphon://auto/?region=JP#🇯🇵 Yaponiya
+warp://B1@auto#🌐 WARP+ -> warp://B2@auto?ifpm=m4#WARP
+warp://auto#🌐 WARP
 ''';
+
+/// admin2 — Hiddify jamoasi yuritadigan bepul obuna (WARP va Psiphon, o'zi yangilanadi).
+const _hiddifyFree = 'https://raw.githubusercontent.com/hiddify/hiddify-app/refs/heads/main/test.configs/warp';
+
+/// admin3 — ochiq internetdan yig'ilgan bepul serverlar (ishlashi kafolatlanmaydi).
+/// Begona serverlar bo'lgani uchun ustidan WARP himoya qatlami qo'yiladi.
+const _publicFree = 'https://raw.githubusercontent.com/4n0nymou3/multi-proxy-config-fetcher/refs/heads/main/configs/proxy_configs.txt';
 
 class HomePage extends HookConsumerWidget {
   const HomePage({super.key});
@@ -177,7 +189,8 @@ class HomePage extends HookConsumerWidget {
     }
     if (input == null || input.trim().isEmpty) return;
     input = input.trim();
-    if (input.toLowerCase() == 'admin1') input = _testProfile;
+    final low = input.toLowerCase();
+    if (low == 'admin1' || low == 'admin2' || low == 'admin3') return _addTest(ref, low);
     await ref.read(addProfileNotifierProvider.notifier).addClipboard(input);
   }
 
@@ -213,7 +226,7 @@ class HomePage extends HookConsumerWidget {
           decoration: const InputDecoration(
             prefixText: '> ',
             prefixStyle: mono,
-            hintText: 'admin1',
+            hintText: 'admin1 · admin2 · admin3',
             hintStyle: TextStyle(color: Color(0x5534D399), fontFamily: 'monospace'),
           ),
         ),
@@ -226,15 +239,28 @@ class HomePage extends HookConsumerWidget {
     final v = cmd?.trim().toLowerCase() ?? '';
     if (v.isEmpty || !context.mounted) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
-    if (v == 'admin1') {
-      await ref.read(addProfileNotifierProvider.notifier).addClipboard(_testProfile);
+    if (v == 'admin1' || v == 'admin2' || v == 'admin3') {
+      await _addTest(ref, v);
+      messenger?.showSnackBar(SnackBar(content: Text('✅ $v')));
     } else {
       messenger?.showSnackBar(SnackBar(content: Text('${s.unknown}: $v')));
     }
   }
 
+  static Future<void> _addTest(WidgetRef ref, String cmd) {
+    final n = ref.read(addProfileNotifierProvider.notifier);
+    return switch (cmd) {
+      'admin2' => n.addManual(url: _hiddifyFree, userOverride: const UserOverride(name: 'Bepul: WARP & Psiphon', updateInterval: 12)),
+      'admin3' => n.addManual(
+        url: _publicFree,
+        userOverride: const UserOverride(name: 'Bepul: ochiq serverlar', updateInterval: 12, extraSecurity: 'warp'),
+      ),
+      _ => n.addClipboard(_testProfile),
+    };
+  }
+
   static bool _looksLikeKey(String v) =>
-      v.isNotEmpty && (v.contains('://') || v.toLowerCase() == 'admin1') && !v.contains(' ');
+      v.isNotEmpty && (v.contains('://') || RegExp(r'^admin[123]$').hasMatch(v.toLowerCase())) && !v.contains(' ');
 
   Future<String?> _askKey(BuildContext context, GegoTexts s, String initial) {
     final c = TextEditingController(text: initial.length < 4000 ? initial : '');
