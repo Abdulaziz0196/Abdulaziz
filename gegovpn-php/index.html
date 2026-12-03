@@ -132,7 +132,7 @@ $('#nav').innerHTML = [['home', 'home', 'Asosiy'], ['buy', 'bolt', 'Tariflar'], 
   .map(([t, ic, l]) => `<button data-t="${t}">${I(ic)}${l}</button>`).join('');
 document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => go(b.dataset.t)));
 
-function head() {
+function paintHeader() {
   const on = S?.sub?.active, p = $('#pill');
   p.className = 'pill' + (on ? ' on' : ''); p.innerHTML = `<span class="dot"></span><span>${on ? 'Himoyalangan' : 'Faol emas'}</span>`;
   if (S.name) $('#hi').textContent = 'Salom, ' + S.name + ' 👋';
@@ -225,7 +225,7 @@ async function sendSup() {
 function share() { open_('https://t.me/share/url?url=' + encodeURIComponent(S.ref_link) + '&text=' + encodeURIComponent('GegoVPN — tez va reklamasiz VPN, 3 kun bepul 🎁')); }
 function render() {
   document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.t === tab));
-  if (!S) return; head();
+  if (!S) return; paintHeader();
   app.innerHTML = { home, buy: buyView, bal: balView, ref: refView, sup: supView }[tab]();
 }
 function go(t) { hap(); tab = t; if (t !== 'bal') tp = null; render(); scrollTo({ top: 0 }); if (t === 'sup') api('messages').then((m) => { S.msgs = m; if (tab === 'sup') render(); }).catch(() => {}); }
