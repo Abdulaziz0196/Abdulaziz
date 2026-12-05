@@ -14,6 +14,7 @@ test('bot oqimi: start -> sinov -> humo to\'ldirish -> xarid', async () => {
   const sent = [];
   bot.api.config.use(async (prev, method, payload) => {
     sent.push({ method, payload });
+    if (method === 'sendPhoto') return { ok: true, result: { message_id: 1, chat: { id: 5 }, date: 0, photo: [{ file_id: 'BANNER' }] } };
     if (method === 'sendMessage' || method === 'editMessageText') return { ok: true, result: { message_id: 1, chat: { id: 5 }, date: 0, text: '' } };
     return { ok: true, result: true };
   });
@@ -22,13 +23,25 @@ test('bot oqimi: start -> sinov -> humo to\'ldirish -> xarid', async () => {
   const from = { id: 5, is_bot: false, first_name: 'T', username: 't' };
   const msg = (text) => ({ update_id: ++uid, message: { message_id: uid, date: 0, chat: { id: 5, type: 'private' }, from, text, entities: text.startsWith('/') ? [{ type: 'bot_command', offset: 0, length: text.split(' ')[0].length }] : [] } });
   const cb = (data) => ({ update_id: ++uid, callback_query: { id: String(uid), from, chat_instance: 'c', data, message: { message_id: 1, date: 0, chat: { id: 5, type: 'private' } } } });
-  const last = () => sent.filter((s) => s.method === 'sendMessage' || s.method === 'editMessageText').at(-1).payload.text;
+  const T = ['sendMessage', 'editMessageText', 'editMessageCaption', 'sendPhoto'];
+  const last = () => { const p = sent.filter((s) => T.includes(s.method)).at(-1).payload; return p.text || p.caption; };
 
   core.ensureUser(7, 'inviter');
   await bot.handleUpdate(msg('/start ref_7'));
   assert.equal(core.user(5).ref_by, 7);
+  assert.equal(sent.at(-1).method, 'sendPhoto'); assert.match(last(), /3 kun bepul/);
+  await bot.handleUpdate(msg('/start'));                 // ikkinchi marta file_id qayta ishlatiladi
+  assert.equal(sent.at(-1).payload.photo, 'BANNER');
+  // keyingi tugmalar rasmli xabarning captionini tahrirlaydi
+  await bot.handleUpdate({ update_id: ++uid, callback_query: { id: 'p', from, chat_instance: 'c', data: 'guide', message: { message_id: 1, date: 0, chat: { id: 5, type: 'private' }, photo: [{ file_id: 'BANNER' }] } } });
+  assert.equal(sent.at(-1).method, 'editMessageCaption'); assert.match(last(), /Qanday ulanadi/);
+  // promokod: tugma -> matn yuborish
+  core.createPromo('SALOM', 5, 10);
+  await bot.handleUpdate(cb('promo')); await bot.handleUpdate(msg('salom'));
+  assert.match(last(), /\+5 ₽/); await bot.handleUpdate(msg('/promo SALOM')); assert.match(last(), /ishlatgansiz/);
+  core.credit(5, -500, 'test');
   await bot.handleUpdate(cb('trial'));
-  assert.match(last(), /bepul sinov faol/); assert.match(last(), /https:\/\/sub\.test\/g5_1/);
+  assert.match(last(), /bepul sinov yoqildi/); assert.match(last(), /https:\/\/sub\.test\/g5_1/);
   await bot.handleUpdate(cb('trial'));
   assert.match(last(), /faqat yangi/);
   await bot.handleUpdate(cb('buy:c:1:1'));

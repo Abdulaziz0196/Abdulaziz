@@ -137,6 +137,64 @@ class Core {
       .get(amountUzs, this.clock());
     return inv ? this.settle(inv.id, 'humo') : null;
   }
+  // ---- admin panel
+  adminStats() {
+    const q = (s, ...a) => this.db.prepare(s).get(...a); const t = this.clock();
+    const inc = (since) => q("SELECT COALESCE(SUM(delta),0) s FROM ledger WHERE delta>0 AND ts>? AND (reason LIKE 'manual%' OR reason LIKE 'humo%' OR reason LIKE 'topup%')", since).s;
+    return { ...this.stats(), rate: this.getRate(),
+      today: q('SELECT COUNT(*) c FROM users WHERE created>?', t - DAY).c,
+      trials: q('SELECT COUNT(*) c FROM users WHERE trial_used=1').c,
+      pending: q("SELECT COUNT(*) c FROM invoices WHERE method='manual' AND status='pending' AND proof IS NOT NULL").c,
+      income7: inc(t - 7 * DAY), income30: inc(t - 30 * DAY) };
+  }
+  pendingInvoices() {
+    return this.db.prepare(`SELECT i.*, u.username FROM invoices i LEFT JOIN users u ON u.id=i.user_id
+      WHERE i.method='manual' AND i.status='pending' AND i.proof IS NOT NULL ORDER BY i.id DESC LIMIT 50`).all();
+  }
+  findUsers(q) {
+    q = String(q || '').trim().replace(/^@/, '');
+    const sel = `SELECT u.*, s.expire, s.devices FROM users u LEFT JOIN subs s ON s.user_id=u.id`;
+    if (!q) return this.db.prepare(`${sel} ORDER BY u.created DESC LIMIT 30`).all();
+    if (/^\d+$/.test(q)) return this.db.prepare(`${sel} WHERE u.id=?`).all(Number(q));
+    return this.db.prepare(`${sel} WHERE u.username LIKE ? ORDER BY u.created DESC LIMIT 30`).all(`%${q}%`);
+  }
+  // ---- promokodlar
+  createPromo(code, rub, uses) {
+    code = String(code || '').trim().toUpperCase();
+    if (!/^[A-Z0-9_-]{3,24}$/.test(code) || !(rub > 0 && rub <= 10000) || !(uses >= 1 && uses <= 100000)) throw new Error('bad');
+    this.db.prepare('INSERT INTO promos(code,kop,uses_left,created) VALUES(?,?,?,?) ON CONFLICT(code) DO UPDATE SET kop=excluded.kop, uses_left=excluded.uses_left')
+      .run(code, P.kop(rub), Math.floor(uses), this.clock());
+    return this.db.prepare('SELECT * FROM promos WHERE code=?').get(code);
+  }
+  promos() {
+    return this.db.prepare('SELECT p.*, (SELECT COUNT(*) FROM promo_uses u WHERE u.code=p.code) used FROM promos p ORDER BY created DESC LIMIT 50').all();
+  }
+  deletePromo(code) { return this.db.prepare('DELETE FROM promos WHERE code=?').run(String(code).toUpperCase()).changes > 0; }
+  // Promokodni ishlatish: har kishi bitta kodni bir marta. {ok, kop} yoki {ok:false, reason: none|used|empty}
+  redeemPromo(userId, code) {
+    code = String(code || '').trim().toUpperCase();
+    return this.tx(() => {
+      const p = this.db.prepare('SELECT * FROM promos WHERE code=?').get(code);
+      if (!p) return { ok: false, reason: 'none' };
+      if (p.uses_left <= 0) return { ok: false, reason: 'empty' };
+      if (this.db.prepare('SELECT 1 x FROM promo_uses WHERE code=? AND user_id=?').get(code, userId)) return { ok: false, reason: 'used' };
+      this.db.prepare('INSERT INTO promo_uses(code,user_id,ts) VALUES(?,?,?)').run(code, userId, this.clock());
+      this.db.prepare('UPDATE promos SET uses_left=uses_left-1 WHERE code=?').run(code);
+      this._ledger(userId, p.kop, `promo ${code}`);
+      return { ok: true, kop: p.kop };
+    });
+  }
+  // ---- tarix
+  history(userId, limit = 20) { return this.db.prepare('SELECT delta, reason, ts FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT ?').all(userId, limit); }
+  // ---- obuna tugashidan oldin eslatma: har (foydalanuvchi, muddat) uchun bir marta
+  dueReminders(withinSec = DAY) {
+    const t = this.clock();
+    const rows = this.db.prepare(`SELECT s.user_id, s.expire FROM subs s WHERE s.expire>? AND s.expire<=?
+      AND NOT EXISTS (SELECT 1 FROM reminders r WHERE r.user_id=s.user_id AND r.expire=s.expire)`).all(t, t + withinSec);
+    for (const r of rows) this.db.prepare('INSERT OR IGNORE INTO reminders(user_id,expire) VALUES(?,?)').run(r.user_id, r.expire);
+    return rows;
+  }
+  userIds() { return this.db.prepare('SELECT id FROM users').all().map((r) => r.id); }
   stats() {
     const q = (s) => this.db.prepare(s).get();
     return { users: q('SELECT COUNT(*) c FROM users').c, active: q('SELECT COUNT(*) c FROM subs WHERE expire>' + this.clock()).c,

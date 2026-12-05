@@ -21,7 +21,8 @@ module.exports = {
   mz: { url: env.MARZBAN_URL, user: env.MARZBAN_USER, pass: env.MARZBAN_PASS,
     inbounds: list(env.MARZBAN_VLESS_INBOUNDS), flow: env.MARZBAN_FLOW ?? 'xtls-rprx-vision' },
   defaultRate: Number(env.DEFAULT_RATE || 150),
-  webappUrl: env.WEBAPP_URL || '',
+  // Mini App manzili: bo'sh bo'lsa PUBLIC_URL/app
+  webappUrl: env.WEBAPP_URL || (env.PUBLIC_URL ? env.PUBLIC_URL.replace(/\/+$/, '') + '/app' : ''),
   // hosting (cPanel/Passenger) o'z portini PORT orqali beradi
   port: env.PORT || Number(env.HTTP_PORT || 8080),
   // Telegram webhook: hostingda shart (doimiy jarayon o'chiriladi). Bo'sh bo'lsa polling.
@@ -29,6 +30,8 @@ module.exports = {
   pay: { humoCard: env.HUMO_CARD, humoOwner: env.HUMO_OWNER, uzCard: env.UZ_MANUAL_CARD,
     ruCard: env.RU_MANUAL_CARD, ruOwner: env.RU_MANUAL_OWNER },
   support: env.SUPPORT_USERNAME || '',
+  // ilovani yuklab olish sahifasi (APK)
+  siteUrl: env.SITE_URL || 'https://abdulaziz0196.github.io/Abdulaziz/gegovpn/',
   countries: list(env.COUNTRIES || 'Germany,Finland,Netherlands,Turkey,Kazakhstan,USA'),
   dbPath: env.DB_PATH || './data/gegovpn.db',
 };

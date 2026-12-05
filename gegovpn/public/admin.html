@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>GegoVPN · Admin</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#07040F;--gl:rgba(255,255,255,.055);--ln:rgba(255,255,255,.09);--tx:#F4F1FA;--mut:#9B8FB5;--a1:#7C3AED;--a2:#D946EF;--ok:#34D399;--bad:#F87171;--gr:linear-gradient(135deg,var(--a1),var(--a2))}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--tx);font:15px/1.45 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;padding:14px 14px 96px;min-height:100vh;-webkit-tap-highlight-color:transparent}
+body:before{content:"";position:fixed;inset:-20% -30% auto;height:60vh;background:radial-gradient(closest-side,rgba(124,58,237,.3),transparent),radial-gradient(closest-side at 80% 30%,rgba(217,70,239,.18),transparent);z-index:-1;pointer-events:none}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.top{display:flex;align-items:center;gap:10px;margin:4px 2px 16px}
+.logo{width:42px;height:42px;border-radius:14px;box-shadow:0 8px 22px rgba(139,92,246,.5),0 0 0 1px rgba(255,255,255,.1)}
+svg.f{fill:currentColor;stroke:none}
+.brand{font-weight:800;font-size:19px}.brand span{font-size:12px;font-weight:700;margin-left:6px;padding:3px 8px;border-radius:99px;background:rgba(217,70,239,.2);color:#F0ABFC;vertical-align:middle}
+.rf{margin-left:auto;width:38px;height:38px;padding:0;border-radius:12px}
+.card{background:var(--gl);border:1px solid var(--ln);border-radius:20px;padding:16px;margin-bottom:12px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);animation:up .3s ease both}
+@keyframes up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+h2{font-size:16px;font-weight:700;margin-bottom:12px;display:flex;align-items:center;gap:8px}h2 svg{color:#C4B5FD}
+.mut{color:var(--mut);font-size:13px}
+.kpi{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.k{background:var(--gl);border:1px solid var(--ln);border-radius:18px;padding:14px;animation:up .3s ease both}
+.k .v{font-size:24px;font-weight:800;margin-top:2px}.k.hl{background:linear-gradient(145deg,rgba(124,58,237,.4),rgba(217,70,239,.18));border-color:rgba(217,70,239,.3)}
+.k .l{color:var(--mut);font-size:12.5px;display:flex;align-items:center;gap:6px}.k .l svg{width:16px;height:16px;color:#E9D5FF}.av svg{width:20px;height:20px}
+button{font:inherit;border:0;border-radius:13px;padding:11px 14px;background:var(--gr);color:#fff;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:transform .12s}
+button:active{transform:scale(.97)}button.sec{background:rgba(255,255,255,.07);border:1px solid var(--ln);color:var(--tx);font-weight:600}
+button.okb{background:linear-gradient(135deg,#059669,#34D399)}button.nob{background:rgba(248,113,113,.15);color:var(--bad);border:1px solid rgba(248,113,113,.3)}
+button:disabled{opacity:.5}.w{width:100%}
+input,textarea{width:100%;font:inherit;background:rgba(0,0,0,.35);color:var(--tx);border:1px solid var(--ln);border-radius:13px;padding:12px;outline:none}
+input:focus,textarea:focus{border-color:var(--a2)}textarea{min-height:120px;resize:vertical}
+.row{display:flex;gap:8px;align-items:center}
+.inv{border:1px solid var(--ln);border-radius:16px;padding:12px;margin-bottom:10px;background:rgba(0,0,0,.2)}
+.inv img{width:100%;border-radius:12px;margin:10px 0;max-height:420px;object-fit:contain;background:#000}
+.amt{font-size:20px;font-weight:800}
+.u{display:flex;align-items:center;gap:12px;padding:12px;border-radius:16px;border:1px solid var(--ln);background:rgba(0,0,0,.18);margin-bottom:8px;cursor:pointer}
+.av{width:40px;height:40px;border-radius:50%;background:var(--gr);display:grid;place-items:center;font-weight:800;flex:none}
+.u .r{margin-left:auto;text-align:right}.badge{font-size:11px;padding:2px 8px;border-radius:99px;background:rgba(255,255,255,.08);color:var(--mut);font-weight:700}
+.badge.on{background:rgba(52,211,153,.15);color:var(--ok)}
+.empty{text-align:center;padding:26px 10px;color:var(--mut)}
+nav{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));display:flex;background:rgba(20,12,34,.85);border:1px solid var(--ln);border-radius:22px;padding:6px;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 10px 30px rgba(0,0,0,.5)}
+nav button{flex:1;font-size:10px;flex-direction:column;gap:3px;background:none;color:var(--mut);font-size:11px;font-weight:600;padding:8px 2px;border-radius:16px;position:relative}
+nav button.on{color:#fff;background:linear-gradient(145deg,rgba(124,58,237,.5),rgba(217,70,239,.3))}
+.nb{position:absolute;top:2px;right:calc(50% - 20px);min-width:18px;height:18px;border-radius:9px;background:var(--a2);color:#fff;font-size:10px;display:grid;place-items:center;padding:0 4px}
+.toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:rgba(30,18,50,.95);border:1px solid var(--ln);padding:11px 18px;border-radius:14px;z-index:9;font-weight:600}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;z-index:8}
+.sheet>div{width:100%;background:#120A20;border-top:1px solid var(--ln);border-radius:24px 24px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));animation:up .25s}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.chips button{padding:8px 12px;font-size:13px}
+</style>
+</head>
+<body>
+<div class="top">
+  <img class="logo" src="/icon.png" alt="">
+  <div class="brand">GegoVPN<span>ADMIN</span></div>
+  <button class="sec rf" onclick="load(true)"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 11-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
+</div>
+<div id="app"><p class="mut">Yuklanmoqda…</p></div>
+<nav id="nav"></nav>
+<script>
+const tg = window.Telegram?.WebApp; tg?.ready(); tg?.expand(); try { tg?.setHeaderColor('#07040F'); tg?.setBackgroundColor('#07040F'); } catch {}
+const $ = (s) => document.querySelector(s), app = $('#app');
+const P = {
+  home: 'M4 19v-8.5q0-.48.21-.9.21-.43.59-.7l6-4.5q.53-.4 1.2-.4t1.2.4l6 4.5q.38.27.59.7.21.42.21.9V19q0 .83-.59 1.41Q18.83 21 18 21h-3q-.43 0-.71-.29Q14 20.43 14 20v-5q0-.43-.29-.71Q13.43 14 13 14h-2q-.43 0-.71.29Q10 14.57 10 15v5q0 .43-.29.71Q9.43 21 9 21H6q-.83 0-1.41-.59Q4 19.83 4 19Z',
+  bolt: 'M11.13 21.65 13 15H8.04q-.62 0-.92-.55-.3-.55.04-1.07L13.3 3.4q.33-.5.87-.33.55.18.47.75L13.5 10h4.6q.62 0 .89.56.27.56-.1 1.06l-6.95 9.75q-.35.48-.88.3-.53-.18-.43-.72Z',
+  wallet: 'M5 21q-.83 0-1.41-.59Q3 19.83 3 19V5q0-.83.59-1.41Q4.17 3 5 3h14q.83 0 1.41.59Q21 4.17 21 5v2.5h-8q-1.78 0-2.89 1.11Q9 9.73 9 11.5v1q0 1.78 1.11 2.89Q11.23 16.5 13 16.5h8V19q0 .83-.59 1.41Q19.83 21 19 21Zm8-6.5q-.83 0-1.41-.59Q11 13.33 11 12.5v-1q0-.83.59-1.41Q12.17 9.5 13 9.5h7q.83 0 1.41.59Q22 10.67 22 11.5v1q0 .83-.59 1.41-.58.59-1.41.59Zm3-1.5q.65 0 1.08-.43.42-.42.42-1.07t-.42-1.07Q16.65 11 16 11t-1.07.43q-.43.42-.43 1.07t.43 1.07Q15.35 13 16 13Z',
+  group: 'M1 18.2q0-.85.44-1.56.43-.71 1.16-1.09 1.55-.77 3.15-1.16Q7.35 14 9 14t3.25.39q1.6.39 3.15 1.16.73.38 1.16 1.09.44.71.44 1.56v.8q0 .83-.59 1.41Q15.83 21 15 21H3q-.83 0-1.41-.59Q1 19.83 1 19Zm18.45 2.8q.28-.45.41-.96.14-.51.14-1.04v-1q0-1.1-.61-2.11-.61-1.01-1.74-1.74 1.28.15 2.4.51 1.13.36 2.1.89.9.5 1.38 1.11Q24 17.28 24 18v1q0 .83-.59 1.41Q22.83 21 22 21ZM9 12q-1.65 0-2.83-1.18Q5 9.65 5 8t1.17-2.83Q7.35 4 9 4t2.83 1.17Q13 6.35 13 8t-1.17 2.82Q10.65 12 9 12Zm10-4q0 1.65-1.18 2.82Q16.65 12 15 12q-.28 0-.71-.06-.43-.06-.71-.14.68-.8 1.04-1.78Q15 9.05 15 8t-.36-2.03q-.36-.97-1.04-1.77.35-.13.71-.16Q14.68 4 15 4q1.65 0 2.82 1.17Q19 6.35 19 8Z',
+  key: 'M7 15q1.25 0 2.13-.88Q10 13.25 10 12t-.87-2.13Q8.25 9 7 9t-2.12.87Q4 10.75 4 12t.88 2.12Q5.75 15 7 15Zm0 3q-2.5 0-4.25-1.75T1 12q0-2.5 1.75-4.25T7 6q2.03 0 3.53 1.11 1.5 1.12 2.12 2.89h8.5q.2 0 .38.08.17.07.32.22l1.5 1.5q.15.15.21.32.06.18.06.38t-.06.38q-.06.17-.21.32l-3.08 3.07q-.13.13-.3.21-.17.07-.35.09-.18.03-.35-.02-.17-.05-.32-.18L18 15.5l-1.15.88q-.13.1-.3.15-.17.05-.33.05t-.33-.06q-.17-.07-.29-.17L14.35 15H12.6q-.6 1.75-2.1 2.88Q9 19 7 19Z',
+  gift: 'M4 20v-8q-.83 0-1.41-.59Q2 10.83 2 10V8q0-.83.59-1.41Q3.17 6 4 6h3.2q-.13-.23-.16-.48Q7 5.28 7 5q0-1.25.88-2.13Q8.75 2 10 2q.58 0 1.08.21.5.22.92.59.43-.4.93-.6.5-.2 1.07-.2 1.25 0 2.13.87Q17 3.75 17 5q0 .28-.04.51-.04.24-.16.49H20q.83 0 1.41.59Q22 7.17 22 8v2q0 .83-.59 1.41Q20.83 12 20 12v8q0 .83-.59 1.41Q18.83 22 18 22H6q-.83 0-1.41-.59Q4 20.83 4 20ZM14 4q-.43 0-.71.29Q13 4.58 13 5t.29.71Q13.58 6 14 6t.71-.29Q15 5.43 15 5t-.29-.71Q14.43 4 14 4ZM9 5q0 .43.29.71Q9.58 6 10 6t.71-.29Q11 5.43 11 5t-.29-.71Q10.43 4 10 4t-.71.29Q9 4.58 9 5Zm2 15v-8H6v8Zm2 0h5v-8h-5Zm-9-10h7V8H4Zm9 0h7V8h-7Z',
+  ticket: 'M12 17q.43 0 .71-.29.29-.28.29-.71t-.29-.71Q12.43 15 12 15t-.71.29Q11 15.58 11 16t.29.71q.28.29.71.29Zm0-4q.43 0 .71-.29Q13 12.43 13 12t-.29-.71Q12.43 11 12 11t-.71.29Q11 11.58 11 12t.29.71q.28.29.71.29Zm0-4q.43 0 .71-.29Q13 8.43 13 8t-.29-.71Q12.43 7 12 7t-.71.29Q11 7.58 11 8t.29.71Q11.58 9 12 9Zm8 11H4q-.83 0-1.41-.59Q2 18.83 2 18v-3.38q0-.27.18-.48.17-.22.45-.29.6-.2.99-.72Q4 12.6 4 12t-.39-1.13q-.39-.52-.99-.72-.28-.08-.45-.29Q2 9.65 2 9.38V6q0-.83.59-1.41Q3.17 4 4 4h16q.83 0 1.41.59Q22 5.17 22 6v3.38q0 .27-.17.48-.18.22-.46.29-.6.2-.98.72Q20 11.4 20 12t.39 1.12q.38.53.98.73.28.07.46.29.17.21.17.48V18q0 .83-.59 1.41Q20.83 20 20 20Z',
+  download: 'M12 15.58q-.2 0-.37-.06-.18-.07-.33-.22l-3.6-3.6q-.3-.3-.29-.7.01-.4.29-.7.3-.3.71-.31.41-.01.71.29L11 12.15V5q0-.43.29-.71Q11.58 4 12 4t.71.29Q13 4.57 13 5v7.15l1.88-1.87q.3-.3.71-.29.41.01.71.31.27.3.28.69.02.4-.28.71l-3.6 3.6q-.15.15-.33.22-.17.06-.37.06ZM6 20q-.83 0-1.41-.59Q4 18.83 4 18v-2q0-.43.29-.71Q4.58 15 5 15t.71.29Q6 15.57 6 16v2h12v-2q0-.43.29-.71Q18.57 15 19 15t.71.29Q20 15.57 20 16v2q0 .83-.59 1.41Q18.83 20 18 20Z',
+  book: 'M6.5 22q-1.45 0-2.48-1.02Q3 19.95 3 18.5v-13q0-1.45 1.02-2.48Q5.05 2 6.5 2H19q.83 0 1.41.59Q21 3.17 21 4v12.68q0 .2-.16.37-.17.18-.44.33-.35.18-.57.5-.23.32-.23.72t.21.73q.22.33.56.49.3.13.47.35.16.21.16.46v.32q0 .42-.29.73-.29.32-.71.32Zm-.5-6.9q.35-.15.72-.23.36-.07.78-.07H7V4h-.5q-.63 0-1.06.44Q5 4.88 5 5.5v9.6Zm.5 4.9h11.3q-.15-.35-.22-.72-.08-.36-.08-.78 0-.4.06-.77.07-.38.24-.73H6.5q-.65 0-1.07.44Q5 17.88 5 18.5q0 .65.43 1.07.42.43 1.07.43Z',
+  chat: 'M6 18 3.7 20.3q-.48.48-1.09.21Q2 20.25 2 19.58V4q0-.83.59-1.41Q3.17 2 4 2h16q.83 0 1.41.59Q22 3.17 22 4v12q0 .83-.59 1.41Q20.83 18 20 18Zm1-4h6q.43 0 .71-.29Q14 13.43 14 13t-.29-.71Q13.43 12 13 12H7q-.43 0-.71.29Q6 12.57 6 13t.29.71Q6.58 14 7 14Zm0-3h10q.43 0 .71-.29Q18 10.43 18 10t-.29-.71Q17.43 9 17 9H7q-.43 0-.71.29Q6 9.58 6 10t.29.71Q6.58 11 7 11Zm0-3h10q.43 0 .71-.29Q18 7.43 18 7t-.29-.71Q17.43 6 17 6H7q-.43 0-.71.29Q6 6.57 6 7t.29.71Q6.58 8 7 8Z',
+  globe: 'M12 22q-2.08 0-3.9-.79-1.83-.79-3.18-2.14-1.35-1.35-2.13-3.17Q2 14.07 2 12t.79-3.9q.78-1.82 2.13-3.17Q6.27 3.57 8.1 2.79 9.93 2 12 2t3.9.79q1.82.78 3.17 2.14 1.36 1.35 2.14 3.17Q22 9.93 22 12t-.79 3.9q-.78 1.82-2.14 3.17-1.35 1.36-3.17 2.14Q14.07 22 12 22Zm0-2.05q.65-.9 1.13-1.88.47-.97.77-2.07h-3.8q.3 1.1.77 2.07.48.98 1.13 1.88Zm-2.6-.4q-.45-.83-.79-1.71-.33-.89-.56-1.84H5.1q.73 1.25 1.82 2.17 1.08.93 2.48 1.38Zm5.2 0q1.4-.45 2.48-1.38 1.09-.92 1.82-2.17h-2.95q-.23.95-.56 1.84-.34.88-.79 1.71ZM4.25 14h3.4q-.08-.5-.11-.99Q7.5 12.53 7.5 12t.04-1.01q.03-.49.11-.99h-3.4q-.13.5-.19.99Q4 11.48 4 12t.06 1.01q.06.49.19.99Zm5.4 0h4.7q.08-.5.11-.99.04-.48.04-1.01t-.04-1.01q-.03-.49-.11-.99h-4.7q-.08.5-.11.99-.04.48-.04 1.01t.04 1.01q.03.49.11.99Zm6.7 0h3.4q.13-.5.19-.99Q20 12.52 20 12t-.06-1.01q-.06-.49-.19-.99h-3.4q.08.5.11.99.04.48.04 1.01t-.04 1.01q-.03.49-.11.99Zm-.4-6h2.95q-.73-1.25-1.82-2.17Q16 4.9 14.6 4.45q.45.82.79 1.71.33.89.56 1.84ZM10.1 8h3.8q-.3-1.1-.77-2.07-.48-.98-1.13-1.88-.65.9-1.12 1.88Q10.4 6.9 10.1 8Zm-5 0h2.95q.23-.95.56-1.84.34-.89.79-1.71-1.4.45-2.47 1.38Q5.85 6.75 5.1 8Z',
+  copy: 'M9 18q-.83 0-1.41-.59Q7 16.83 7 16V4q0-.83.59-1.41Q8.17 2 9 2h9q.83 0 1.41.59Q20 3.17 20 4v12q0 .83-.59 1.41Q18.83 18 18 18Zm-4 4q-.83 0-1.41-.59Q3 20.83 3 20V7q0-.43.29-.71Q3.58 6 4 6t.71.29Q5 6.58 5 7v13h10q.43 0 .71.29.29.28.29.71t-.29.71Q15.43 22 15 22Z',
+  send: 'M4.4 19.43q-.5.2-.95-.09Q3 19.05 3 18.5V14l8-2-8-2V5.5q0-.55.45-.84.45-.29.95-.09l15.4 6.5q.63.28.63.93t-.63.92Z',
+  check: 'm9.55 15.15 8.48-8.48q.3-.3.7-.3.4 0 .7.3.3.3.3.71 0 .42-.3.72l-9.17 9.2q-.3.3-.71.3-.42 0-.72-.3l-4.3-4.3q-.3-.3-.29-.72.01-.41.31-.71.3-.3.71-.3.42 0 .72.3Z',
+  chev: 'M12.6 12 8.7 8.1q-.27-.28-.27-.7 0-.43.27-.7.28-.28.7-.28.43 0 .7.28l4.6 4.6q.15.15.21.33.06.17.06.37t-.06.37q-.06.18-.21.33l-4.6 4.6q-.27.27-.7.27-.42 0-.7-.27-.27-.28-.27-.7 0-.43.27-.7Z',
+  back: 'm10.8 12 3.9 3.9q.27.27.27.7 0 .42-.27.7-.28.27-.7.27-.43 0-.7-.27l-4.6-4.6q-.15-.15-.21-.33-.06-.17-.06-.37t.06-.37q.06-.18.21-.33l4.6-4.6q.27-.28.7-.28.42 0 .7.28.27.27.27.7 0 .42-.27.7Z',
+  card: 'M4 20q-.83 0-1.41-.59Q2 18.83 2 18V6q0-.83.59-1.41Q3.17 4 4 4h16q.83 0 1.41.59Q22 5.17 22 6v12q0 .83-.59 1.41Q20.83 20 20 20Zm0-8h16V8H4Z',
+  shield: 'M12 21.9q-.18 0-.33-.03-.15-.02-.3-.07Q8 20.67 6 17.64 4 14.6 4 11.1V6.38q0-.63.36-1.13.37-.5.94-.73l6-2.25q.35-.12.7-.12.35 0 .7.12l6 2.25q.58.23.94.73.36.5.36 1.13v4.72q0 3.5-2 6.54-2 3.03-5.37 4.16-.15.05-.3.07-.15.03-.33.03Zm-1.05-8.75-1.4-1.4q-.3-.3-.71-.3-.42 0-.72.3-.3.3-.3.7 0 .4.3.7l2.13 2.15q.3.3.7.3.4 0 .7-.3l4.25-4.25q.3-.3.3-.7 0-.4-.3-.7-.3-.3-.71-.3-.42 0-.72.3Z',
+};
+const I = (n) => `<svg class="f" viewBox="0 0 24 24"><path d="${P[n]}"/></svg>`;
+$('#nav').innerHTML = [['dash', 'home', 'Statistika'], ['pay', 'card', 'Cheklar'], ['users', 'group', 'Mijozlar'], ['promo', 'ticket', 'Promo'], ['msg', 'send', 'Xabar']]
+  .map(([t, ic, l]) => `<button data-t="${t}">${I(ic)}${l}${t === 'pay' ? '<i class="nb" id="nb" hidden></i>' : ''}</button>`).join('');
+let tab = 'dash', ST = null, INV = [], US = [], PR = [], q = '';
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (n) => Number(n).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+const dt = (ts) => new Date(ts * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const toast = (t) => { document.querySelectorAll('.toast').forEach((e) => e.remove()); const e = document.createElement('div'); e.className = 'toast'; e.textContent = t; document.body.append(e); setTimeout(() => e.remove(), 2400); };
+const ok = () => tg?.HapticFeedback?.notificationOccurred('success');
+async function api(op, body = {}, raw) {
+  const r = await fetch('/api/admin/' + op, { method: 'POST', headers: { 'x-init-data': tg?.initData || '', 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (raw) { if (!r.ok) throw new Error(r.status); return r.blob(); }
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || r.status), { status: r.status }); return j;
+}
+const K = (l, v, ic, hl) => `<div class="k ${hl ? 'hl' : ''}"><div class="l">${ic || ''}${l}</div><div class="v">${v}</div></div>`;
+function dash() {
+  if (!ST) return '';
+  return `<div class="kpi">${K('Mijozlar', fmt(ST.users), I('group'), 1)}${K('Faol obuna', fmt(ST.active), I('shield'), 1)}
+  ${K('Bugun yangi', '+' + fmt(ST.today), I('gift'))}${K('To\'laganlar', fmt(ST.paid), I('check'))}
+  ${K('Daromad 7 kun', fmt(ST.income7) + ' ₽', I('wallet'))}${K('Daromad 30 kun', fmt(ST.income30) + ' ₽', I('wallet'))}
+  ${K('Sinov olgan', fmt(ST.trials), I('key'))}${K('Balanslar jami', fmt(ST.balance) + ' ₽', I('card'))}</div>
+  <div class="card"><h2>Kurs (1 ₽ = ? so'm)</h2><div class="row"><input id="rate" type="number" inputmode="decimal" value="${ST.rate}"><button onclick="setRate()">Saqlash</button></div>
+  <p class="mut" style="margin-top:8px">So'mdagi to'lovlar shu kurs bo'yicha rublga o'giriladi.</p></div>
+  ${ST.pending ? `<div class="card" style="cursor:pointer" onclick="go('pay')"><h2>🧾 ${ST.pending} ta chek tasdiq kutmoqda</h2><p class="mut">Ko'rish uchun bosing</p></div>` : ''}`;
+}
+function pay() {
+  if (!INV.length) return `<div class="card empty">✓ Kutayotgan chek yo'q</div>`;
+  return INV.map((i) => `<div class="inv" id="inv${i.id}"><div class="row"><div><div class="amt">${fmt(i.amount)} ${i.currency === 'RUB' ? '₽' : "so'm"}</div>
+    <div class="mut">#${i.id} · ${i.username ? '@' + esc(i.username) : i.user_id} · ${dt(i.created)}</div></div></div>
+    <div id="img${i.id}"><button class="sec w" style="margin:10px 0" onclick="proof(${i.id})">🖼 Chekni ko'rish</button></div>
+    <div class="row"><button class="okb" style="flex:1" onclick="decide(${i.id},'ok')">✓ Tasdiqlash</button><button class="nob" style="flex:1" onclick="decide(${i.id},'no')">✕ Rad etish</button></div></div>`).join('');
+}
+function users() {
+  return `<div class="card" style="padding:10px"><div class="row"><input id="q" placeholder="ID yoki @username" value="${esc(q)}" onkeydown="if(event.key==='Enter')search()"><button onclick="search()">Qidirish</button></div></div>` +
+    (US.length ? US.map((u) => `<div class="u" onclick="openUser(${u.id})"><div class="av">${esc((u.username || '#')[0].toUpperCase())}</div>
+      <div><b>${u.username ? '@' + esc(u.username) : 'ID ' + u.id}</b><div class="mut">${u.id} · ${new Date(u.created * 1000).toLocaleDateString('ru-RU')}</div></div>
+      <div class="r"><b>${fmt(u.balance)} ₽</b><br><span class="badge ${u.active ? 'on' : ''}">${u.active ? 'faol · ' + u.devices : u.trial ? 'sinov' : 'yo\'q'}</span></div></div>`).join('') : `<div class="card empty">Topilmadi</div>`);
+}
+function promo() {
+  return `<div class="card"><h2>${I('ticket')} Yangi promokod</h2>
+  <input id="pcode" placeholder="KOD (masalan GEGO50)" style="text-transform:uppercase;margin-bottom:8px">
+  <div class="row" style="margin-bottom:10px"><input id="prub" type="number" inputmode="decimal" placeholder="₽ summa"><input id="puses" type="number" inputmode="numeric" placeholder="Necha kishi"></div>
+  <button class="w" onclick="addPromo()">Yaratish</button><p class="mut" style="margin-top:8px">Har kishi bitta kodni bir marta ishlatadi. Bot: /promo KOD</p></div>` +
+  (PR.length ? PR.map((p) => `<div class="u"><div class="av">${I('ticket')}</div><div><b>${esc(p.code)}</b><div class="mut">+${fmt(p.rub)} ₽ · ishlatildi ${p.used} · qoldi ${p.left}</div></div>
+    <div class="r"><button class="nob" style="padding:8px 12px" onclick="delPromo(${esc(JSON.stringify(p.code))})">O'chirish</button></div></div>`).join('') : `<div class="card empty">Promokod yo'q</div>`);
+}
+async function addPromo() {
+  try { await api('promo_add', { code: $('#pcode').value, rub: Number($('#prub').value), uses: Number($('#puses').value) }); ok(); toast('Promokod yaratildi'); PR = await api('promos'); render(); }
+  catch { toast('Kod: 3–24 harf/raqam, summa va son kiriting'); }
+}
+async function delPromo(code) { await api('promo_del', { code }).catch(() => {}); PR = await api('promos'); render(); }
+function msg() {
+  return `<div class="card"><h2>Hammaga xabar</h2><textarea id="txt" placeholder="Masalan: Yangi server qo'shildi 🇩🇪"></textarea>
+  <button class="w" style="margin-top:10px" onclick="broadcast()">Yuborish (${ST ? fmt(ST.users) : 0} kishi)</button>
+  <p class="mut" style="margin-top:8px">Xabar fonda yuboriladi (~25 ta/soniya).</p></div>`;
+}
+function render() {
+  document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.t === tab));
+  const nb = $('#nb'); nb.hidden = !INV.length; nb.textContent = INV.length;
+  app.innerHTML = { dash, pay, users, promo, msg }[tab]();
+}
+function go(t) { tg?.HapticFeedback?.impactOccurred('light'); tab = t; render(); scrollTo(0, 0); }
+async function load(t) {
+  try { [ST, INV, US, PR] = await Promise.all([api('stats'), api('invoices'), api('users', { q }), api('promos')]); render(); if (t) toast('Yangilandi'); }
+  catch (e) { app.innerHTML = `<div class="card empty">${e.status === 403 ? '⛔ Siz admin emassiz' : 'Telegram ichida, bot orqali oching (/admin)'}</div>`; }
+}
+async function setRate() { try { await api('rate', { rate: Number($('#rate').value) }); ok(); toast('Kurs saqlandi'); ST = await api('stats'); } catch { toast('Noto\'g\'ri qiymat'); } }
+async function proof(id) {
+  const box = $('#img' + id); box.innerHTML = '<p class="mut" style="margin:10px 0">Yuklanmoqda…</p>';
+  try { const b = await api('proof', { id }, true); box.innerHTML = `<img src="${URL.createObjectURL(b)}">`; } catch { box.innerHTML = '<p class="mut" style="margin:10px 0">Rasm ochilmadi</p>'; }
+}
+async function decide(id, action) {
+  const go2 = () => api('invoice', { id, action }).then(() => { ok(); toast(action === 'ok' ? 'Tasdiqlandi ✓' : 'Rad etildi'); }).catch(() => toast('Allaqachon ko\'rilgan')).finally(async () => { INV = await api('invoices'); ST = await api('stats'); render(); });
+  if (action === 'no' && tg?.showConfirm) return tg.showConfirm('Rad etilsinmi?', (y) => y && go2());
+  go2();
+}
+async function search() { q = $('#q').value; US = await api('users', { q }).catch(() => []); render(); }
+function openUser(id) {
+  const u = US.find((x) => x.id === id); if (!u) return;
+  const d = document.createElement('div'); d.className = 'sheet'; d.onclick = (e) => { if (e.target === d) d.remove(); };
+  d.innerHTML = `<div><h2>${u.username ? '@' + esc(u.username) : 'ID ' + u.id}</h2>
+    <p class="mut">ID: ${u.id} · Balans: <b style="color:#fff">${fmt(u.balance)} ₽</b><br>Obuna: ${u.expire ? new Date(u.expire * 1000).toLocaleDateString('ru-RU') + (u.active ? ' gacha · ' + u.devices + ' qurilma' : ' (tugagan)') : 'yo\'q'} · ${u.paid ? 'to\'lagan' : 'to\'lamagan'}</p>
+    <div class="chips">${[50, 99, 100, 200, 500].map((r) => `<button class="sec" onclick="$('#cr').value=${r}">+${r}</button>`).join('')}</div>
+    <div class="row"><input id="cr" type="number" inputmode="decimal" placeholder="₽ (minus = yechish)"><button onclick="credit(${u.id})">Balansga</button></div>
+    ${u.username ? `<button class="sec w" style="margin-top:10px" onclick="tg?.openTelegramLink('https://t.me/${esc(u.username)}')">Telegramda yozish</button>` : ''}</div>`;
+  document.body.append(d);
+}
+async function credit(id) {
+  const rub = Number($('#cr').value); if (!rub) return;
+  try { const r = await api('credit', { id, rub }); ok(); toast('Balans: ' + fmt(r.balance) + ' ₽'); document.querySelector('.sheet')?.remove(); US = await api('users', { q }); ST = await api('stats'); render(); }
+  catch { toast('Xato'); }
+}
+async function broadcast() {
+  const text = $('#txt').value.trim(); if (!text) return;
+  const send = async () => { try { const r = await api('broadcast', { text }); ok(); toast(r.count + ' kishiga yuborilmoqda'); $('#txt').value = ''; } catch (e) { toast(e.status === 409 ? 'Oldingi xabar hali yuborilmoqda' : 'Xato'); } };
+  if (tg?.showConfirm) tg.showConfirm('Hammaga yuborilsinmi?', (y) => y && send()); else send();
+}
+document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => go(b.dataset.t)));
+load();
+</script>
+</body>
+</html>

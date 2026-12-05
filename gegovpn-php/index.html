@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>GegoVPN</title>
+<link rel="icon" href="assets/icon.png">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#07050E;--card:rgba(255,255,255,.045);--ln:rgba(255,255,255,.075);--tx:#F5F3FA;--mut:#9990AE;--ac:#A78BFA;--gr:linear-gradient(135deg,#8B5CF6 0%,#C026D3 100%);--ok:#34D399}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--bg)}
+body{color:var(--tx);font:15px/1.45 -apple-system,"SF Pro Text",system-ui,"Segoe UI",Roboto,sans-serif;padding:10px 16px 108px;min-height:100vh;-webkit-tap-highlight-color:transparent;overflow-x:hidden;-webkit-font-smoothing:antialiased;letter-spacing:-.1px}
+body:before{content:"";position:fixed;left:-30%;right:-30%;top:-260px;height:560px;background:radial-gradient(closest-side,rgba(124,58,237,.32),transparent);z-index:-1;pointer-events:none}
+.ic{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* header */
+.top{display:flex;align-items:center;gap:12px;margin:4px 0 18px}
+.top img{width:44px;height:44px;border-radius:14px;box-shadow:0 6px 20px rgba(124,58,237,.45)}
+.top .n{font-size:18px;font-weight:700;letter-spacing:-.3px}.top .s{color:var(--mut);font-size:13px}
+.pill{margin-left:auto;font-size:12px;font-weight:600;padding:6px 11px 6px 9px;border-radius:99px;background:var(--card);border:1px solid var(--ln);display:flex;align-items:center;gap:7px;color:var(--mut)}
+.pill.on{color:#A7F3D0;border-color:rgba(52,211,153,.25);background:rgba(52,211,153,.08)}
+.dot{width:7px;height:7px;border-radius:50%;background:#5F5873}.on .dot{background:var(--ok);box-shadow:0 0 0 3px rgba(52,211,153,.2)}
+/* cards */
+.card{background:var(--card);border:1px solid var(--ln);border-radius:22px;padding:18px;margin-bottom:12px;animation:up .45s cubic-bezier(.2,.8,.2,1) both}
+.card+.card{animation-delay:.04s}
+@keyframes up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.hero{position:relative;overflow:hidden;border:0;background:linear-gradient(145deg,#6D28D9 0%,#9333EA 55%,#C026D3 100%);box-shadow:0 18px 40px -18px rgba(147,51,234,.75)}
+.hero:before{content:"";position:absolute;width:260px;height:260px;right:-90px;top:-110px;border-radius:50%;background:radial-gradient(closest-side,rgba(255,255,255,.22),transparent)}
+.hero>*{position:relative}
+.hero .l{color:rgba(255,255,255,.78);font-size:13px;font-weight:500}
+.h{font-size:16px;font-weight:650;margin-bottom:14px;display:flex;align-items:center;gap:10px;letter-spacing:-.2px}
+.mut{color:var(--mut);font-size:13.5px}
+.big{font-size:40px;font-weight:750;letter-spacing:-1.5px;line-height:1.05}.big small{font-size:17px;font-weight:600;opacity:.75;margin-left:4px;letter-spacing:0}
+.row{display:flex;gap:8px}.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+/* tiles: yumshoq rangli fon + rangli ikonka */
+.t{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;flex:none;background:var(--tb);color:var(--tc)}
+.t .ic{width:20px;height:20px}
+.t.lg{width:54px;height:54px;border-radius:17px}.t.lg .ic{width:25px;height:25px}
+.c1{--tb:rgba(167,139,250,.14);--tc:#C4B5FD}.c2{--tb:rgba(232,121,249,.13);--tc:#F0ABFC}.c3{--tb:rgba(52,211,153,.13);--tc:#6EE7B7}.c4{--tb:rgba(251,191,36,.13);--tc:#FCD34D}
+.c5{--tb:rgba(96,165,250,.14);--tc:#93C5FD}.c6{--tb:rgba(251,113,133,.13);--tc:#FDA4AF}.c7{--tb:rgba(45,212,191,.13);--tc:#5EEAD4}.c8{--tb:rgba(251,146,60,.13);--tc:#FDBA74}
+/* buttons */
+button{font:inherit;border:0;border-radius:15px;padding:14px 18px;background:var(--gr);color:#fff;font-weight:650;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:transform .15s,opacity .2s}
+button:active{transform:scale(.97);opacity:.9}.w{width:100%}button .ic{width:19px;height:19px}
+button.sec{background:rgba(255,255,255,.06);border:1px solid var(--ln);color:var(--tx);font-weight:600}
+button.wh{background:#fff;color:#4C1D95}button.gl{background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.25)}
+/* status */
+.st{display:flex;align-items:center;gap:16px}
+.ring{width:96px;height:96px;flex:none;position:relative}.ring svg{width:96px;height:96px;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:8}.ring .bg{stroke:rgba(255,255,255,.2)}.ring .fg{stroke:#fff;stroke-linecap:round}
+.ring .c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.ring .c b{font-size:28px;font-weight:750;letter-spacing:-1px}.ring .c span{font-size:10.5px;opacity:.8;margin-top:4px}
+.chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px}.chips div{background:rgba(0,0,0,.16);border-radius:14px;padding:10px 12px}.chips span{font-size:11.5px;opacity:.75}.chips b{display:block;font-size:15px;font-weight:650;margin-top:1px}
+/* quick actions */
+.qa{display:grid;grid-template-columns:repeat(4,1fr);gap:6px 4px;margin:4px 0 14px}
+.qa button{flex-direction:column;gap:8px;background:none;padding:6px 0;color:var(--tx);font-size:11.5px;font-weight:550;border-radius:16px}
+/* list rows */
+.it{display:flex;align-items:center;gap:13px;padding:12px 4px;border-radius:0;background:none;color:var(--tx);font-weight:600;text-align:left;justify-content:flex-start;width:100%;border-bottom:1px solid var(--ln)}
+.it:last-child{border:0}.it small{display:block;color:var(--mut);font-weight:450;font-size:12.5px;margin-top:1px}.it .ar{margin-left:auto;color:#5F5873}.it .ar .ic{width:18px;height:18px}
+/* plans */
+.opt{flex:1;min-width:0;flex-direction:column;gap:2px;padding:16px 6px 13px;background:rgba(255,255,255,.035);border:1.5px solid var(--ln);color:var(--tx);position:relative;border-radius:18px}
+.opt b{font-size:19px;font-weight:700}.opt span{font-size:12px;color:var(--mut);font-weight:500}.opt s{font-size:11px;color:#6F6785}
+.opt.sel{border-color:#A78BFA;background:rgba(139,92,246,.14)}
+.tag{position:absolute;top:-9px;left:50%;transform:translateX(-50%);font-size:10.5px;padding:2px 8px;border-radius:99px;background:#34D399;color:#04261A;font-weight:700;font-style:normal;white-space:nowrap}
+.feat{display:grid;gap:10px;margin-top:16px}.feat div{display:flex;align-items:center;gap:10px;font-size:14px;color:#DDD6F3}.feat .ic{width:17px;height:17px;color:var(--ok)}
+.step{display:flex;align-items:center;justify-content:space-between;background:rgba(0,0,0,.25);border:1px solid var(--ln);border-radius:18px;padding:6px}
+.step button{width:48px;height:48px;padding:0;border-radius:14px}
+.key{background:rgba(0,0,0,.3);border:1px solid var(--ln);border-radius:13px;padding:12px;word-break:break-all;font:12.5px ui-monospace,Menlo,monospace;margin:8px 0 10px;color:#DDD6FE}
+.hist{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--ln)}.hist:last-child{border:0}
+.hist .v{margin-left:auto;font-weight:650}.plus{color:var(--ok)}
+.flags{display:flex;flex-wrap:wrap;gap:7px}.flags span{padding:8px 12px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid var(--ln);font-size:13px;font-weight:500}
+input{flex:1;min-width:0;font:inherit;font-weight:600;letter-spacing:.5px;text-transform:uppercase;background:rgba(0,0,0,.3);color:var(--tx);border:1px solid var(--ln);border-radius:15px;padding:14px;outline:none}input:focus{border-color:#A78BFA}input::placeholder{letter-spacing:0;text-transform:none;font-weight:450;color:#6F6785}
+.steps{counter-reset:s;display:grid;gap:12px}.steps div{display:flex;gap:12px;align-items:center;font-size:14px;color:#DDD6F3}
+.steps div:before{counter-increment:s;content:counter(s);width:26px;height:26px;flex:none;border-radius:9px;background:rgba(167,139,250,.15);color:#C4B5FD;display:grid;place-items:center;font-weight:700;font-size:13px}
+/* nav */
+nav{position:fixed;left:16px;right:16px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;background:rgba(20,14,32,.82);border:1px solid rgba(255,255,255,.08);border-radius:24px;padding:6px;backdrop-filter:blur(22px) saturate(150%);-webkit-backdrop-filter:blur(22px) saturate(150%);box-shadow:0 14px 34px rgba(0,0,0,.5)}
+nav button{flex:1;flex-direction:column;gap:4px;background:none;color:#7A7290;font-size:10.5px;font-weight:600;padding:8px 2px;border-radius:18px}
+nav button .ic{width:22px;height:22px;stroke-width:1.9}
+nav button.on{color:#fff;background:rgba(139,92,246,.22)}nav button.on .ic{color:#C4B5FD}
+.toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#1C142D;border:1px solid var(--ln);padding:11px 18px;border-radius:14px;z-index:9;font-weight:600;font-size:14px;animation:up .25s;box-shadow:0 10px 30px rgba(0,0,0,.5);white-space:nowrap}
+.sale{display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:18px;margin-bottom:12px;background:linear-gradient(135deg,rgba(251,191,36,.16),rgba(244,114,182,.14));border:1px solid rgba(251,191,36,.28);font-size:14px;font-weight:600;animation:up .45s both}
+.sale small{display:block;color:#FCD9A8;font-weight:500;font-size:12px}
+textarea{width:100%;min-height:110px;resize:vertical;font:inherit;background:rgba(0,0,0,.3);color:var(--tx);border:1px solid var(--ln);border-radius:15px;padding:14px;outline:none}textarea:focus{border-color:#A78BFA}
+.msg{max-width:84%;padding:10px 13px;border-radius:16px;margin:6px 0;font-size:14px;white-space:pre-wrap;word-wrap:break-word}.msg i{display:block;font-style:normal;font-size:11px;opacity:.6;margin-top:3px}
+.msg.in{background:rgba(139,92,246,.22);margin-left:auto;border-bottom-right-radius:6px}.msg.out{background:rgba(255,255,255,.06);border:1px solid var(--ln);border-bottom-left-radius:6px}
+.sk{height:130px;border-radius:22px;background:linear-gradient(90deg,var(--card),rgba(255,255,255,.08),var(--card));background-size:200% 100%;animation:sh 1.2s infinite;margin-bottom:12px}@keyframes sh{to{background-position:-200% 0}}
+</style>
+</head>
+<body>
+<div class="top">
+  <img src="assets/icon.png" alt="">
+  <div><div class="n">GegoVPN</div><div class="s" id="hi">Tez · Xavfsiz · Reklamasiz</div></div>
+  <div class="pill" id="pill"><span class="dot"></span><span>…</span></div>
+</div>
+<div id="app"><div class="sk"></div><div class="sk" style="height:84px"></div><div class="sk"></div></div>
+<nav id="nav"></nav>
+<script>
+// Lucide ikonkalari (ISC litsenziya)
+const ICONS = {"home": "<path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\"/> <path d=\"M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/>", "bolt": "<path d=\"M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z\"/>", "wallet": "<path d=\"M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1\"/> <path d=\"M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4\"/>", "users": "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\"/> <path d=\"M16 3.128a4 4 0 0 1 0 7.744\"/> <path d=\"M22 21v-2a4 4 0 0 0-3-3.87\"/> <circle cx=\"9\" cy=\"7\" r=\"4\"/>", "key": "<path d=\"M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z\"/> <circle cx=\"16.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\"/>", "gift": "<path d=\"M12 7v14\"/> <path d=\"M20 11v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8\"/> <path d=\"M7.5 7a1 1 0 0 1 0-5A4.8 8 0 0 1 12 7a4.8 8 0 0 1 4.5-5 1 1 0 0 1 0 5\"/> <rect x=\"3\" y=\"7\" width=\"18\" height=\"4\" rx=\"1\"/>", "ticket": "<path d=\"M2 9a3 3 0 1 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 1 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z\"/> <path d=\"M9 9h.01\"/> <path d=\"m15 9-6 6\"/> <path d=\"M15 15h.01\"/>", "download": "<path d=\"M12 15V3\"/> <path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/> <path d=\"m7 10 5 5 5-5\"/>", "book": "<path d=\"M12 5v16\"/> <path d=\"M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z\"/>", "chat": "<path d=\"M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719\"/>", "globe": "<circle cx=\"12\" cy=\"12\" r=\"10\"/> <path d=\"M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20\"/> <path d=\"M2 12h20\"/>", "copy": "<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\"/> <path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/>", "send": "<path d=\"M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z\"/> <path d=\"M20.7 3.3 9.34 14.66\"/>", "check": "<path d=\"M20 6 9 17l-5-5\"/>", "chev": "<path d=\"m9 18 6-6-6-6\"/>", "back": "<path d=\"m15 18-6-6 6-6\"/>", "card": "<rect width=\"20\" height=\"14\" x=\"2\" y=\"5\" rx=\"2\"/> <line x1=\"2\" x2=\"22\" y1=\"10\" y2=\"10\"/> <path d=\"M6 14h2\"/>", "shield": "<path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\"/> <path d=\"m9 12 2 2 4-4\"/>", "history": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/> <path d=\"M3 3v5h5\"/> <path d=\"M12 7v5l4 2\"/>", "rocket": "<path d=\"M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5\"/> <path d=\"M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09\"/> <path d=\"M9 12a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.4 22.4 0 0 1-4 2z\"/> <path d=\"M9 12H4s.55-3.03 2-4c1.62-1.08 5 .05 5 .05\"/>", "phone": "<rect x=\"6\" y=\"2\" width=\"12\" height=\"20\" rx=\"2\" ry=\"2\"/> <path d=\"M12 18h.01\"/>", "chart": "<path d=\"M3 3v16a2 2 0 0 0 2 2h16\"/> <path d=\"m19 9-5 5-4-4-3 3\"/>", "receipt": "<path d=\"M12 17V7\"/> <path d=\"M16 8h-6a2 2 0 0 0 0 4h4a2 2 0 0 1 0 4H8\"/> <path d=\"M4 3a1 1 0 0 1 1-1 1.3 1.3 0 0 1 .7.2l.933.6a1.3 1.3 0 0 0 1.4 0l.934-.6a1.3 1.3 0 0 1 1.4 0l.933.6a1.3 1.3 0 0 0 1.4 0l.933-.6a1.3 1.3 0 0 1 1.4 0l.934.6a1.3 1.3 0 0 0 1.4 0l.933-.6A1.3 1.3 0 0 1 19 2a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1 1.3 1.3 0 0 1-.7-.2l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.934.6a1.3 1.3 0 0 1-1.4 0l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-1.4 0l-.934-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-.7.2 1 1 0 0 1-1-1z\"/>", "search": "<path d=\"m21 21-4.34-4.34\"/> <circle cx=\"11\" cy=\"11\" r=\"8\"/>", "mega": "<path d=\"M11 6a13 13 0 0 0 8.4-2.8A1 1 0 0 1 21 4v12a1 1 0 0 1-1.6.8A13 13 0 0 0 11 14H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z\"/> <path d=\"M6 14a12 12 0 0 0 2.4 7.2 2 2 0 0 0 3.2-2.4A8 8 0 0 1 10 14\"/> <path d=\"M8 6v8\"/>", "refresh": "<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\"/> <path d=\"M21 3v5h-5\"/> <path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\"/> <path d=\"M8 16H3v5\"/>", "trash": "<path d=\"M10 11v6\"/> <path d=\"M14 11v6\"/> <path d=\"M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6\"/> <path d=\"M3 6h18\"/> <path d=\"M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2\"/>", "image": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" ry=\"2\"/> <circle cx=\"9\" cy=\"9\" r=\"2\"/> <path d=\"m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21\"/>", "plus": "<path d=\"M5 12h14\"/> <path d=\"M12 5v14\"/>", "minus": "<path d=\"M5 12h14\"/>", "x": "<path d=\"M18 6 6 18\"/> <path d=\"m6 6 12 12\"/>", "sparkles": "<path d=\"M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z\"/> <path d=\"M20 2v4\"/> <path d=\"M22 4h-4\"/> <circle cx=\"4\" cy=\"20\" r=\"2\"/>", "crown": "<path d=\"M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z\"/> <path d=\"M5 21h14\"/>", "user": "<circle cx=\"12\" cy=\"8\" r=\"5\"/> <path d=\"M20 21a8 8 0 0 0-16 0\"/>", "coins": "<path d=\"M13.744 17.736a6 6 0 1 1-7.48-7.48\"/> <path d=\"M15 6h1v4\"/> <path d=\"m6.134 14.768.866-.5 2 3.464\"/> <circle cx=\"16\" cy=\"8\" r=\"6\"/>", "trending": "<path d=\"M16 7h6v6\"/> <path d=\"m22 7-8.5 8.5-5-5L2 17\"/>", "badge": "<path d=\"M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76\"/> <path d=\"m15 9-6 6\"/> <path d=\"M9 9h.01\"/> <path d=\"M15 15h.01\"/>", "clock": "<circle cx=\"12\" cy=\"12\" r=\"10\"/> <path d=\"M12 6v6l4 2\"/>", "infinity": "<path d=\"M6 16c5 0 7-8 12-8a4 4 0 0 1 0 8c-5 0-7-8-12-8a4 4 0 1 0 0 8\"/>", "lock": "<rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\"/> <path d=\"M7 11V7a5 5 0 0 1 10 0v4\"/>", "settings": "<path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\"/> <circle cx=\"12\" cy=\"12\" r=\"3\"/>"};
+const tg = window.Telegram?.WebApp;
+// zaxira: telegram-web-app.js yuklanmasa ham initData URL'dan olinadi
+const INIT = tg?.initData || (() => { try { return new URLSearchParams(location.hash.slice(1)).get('tgWebAppData') || ''; } catch { return ''; } })(); tg?.ready(); tg?.expand();
+try { tg?.setHeaderColor('#07050E'); tg?.setBackgroundColor('#07050E'); tg?.setBottomBarColor?.('#07050E'); tg?.disableVerticalSwipes?.(); } catch {}
+let S = null, tab = 'home', buy = { m: 3, d: 1 }, tp = null;
+const $ = (s) => document.querySelector(s), app = $('#app');
+const fmt = (n) => Math.round(n).toLocaleString('ru-RU');
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const js = (s) => esc(JSON.stringify(String(s)));
+const I = (n) => `<svg class="ic" viewBox="0 0 24 24">${ICONS[n]}</svg>`;
+const T = (n, c, lg) => `<span class="t c${c} ${lg ? 'lg' : ''}">${I(n)}</span>`;
+const toast = (t) => { document.querySelectorAll('.toast').forEach((e) => e.remove()); const e = document.createElement('div'); e.className = 'toast'; e.textContent = t; document.body.append(e); setTimeout(() => e.remove(), 2400); };
+const hap = () => tg?.HapticFeedback?.impactOccurred('light');
+const good = () => tg?.HapticFeedback?.notificationOccurred('success');
+async function api(r, body) {
+  const res = await fetch('api.php?r=' + r + '&t=' + Date.now(), { method: 'POST', cache: 'no-store', headers: { 'x-init-data': INIT, 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
+  const txt = await res.text(); let j = null; try { j = JSON.parse(txt); } catch {}
+  if (!res.ok || !j) throw Object.assign(new Error((j && j.error) || txt.replace(/<[^>]+>/g, ' ').trim().slice(0, 160) || 'xato'), { status: res.status }); return j;
+}
+const price = (m, d) => S.price_table[m][d - 1];
+const full = (m, d) => m * S.prices.monthly[m] + (d - 1) * S.prices.extra_device * m;
+const perMonth = (m) => Math.round(price(m, 1) / m);
+function saleBox() { const s = S.sale, b = S.topup_bonus; let h = '';
+  if (s && s.pct) h += `<div class="sale">${T('sparkles', 4)}<div>Chegirma −${s.pct}%${s.until ? `<small>${date(s.until)} gacha</small>` : '<small>Barcha tariflarga</small>'}</div></div>`;
+  if (b) h += `<div class="sale">${T('gift', 6)}<div>To'ldirishga +${b}% bonus<small>Har bir to'lovga avtomatik qo'shiladi</small></div></div>`;
+  return h; }
+const date = (ts) => new Date(ts * 1000).toLocaleDateString('ru-RU');
+const daysLeft = (ts) => Math.max(0, Math.ceil((ts * 1000 - Date.now()) / 864e5));
+const copy = (t) => { navigator.clipboard?.writeText(t); toast('Nusxalandi'); good(); };
+const open_ = (u) => (/^https:\/\/t\.me\//.test(u) ? tg?.openTelegramLink(u) : tg?.openLink ? tg.openLink(u) : window.open(u));
+const support = () => (S.support ? 'https://t.me/' + S.support.replace('@', '') : '');
+
+$('#nav').innerHTML = [['home', 'home', 'Asosiy'], ['buy', 'bolt', 'Tariflar'], ['bal', 'wallet', 'Hamyon'], ['ref', 'users', "Do'stlar"]]
+  .map(([t, ic, l]) => `<button data-t="${t}">${I(ic)}${l}</button>`).join('');
+document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => go(b.dataset.t)));
+
+function paintHeader() {
+  const on = S?.sub?.active, p = $('#pill');
+  p.className = 'pill' + (on ? ' on' : ''); p.innerHTML = `<span class="dot"></span><span>${on ? 'Himoyalangan' : 'Faol emas'}</span>`;
+  if (S.name) $('#hi').textContent = 'Salom, ' + S.name + ' 👋';
+}
+function home() {
+  const s = S.sub; let h = '';
+  if (s && s.active) {
+    const left = daysLeft(s.expire), C = 2 * Math.PI * 40, off = C * (1 - Math.min(1, left / Math.max(left, 30)));
+    h += `<div class="card hero"><div class="st"><div class="ring"><svg viewBox="0 0 96 96"><circle class="bg" cx="48" cy="48" r="40"/><circle class="fg" cx="48" cy="48" r="40" stroke-dasharray="${C}" stroke-dashoffset="${off}"/></svg><div class="c"><b>${left}</b><span>kun qoldi</span></div></div>
+      <div><div class="l">Obuna faol</div><div style="font-size:21px;font-weight:700;letter-spacing:-.4px;margin:2px 0 10px">Siz himoyadasiz</div><button class="gl" style="padding:9px 14px;font-size:14px" onclick="go('buy')">${I('refresh')} Uzaytirish</button></div></div>
+      <div class="chips"><div><span>Tugaydi</span><b>${date(s.expire)}</b></div><div><span>Qurilma</span><b>${s.devices} ta</b></div><div><span>Balans</span><b>${S.balance_rub} ₽</b></div></div></div>`;
+  } else {
+    h += `<div class="card hero"><div class="l">${s ? 'Obuna muddati tugagan' : 'Xush kelibsiz'}</div>
+      <div style="font-size:25px;font-weight:700;letter-spacing:-.6px;margin:4px 0 6px;line-height:1.2">${s ? 'Himoyani qayta yoqing' : 'Internet — tez va xavfsiz'}</div>
+      <p style="color:rgba(255,255,255,.8);margin-bottom:16px;font-size:14px">Bitta kalit — barcha davlatlar. Reklamasiz.</p>` +
+      (S.trial_available ? `<button class="wh w" onclick="trial()">${I('gift')} ${S.prices.trial_days} kun bepul sinash</button>` : `<button class="wh w" onclick="go('buy')">${I('bolt')} Tarif tanlash — ${perMonth(3)} ₽/oy dan</button>`) + `</div>`;
+  }
+  if (S.is_admin) h += `<button class="w" style="margin-bottom:12px;background:linear-gradient(135deg,#F59E0B,#EF4444)" onclick="location.href='admin.html'+location.hash">${I('settings')} Admin panel</button>`;
+  h += saleBox();
+  h += `<div class="qa">
+    <button onclick="keysOpen()">${T('key', 1, 1)}Kalitlar</button>
+    <button onclick="go('buy')">${T('bolt', 2, 1)}Tariflar</button>
+    <button onclick="go('bal');pick('humo')">${T('card', 3, 1)}To'ldirish</button>
+    <button onclick="go('bal');setTimeout(()=>$('#pc')?.focus(),300)">${T('ticket', 4, 1)}Promokod</button>
+    <button onclick="open_(S.site)">${T('download', 5, 1)}Ilova</button>
+    <button onclick="$('#guide').scrollIntoView({behavior:'smooth'})">${T('book', 7, 1)}Qo'llanma</button>
+    <button onclick="go('ref')">${T('users', 8, 1)}Do'stlar</button>
+    <button onclick="go('sup')">${T('chat', 6, 1)}Adminga yozish</button></div>`;
+  if (S.keys.length) h += `<div class="card" id="keys"><div class="h">${T('key', 1)} Kalitlaringiz</div>` + S.keys.map((k) => `<div class="mut">Qurilma ${k.idx}</div><div class="key">${esc(k.url)}</div><button class="sec w" onclick="copy(${js(k.url)})">${I('copy')} Nusxalash</button>`).join('<div style="height:16px"></div>') + `</div>`;
+  h += `<div class="card" id="guide"><div class="h">${T('book', 7)} Qanday ulanadi?</div><div class="steps">
+    <div>GegoVPN ilovasini yuklab oling</div><div>Kalitni nusxalang</div><div>Ilovada «Kalitni qo'yish» ni bosing</div><div>Katta tugmani bosing — tayyor</div></div>
+    <button class="w" style="margin-top:16px" onclick="open_(S.site)">${I('download')} Ilovani yuklab olish</button></div>`;
+  h += `<div class="card"><div class="h">${T('globe', 5)} Davlatlar</div><div class="flags">${S.countries.map((c) => `<span>${esc(c)}</span>`).join('')}</div></div>`;
+  return h;
+}
+function keysOpen() { hap(); if (!S.keys.length) { toast(S.trial_available ? 'Avval 3 kun bepul oling' : 'Avval tarif tanlang'); return S.trial_available ? 0 : go('buy'); } $('#keys').scrollIntoView({ behavior: 'smooth' }); }
+function buyView() {
+  const { m, d } = buy, p = price(m, d), enough = S.balance_rub >= p, base = S.prices.monthly[1];
+  const mc = Object.keys(S.prices.monthly).map((x) => { const save = base * x - price(x, 1);
+    return `<button class="opt ${m == x ? 'sel' : ''}" onclick="buy.m=${x};hap();render()">${save > 0 ? `<i class="tag">−${save} ₽</i>` : ''}<b>${x} oy</b><span>${perMonth(x)} ₽/oy</span><s style="${save > 0 ? '' : 'visibility:hidden'}">${base * x} ₽</s></button>`; }).join('');
+  return saleBox() + `<div class="card"><div class="h">${T('bolt', 2)} Muddat</div><div class="row">${mc}</div>
+    <div class="feat"><div>${I('check')} Cheksiz trafik va yuqori tezlik</div><div>${I('check')} Barcha davlatlar bitta kalitda</div><div>${I('check')} Reklamasiz, loglarsiz</div></div></div>
+  <div class="card"><div class="h">${T('phone', 1)} Qurilmalar</div><div class="step"><button class="sec" onclick="dev(-1)">${I('minus')}</button><div class="big" style="font-size:30px">${d}</div><button class="sec" onclick="dev(1)">${I('plus')}</button></div>
+    <p class="mut" style="margin-top:10px">Qo'shimcha qurilma +${S.prices.extra_device} ₽/oy · maks. ${S.prices.max_devices} ta</p></div>
+  <div class="card hero"><div class="l">Jami</div><div class="big">${p}<small>₽</small>${full(m, d) > p ? `<s style="font-size:17px;opacity:.6;margin-left:8px;font-weight:600">${full(m, d)} ₽</s>` : ''}</div><div style="opacity:.8;font-size:13px">≈ ${fmt(p * S.rate)} so'm · balans ${S.balance_rub} ₽</div>
+  <div style="margin-top:16px">${enough ? `<button class="wh w" onclick="doBuy()">${I('check')} Balansdan to'lash</button>` : `<p style="margin-bottom:10px;font-weight:600">Yetmaydi: ${(p - S.balance_rub).toFixed(2).replace(/\.00$/, '')} ₽</p><button class="wh w" onclick="go('bal')">${I('wallet')} Balansni to'ldirish</button>`}</div></div>`;
+}
+const KIND = { topup: ['card', 3, "To'ldirish"], buy: ['bolt', 2, 'Obuna'], promo: ['ticket', 4, 'Promokod'], ref: ['users', 8, 'Referal'], refund: ['refresh', 5, 'Qaytarildi'], bonus: ['gift', 6, 'Bonus'] };
+function balView() {
+  if (tp) return topView();
+  const hist = S.history || [];
+  return `<div class="card hero"><div class="l">Balans</div><div class="big">${S.balance_rub}<small>₽</small></div><div style="opacity:.8;font-size:13px">≈ ${fmt(S.balance_uzs)} so'm · 1 ₽ = ${S.rate} so'm</div></div>
+  ${S.topup_bonus ? `<div class="sale">${T('gift', 6)}<div>Har bir to'ldirishga +${S.topup_bonus}% bonus<small>Masalan, 100 ₽ to'lasangiz — ${100 + S.topup_bonus} ₽ tushadi</small></div></div>` : ''}
+  <div class="card" style="padding:8px 16px"><button class="it" onclick="pick('humo')">${T('bolt', 3)}<span>Humo<small>Avtomatik — darhol tushadi</small></span><span class="ar">${I('chev')}</span></button>
+  <button class="it" onclick="pick('uz')">${T('card', 5)}<span>Uzcard / Humo<small>Chek yuborasiz, admin tasdiqlaydi</small></span><span class="ar">${I('chev')}</span></button>
+  <button class="it" onclick="pick('ru')">${T('card', 6)}<span>Rus karta (₽)<small>Chek yuborasiz, admin tasdiqlaydi</small></span><span class="ar">${I('chev')}</span></button></div>
+  <div class="card"><div class="h">${T('ticket', 4)} Promokod</div><div class="row"><input id="pc" placeholder="Kodni kiriting" autocomplete="off"><button onclick="promo()">Faollash</button></div></div>
+  <div class="card"><div class="h">${T('history', 1)} Tarix</div>${hist.length ? hist.map((x) => { const k = KIND[x.kind] || KIND.topup;
+    return `<div class="hist">${T(k[0], k[1])}<div><div style="font-weight:600">${k[2]}</div><div class="mut" style="font-size:12px">${new Date(x.ts * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</div></div><div class="v ${x.rub > 0 ? 'plus' : ''}">${x.rub > 0 ? '+' : ''}${x.rub} ₽</div></div>`; }).join('') : '<p class="mut">Hali amallar yo\'q</p>'}</div>`;
+}
+function topView() {
+  if (tp.result) { const r = tp.result;
+    return `<div class="card"><div class="h">${T(r.method === 'humo' ? 'bolt' : 'card', 3)} ${r.method === 'humo' ? 'Humo orqali' : 'Karta orqali'}</div>
+    <div class="mut">Karta raqami</div><div class="key" style="font-size:18px;letter-spacing:1.5px;text-align:center">${esc(r.card)}</div><button class="sec w" onclick="copy(${js(String(r.card).replace(/\s/g, ''))})">${I('copy')} Kartani nusxalash</button>
+    ${r.owner ? `<p class="mut" style="margin-top:10px;text-align:center">Egasi: ${esc(r.owner)}</p>` : ''}
+    <div style="text-align:center;margin-top:18px"><div class="mut">O'tkazish kerak</div><div class="big">${fmt(r.amount)}<small>${r.currency === 'RUB' ? '₽' : "so'm"}</small></div></div>
+    ${r.method === 'humo' ? `<p class="mut" style="margin-top:10px;text-align:center">Aynan shu summani o'tkazing (so'migacha). 30 daqiqa ichida <b style="color:#fff">o'zi tushadi</b>.</p>` : `<p class="mut" style="margin-top:10px;text-align:center">To'lagach <b style="color:#fff">chek rasmini botga yuboring</b> — admin tasdiqlagach tushadi.</p><button class="w" style="margin-top:14px" onclick="tg?.close()">${I('send')} Chekni botga yuborish</button>`}
+    <button class="sec w" style="margin-top:10px" onclick="tp=null;render()">${I('back')} Orqaga</button></div>`; }
+  const ru = tp.method === 'ru', amts = ru ? [100, 200, 300, 500] : [20000, 30000, 50000, 100000];
+  return `<div class="card"><div class="h">${T('wallet', 3)} Summani tanlang</div><div class="g2">${amts.map((a) => `<button class="opt" onclick="topup(${a})"><b>${fmt(a)}</b><span>${ru ? '₽' : "so'm"}</span></button>`).join('')}</div>
+  <button class="sec w" style="margin-top:12px" onclick="tp=null;render()">${I('back')} Orqaga</button></div>`;
+}
+function refView() {
+  return `<div class="card hero" style="text-align:center"><div class="l">Har bir do'stingiz uchun</div><div class="big" style="margin:4px 0">+${S.prices.referral}<small>₽</small></div><p style="opacity:.85;font-size:14px">Do'stingiz havolangiz orqali kirib birinchi xaridini qilsa — balansingizga tushadi. Cheklov yo'q.</p>
+    <button class="wh w" style="margin-top:16px" onclick="share()">${I('send')} Do'stlarga yuborish</button></div>
+  <div class="card"><div class="h">${T('users', 8)} Havolangiz</div><div class="key">${esc(S.ref_link)}</div><button class="sec w" onclick="copy(${js(S.ref_link)})">${I('copy')} Nusxalash</button></div>
+  <div class="card"><div class="h">${T('sparkles', 4)} Qanday ishlaydi?</div><div class="steps"><div>Havolani do'stlaringizga yuboring</div><div>Do'stingiz 3 kun bepul sinaydi</div><div>Birinchi xaridida sizga +${S.prices.referral} ₽</div></div></div>`;
+}
+function supView() {
+  const ms = S.msgs || [];
+  return `<div class="card"><div class="h">${T('chat', 6)} Adminga yozish</div><p class="mut" style="margin-bottom:12px">Savol, muammo yoki taklif — yozing. Javob shu yerga va botga keladi.</p>
+    <textarea id="sm" maxlength="2000" placeholder="Xabaringiz…"></textarea><button class="w" style="margin-top:10px" onclick="sendSup()">${I('send')} Yuborish</button></div>` +
+    (ms.length ? `<div class="card"><div class="h">${T('history', 1)} Yozishmalar</div>${ms.slice().reverse().map((x) => `<div class="msg ${x.dir}">${esc(x.text)}<i>${x.dir === 'out' ? 'Admin · ' : ''}${new Date(x.ts * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</i></div>`).join('')}</div>` : '') +
+    `<button class="sec w" onclick="go('home')">${I('back')} Orqaga</button>`;
+}
+async function sendSup() {
+  const text = $('#sm').value.trim(); if (!text) return toast('Xabar yozing');
+  try { await api('support', { text }); good(); toast('Yuborildi ✓'); S.msgs = await api('messages').catch(() => S.msgs); render(); }
+  catch (e) { toast(e.status === 429 ? 'Biroz kuting' : 'Xato, qayta urining'); }
+}
+function share() { open_('https://t.me/share/url?url=' + encodeURIComponent(S.ref_link) + '&text=' + encodeURIComponent('GegoVPN — tez va reklamasiz VPN, 3 kun bepul 🎁')); }
+function render() {
+  document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.t === tab));
+  if (!S) return; paintHeader();
+  app.innerHTML = { home, buy: buyView, bal: balView, ref: refView, sup: supView }[tab]();
+}
+function go(t) { hap(); tab = t; if (t !== 'bal') tp = null; render(); scrollTo({ top: 0 }); if (t === 'sup') api('messages').then((m) => { S.msgs = m; if (tab === 'sup') render(); }).catch(() => {}); }
+function dev(x) { hap(); buy.d = Math.min(S.prices.max_devices, Math.max(1, buy.d + x)); render(); }
+function pick(m) { hap(); tp = { method: m }; render(); }
+async function load() {
+  try { S = await api('me'); }
+  catch (e) { return fail(e); }
+  try { render(); } catch (e) { app.innerHTML = `<div class="card"><div class="h">Ilovada xato</div><p class="mut">${esc(e.message)}</p></div>`; }
+}
+function fail(e) {
+  { if (INIT && e.status !== 403) { app.innerHTML = `<div class="card" style="text-align:center;padding:24px 18px"><div class="h" style="justify-content:center">Server javob bermadi</div><p class="mut">Kod: ${esc(e.status)} · ${esc(e.message)}</p><button class="w" style="margin-top:14px" onclick="load()">${I('refresh')} Qayta urinish</button></div>`; return; } if (e.status === 403) { app.innerHTML = `<div class="card" style="text-align:center;padding:28px 18px">${T('lock', 6, 1)}<div class="h" style="justify-content:center;margin-top:12px">Hisobingiz bloklangan</div><p class="mut">Savol bo'lsa adminga murojaat qiling.</p></div>`; $('#nav').style.display = 'none'; return; } app.innerHTML = `<div class="card" style="text-align:center;padding:28px 18px"><img src="assets/logo.png" style="width:110px;border-radius:26px;margin-bottom:14px"><div class="h" style="justify-content:center">Telegram ichida oching</div><p class="mut">Botga /start yozing va «Ilovani ochish» ni bosing.</p></div>`; }
+}
+async function trial() { try { S = await api('trial', {}); toast('3 kun bepul yoqildi'); good(); render(); } catch { toast('Sinov allaqachon ishlatilgan'); } }
+async function doBuy() { try { S = await api('buy', { months: buy.m, devices: buy.d }); toast('Tayyor! Obuna faol'); good(); tab = 'home'; render(); } catch (e) { toast(e.status === 402 ? 'Balans yetmaydi' : 'Xato, qayta urining'); } }
+async function promo() {
+  const code = $('#pc').value.trim(); if (!code) return;
+  try { const r = await api('promo', { code }); S = r; good(); toast(`Promokod: +${r.added} ₽`); render(); }
+  catch (e) { tg?.HapticFeedback?.notificationOccurred('error'); toast({ none: "Bunday promokod yo'q", used: 'Siz uni ishlatgansiz', empty: 'Promokod tugagan' }[e.message] || 'Xato'); }
+}
+async function topup(a) { try { tp.result = await api('topup', { method: tp.method, amount: a }); render(); if (tp.result.method === 'humo') poll(tp.result.invoice); } catch { toast('Xato, qayta urining'); } }
+async function poll(id) {
+  for (let i = 0; i < 120 && tp?.result?.invoice === id; i++) {
+    await new Promise((r) => setTimeout(r, 5000));
+    const { status } = await api('invoice', { id }).catch(() => ({}));
+    if (status === 'paid') { S = await api('me'); tp = null; toast("To'lov keldi"); good(); tab = 'home'; return render(); }
+    if (status === 'rejected') return;
+  }
+}
+render(); load();
+</script>
+</body>
+</html>

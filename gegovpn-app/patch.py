@@ -56,7 +56,7 @@ def consts(s):
     return s.replace('licenseUrl = "https://github.com/hiddify/hiddify-next?tab=License-1-ov-file#readme"', 'licenseUrl = "https://www.gnu.org/licenses/gpl-3.0.html"')
 edit("lib/core/model/constants.dart", consts)
 # 5. Matnlardagi "Hiddify" -> "GegoVPN" (mualliflik qatori qoladi: GPL talabi)
-for lang in ("uz", "ru", "en"):
+for lang in sorted(x.name.split(".")[0] for x in (root / "assets/translations").glob("*.i18n.json")):
     def tr(s):
         out = []
         for line in s.split("\n"):
@@ -89,6 +89,8 @@ print("ok ikonkalar")
 # 7. Oddiy bosh ekran (logo, ulash tugmasi, server, "Kalitni qo'yish"); kirish (intro) sahifasi o'tkazib yuboriladi
 (root / "lib/features/home/widget/home_page.dart").write_text((here / "gego_home_page.dart").read_text(encoding="utf-8"), encoding="utf-8")
 (root / "lib/features/home/widget/gego_home_view.dart").write_text((here / "gego_home_view.dart").read_text(encoding="utf-8"), encoding="utf-8")
+(root / "lib/features/home/widget/gego_strings.dart").write_text((here / "gego_strings.dart").read_text(encoding="utf-8"), encoding="utf-8")
+(root / "lib/features/home/widget/gego_sheets.dart").write_text((here / "gego_sheets.dart").read_text(encoding="utf-8"), encoding="utf-8")
 logo.resize((256, 256), Image.LANCZOS).save(root / "assets/images/gego_logo.png")
 edit("pubspec.yaml", sub1("    - assets/images/logo.svg\n", "    - assets/images/logo.svg\n    - assets/images/gego_logo.png\n"))
 edit("lib/core/preferences/general_preferences.dart", sub1('"intro_completed",\n    false,', '"intro_completed",\n    true,'))
@@ -99,4 +101,36 @@ logo.resize((324, 324), Image.LANCZOS).save(res / "drawable-xxxhdpi/splash.png")
 (res / "drawable/android12splash.xml").write_text('<?xml version="1.0" encoding="utf-8"?>\n'
     '<inset xmlns:android="http://schemas.android.com/apk/res/android" android:drawable="@drawable/gego_launcher_fg" android:inset="0dp"/>\n')
 print("ok bosh ekran va splash")
+# 9. Bildirishnoma panelidagi tugma (Quick Settings) va bildirishnoma belgisi: GegoVPN qalqoni
+(res / "drawable/gego_stat.xml").write_text("""<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M12,2 L4,5 V11 C4,16.5 7.5,20.7 12,22 C16.5,20.7 20,16.5 20,11 V5 Z M12,6.8 A2.3,2.3 0 0 0 9.7,9.1 V11 H9 A1,1 0 0 0 8,12 V15.5 A1,1 0 0 0 9,16.5 H15 A1,1 0 0 0 16,15.5 V12 A1,1 0 0 0 15,11 H14.3 V9.1 A2.3,2.3 0 0 0 12,6.8 Z M12,8.3 A0.8,0.8 0 0 1 12.8,9.1 V11 H11.2 V9.1 A0.8,0.8 0 0 1 12,8.3 Z"/>
+</vector>
+""")
+edit("android/app/src/main/AndroidManifest.xml", sub1('android:icon="@drawable/ic_stat_logo"', 'android:icon="@drawable/gego_stat"\n            android:label="GegoVPN"'))
+edit("android/app/src/main/kotlin/com/hiddify/hiddify/bg/ServiceNotification.kt", sub1("R.drawable.ic_stat_logo", "R.drawable.gego_stat"))
+# birinchi ochilganda (Android 13+) tugmani panelga qo'shishni taklif qiladi
+edit("android/app/src/main/kotlin/com/hiddify/hiddify/MainActivity.kt", sub1("        enableEdgeToEdge()\n    }", """        enableEdgeToEdge()
+        if (Build.VERSION.SDK_INT >= 33) {
+            val prefs = getSharedPreferences("gego", MODE_PRIVATE)
+            if (!prefs.getBoolean("tile_asked", false)) {
+                prefs.edit().putBoolean("tile_asked", true).apply()
+                runCatching {
+                    getSystemService(android.app.StatusBarManager::class.java).requestAddTileService(
+                        android.content.ComponentName(this, com.hiddify.hiddify.bg.TileService::class.java),
+                        "GegoVPN",
+                        android.graphics.drawable.Icon.createWithResource(this, R.drawable.gego_stat),
+                        { it.run() },
+                        { _ -> },
+                    )
+                }
+            }
+        }
+    }"""))
+# 10. Ping: yengil tekshiruv manzili (Cloudflare) va tez-tez qayta o'lchash -> eng tez server tanlanadi
+edit("lib/features/settings/data/config_option_repository.dart", sub1(
+    '"http://captive.apple.com/hotspot-detect.html",\n    possibleValues', '"http://cp.cloudflare.com",\n    possibleValues'))
+edit("lib/features/settings/data/config_option_repository.dart", sub1(
+    '"url-test-interval",\n    const Duration(minutes: 10),', '"url-test-interval",\n    const Duration(minutes: 3),'))
+print("ok tugma va ping")
 print("GegoVPN moslash tugadi")

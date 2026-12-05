@@ -60,10 +60,14 @@ VPS hali yo'q bo'lsa, botni oddiy hostingda ishga tushirsa bo'ladi. Hostingda do
    ADMIN_IDS=sizning Telegram ID raqamingiz
    BOT_USERNAME=gegovpnapp
    PUBLIC_URL=https://bot.gegovpn.uz
-   WEBAPP_URL=https://bot.gegovpn.uz
    ```
+   (`WEBAPP_URL` shart emas: bo'sh bo'lsa `PUBLIC_URL/app` ishlatiladi.)
    (`PORT` yozmang — hosting o'zi beradi.)
 6. **Restart** ni bosing, keyin brauzerda `https://bot.gegovpn.uz/health` oching: `{"ok":true}` chiqsa, bot ishlayapti. Telegramda @gegovpnapp ga `/start` yozing.
+
+**Bot imkoniyatlari:** `/start` — logoli banner, holat va balans, «🚀 Ilovani ochish» (Mini App), tariflar, kalitlar, ilovani yuklab olish, qo'llanma, do'stlar (+10 ₽), promokod, yordam. Chat pastida doimiy «GegoVPN» tugmasi chiqadi. Obuna tugashiga 1 kun qolganda bot o'zi eslatadi.
+
+**Admin panel:** botga `/admin` yozing yoki `/start` menyusidagi **🛠 Admin panel** tugmasini bosing (faqat `ADMIN_IDS` dagilarga ko'rinadi). Ichida: statistika va daromad, cheklarni rasm bilan ko'rib tasdiqlash/rad etish, mijoz qidirish va balans qo'shish/yechish, kurs, promokodlar (yaratish/o'chirish), hammaga xabar yuborish.
 
 **Beta cheklovi:** Marzban (VPN serveri) hali ulanmagan bo'lsa, menyu, Mini App, balans va to'lovlar ishlaydi, lekin **kalit berilmaydi** (sinov/sotib olishda xato chiqadi, pul qaytariladi). VPS + Marzban ulangach `.env` ga `MARZBAN_*` qatorlarini yozib Restart qilasiz.
 

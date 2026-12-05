@@ -275,8 +275,9 @@ function setLang(l){L=l;document.documentElement.lang=l;
  document.querySelectorAll('.lang button').forEach(b=>b.classList.toggle('on',b.dataset.l===l));
  document.title='GegoVPN — '+({uz:"tez va reklamasiz VPN",ru:"быстрый VPN без рекламы",en:"fast VPN with no ads"})[l];
  try{localStorage.setItem('l',l)}catch(e){};calc();upd()}
-// Sahifa oxirgi marta qachon yangilangani (GitHub Pages Last-Modified), Toshkent va Moskva vaqtida
-function upd(){const d=new Date(document.lastModified);const el=document.getElementById('upd');if(!el||isNaN(d))return;
+// Ilova (APK) oxirgi marta qachon yangilangani (gegovpn-latest relizi), zaxira: sahifa Last-Modified, Toshkent va Moskva vaqtida
+let APKD=null;fetch('https://api.github.com/repos/Abdulaziz0196/Abdulaziz/releases/tags/gegovpn-latest').then(r=>r.json()).then(j=>{if(j&&j.published_at){APKD=new Date(j.published_at);upd()}}).catch(()=>{});
+function upd(){const d=APKD||new Date(document.lastModified);const el=document.getElementById('upd');if(!el||isNaN(d))return;
  const loc={uz:'uz-UZ',ru:'ru-RU',en:'en-GB'}[L];
  const UZM=['yanvar','fevral','mart','aprel','may','iyun','iyul','avgust','sentabr','oktabr','noyabr','dekabr'];
  const f=tz=>{try{if(L==='uz'){const o={};new Intl.DateTimeFormat('en-GB',{timeZone:tz,day:'numeric',month:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(d).forEach(x=>o[x.type]=x.value);

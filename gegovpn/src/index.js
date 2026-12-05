@@ -15,7 +15,7 @@ for (const k of ['botToken']) if (!cfg[k]) { console.error(`.env to'ldirilmagan:
 (async () => {
 const core = new Core({ db: await openAsync(cfg.dbPath), marzban: new Marzban(cfg.mz), defaultRate: cfg.defaultRate });
 const bot = createBot({ cfg, core });
-const api = createApi({ cfg, core });
+const api = createApi({ cfg, core, tgApi: bot.api });
 // Telegram webhook yo'li: tokendan olingan sir (tashqaridan topib bo'lmaydi)
 const tgPath = '/tg/' + crypto.createHash('sha256').update(cfg.botToken).digest('hex').slice(0, 32);
 const tgSecret = crypto.createHash('sha256').update('secret:' + cfg.botToken).digest('hex').slice(0, 48);
@@ -50,10 +50,12 @@ if (cfg.publicUrl) {
       await bot.init();
       await bot.api.setWebhook(cfg.publicUrl + tgPath, { secret_token: tgSecret });
       console.log(`bot @${bot.botInfo.username} webhook rejimida: ${cfg.publicUrl}/tg/…`);
+      bot.setupUi();
     } catch (e) { console.error('webhook o\'rnatilmadi (token yoki PUBLIC_URL ni tekshiring):', e.message); setTimeout(hook, 60e3).unref(); }
   };
   await hook();
 } else {
-  bot.start({ onStart: (me) => console.log(`bot @${me.username} polling rejimida ishga tushdi`) });
+  bot.start({ onStart: (me) => { console.log(`bot @${me.username} polling rejimida ishga tushdi`); bot.setupUi(); } });
 }
+bot.startReminders();
 })().catch((e) => { console.error('ishga tushmadi:', e); process.exit(1); });
