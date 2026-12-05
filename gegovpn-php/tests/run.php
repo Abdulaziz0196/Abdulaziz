@@ -70,7 +70,7 @@ t('sotib olish, uzaytirish, qurilma kamaytirish', function () {
     $b = $c->purchase(1, 2, 2); eq($b['expire'] - $a['expire'], 60 * DAY);
     $c->purchase(1, 1, 1); eq(count($c->keys(1)), 1); eq(count($mz->users), 1);
     $c->shortFn = function () { return 'https://x.ru/gego'; };
-    $k = $c->keys(1)[0]; ok(preg_match('#^https://x\.ru/gego/s/[A-Za-z0-9]{7}$#', $k['sub_url']) === 1, 'qisqa havola');
+    $k = $c->keys(1)[0]; ok(preg_match('#^https://x\.ru/gego/s\\.php\\?[A-Za-z0-9]{7}$#', $k['sub_url']) === 1, 'qisqa havola');
     eq($c->keys(1)[0]['sub_url'], $k['sub_url'], 'kod barqaror'); eq($c->keyByCode(substr($k['sub_url'], -7)), $k['real_url']); eq($c->keyByCode('zzzzzzz'), null);
 });
 t('referal 10 ₽ faqat birinchi xaridda', function () {
