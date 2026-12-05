@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:hiddify/core/localization/locale_extensions.dart';
 import 'package:hiddify/core/localization/locale_preferences.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
@@ -57,11 +58,8 @@ class HomePage extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final s = GegoTexts(switch (ref.watch(localePreferencesProvider)) {
-      AppLocale.uz => 'uz',
-      AppLocale.ru => 'ru',
-      _ => 'en',
-    });
+    final loc = ref.watch(localePreferencesProvider);
+    final s = GegoTexts(loc.flutterLocale.languageCode);
     final status = ref.watch(connectionNotifierProvider);
     final profile = ref.watch(activeProfileProvider).valueOrNull;
     final adding = ref.watch(addProfileNotifierProvider).isLoading;
@@ -142,6 +140,8 @@ class HomePage extends HookConsumerWidget {
       onPower: busy && st is Disconnecting ? null : () => _toggle(context, ref, s, st),
       onServer: () => showGegoSheet(context, GegoCountrySheet(s: s)),
       onSpeed: () => showGegoSheet(context, GegoSpeedSheet(s: s)),
+      langFlag: gegoFlag(loc.flagCountryCode),
+      onLang: () => showGegoSheet(context, GegoLangSheet(s: s)),
       ping: ping,
       ip: ip,
       countryCode: cc,

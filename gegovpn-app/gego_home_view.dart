@@ -2,6 +2,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:hiddify/features/home/widget/gego_strings.dart';
 
 const gegoBg = Color(0xFF07040F);
 const gegoPurple = Color(0xFF7C3AED);
@@ -19,68 +20,56 @@ const gegoSheet = Color(0xFF120B1E);
 
 class GegoTexts {
   const GegoTexts(this.lang);
-  final String lang; // uz | ru | en
-  String _p(String uz, String ru, String en) => lang == 'ru' ? ru : (lang == 'uz' ? uz : en);
-  String get off => _p("Ulanmagan", "Не подключено", "Disconnected");
-  String get on => _p("Ulangan", "Подключено", "Connected");
-  String get wait => _p("Ulanmoqda…", "Подключение…", "Connecting…");
-  String get stop => _p("Uzilmoqda…", "Отключение…", "Disconnecting…");
-  String get fail => _p("Ulanib bo'lmadi", "Не удалось подключиться", "Connection failed");
-  String get tap => _p("Ulanish uchun bosing", "Нажмите, чтобы подключиться", "Tap to connect");
-  String get safe => _p("Himoyalangan", "Защищено", "Protected");
-  String get unsafe => _p("Himoyalanmagan", "Не защищено", "Not protected");
-  String get down => _p("Yuklash", "Загрузка", "Download");
-  String get up => _p("Yuborish", "Отдача", "Upload");
-  String get ping => _p("Ping", "Пинг", "Ping");
-  String get server => _p("Davlat", "Страна", "Location");
-  String get auto => _p("Avtomatik (eng tezi)", "Авто (самый быстрый)", "Auto (fastest)");
-  String get noKey => _p("Kalit qo'yilmagan", "Ключ не добавлен", "No key yet");
-  String get noKeyHint => _p(
-    "Telegram botdan kalitni nusxalang va shu yerga qo'ying.",
-    "Скопируйте ключ в Telegram-боте и вставьте сюда.",
-    "Copy your key in the Telegram bot and paste it here.",
-  );
-  String get paste => _p("Kalitni qo'yish", "Вставить ключ", "Paste key");
-  String get change => _p("Kalitni almashtirish", "Сменить ключ", "Change key");
-  String get buy => _p("Kalit olish (Telegram)", "Получить ключ (Telegram)", "Get a key (Telegram)");
-  String get dlgTitle => _p("Kalitni kiriting", "Введите ключ", "Enter key");
-  String get dlgHint => _p("vless://… yoki https://…", "vless://… или https://…", "vless://… or https://…");
-  String get cancel => _p("Bekor", "Отмена", "Cancel");
-  String get ok => _p("Qo'shish", "Добавить", "Add");
-  String get console => _p("Konsol", "Консоль", "Console");
-  String get run => _p("Bajarish", "Выполнить", "Run");
-  String get unknown => _p("Noma'lum buyruq", "Неизвестная команда", "Unknown command");
-  // yangi
-  String get speedTest => _p("Tezlik testi", "Тест скорости", "Speed test");
-  String get countries => _p("Davlatlar", "Страны", "Locations");
-  String get key => _p("Kalit", "Ключ", "Key");
-  String get bot => _p("Telegram", "Telegram", "Telegram");
-  String get pickCountry => _p("Davlatni tanlang", "Выберите страну", "Choose a location");
-  String get connectFirst => _p(
-    "Davlatlar ro'yxati ulanganda ko'rinadi.",
-    "Список стран появится после подключения.",
-    "Locations appear once you are connected.",
-  );
-  String get connect => _p("Ulanish", "Подключиться", "Connect");
-  String get fastest => _p("Eng tezini tanlash", "Выбрать самый быстрый", "Pick the fastest");
-  String get fastestTag => _p("Eng tez", "Быстрый", "Fastest");
-  String get refreshPing => _p("Pingni tekshirish", "Проверить пинг", "Test ping");
-  String get start => _p("Boshlash", "Начать", "Start");
-  String get again => _p("Qayta tekshirish", "Ещё раз", "Run again");
-  String get testing => _p("Tekshirilmoqda…", "Проверка…", "Testing…");
-  String get mbps => "Mbit/s";
-  String get ms => _p("ms", "мс", "ms");
-  String get yourIp => _p("IP manzil", "IP-адрес", "IP address");
-  String get hidden => _p("IP yashirilgan", "IP скрыт", "IP hidden");
-  String get speedHint => _p(
-    "Tanlangan server orqali yuklash va yuborish tezligi o'lchanadi.",
-    "Измеряется скорость загрузки и отдачи через выбранный сервер.",
-    "Measures download and upload through the selected server.",
-  );
-  String get great => _p("A'lo! Video va o'yinlar uchun yetarli 🚀", "Отлично! Хватит для видео и игр 🚀", "Great! Enough for video and games 🚀");
-  String get fine => _p("Yaxshi. Oddiy foydalanish uchun yetarli", "Хорошо. Хватит для обычного использования", "Good for everyday use");
-  String get slow => _p("Sekin. Boshqa davlatni tanlab ko'ring", "Медленно. Попробуйте другую страну", "Slow. Try another location");
-  String get session => _p("Ulanish vaqti", "Время подключения", "Session");
+  final String lang; // til kodi: uz, ru, en, tg, ky, ...
+  String _t(String k) => gegoStrings[lang]?[k] ?? gegoStrings['en']![k]!;
+  String get off => _t('off');
+  String get on => _t('on');
+  String get wait => _t('wait');
+  String get stop => _t('stop');
+  String get fail => _t('fail');
+  String get tap => _t('tap');
+  String get safe => _t('safe');
+  String get unsafe => _t('unsafe');
+  String get down => _t('down');
+  String get up => _t('up');
+  String get ping => _t('ping');
+  String get server => _t('server');
+  String get auto => _t('auto');
+  String get noKey => _t('noKey');
+  String get noKeyHint => _t('noKeyHint');
+  String get paste => _t('paste');
+  String get change => _t('change');
+  String get buy => _t('buy');
+  String get dlgTitle => _t('dlgTitle');
+  String get cancel => _t('cancel');
+  String get ok => _t('ok');
+  String get console => _t('console');
+  String get run => _t('run');
+  String get unknown => _t('unknown');
+  String get speedTest => _t('speedTest');
+  String get countries => _t('countries');
+  String get key => _t('key');
+  String get bot => _t('bot');
+  String get pickCountry => _t('pickCountry');
+  String get connectFirst => _t('connectFirst');
+  String get connect => _t('connect');
+  String get refreshPing => _t('refreshPing');
+  String get start => _t('start');
+  String get again => _t('again');
+  String get testing => _t('testing');
+  String get ms => _t('ms');
+  String get yourIp => _t('yourIp');
+  String get hidden => _t('hidden');
+  String get speedHint => _t('speedHint');
+  String get great => _t('great');
+  String get fine => _t('fine');
+  String get slow => _t('slow');
+  String get session => _t('session');
+  String get fastest => _t('fastest');
+  String get fastestTag => _t('fastestTag');
+  String get language => _t('language');
+  String get mbps => 'Mbit/s';
+  String get dlgHint => 'vless://… / https://…';
 }
 
 /// Ism boshidagi bayroq emojisini ajratadi; bo'lmasa davlat kodidan (DE -> 🇩🇪) yasaydi.
@@ -124,6 +113,8 @@ class GegoHomeView extends StatelessWidget {
     required this.onBuy,
     required this.onSettings,
     this.onSpeed,
+    this.onLang,
+    this.langFlag = '🌐',
     this.onLogoTap,
     this.elapsed = '',
     this.down = '',
@@ -147,6 +138,8 @@ class GegoHomeView extends StatelessWidget {
   final VoidCallback onBuy;
   final VoidCallback onSettings;
   final VoidCallback? onSpeed;
+  final VoidCallback? onLang;
+  final String langFlag;
 
   /// Logoni bosish (5 marta ketma-ket bosilsa yashirin konsol ochiladi).
   final VoidCallback? onLogoTap;
@@ -302,6 +295,19 @@ class GegoHomeView extends StatelessWidget {
           ],
         ),
       ),
+      Material(
+        color: gegoGlass,
+        shape: const StadiumBorder(side: BorderSide(color: gegoGlassLine)),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onLang,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Text(langFlag, style: const TextStyle(fontSize: 22)),
+          ),
+        ),
+      ),
+      const SizedBox(width: 8),
       _RoundIcon(icon: Icons.tune_rounded, onTap: onSettings),
     ],
   );
@@ -492,7 +498,7 @@ class _Stat extends StatelessWidget {
         const SizedBox(height: 6),
         FittedBox(
           fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           child: Text(value, style: const TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w700)),
         ),
       ],
@@ -561,7 +567,7 @@ class GegoSignal extends StatelessWidget {
           Container(
             width: 4,
             height: 6.0 + i * 4,
-            margin: const EdgeInsets.only(left: 2),
+            margin: const EdgeInsetsDirectional.only(start: 2),
             decoration: BoxDecoration(color: i < bars ? c : Colors.white24, borderRadius: BorderRadius.circular(2)),
           ),
       ],

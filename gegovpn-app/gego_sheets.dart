@@ -5,6 +5,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hiddify/core/localization/locale_extensions.dart';
+import 'package:hiddify/core/localization/locale_preferences.dart';
+import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/home/widget/gego_home_view.dart';
 import 'package:hiddify/features/proxy/active/active_proxy_notifier.dart';
@@ -444,7 +447,7 @@ class _Result extends StatelessWidget {
         const SizedBox(height: 6),
         FittedBox(
           fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           child: Text.rich(
             TextSpan(
               children: [
@@ -566,4 +569,56 @@ class _GaugePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_GaugePainter old) => old.f != f || old.busy != busy;
+}
+
+
+/// Davlat kodidan (masalan "uz") bayroq emojisi.
+String gegoFlag(String cc) {
+  final c = cc.toUpperCase();
+  if (c.length != 2) return '🌐';
+  return String.fromCharCodes(c.codeUnits.map((u) => 0x1F1E6 + u - 0x41));
+}
+
+/// Til tanlash oynasi: bayroq + o'z tilidagi nomi.
+class GegoLangSheet extends HookConsumerWidget {
+  const GegoLangSheet({super.key, required this.s});
+  final GegoTexts s;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cur = ref.watch(localePreferencesProvider);
+    final all = [...AppLocale.values];
+    all.sort((a, b) {
+      if (a == AppLocale.uz) return -1;
+      if (b == AppLocale.uz) return 1;
+      if (a == AppLocale.ru) return -1;
+      if (b == AppLocale.ru) return 1;
+      return a.localeName.compareTo(b.localeName);
+    });
+    return SafeArea(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(s.language, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Colors.white)),
+          ),
+        ),
+        Flexible(
+          child: ListView(shrinkWrap: true, children: [
+            for (final l in all)
+              ListTile(
+                leading: Text(gegoFlag(l.flagCountryCode), style: const TextStyle(fontSize: 26)),
+                title: Text(l.localeName, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                trailing: l == cur ? const Icon(Icons.check_circle_rounded, color: Color(0xFF8B5CF6)) : null,
+                onTap: () {
+                  ref.read(localePreferencesProvider.notifier).changeLocale(l);
+                  Navigator.of(context).pop();
+                },
+              ),
+          ]),
+        ),
+      ]),
+    );
+  }
 }

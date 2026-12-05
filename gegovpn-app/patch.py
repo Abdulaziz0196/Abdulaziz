@@ -56,7 +56,7 @@ def consts(s):
     return s.replace('licenseUrl = "https://github.com/hiddify/hiddify-next?tab=License-1-ov-file#readme"', 'licenseUrl = "https://www.gnu.org/licenses/gpl-3.0.html"')
 edit("lib/core/model/constants.dart", consts)
 # 5. Matnlardagi "Hiddify" -> "GegoVPN" (mualliflik qatori qoladi: GPL talabi)
-for lang in ("uz", "ru", "en"):
+for lang in sorted(x.name.split(".")[0] for x in (root / "assets/translations").glob("*.i18n.json")):
     def tr(s):
         out = []
         for line in s.split("\n"):
@@ -89,6 +89,7 @@ print("ok ikonkalar")
 # 7. Oddiy bosh ekran (logo, ulash tugmasi, server, "Kalitni qo'yish"); kirish (intro) sahifasi o'tkazib yuboriladi
 (root / "lib/features/home/widget/home_page.dart").write_text((here / "gego_home_page.dart").read_text(encoding="utf-8"), encoding="utf-8")
 (root / "lib/features/home/widget/gego_home_view.dart").write_text((here / "gego_home_view.dart").read_text(encoding="utf-8"), encoding="utf-8")
+(root / "lib/features/home/widget/gego_strings.dart").write_text((here / "gego_strings.dart").read_text(encoding="utf-8"), encoding="utf-8")
 (root / "lib/features/home/widget/gego_sheets.dart").write_text((here / "gego_sheets.dart").read_text(encoding="utf-8"), encoding="utf-8")
 logo.resize((256, 256), Image.LANCZOS).save(root / "assets/images/gego_logo.png")
 edit("pubspec.yaml", sub1("    - assets/images/logo.svg\n", "    - assets/images/logo.svg\n    - assets/images/gego_logo.png\n"))
