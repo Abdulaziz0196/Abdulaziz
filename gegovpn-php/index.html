@@ -2,6 +2,7 @@
 <html lang="uz">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>GegoVPN</title>
 <link rel="icon" href="assets/icon.png">
@@ -87,7 +88,7 @@ textarea{width:100%;min-height:110px;resize:vertical;font:inherit;background:rgb
 </head>
 <body>
 <div class="top">
-  <img src="assets/icon.png" alt="">
+  <img id="av" src="assets/icon.png" alt="" style="border-radius:50%;object-fit:cover">
   <div><div class="n">GegoVPN</div><div class="s" id="hi">Tez · Xavfsiz · Reklamasiz</div></div>
   <div class="pill" id="pill"><span class="dot"></span><span>…</span></div>
 </div>
@@ -107,7 +108,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const js = (s) => esc(JSON.stringify(String(s)));
 const I = (n) => `<svg class="ic" viewBox="0 0 24 24">${ICONS[n]}</svg>`;
 const T = (n, c, lg) => `<span class="t c${c} ${lg ? 'lg' : ''}">${I(n)}</span>`;
-const toast = (t) => { document.querySelectorAll('.toast').forEach((e) => e.remove()); const e = document.createElement('div'); e.className = 'toast'; e.textContent = t; document.body.append(e); setTimeout(() => e.remove(), 2400); };
+const toast = (t) => { document.querySelectorAll('.toast').forEach((e) => e.remove()); const e = document.createElement('div'); e.className = 'toast'; e.textContent = trStr(t); document.body.append(e); setTimeout(() => e.remove(), 2400); };
 const hap = () => tg?.HapticFeedback?.impactOccurred('light');
 const good = () => tg?.HapticFeedback?.notificationOccurred('success');
 async function api(r, body) {
@@ -128,13 +129,14 @@ const copy = (t) => { navigator.clipboard?.writeText(t); toast('Nusxalandi'); go
 const open_ = (u) => (/^https:\/\/t\.me\//.test(u) ? tg?.openTelegramLink(u) : tg?.openLink ? tg.openLink(u) : window.open(u));
 const support = () => (S.support ? 'https://t.me/' + S.support.replace('@', '') : '');
 
-$('#nav').innerHTML = [['home', 'home', 'Asosiy'], ['buy', 'bolt', 'Tariflar'], ['bal', 'wallet', 'Hamyon'], ['ref', 'users', "Do'stlar"]]
+$('#nav').innerHTML = [['home', 'home', 'Asosiy'], ['buy', 'bolt', 'Tariflar'], ['bal', 'wallet', 'Hamyon'], ['ref', 'users', "Do'stlar"], ['me', 'user', 'Profil']]
   .map(([t, ic, l]) => `<button data-t="${t}">${I(ic)}${l}</button>`).join('');
 document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => go(b.dataset.t)));
 
 function paintHeader() {
   const on = S?.sub?.active, p = $('#pill');
   p.className = 'pill' + (on ? ' on' : ''); p.innerHTML = `<span class="dot"></span><span>${on ? 'Himoyalangan' : 'Faol emas'}</span>`;
+  const ph = tg?.initDataUnsafe?.user?.photo_url; if (ph) $('#av').src = ph;
   if (S.name) $('#hi').textContent = 'Salom, ' + S.name + ' 👋';
 }
 function home() {
@@ -203,12 +205,38 @@ function topView() {
     ${r.method === 'humo' ? `<p class="mut" style="margin-top:10px;text-align:center">Aynan shu summani o'tkazing (so'migacha). 30 daqiqa ichida <b style="color:#fff">o'zi tushadi</b>.</p>` : `<p class="mut" style="margin-top:10px;text-align:center">To'lagach <b style="color:#fff">chek rasmini botga yuboring</b> — admin tasdiqlagach tushadi.</p><button class="w" style="margin-top:14px" onclick="tg?.close()">${I('send')} Chekni botga yuborish</button>`}
     <button class="sec w" style="margin-top:10px" onclick="tp=null;render()">${I('back')} Orqaga</button></div>`; }
   const m = tp.method, ru = m === 'ru', st = m === 'stars', amts = ru ? [100, 200, 300, 500] : st ? [50, 100, 250, 500] : [20000, 30000, 50000, 100000];
-  const unit = ru ? '₽' : st ? '⭐' : "so'm", rg = ru ? [10, 50000] : st ? [10, 10000] : [5000, 5000000];
+  const unit = ru ? '₽' : st ? '⭐' : "so'm", rg = ru ? [10, 50000] : st ? [1, 10000] : [5000, 5000000];
   return `<div class="card"><div class="h">${T('wallet', 3)} Summani tanlang</div><div class="g2">${amts.map((a) => `<button class="opt" onclick="topup(${a})"><b>${fmt(a)}</b><span>${unit}${st ? ' → ' + Math.floor(a * (S.stars_rub || 1.5)) + ' ₽' : ''}</span></button>`).join('')}</div>
   <div class="mut" style="margin:16px 0 6px">✏️ Yoki o'zingiz xohlagan summa (${fmt(rg[0])} – ${fmt(rg[1])} ${unit})</div>
   <div class="row"><input id="ca" type="number" inputmode="numeric" min="${rg[0]}" max="${rg[1]}" placeholder="Summani yozing" autocomplete="off"><button onclick="customTop(${rg[0]},${rg[1]})">${st ? 'To\'lash' : 'Davom'}</button></div>
   <button class="sec w" style="margin-top:12px" onclick="tp=null;render()">${I('back')} Orqaga</button></div>`;
 }
+const TR = {ru: {"Tez · Xavfsiz · Reklamasiz": "Быстро · Безопасно · Без рекламы", "Himoyalangan": "Под защитой", "Faol emas": "Не активно", "kun qoldi": "дн. осталось", "Obuna faol": "Подписка активна", "Siz himoyadasiz": "Вы под защитой", "Uzaytirish": "Продлить", "Tugaydi": "Истекает", "Qurilma": "Устройство", "Balans": "Баланс", "Kalitlar": "Ключи", "Tariflar": "Тарифы", "To'ldirish": "Пополнить", "Promokod": "Промокод", "Ilova": "Приложение", "Qo'llanma": "Инструкция", "Do'stlar": "Друзья", "Adminga yozish": "Написать админу", "Kalitlaringiz": "Ваши ключи", "Nusxalash": "Копировать", "Qanday ulanadi?": "Как подключиться?", "GegoVPN ilovasini yuklab oling": "Скачайте приложение GegoVPN", "Kalitni nusxalang": "Скопируйте ключ", "Ilovada «Kalitni qo'yish» ni bosing": "В приложении нажмите «Вставить ключ»", "Katta tugmani bosing — tayyor": "Нажмите большую кнопку — готово", "Ilovani yuklab olish": "Скачать приложение", "Davlatlar": "Страны", "Asosiy": "Главная", "Hamyon": "Кошелёк", "Profil": "Профиль", "Muddat": "Срок", "1 oy": "1 мес.", "2 oy": "2 мес.", "3 oy": "3 мес.", "Cheksiz trafik va yuqori tezlik": "Безлимитный трафик и высокая скорость", "Barcha davlatlar bitta kalitda": "Все страны в одном ключе", "Reklamasiz, loglarsiz": "Без рекламы и логов", "Qurilmalar": "Устройства", "Jami": "Итого", "Balansni to'ldirish": "Пополнить баланс", "Har bir to'ldirishga": "За каждое пополнение", "Har bir to'lovga avtomatik qo'shiladi": "Добавляется к каждому платежу автоматически", "⭐ Telegram Stars": "⭐ Telegram Stars", "Eng oson — Telegram ichida, darhol tushadi": "Проще всего — внутри Telegram, зачисляется сразу", "Avtomatik — darhol tushadi": "Автоматически — сразу", "Chek yuborasiz, admin tasdiqlaydi": "Отправляете чек, админ подтверждает", "🇺🇿 Uzcard / Humo": "🇺🇿 Uzcard / Humo", "🇷🇺 Rus karta (₽)": "🇷🇺 Карта РФ (₽)", "Faollash": "Активировать", "Tarix": "История", "Kodni kiriting": "Введите код", "Har bir do'stingiz uchun": "За каждого друга", "Do'stingiz havolangiz orqali kirib birinchi xaridini qilsa — balansingizga tushadi. Cheklov yo'q.": "Когда друг зайдёт по вашей ссылке и сделает первую покупку — деньги придут на баланс. Без ограничений.", "Do'stlarga yuborish": "Отправить друзьям", "Havolangiz": "Ваша ссылка", "Qanday ishlaydi?": "Как это работает?", "Havolani do'stlaringizga yuboring": "Отправьте ссылку друзьям", "Do'stingiz bepul sinaydi": "Друг пробует бесплатно", "Savol, muammo yoki taklif — yozing. Javob shu yerga va botga keladi.": "Вопрос, проблема или предложение — пишите. Ответ придёт сюда и в бот.", "Yuborish": "Отправить", "Orqaga": "Назад", "Xabaringiz…": "Ваше сообщение…", "Obuna": "Подписка", "Til": "Язык", "Valyuta": "Валюта", "Yozishmalar": "Переписка", "Summani tanlang": "Выберите сумму", "Karta raqami": "Номер карты", "Kartani nusxalash": "Скопировать карту", "O'tkazish kerak": "К переводу", "Humo orqali": "Через Humo", "Karta orqali": "Через карту", "Chekni botga yuborish": "Отправить чек боту", "Summani yozing": "Введите сумму", "Davom": "Далее", "To'lash": "Оплатить", "Hali amallar yo'q": "Операций пока нет", "Bepul sinab ko'rish": "Попробовать бесплатно", "Hisobingiz bloklangan": "Ваш аккаунт заблокирован", "Telegram ichida oching": "Откройте в Telegram", "Qayta urinish": "Повторить", "Server javob bermadi": "Сервер не отвечает", "Sotib olish": "Купить", "Ulanish": "Подключиться", "Qo'shimcha qurilma": "Доп. устройство", "Xato, qayta urining": "Ошибка, попробуйте ещё раз", "Nusxalandi": "Скопировано", "Yuborildi ✓": "Отправлено ✓", "Biroz kuting": "Подождите немного", "Xabar yozing": "Напишите сообщение", "Balans yetmaydi": "Недостаточно средств", "Tayyor! Obuna faol": "Готово! Подписка активна", "Sinov allaqachon ishlatilgan": "Пробный период уже использован", "Bu qurilmadan sinov allaqachon olingan": "С этого устройства пробный период уже брали", "Bunday promokod yo'q": "Такого промокода нет", "Siz uni ishlatgansiz": "Вы уже использовали его", "Promokod tugagan": "Промокод закончился"}, en: {"Tez · Xavfsiz · Reklamasiz": "Fast · Secure · Ad-free", "Himoyalangan": "Protected", "Faol emas": "Inactive", "kun qoldi": "days left", "Obuna faol": "Subscription active", "Siz himoyadasiz": "You are protected", "Uzaytirish": "Extend", "Tugaydi": "Expires", "Qurilma": "Device", "Balans": "Balance", "Kalitlar": "Keys", "Tariflar": "Plans", "To'ldirish": "Top up", "Promokod": "Promo code", "Ilova": "App", "Qo'llanma": "Guide", "Do'stlar": "Friends", "Adminga yozish": "Contact admin", "Kalitlaringiz": "Your keys", "Nusxalash": "Copy", "Qanday ulanadi?": "How to connect?", "GegoVPN ilovasini yuklab oling": "Download the GegoVPN app", "Kalitni nusxalang": "Copy the key", "Ilovada «Kalitni qo'yish» ni bosing": "In the app tap “Paste key”", "Katta tugmani bosing — tayyor": "Tap the big button — done", "Ilovani yuklab olish": "Download the app", "Davlatlar": "Countries", "Asosiy": "Home", "Hamyon": "Wallet", "Profil": "Profile", "Muddat": "Period", "1 oy": "1 month", "2 oy": "2 months", "3 oy": "3 months", "Cheksiz trafik va yuqori tezlik": "Unlimited traffic and high speed", "Barcha davlatlar bitta kalitda": "All countries in one key", "Reklamasiz, loglarsiz": "No ads, no logs", "Qurilmalar": "Devices", "Jami": "Total", "Balansni to'ldirish": "Top up balance", "Har bir to'ldirishga": "On every top-up", "Har bir to'lovga avtomatik qo'shiladi": "Added to every payment automatically", "⭐ Telegram Stars": "⭐ Telegram Stars", "Eng oson — Telegram ichida, darhol tushadi": "Easiest — inside Telegram, instant", "Avtomatik — darhol tushadi": "Automatic — instant", "Chek yuborasiz, admin tasdiqlaydi": "Send a receipt, admin approves", "🇺🇿 Uzcard / Humo": "🇺🇿 Uzcard / Humo", "🇷🇺 Rus karta (₽)": "🇷🇺 Russian card (₽)", "Faollash": "Activate", "Tarix": "History", "Kodni kiriting": "Enter code", "Har bir do'stingiz uchun": "For every friend", "Do'stingiz havolangiz orqali kirib birinchi xaridini qilsa — balansingizga tushadi. Cheklov yo'q.": "When a friend joins via your link and makes a first purchase, it goes to your balance. No limit.", "Do'stlarga yuborish": "Share with friends", "Havolangiz": "Your link", "Qanday ishlaydi?": "How does it work?", "Havolani do'stlaringizga yuboring": "Send the link to friends", "Do'stingiz bepul sinaydi": "Your friend tries it free", "Savol, muammo yoki taklif — yozing. Javob shu yerga va botga keladi.": "Question, problem or idea — write to us. The reply comes here and to the bot.", "Yuborish": "Send", "Orqaga": "Back", "Xabaringiz…": "Your message…", "Obuna": "Subscription", "Til": "Language", "Valyuta": "Currency", "Yozishmalar": "Messages", "Summani tanlang": "Choose an amount", "Karta raqami": "Card number", "Kartani nusxalash": "Copy card", "O'tkazish kerak": "To transfer", "Humo orqali": "Via Humo", "Karta orqali": "Via card", "Chekni botga yuborish": "Send receipt to bot", "Summani yozing": "Enter amount", "Davom": "Next", "To'lash": "Pay", "Hali amallar yo'q": "No operations yet", "Bepul sinab ko'rish": "Try for free", "Hisobingiz bloklangan": "Your account is blocked", "Telegram ichida oching": "Open inside Telegram", "Qayta urinish": "Retry", "Server javob bermadi": "Server did not respond", "Sotib olish": "Buy", "Ulanish": "Connect", "Qo'shimcha qurilma": "Extra device", "Xato, qayta urining": "Error, please retry", "Nusxalandi": "Copied", "Yuborildi ✓": "Sent ✓", "Biroz kuting": "Please wait", "Xabar yozing": "Write a message", "Balans yetmaydi": "Insufficient balance", "Tayyor! Obuna faol": "Done! Subscription active", "Sinov allaqachon ishlatilgan": "Trial already used", "Bu qurilmadan sinov allaqachon olingan": "Trial already taken from this device", "Bunday promokod yo'q": "No such promo code", "Siz uni ishlatgansiz": "You already used it", "Promokod tugagan": "Promo code exhausted"}}, TRX = [["^Salom, (.+) 👋$", "Привет, $1 👋", "Hi, $1 👋"], ["^(.+) gacha$", "до $1", "until $1"], ["^(\\d+) ta$", "$1 шт.", "$1"], ["^Chegirma −(\\d+)%$", "Скидка −$1%", "Discount −$1%"], ["^To'ldirishga \\+(\\d+)% bonus$", "Бонус +$1% к пополнению", "+$1% top-up bonus"], ["^Har bir to'ldirishga \\+(\\d+)% bonus$", "Бонус +$1% к каждому пополнению", "+$1% bonus on every top-up"], ["^Masalan, 100 ₽ to'lasangiz — (\\d+) ₽ tushadi$", "Например, оплатите 100 ₽ — придёт $1 ₽", "E.g. pay 100 ₽ — get $1 ₽"], ["^(\\d+) ₽/oy$", "$1 ₽/мес.", "$1 ₽/mo"], ["^Qurilma (\\d+)$", "Устройство $1", "Device $1"], ["^Qo'shimcha qurilma \\+(\\d+) ₽/oy · maks\\. (\\d+) ta$", "Доп. устройство +$1 ₽/мес. · макс. $2", "Extra device +$1 ₽/mo · max $2"], ["^Yetmaydi: (\\d+) ₽$", "Не хватает: $1 ₽", "Short by $1 ₽"], ["^Birinchi xaridida sizga \\+(\\d+) ₽$", "За первую покупку вам +$1 ₽", "On their first purchase you get +$1 ₽"], ["^≈ ([\\d\\s]+) so'm · balans (.+)$", "≈ $1 сум · баланс $2", "≈ $1 UZS · balance $2"], ["^≈ ([\\d\\s]+) so'm · 1 ₽ = (\\d+) so'm$", "≈ $1 сум · 1 ₽ = $2 сум", "≈ $1 UZS · 1 ₽ = $2 UZS"], ["^(\\d+) kun bepul yoqildi$", "Бесплатно включено на $1 дн.", "Free for $1 day(s) enabled"], ["^Promokod: \\+(\\d+) ₽$", "Промокод: +$1 ₽", "Promo: +$1 ₽"]];
+const RUCH = ['ru', 'kk', 'ky', 'tg', 'tk', 'az', 'hy', 'uk'];
+function trStr(t) {
+  const lg = S?.lang || 'uz'; if (lg === 'uz') return t;
+  const k = RUCH.includes(lg) ? 'ru' : lg === 'en' ? 'en' : 'ru', i = k === 'ru' ? 1 : 2, d = TR[k];
+  const m = t.trim(); if (d[m] !== undefined) return t.replace(m, d[m]);
+  for (const r of TRX) { const x = new RegExp(r[0]).exec(m); if (x) return t.replace(m, r[i].replace(/\$(\d)/g, (_, n) => x[n])); }
+  return t;
+}
+function translateDom() {
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n;
+  while ((n = w.nextNode())) { if (n.parentElement.closest('script,style')) continue; if (n.__o === undefined) n.__o = n.textContent; const v = trStr(n.__o); if (v !== n.textContent) n.textContent = v; }
+  document.querySelectorAll('[placeholder]').forEach((e) => { if (e.__p === undefined) e.__p = e.placeholder; e.placeholder = trStr(e.__p); });
+}
+function meView() {
+  const s = S.sub, u = tg?.initDataUnsafe?.user || {}, ph = u.photo_url, ini = esc((S.name || '?').slice(0, 1).toUpperCase());
+  const ava = ph ? `<img src="${esc(ph)}" style="width:84px;height:84px;border-radius:50%;object-fit:cover;border:2px solid rgba(255,255,255,.15)">` : `<div style="width:84px;height:84px;border-radius:50%;background:var(--gr);display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:700">${ini}</div>`;
+  const row = (a, b) => `<div class="hist"><div style="flex:1" class="mut">${a}</div><div style="font-weight:600">${b}</div></div>`;
+  return `<div class="card hero" style="text-align:center"><div style="display:flex;justify-content:center;margin-bottom:10px">${ava}</div>
+    <div style="font-size:20px;font-weight:700">${esc(S.name || '—')}</div><div style="opacity:.8;font-size:13px">${S.username ? '@' + esc(S.username) + ' · ' : ''}ID ${S.id}</div></div>
+  <div class="card" style="padding:8px 16px">${row('Obuna', s && s.active ? date(s.expire) + ' gacha' : 'Faol emas')}${row('Qurilmalar', s ? s.devices : '—')}${row('Hamyon', S.balance_rub + ' ₽')}${row('Kalitlar', (S.keys || []).length)}</div>
+  <div class="card"><div class="h">${T('sparkles', 4)} Til</div><div class="g2">${Object.entries(S.langs || {}).map(([k, v]) => `<button class="opt" style="${k === S.lang ? 'outline:2px solid var(--ac)' : ''}" onclick="setPref('lang','${k}')"><b>${v[0]}</b><span>${esc(v[1])}</span></button>`).join('')}</div></div>
+  <div class="card"><div class="h">${T('wallet', 3)} Valyuta</div><div class="g2">${(S.curs || []).map((k) => `<button class="opt" style="${k === S.cur ? 'outline:2px solid var(--ac)' : ''}" onclick="setPref('cur','${k}')"><b>${k}</b></button>`).join('')}</div></div>
+  <button class="sec w" onclick="go('sup')">${I('send')} Adminga yozish</button>`;
+}
+async function setPref(k, v) { hap(); S[k] = v; try { await api('prefs', { [k]: v }); } catch {} render(); }
 function refView() {
   return `<div class="card hero" style="text-align:center"><div class="l">Har bir do'stingiz uchun</div><div class="big" style="margin:4px 0">+${S.prices.referral}<small>₽</small></div><p style="opacity:.85;font-size:14px">Do'stingiz havolangiz orqali kirib birinchi xaridini qilsa — balansingizga tushadi. Cheklov yo'q.</p>
     <button class="wh w" style="margin-top:16px" onclick="share()">${I('send')} Do'stlarga yuborish</button></div>
@@ -231,7 +259,8 @@ function share() { open_('https://t.me/share/url?url=' + encodeURIComponent(S.re
 function render() {
   document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.t === tab));
   if (!S) return; paintHeader();
-  app.innerHTML = { home, buy: buyView, bal: balView, ref: refView, sup: supView }[tab]();
+  app.innerHTML = { home, buy: buyView, bal: balView, ref: refView, sup: supView, me: meView }[tab]();
+  translateDom();
 }
 function go(t) { hap(); tab = t; if (t !== 'bal') tp = null; render(); scrollTo({ top: 0 }); if (t === 'sup') api('messages').then((m) => { S.msgs = m; if (tab === 'sup') render(); }).catch(() => {}); }
 function dev(x) { hap(); buy.d = Math.min(S.prices.max_devices, Math.max(1, buy.d + x)); render(); }

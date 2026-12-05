@@ -46,6 +46,10 @@ function api_main(): void {
                     json_out(200, ['method' => $meth, 'invoice' => (int)$inv['id'], 'card' => cfg($meth === 'ru' ? 'ru_card' : 'uz_card'), 'owner' => $meth === 'ru' ? cfg('ru_owner') : '', 'amount' => $amount, 'currency' => $inv['currency']]); return;
                 }
                 json_out(400, ['error' => 'method']); return;
+            case 'prefs':
+                if (isset($body['lang']) && L::ok((string)$body['lang'])) $c->setLang($id, (string)$body['lang']);
+                if (isset($body['cur']) && in_array($body['cur'], Core::CURRENCIES, true)) $c->setCur($id, (string)$body['cur']);
+                json_out(200, ['ok' => true]); return;
             case 'invoice':
                 $inv = $c->invoice((int)($body['id'] ?? 0));
                 json_out(200, ['status' => ($inv && (int)$inv['user_id'] === $id) ? $inv['status'] : 'none']); return;
@@ -90,7 +94,7 @@ function me_json(Core $c, array $u): array {
         'sale' => $c->sale(), 'topup_bonus' => $c->topupBonus(),
         'price_table' => array_map(function ($m) use ($c) { return array_map(function ($d) use ($c, $m) { return $c->price($m, $d); }, range(1, Price::MAX_DEVICES)); }, array_combine(Price::PLANS, Price::PLANS)),
         'prices' => ['monthly' => Price::$monthly, 'extra_device' => Price::$extra, 'max_devices' => Price::MAX_DEVICES, 'referral' => Price::$referral, 'trial_days' => Price::$trialDays, 'trial_mb' => Price::$trialMb],
-        'lang' => user_lang($u), 'cur' => in_array($u['cur'] ?? '', Core::CURRENCIES, true) ? $u['cur'] : 'RUB',
+        'langs' => L::LANGS, 'curs' => Core::CURRENCIES, 'username' => $u['username'] ?? '', 'lang' => user_lang($u), 'cur' => in_array($u['cur'] ?? '', Core::CURRENCIES, true) ? $u['cur'] : 'RUB',
         'countries' => cfg('countries'), 'support' => cfg('support'), 'site' => cfg('site_url'),
         'history' => array_map(function ($h) use ($kind) { return ['rub' => $h['delta'] / 100, 'ts' => (int)$h['ts'], 'kind' => $kind($h['reason'])]; }, $c->history((int)$u['id'])),
     ];

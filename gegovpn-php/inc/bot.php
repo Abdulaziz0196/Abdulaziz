@@ -366,7 +366,7 @@ final class Bot {
     }
     // Chegaralar: [eng kami, eng ko'pi, namuna]
     static function amtRange(string $m): array {
-        return $m === 'ru' ? [10, 50000, '350'] : ($m === 'stars' ? [10, 10000, '75'] : [5000, 5000000, '40000']);
+        return $m === 'ru' ? [10, 50000, '350'] : ($m === 'stars' ? [1, 10000, '75'] : [5000, 5000000, '40000']);
     }
     // Tanlangan usul va summa bo'yicha hisob-faktura yaratish
     private function payAmount(string $meth, int $amount, array $u): void {
