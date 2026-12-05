@@ -18,7 +18,7 @@ body:before{content:"";position:fixed;left:-30%;right:-30%;top:-260px;height:560
 .top{display:flex;align-items:center;gap:12px;margin:4px 0 18px}
 .top img{width:44px;height:44px;border-radius:14px;box-shadow:0 6px 20px rgba(124,58,237,.45)}
 .top .n{font-size:18px;font-weight:700;letter-spacing:-.3px}.top .s{color:var(--mut);font-size:13px}
-.pill{margin-left:auto;font-size:12px;font-weight:600;padding:6px 11px 6px 9px;border-radius:99px;background:var(--card);border:1px solid var(--ln);display:flex;align-items:center;gap:7px;color:var(--mut)}
+.flagbtn{font-size:22px;line-height:1;padding:6px 9px;border-radius:14px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);cursor:pointer}.lsh{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;z-index:30}.lsh>div{width:100%;background:#120C1E;border-radius:24px 24px 0 0;padding:16px 14px calc(18px + env(safe-area-inset-bottom));max-height:80vh;overflow:auto}.lsh .gl{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.lsh .gl button{display:flex;align-items:center;gap:10px;padding:12px;border-radius:14px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);color:#fff;font:600 14px system-ui;text-align:left}.lsh .gl button.on{outline:2px solid #A78BFA}.lsh .gl b{font-size:24px;font-weight:400}.pill{margin-left:auto;font-size:12px;font-weight:600;padding:6px 11px 6px 9px;border-radius:99px;background:var(--card);border:1px solid var(--ln);display:flex;align-items:center;gap:7px;color:var(--mut)}
 .pill.on{color:#A7F3D0;border-color:rgba(52,211,153,.25);background:rgba(52,211,153,.08)}
 .dot{width:7px;height:7px;border-radius:50%;background:#5F5873}.on .dot{background:var(--ok);box-shadow:0 0 0 3px rgba(52,211,153,.2)}
 /* cards */
@@ -91,6 +91,7 @@ textarea{width:100%;min-height:110px;resize:vertical;font:inherit;background:rgb
   <img id="av" src="assets/icon.png" alt="" style="border-radius:50%;object-fit:cover">
   <div><div class="n">GegoVPN</div><div class="s" id="hi">Tez · Xavfsiz · Reklamasiz</div></div>
   <div class="pill" id="pill"><span class="dot"></span><span>…</span></div>
+  <button class="flagbtn" id="lg" aria-label="Til" onclick="langSheet()" hidden></button>
 </div>
 <div id="app"><div class="sk"></div><div class="sk" style="height:84px"></div><div class="sk"></div></div>
 <nav id="nav"></nav>
@@ -241,6 +242,12 @@ function meView() {
   <div class="card"><div class="h">${T('wallet', 3)} Valyuta</div><div class="g2">${(S.curs || []).map((k) => `<button class="opt" style="${k === S.cur ? 'outline:2px solid var(--ac)' : ''}" onclick="setPref('cur','${k}')"><b>${k}</b></button>`).join('')}</div></div>
   <button class="sec w" onclick="go('sup')">${I('send')} Adminga yozish</button>`;
 }
+function langSheet() {
+  hap(); const d = document.createElement('div'); d.className = 'lsh';
+  d.innerHTML = `<div><div style="font-weight:700;font-size:17px">🌐 Til · Язык · Language</div><div class="gl">${Object.entries(S.langs || {}).map(([k, v]) => `<button class="${k === S.lang ? 'on' : ''}" data-k="${k}"><b>${v[0]}</b>${esc(v[1])}</button>`).join('')}</div></div>`;
+  d.onclick = (e) => { const b = e.target.closest('button[data-k]'); if (b) { d.remove(); setPref('lang', b.dataset.k); } else if (e.target === d) d.remove(); };
+  document.body.append(d);
+}
 async function setPref(k, v) { hap(); S[k] = v; try { await api('prefs', { [k]: v }); } catch {} render(); }
 function refView() {
   return `<div class="card hero" style="text-align:center"><div class="l">Har bir do'stingiz uchun</div><div class="big" style="margin:4px 0">+${S.prices.referral}<small>₽</small></div><p style="opacity:.85;font-size:14px">Do'stingiz havolangiz orqali kirib birinchi xaridini qilsa — balansingizga tushadi. Cheklov yo'q.</p>
@@ -263,7 +270,7 @@ async function sendSup() {
 function share() { open_('https://t.me/share/url?url=' + encodeURIComponent(S.ref_link) + '&text=' + encodeURIComponent('GegoVPN — tez va reklamasiz VPN, bepul sinab ko\'ring 🎁')); }
 function render() {
   document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.t === tab));
-  if (!S) return; paintHeader();
+  if (!S) return; paintHeader(); { const lg = document.getElementById('lg'); const f = (S.langs || {})[S.lang]; lg.hidden = !f; if (f) lg.textContent = f[0]; }
   app.innerHTML = { home, buy: buyView, bal: balView, ref: refView, sup: supView, me: meView }[tab]();
   translateDom();
 }

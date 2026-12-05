@@ -463,6 +463,12 @@ final class Marzban {
         $u = json_decode($res, true)['subscription_url'] ?? '';
         return $this->pub($u);
     }
+    /** Marzban GET so'rovi (admin panel statistikasi uchun): JSON massiv yoki null */
+    function fetch(string $path): ?array {
+        try { [$code, $res] = $this->req('GET', $path); } catch (Throwable $e) { return null; }
+        $j = json_decode($res, true);
+        return $code === 200 && is_array($j) ? $j : null;
+    }
     function pub(string $u): string {
         if (preg_match('#^https?://[^/]+(/sub/.*)$#', $u, $m)) return $this->url . $m[1];
         return preg_match('#^https?:#', $u) ? $u : $this->url . $u;

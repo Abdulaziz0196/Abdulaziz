@@ -20,7 +20,9 @@ mkdir -p $WEB/data
 FIRST=0; [ -f $WEB/inc/config.php ] && cp $WEB/inc/config.php $T/config.keep || FIRST=1
 cp -a $T/. $WEB/ 2>/dev/null; rm -f $WEB/c.tgz
 [ -f $T/config.keep ] && cp $T/config.keep $WEB/inc/config.php
-rm -rf $T
+mkdir -p $WEB/dl; T2=$(mktemp -d)
+tar -xzf $T/c.tgz -C $T2 --wildcards '*/docs/gegovpn/*' --strip-components=3 2>/dev/null && cp -a $T2/. $WEB/dl/ || echo "   (yuklab olish sayti topilmadi)"
+rm -rf $T2 $T
 if [ -f /root/gegovpn-data.tgz ] && [ ! -f $WEB/data/.imported ]; then tar -xzf /root/gegovpn-data.tgz -C $WEB/ && touch $WEB/data/.imported && echo "   eski baza ko'chirildi"; fi
 echo "3/7 Sozlamalar..."
 if [ "$FIRST" = 1 ]; then
@@ -95,8 +97,9 @@ P=$(curl -s --max-time 12 "$PUBLIC/s.php?zzzzzzz" | head -c 60)
 echo "   $PUBLIC -> $P"
 if echo "$P" | grep -q "kod topilmadi"; then
   curl -sk --max-time 25 -H "Host: $HOSTN:$PORT" "https://127.0.0.1:$PORT/setup.php" | sed 's/<[^>]*>/ /g' | tr -s ' \n' | head -c 700; echo
+  sed -i "s#'site_url'\s*=>\s*'[^']*'#'site_url'     => '$PUBLIC/dl/'#" $WEB/inc/config.php
   echo "✅ Bot VPS'ga o'tdi (webhook yangilandi). Eski hostingdagi botni endi o'chirsangiz bo'ladi."
-  echo "   Mini App: $PUBLIC/   Admin: $PUBLIC/admin.html"
+  echo "   Mini App: $PUBLIC/   Admin: $PUBLIC/admin.html   Yuklab olish sayti: $PUBLIC/dl/"
 else
   echo "⚠️ Cloudflare orqali hali ochilmadi (Active emas yoki SSL/TLS=Full emas). Webhook ESKI joyda qoldi, bot ishlashda davom etadi."
   echo "   Cloudflare tayyor bo'lgach shu buyruqni qayta ishga tushiring."

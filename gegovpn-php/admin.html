@@ -74,7 +74,7 @@ const INIT = tg?.initData || (() => { try { return new URLSearchParams(location.
 const $ = (s) => document.querySelector(s), app = $('#app');
 const I = (n) => `<svg class="ic" viewBox="0 0 24 24">${ICONS[n]}</svg>`;
 const T = (n, c) => `<span class="t c${c}">${I(n)}</span>`;
-let PRC = null, tab = 'dash', ST = null, FIN = null, INV = [], US = [], PR = [], IB = [], q = '', more = 'price', TH = null, UMORE = true;
+let SRV = null, PRC = null, tab = 'dash', ST = null, FIN = null, INV = [], US = [], PR = [], IB = [], q = '', more = 'price', TH = null, UMORE = true;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => Number(n).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
 const dt = (ts) => new Date(ts * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -189,8 +189,31 @@ async function reply(id) {
 }
 // ---- Ko'proq: chegirma/bonus, promokod, xarajat, xabar, kurs
 function moreView() {
-  const seg = [['price', 'Narxlar'], ['sale', 'Chegirma'], ['promo', 'Promokod'], ['exp', 'Xarajat'], ['bc', 'Hammaga'], ['set', 'Kurs']].map(([k, l]) => `<button class="${more === k ? 'on' : ''}" onclick="more='${k}';render()">${l}</button>`).join('');
-  return `<div class="seg">${seg}</div>` + { price: priceV, sale: saleV, promo: promoV, exp: expV, bc: bcV, set: setV }[more]();
+  const seg = [['price', 'Narxlar'], ['sale', 'Chegirma'], ['promo', 'Promokod'], ['exp', 'Xarajat'], ['bc', 'Hammaga'], ['set', 'Kurs'], ['srv', 'Server']].map(([k, l]) => `<button class="${more === k ? 'on' : ''}" onclick="more='${k}';render()">${l}</button>`).join('');
+  return `<div class="seg">${seg}</div>` + { price: priceV, sale: saleV, promo: promoV, exp: expV, bc: bcV, set: setV, srv: srvV }[more]();
+}
+
+// ---- Server: trafik, baza, disk, xotira, sig'im
+const gb = (n) => { n = Number(n) || 0; return n >= 1099511627776 ? (n / 1099511627776).toFixed(2) + ' TB' : n >= 1073741824 ? (n / 1073741824).toFixed(2) + ' GB' : n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.round(n / 1024) + ' KB'; };
+const meter = (p, c = 'var(--ok)') => `<div style="height:8px;border-radius:5px;background:rgba(255,255,255,.08);margin:6px 0 10px;overflow:hidden"><i style="display:block;height:100%;width:${Math.min(100, Math.max(1, p))}%;background:${p > 85 ? 'var(--bad)' : c}"></i></div>`;
+function srvV() {
+  if (!SRV) { api('server').then((r) => { SRV = r; render(); }).catch(() => toast('Server ma\'lumoti yuklanmadi')); return '<p class="mut">Yuklanmoqda…</p>'; }
+  const S = SRV, v = S.vpn, dUsed = S.disk_total ? Math.round((1 - S.disk_free / S.disk_total) * 100) : 0, mUsed = S.mem.total ? Math.round((1 - S.mem.free / S.mem.total) * 100) : 0;
+  const mx = Math.max(1, ...S.top.map((x) => x.used));
+  return `<div class="kpi">${K('VPN: jami trafik', v ? gb(v.in + v.out) : '—', 'trending', 3, 1)}${K('Hozir onlayn', v ? v.online : '—', 'users', 5)}
+    ${K('Yuklab olingan', v ? gb(v.out) : '—', 'download', 7)}${K('Yuklangan', v ? gb(v.in) : '—', 'send', 8)}</div>
+  ${v ? '' : `<div class="card mut">VPN serveri (Marzban) javob bermadi. Trafik ma'lumoti yo'q.</div>`}
+  <div class="card"><div class="h">${T('shield', 1)} Server resurslari</div>
+    <div class="mut">Disk: ${gb(S.disk_total - S.disk_free)} / ${gb(S.disk_total)} (${dUsed}%)</div>${meter(dUsed)}
+    <div class="mut">Xotira (RAM): ${gb(S.mem.total - S.mem.free)} / ${gb(S.mem.total)} (${mUsed}%)</div>${meter(mUsed, '#8B5CF6')}
+    ${v ? `<div class="mut">Protsessor: ${Math.round(v.cpu)}% · ${v.cores} yadro · yuklama ${S.load[0]}</div>${meter(v.cpu, '#60A5FA')}` : ''}</div>
+  <div class="card"><div class="h">${T('coins', 4)} Baza va sig'im</div>
+    <div class="mut">Baza hajmi: <b style="color:var(--tx)">${gb(S.db)}</b> · mijozlar: <b style="color:var(--tx)">${fmt(S.users)}</b> · bir mijoz ≈ ${gb(S.per_user)}</div>
+    <p style="margin-top:8px">Bo'sh joyga taxminan <b>${fmt(S.room_users)}</b> mijoz sig'adi (faqat baza hisobida).</p>
+    <p class="mut" style="margin-top:6px">Haqiqiy chegara — trafik va RAM: bitta oddiy VPS 100–300 ta bir vaqtda onlayn mijozga yetadi. Onlayn soni 150 dan oshsa, ikkinchi server qo'shing.</p></div>
+  <div class="card"><div class="h">${T('chart', 2)} Eng ko'p trafik ishlatganlar</div>
+    ${S.top.length ? S.top.map((x) => `<div style="margin-bottom:10px"><div class="row" style="justify-content:space-between"><span>${esc(x.name)}${x.id ? ` <span class="mut">#${x.id}</span>` : ''}</span><b>${gb(x.used)}${x.limit ? ' / ' + gb(x.limit) : ''}</b></div>${meter((x.used / mx) * 100, '#C026D3')}</div>`).join('') : '<p class="mut">Hozircha ma\'lumot yo\'q</p>'}</div>
+  <button class="sec w" onclick="SRV=null;render()">${I('refresh')} Yangilash</button>`;
 }
 function priceV() {
   if (!PRC) { api('prices').then((r) => { PRC = r; render(); }).catch(() => toast('Yuklanmadi')); return '<p class="mut">Yuklanmoqda…</p>'; }

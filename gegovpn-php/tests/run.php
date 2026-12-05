@@ -223,5 +223,9 @@ t("bot: til, valyuta, pastki menyu, Stars, admin /grant", function () {
     $bot->handle($msg(23, '/price m1 1')); eq($c->price(1, 1), 120, 'admin emas');
     Price::reset(); $GLOBALS['TG_HOOK'] = null; unset($GLOBALS['CORE']);
 });
+t('admin: server_info (Marzban javob bermasa ham ishlaydi)', function () {
+    require_once __DIR__ . '/../api.php'; $c = mk(); $c->ensureUser(1, 'a');
+    $r = server_info($c); ok(array_key_exists('vpn', $r) && $r['vpn'] === null, 'vpn null'); eq($r['users'], 1); ok($r['per_user'] >= 4096); ok(is_array($r['top']));
+});
 echo "\n$pass ta o'tdi, $fail ta xato\n";
 exit($fail ? 1 : 0);
