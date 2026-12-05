@@ -25,6 +25,7 @@ function core(): Core {
         $mz = new Marzban(cfg());
         $core = new Core(gego_db(cfg('db_path')), $mz, cfg('default_rate') ?: 150);
         $mz->bind($core);
+        $core->shortFn = 'public_url';
     }
     return $core;
 }

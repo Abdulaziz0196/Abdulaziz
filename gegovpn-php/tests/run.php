@@ -69,6 +69,9 @@ t('sotib olish, uzaytirish, qurilma kamaytirish', function () {
     $a = $c->purchase(1, 1, 2); ok($a['ok']); eq($c->user(1)['balance'], Price::kop(651)); eq(count($mz->users), 2);
     $b = $c->purchase(1, 2, 2); eq($b['expire'] - $a['expire'], 60 * DAY);
     $c->purchase(1, 1, 1); eq(count($c->keys(1)), 1); eq(count($mz->users), 1);
+    $c->shortFn = function () { return 'https://x.ru/gego'; };
+    $k = $c->keys(1)[0]; ok(preg_match('#^https://x\.ru/gego/s/[A-Za-z0-9]{7}$#', $k['sub_url']) === 1, 'qisqa havola');
+    eq($c->keys(1)[0]['sub_url'], $k['sub_url'], 'kod barqaror'); eq($c->keyByCode(substr($k['sub_url'], -7)), $k['real_url']); eq($c->keyByCode('zzzzzzz'), null);
 });
 t('referal 10 ₽ faqat birinchi xaridda', function () {
     $c = mk(); $c->ensureUser(10, 'i'); $c->ensureUser(11, 'f', 10); $c->ensureUser(12, 's', 12);

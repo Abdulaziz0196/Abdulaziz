@@ -59,6 +59,7 @@ function gego_db(string $path): PDO {
         ref_by INTEGER, trial_used INTEGER NOT NULL DEFAULT 0, paid_once INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, state TEXT);
       CREATE TABLE IF NOT EXISTS subs(user_id INTEGER PRIMARY KEY, expire INTEGER NOT NULL, devices INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS keys(user_id INTEGER NOT NULL, idx INTEGER NOT NULL, marzban_user TEXT NOT NULL, sub_url TEXT, PRIMARY KEY(user_id, idx));
+      CREATE TABLE IF NOT EXISTS shorts(code TEXT PRIMARY KEY, user_id INTEGER NOT NULL, idx INTEGER NOT NULL, UNIQUE(user_id, idx));
       CREATE TABLE IF NOT EXISTS invoices(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, method TEXT NOT NULL,
         currency TEXT NOT NULL, amount INTEGER NOT NULL, status TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL, proof TEXT);
       CREATE TABLE IF NOT EXISTS ledger(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, delta INTEGER NOT NULL, reason TEXT NOT NULL, ts INTEGER NOT NULL);
@@ -80,7 +81,7 @@ function gego_db(string $path): PDO {
 }
 
 final class Core {
-    public $db; public $mz; private $clock; private $defaultRate;
+    public $db; public $mz; public $shortFn = null; private $clock; private $defaultRate;
 
     function __construct(PDO $db, $marzban, $defaultRate = 150, ?callable $clock = null) {
         $this->db = $db; $this->mz = $marzban; $this->defaultRate = $defaultRate;
@@ -147,9 +148,30 @@ final class Core {
     function setState(int $id, $state): void { $this->q('UPDATE users SET state=? WHERE id=?', [$state, $id]); }
     function sub(int $id) { return $this->one('SELECT * FROM subs WHERE user_id=?', [$id]); }
     // Obuna havolasi: hosting/telefon 8000-portga chiqa olmasligi mumkin — Marzban manzili (80-port) orqali beramiz
+    // Qisqa havola: <sayt>/s/<kod> — sayt Marzban obuna havolasini o'zi uzatadi (kalit ~35 belgi bo'ladi)
+    function shortCode(int $id, int $idx): string {
+        $c = $this->one('SELECT code FROM shorts WHERE user_id=? AND idx=?', [$id, $idx]);
+        if ($c) return $c['code'];
+        $al = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        for ($try = 0; $try < 5; $try++) {
+            $code = ''; for ($i = 0; $i < 7; $i++) $code .= $al[random_int(0, strlen($al) - 1)];
+            try { $this->q('INSERT INTO shorts(code,user_id,idx) VALUES(?,?,?)', [$code, $id, $idx]); return $code; }
+            catch (PDOException $e) { $c = $this->one('SELECT code FROM shorts WHERE user_id=? AND idx=?', [$id, $idx]); if ($c) return $c['code']; }
+        }
+        throw new RuntimeException('qisqa kod yaratilmadi');
+    }
+    function keyByCode(string $code) {
+        $r = $this->one('SELECT k.* FROM shorts s JOIN keys k ON k.user_id=s.user_id AND k.idx=s.idx WHERE s.code=?', [$code]);
+        return $r ? $this->realUrl((string)$r['sub_url']) : null;
+    }
+    private function realUrl(string $u): string { return method_exists($this->mz, 'pub') ? $this->mz->pub($u) : $u; }
     function keys(int $id): array {
         $rows = $this->q('SELECT * FROM keys WHERE user_id=? ORDER BY idx', [$id])->fetchAll();
-        if (method_exists($this->mz, 'pub')) foreach ($rows as &$r) $r['sub_url'] = $this->mz->pub((string)$r['sub_url']);
+        $base = $this->shortFn ? rtrim((string)($this->shortFn)(), '/') : '';
+        foreach ($rows as &$r) {
+            $r['real_url'] = $this->realUrl((string)$r['sub_url']);
+            $r['sub_url'] = $base !== '' ? $base . '/s/' . $this->shortCode($id, (int)$r['idx']) : $r['real_url'];
+        }
         unset($r);
         return $rows;
     }
