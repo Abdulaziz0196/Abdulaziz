@@ -114,7 +114,7 @@ const good = () => tg?.HapticFeedback?.notificationOccurred('success');
 async function api(r, body) {
   const res = await fetch('api.php?r=' + r + '&t=' + Date.now(), { method: 'POST', cache: 'no-store', headers: { 'x-init-data': INIT, 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
   const txt = await res.text(); let j = null; try { j = JSON.parse(txt); } catch {}
-  if (!res.ok || !j) throw Object.assign(new Error((j && j.error) || txt.replace(/<[^>]+>/g, ' ').trim().slice(0, 160) || 'xato'), { status: res.status }); return j;
+  if (!res.ok || !j) throw Object.assign(new Error((j && j.error) || txt.replace(/<[^>]+>/g, ' ').trim().slice(0, 160) || 'xato'), { status: res.status, detail: j && j.detail }); return j;
 }
 const price = (m, d) => S.price_table[m][d - 1];
 const full = (m, d) => m * S.prices.monthly[m] + (d - 1) * S.prices.extra_device * m;
@@ -170,7 +170,7 @@ function home() {
   h += `<div class="card"><div class="h">${T('globe', 5)} Davlatlar</div><div class="flags">${S.countries.map((c) => `<span>${esc(c)}</span>`).join('')}</div></div>`;
   return h;
 }
-function keysOpen() { hap(); if (!S.keys.length) { toast(S.trial_available ? 'Avval bepul sinovni oling' : 'Avval tarif tanlang'); return S.trial_available ? 0 : go('buy'); } $('#keys').scrollIntoView({ behavior: 'smooth' }); }
+function keysOpen() { hap(); if (!S.keys.length) { return go('buy'); } $('#keys').scrollIntoView({ behavior: 'smooth' }); }
 function buyView() {
   const { m, d } = buy, p = price(m, d), enough = S.balance_rub >= p, base = S.prices.monthly[1];
   const mc = Object.keys(S.prices.monthly).map((x) => { const save = base * x - price(x, 1);
@@ -274,8 +274,9 @@ async function load() {
 function fail(e) {
   { if (INIT && e.status !== 403) { app.innerHTML = `<div class="card" style="text-align:center;padding:24px 18px"><div class="h" style="justify-content:center">Server javob bermadi</div><p class="mut">Kod: ${esc(e.status)} · ${esc(e.message)}</p><button class="w" style="margin-top:14px" onclick="load()">${I('refresh')} Qayta urinish</button></div>`; return; } if (e.status === 403) { app.innerHTML = `<div class="card" style="text-align:center;padding:28px 18px">${T('lock', 6, 1)}<div class="h" style="justify-content:center;margin-top:12px">Hisobingiz bloklangan</div><p class="mut">Savol bo'lsa adminga murojaat qiling.</p></div>`; $('#nav').style.display = 'none'; return; } app.innerHTML = `<div class="card" style="text-align:center;padding:28px 18px"><img src="assets/logo.png" style="width:110px;border-radius:26px;margin-bottom:14px"><div class="h" style="justify-content:center">Telegram ichida oching</div><p class="mut">Botga /start yozing va «Ilovani ochish» ni bosing.</p></div>`; }
 }
-async function trial() { try { S = await api('trial', {}); toast(S.prices.trial_days + ' kun bepul yoqildi'); good(); render(); } catch (e) { toast(e.message === 'trial_device' ? 'Bu qurilmadan sinov allaqachon olingan' : 'Sinov allaqachon ishlatilgan'); } }
-async function doBuy() { try { S = await api('buy', { months: buy.m, devices: buy.d }); toast('Tayyor! Obuna faol'); good(); tab = 'home'; render(); } catch (e) { toast(e.status === 402 ? 'Balans yetmaydi' : 'Xato, qayta urining'); } }
+const srvErr = (e) => e.detail ? 'Server: ' + String(e.detail).slice(0, 110) : (e.message === 'server' ? 'VPN serveri javob bermadi. Pul qaytarildi, birozdan so\'ng urining' : 'Xato, qayta urining');
+async function trial() { try { S = await api('trial', {}); toast(S.prices.trial_days + ' kun bepul yoqildi'); good(); render(); } catch (e) { toast(e.message === 'trial_device' ? 'Bu qurilmadan sinov allaqachon olingan' : e.message === 'trial_used' ? 'Sinov allaqachon ishlatilgan' : srvErr(e)); } }
+async function doBuy() { try { S = await api('buy', { months: buy.m, devices: buy.d }); toast('Tayyor! Obuna faol'); good(); tab = 'home'; render(); } catch (e) { toast(e.status === 402 ? 'Balans yetmaydi' : srvErr(e)); } }
 async function promo() {
   const code = $('#pc').value.trim(); if (!code) return;
   try { const r = await api('promo', { code }); S = r; good(); toast(`Promokod: +${r.added} ₽`); render(); }

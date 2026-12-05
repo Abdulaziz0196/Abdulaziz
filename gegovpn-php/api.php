@@ -71,7 +71,7 @@ function api_main(): void {
         }
         json_out(404, ['error' => 'not_found']);
     } catch (InvalidArgumentException $e) { json_out(400, ['error' => 'bad']); }
-    catch (Throwable $e) { error_log('api ' . $r . ': ' . $e->getMessage()); json_out(500, ['error' => 'server']); }
+    catch (Throwable $e) { error_log('api ' . $r . ': ' . $e->getMessage()); json_out(500, ['error' => 'server', 'detail' => is_admin($tgu['id']) ? $e->getMessage() : null]); }
 }
 
 // Mijozning IP manzili (sinov uchun). Faqat serverning o'zi ko'rgan manzil — sarlavhalarga ishonilmaydi.
@@ -132,9 +132,9 @@ function api_admin(string $op, array $b, Core $c): void {
         case 'grant':
             $id = (int)($b['id'] ?? 0);
             if (!$c->user($id)) { json_out(404, ['error' => 'not_found']); return; }
-            try { $r = admin_grant($id, (int)($b['days'] ?? 0), (int)($b['devices'] ?? 1)); json_out(200, ['ok' => true, 'expire' => $r['expire'], 'keys' => count($r['keys'])]); }
+            try { $r = admin_grant($id, (int)($b['days'] ?? 0), (int)($b['devices'] ?? 1), (int)($b['minutes'] ?? 0)); json_out(200, ['ok' => true, 'expire' => $r['expire'], 'keys' => count($r['keys'])]); }
             catch (InvalidArgumentException $e) { json_out(400, ['error' => 'bad']); }
-            catch (Throwable $e) { error_log('grant: ' . $e->getMessage()); json_out(502, ['error' => 'server']); }
+            catch (Throwable $e) { error_log('grant: ' . $e->getMessage()); json_out(502, ['error' => 'server', 'detail' => $e->getMessage()]); }
             return;
         case 'prices':
             if ($b) {

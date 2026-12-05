@@ -37,6 +37,7 @@ t('admin kalit beradi: muddatga qo\'shiladi, limitsiz', function () {
     $c = mk($t, $mz); $c->ensureUser(1, 'a');
     $r = $c->grant(1, 30, 2); eq($r['expire'] - $t, 30 * DAY); eq(count($r['keys']), 2); eq($mz->limits['g1_2'], 0);
     $r = $c->grant(1, 10, 2); eq($r['expire'] - $t, 40 * DAY);
+    $c2 = null; $r = $c->grant(1, 0, 1, 5); eq($r['expire'] - $t, 40 * DAY + 300, 'daqiqa test');
     $thr = false; try { $c->grant(1, 0, 1); } catch (InvalidArgumentException $e) { $thr = true; } ok($thr);
 });
 t('narxlarni admin o\'zgartiradi; xato qiymat standartni buzmaydi', function () {

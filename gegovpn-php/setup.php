@@ -32,7 +32,14 @@ if (!empty($me['ok'])) {
     $info = tg('getWebhookInfo');
     if (!empty($info['result']['last_error_message'])) $rows[] = ['⚠️', 'Telegram xabari: ' . esc($info['result']['last_error_message']) . ' (yangi bo\'lsa — /start yozib, sahifani yangilang)'];
 }
-$rows[] = [cfg('marzban_url') ? '✅' : '⚠️', cfg('marzban_url') ? 'VPN serveri ulangan' : "VPN serveri (Marzban) hali ulanmagan — kalit berilmaydi, qolgan hammasi ishlaydi"];
+if (cfg('marzban_url')) {
+    $ch = curl_init(rtrim(cfg('marzban_url'), '/') . '/api/admin/token');
+    curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10, CURLOPT_CONNECTTIMEOUT => 6, CURLOPT_POSTFIELDS => http_build_query(['username' => cfg('marzban_user'), 'password' => cfg('marzban_pass')])]);
+    $mzr = curl_exec($ch); $mzc = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $mze = curl_error($ch); curl_close($ch);
+    if ($mzc === 200) $rows[] = ['✅', 'VPN serveri ulangan va parol to\'g\'ri'];
+    elseif ($mzc === 0) $rows[] = ['❌', 'VPN serveriga ulanib bo\'lmadi: ' . esc($mze) . ' — hosting 8000-portga chiqishni yopgan bo\'lishi mumkin. Hosting supportiga: «62.144.33.89:8000 ga chiquvchi ulanishni oching» deng'];
+    else $rows[] = ['❌', "VPN serveri javobi: HTTP $mzc (login/parol noto'g'ri?)"];
+} else $rows[] = ['⚠️', "VPN serveri (Marzban) hali ulanmagan — kalit berilmaydi, qolgan hammasi ishlaydi"];
 $all = !array_filter($rows, function ($r) { return $r[0] === '❌'; });
 ?><!DOCTYPE html><meta name="viewport" content="width=device-width,initial-scale=1"><title>GegoVPN o'rnatish</title>
 <body style="font:16px/1.5 system-ui;background:#07050E;color:#eee;padding:20px;max-width:640px;margin:auto">

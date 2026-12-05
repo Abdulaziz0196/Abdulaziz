@@ -200,9 +200,11 @@ final class Bot {
                 $this->c->setRate((float)$arg); $this->send("Kurs: 1 ₽ = $arg so'm"); return;
             case 'grant':   // /grant <id> <kun> [qurilma] — mijozga kalit/obuna berish (limitsiz)
                 if (!is_admin($id)) break;
-                $a = preg_split('/\s+/', $arg); $to = (int)($a[0] ?? 0); $days = (int)($a[1] ?? 0); $dv = max(1, (int)($a[2] ?? 1));
-                if (!$to || $days < 1 || !$this->c->user($to)) { $this->send('Foydalanish: /grant <user_id> <kun> [qurilma soni]'); return; }
-                try { $r = admin_grant($to, $days, $dv); $this->send("✅ Berildi: $days kun, $dv qurilma. Mijozga kalitlar yuborildi."); }
+                $a = preg_split('/\s+/', $arg); $to = (int)($a[0] ?? 0); $dv = max(1, (int)($a[2] ?? 1));
+                $dur = strtolower($a[1] ?? ''); $days = 0; $min = 0;
+                if (preg_match('/^(\d+)(m|h|d)?$/', $dur, $mm)) { $n = (int)$mm[1]; $u = $mm[2] ?? 'd'; if ($u === 'd') $days = $n; else $min = $u === 'h' ? $n * 60 : $n; }
+                if (!$to || ($days < 1 && $min < 1) || !$this->c->user($to)) { $this->send('Foydalanish: /grant <user_id> <muddat> [qurilma]  — muddat: 30m (daqiqa), 2h (soat), 7d yoki 7 (kun)'); return; }
+                try { $r = admin_grant($to, $days, $dv, $min); $this->send('✅ Berildi: ' . ($min ? dur_lbl($min) : "$days kun") . ", $dv qurilma. Mijozga kalitlar yuborildi."); }
                 catch (Throwable $e) { error_log('grant: ' . $e->getMessage()); $this->send('❌ Xato: ' . esc($e->getMessage())); }
                 return;
             case 'price':   // /price — ko'rish; /price m1 99 — o'zgartirish (m1 m2 m3 extra referral trial_days trial_mb)
@@ -461,12 +463,13 @@ function admin_message(int $userId, string $text): bool {
     return true;
 }
 
+function dur_lbl(int $m): string { return $m >= 1440 && $m % 1440 === 0 ? ($m / 1440) . ' kun' : ($m >= 60 && $m % 60 === 0 ? ($m / 60) . ' soat' : $m . ' daqiqa'); }
 // Admin: mijozga kalit/obuna berish (limitsiz) va unga kalitlarni yuborish
-function admin_grant(int $userId, int $days, int $devices = 1): array {
-    $c = core(); $r = $c->grant($userId, $days, $devices);
+function admin_grant(int $userId, int $days, int $devices = 1, int $minutes = 0): array {
+    $c = core(); $r = $c->grant($userId, $days, $devices, $minutes);
     $lang = user_lang($c->user($userId));
     $keys = implode("\n\n", array_map(function ($k) use ($lang) { return '📱 <b>' . L::t($lang, 'dev') . " {$k['idx']}</b>\n<code>" . esc($k['sub_url']) . '</code>'; }, $r['keys']));
     tg('sendMessage', ['chat_id' => $userId, 'parse_mode' => 'HTML', 'reply_markup' => kb()->url(L::t($lang, 'b_dl'), cfg('site_url'))->row()->btn(L::t($lang, 'b_guide'), 'guide')->get(),
-        'text' => "🎁 <b>GegoVPN</b>\n\n$keys\n\n" . L::t($lang, 'keys_foot', dmy($r['expire']), max(0, (int)ceil(($r['expire'] - $c->now()) / DAY)))]);
+        'text' => "🎁 <b>GegoVPN</b>\n\n$keys\n\n" . ($minutes > 0 ? '⏳ ' . dur_lbl($minutes) . "\n\n<i>GegoVPN ilovasida «Kalitni qo'yish» ni bosing.</i>" : L::t($lang, 'keys_foot', dmy($r['expire']), max(0, (int)ceil(($r['expire'] - $c->now()) / DAY))))]);
     return $r;
 }

@@ -182,13 +182,15 @@ final class Core {
         return ['ok' => true, 'keys' => $this->keys($id), 'sub' => $this->sub($id)];
     }
     // Admin: istalgan mijozga kalit/obuna berish (limitsiz). Mavjud muddatga qo'shiladi.
-    function grant(int $id, int $days, int $devices = 1): array {
+    // $days — kun; $minutes > 0 bo'lsa — daqiqa (test uchun: 5 daqiqa, 1 soat va h.k.)
+    function grant(int $id, int $days, int $devices = 1, int $minutes = 0): array {
         if (!$this->user($id)) throw new RuntimeException('Foydalanuvchi topilmadi');
-        if ($days < 1 || $days > 3650 || $devices < 1 || $devices > Price::MAX_DEVICES) throw new InvalidArgumentException('bad');
+        $sec = $minutes > 0 ? $minutes * 60 : $days * DAY;
+        if ($sec < 60 || $sec > 3650 * DAY || $devices < 1 || $devices > Price::MAX_DEVICES) throw new InvalidArgumentException('bad');
         $s = $this->sub($id); $t = $this->now();
-        $expire = (($s && $s['expire'] > $t) ? (int)$s['expire'] : $t) + $days * DAY;
+        $expire = (($s && $s['expire'] > $t) ? (int)$s['expire'] : $t) + $sec;
         $this->provision($id, $expire, $devices, 0);
-        $this->q('INSERT INTO ledger(user_id,delta,reason,ts) VALUES(?,?,?,?)', [$id, 0, "grant {$days}d x{$devices}", $t]);
+        $this->q('INSERT INTO ledger(user_id,delta,reason,ts) VALUES(?,?,?,?)', [$id, 0, $minutes > 0 ? "grant {$minutes}min x{$devices}" : "grant {$days}d x{$devices}", $t]);
         return ['expire' => $expire, 'devices' => $devices, 'keys' => $this->keys($id)];
     }
     function purchase(int $id, int $months, int $devices): array {
