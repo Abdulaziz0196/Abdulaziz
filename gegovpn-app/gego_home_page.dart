@@ -14,6 +14,7 @@ import 'package:hiddify/features/connection/model/connection_status.dart';
 import 'package:hiddify/features/home/widget/gego_home_view.dart';
 import 'package:hiddify/features/home/widget/gego_sheets.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
+import 'package:hiddify/features/profile/data/profile_data_providers.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/notifier/profile_notifier.dart';
@@ -145,7 +146,7 @@ class HomePage extends HookConsumerWidget {
       ping: ping,
       ip: ip,
       countryCode: cc,
-      onKey: () => _addKey(context, ref, s),
+      onKey: () => _addKey(context, ref, s, ask: profile != null),
       onBuy: () => UriUtils.tryLaunch(Uri.parse(_botUrl)),
       onSettings: () => context.goNamed('settings'),
       onLogoTap: onLogoTap,
@@ -179,19 +180,47 @@ class HomePage extends HookConsumerWidget {
     await notifier.toggleConnection();
   }
 
-  /// Avval buferdagi matnni oladi; u kalitga o'xshamasa, yozish oynasini ochadi.
-  Future<void> _addKey(BuildContext context, WidgetRef ref, GegoTexts s) async {
+  /// Avval buferdagi matnni oladi; u kalitga o'xshamasa (yoki [ask] bo'lsa), yozish oynasini ochadi.
+  /// Yangi kalit muvaffaqiyatli qo'shilgach, eski kalitlar o'chiriladi (bitta joyda faqat bitta kalit).
+  Future<void> _addKey(BuildContext context, WidgetRef ref, GegoTexts s, {bool ask = false}) async {
     final clip = (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim() ?? '';
-    String? input = _looksLikeKey(clip) ? clip : null;
+    String? input = (!ask && _looksLikeKey(clip)) ? clip : null;
     if (input == null) {
       if (!context.mounted) return;
       input = await _askKey(context, s, clip);
     }
     if (input == null || input.trim().isEmpty) return;
     input = input.trim();
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (input == _clearCmd) {
+      await _clearProfiles(ref, all: true);
+      messenger?.showSnackBar(SnackBar(content: Text(s.cleared)));
+      return;
+    }
+    // Sinov: ulanish (ayniqsa buzilgan) obunani yuklashga xalaqit bermasligi uchun avval uziladi
+    await ref.read(connectionNotifierProvider.notifier).abortConnection();
     final low = input.toLowerCase();
     if (low == 'admin1' || low == 'admin2' || low == 'admin3') return _addTest(ref, low);
     await ref.read(addProfileNotifierProvider.notifier).addClipboard(input);
+    if (ref.read(addProfileNotifierProvider).hasError) return;
+    await _clearProfiles(ref, all: false);
+  }
+
+  static const _clearCmd = '__gego_clear__';
+
+  /// Profillarni o'chiradi. [all] false bo'lsa faqat faol bo'lmaganlari (ya'ni eskilari) o'chadi.
+  static Future<void> _clearProfiles(WidgetRef ref, {required bool all}) async {
+    try {
+      await ref.read(connectionNotifierProvider.notifier).abortConnection();
+      final repo = ref.read(profileRepositoryProvider).requireValue;
+      final list = await repo.watchAll().first.then((e) => e.getOrElse((_) => <ProfileEntity>[]));
+      final victims = all ? list : list.where((p) => !p.active).toList();
+      // faol profil oxirida o'chiriladi (boshqasi faol bo'lib qolmasligi uchun)
+      final ordered = [...victims.where((p) => !p.active), ...victims.where((p) => p.active)];
+      for (final p in ordered) {
+        await repo.deleteById(p.id, p.active).run();
+      }
+    } catch (_) {}
   }
 
   /// Yashirin konsol: `admin1` - bepul test serverlar (WARP + Psiphon davlatlari).
@@ -226,7 +255,7 @@ class HomePage extends HookConsumerWidget {
           decoration: const InputDecoration(
             prefixText: '> ',
             prefixStyle: mono,
-            hintText: 'admin1 · admin2 · admin3',
+            hintText: 'admin1 · admin2 · admin3 · clear',
             hintStyle: TextStyle(color: Color(0x5534D399), fontFamily: 'monospace'),
           ),
         ),
@@ -239,7 +268,10 @@ class HomePage extends HookConsumerWidget {
     final v = cmd?.trim().toLowerCase() ?? '';
     if (v.isEmpty || !context.mounted) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
-    if (v == 'admin1' || v == 'admin2' || v == 'admin3') {
+    if (v == 'clear' || v == 'tozala') {
+      await _clearProfiles(ref, all: true);
+      messenger?.showSnackBar(SnackBar(content: Text(s.cleared)));
+    } else if (v == 'admin1' || v == 'admin2' || v == 'admin3') {
       await _addTest(ref, v);
       messenger?.showSnackBar(SnackBar(content: Text('✅ $v')));
     } else {
@@ -281,6 +313,7 @@ class HomePage extends HookConsumerWidget {
           ),
         ),
         actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, _clearCmd), child: Text(s.clearKeys, style: const TextStyle(color: Color(0xFFF87171)))),
           TextButton(onPressed: () => Navigator.pop(ctx), child: Text(s.cancel)),
           FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: Text(s.ok)),
         ],

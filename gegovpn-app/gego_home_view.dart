@@ -58,6 +58,8 @@ class GegoTexts {
   String get again => _t('again');
   String get testing => _t('testing');
   String get ms => _t('ms');
+  String get clearKeys => _t('clearKeys');
+  String get cleared => _t('cleared');
   String get yourIp => _t('yourIp');
   String get hidden => _t('hidden');
   String get speedHint => _t('speedHint');

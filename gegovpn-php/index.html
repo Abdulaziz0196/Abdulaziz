@@ -125,7 +125,11 @@ function saleBox() { const s = S.sale, b = S.topup_bonus; let h = '';
   return h; }
 const date = (ts) => new Date(ts * 1000).toLocaleDateString('ru-RU');
 const daysLeft = (ts) => Math.max(0, Math.ceil((ts * 1000 - Date.now()) / 864e5));
-const copy = (t) => { navigator.clipboard?.writeText(t); toast('Nusxalandi'); good(); };
+const copy = (t) => { t = String(t); let ok = false;
+  try { const a = document.createElement('textarea'); a.value = t; a.setAttribute('readonly', ''); a.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px'; document.body.appendChild(a); a.focus(); a.select(); a.setSelectionRange(0, t.length); ok = document.execCommand('copy'); a.remove(); } catch {}
+  if (!ok && navigator.clipboard) navigator.clipboard.writeText(t).then(() => {}, () => {});
+  toast('Nusxalandi'); good(); };
+const openApp = (u) => { hap(); location.href = 'gegovpn://import/' + u; };
 const open_ = (u) => (/^https:\/\/t\.me\//.test(u) ? tg?.openTelegramLink(u) : tg?.openLink ? tg.openLink(u) : window.open(u));
 const support = () => (S.support ? 'https://t.me/' + S.support.replace('@', '') : '');
 
@@ -163,7 +167,7 @@ function home() {
     <button onclick="$('#guide').scrollIntoView({behavior:'smooth'})">${T('book', 7, 1)}Qo'llanma</button>
     <button onclick="go('ref')">${T('users', 8, 1)}Do'stlar</button>
     <button onclick="go('sup')">${T('chat', 6, 1)}Adminga yozish</button></div>`;
-  if (S.keys.length) h += `<div class="card" id="keys"><div class="h">${T('key', 1)} Kalitlaringiz</div>` + S.keys.map((k) => `<div class="mut">Qurilma ${k.idx}</div><div class="key">${esc(k.url)}</div><button class="sec w" onclick="copy(${js(k.url)})">${I('copy')} Nusxalash</button>`).join('<div style="height:16px"></div>') + `</div>`;
+  if (S.keys.length) h += `<div class="card" id="keys"><div class="h">${T('key', 1)} Kalitlaringiz</div>` + S.keys.map((k) => `<div class="mut">Qurilma ${k.idx}</div><div class="key" onclick="copy(${js(k.url)})">${esc(k.url)}</div><div class="row2" style="display:flex;gap:8px"><button class="sec w" onclick="copy(${js(k.url)})">${I('copy')} Nusxalash</button><button class="w" onclick="openApp(${js(k.url)})">${I('download')} Ilovada ochish</button></div>`).join('<div style="height:16px"></div>') + `</div>`;
   h += `<div class="card" id="guide"><div class="h">${T('book', 7)} Qanday ulanadi?</div><div class="steps">
     <div>GegoVPN ilovasini yuklab oling</div><div>Kalitni nusxalang</div><div>Ilovada «Kalitni qo'yish» ni bosing</div><div>Katta tugmani bosing — tayyor</div></div>
     <button class="w" style="margin-top:16px" onclick="open_(S.site)">${I('download')} Ilovani yuklab olish</button></div>`;
