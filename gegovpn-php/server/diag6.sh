@@ -7,13 +7,15 @@ U=$(get SUDO_USERNAME); P=$(get SUDO_PASSWORD); API=http://127.0.0.1:8000
 T=$(curl -s --max-time 8 -d "username=$U&password=$P" $API/api/admin/token | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')
 [ -n "$T" ] || { echo "token yo'q"; exit 1; }
 AUTH="Authorization: Bearer $T"
-curl -s -X DELETE -H "$AUTH" $API/api/user/d6 >/dev/null
+curl -s -X DELETE -H "$AUTH" $API/api/user/dtest6 >/dev/null
 RES=$(curl -s -H "$AUTH" -H 'Content-Type: application/json' \
- -d '{"username":"d6","status":"active","data_limit":0,"proxies":{"vless":{"flow":"xtls-rprx-vision"}},"inbounds":{"vless":["VLESS TCP REALITY"]}}' $API/api/user)
+ -d '{"username":"dtest6","status":"active","data_limit":0,"proxies":{"vless":{"flow":"xtls-rprx-vision"}},"inbounds":{"vless":["VLESS TCP REALITY"]}}' $API/api/user)
+echo "user: ${RES:0:160}"
 SUB=$(echo "$RES" | sed -n 's/.*"subscription_url":"\([^"]*\)".*/\1/p')
 SUBURL=$(echo "$SUB" | sed -E "s#^https?://[^/]+#$API#")
 sleep 4
 BODY=$(curl -s --max-time 10 -A curl "$SUBURL")
+[ -n "$BODY" ] || { echo "sub bo'sh: $SUBURL"; exit 1; }
 python3 - "$BODY" <<'PY' > /tmp/gego_link6.env
 import sys, base64, urllib.parse as u
 b = sys.argv[1].strip()
@@ -42,7 +44,7 @@ JSON
   echo "fingerprint=$FP -> '${R:-YOQ}'"
   if [ -n "$R" ] && [ -z "$GOOD" ]; then GOOD=$FP; fi
 done
-curl -s -X DELETE -H "$AUTH" $API/api/user/d6 >/dev/null
+curl -s -X DELETE -H "$AUTH" $API/api/user/dtest6 >/dev/null
 echo
 if [ -n "$GOOD" ]; then
   echo "✅ Ishlaydigan fingerprint: $GOOD — Marzban'ga o'rnatilmoqda"
