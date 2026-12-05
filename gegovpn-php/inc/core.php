@@ -146,7 +146,13 @@ final class Core {
     }
     function setState(int $id, $state): void { $this->q('UPDATE users SET state=? WHERE id=?', [$state, $id]); }
     function sub(int $id) { return $this->one('SELECT * FROM subs WHERE user_id=?', [$id]); }
-    function keys(int $id): array { return $this->q('SELECT * FROM keys WHERE user_id=? ORDER BY idx', [$id])->fetchAll(); }
+    // Obuna havolasi: hosting/telefon 8000-portga chiqa olmasligi mumkin — Marzban manzili (80-port) orqali beramiz
+    function keys(int $id): array {
+        $rows = $this->q('SELECT * FROM keys WHERE user_id=? ORDER BY idx', [$id])->fetchAll();
+        if (method_exists($this->mz, 'pub')) foreach ($rows as &$r) $r['sub_url'] = $this->mz->pub((string)$r['sub_url']);
+        unset($r);
+        return $rows;
+    }
     function isActive(int $id): bool { $s = $this->sub($id); return $s && $s['expire'] > $this->now(); }
     private function ledger(int $id, int $delta, string $reason): void {
         $this->q('UPDATE users SET balance=balance+? WHERE id=?', [$delta, $id]);
@@ -433,6 +439,10 @@ final class Marzban {
         }
         if ($code < 200 || $code >= 300) throw new RuntimeException("Marzban upsert $username: $code $res");
         $u = json_decode($res, true)['subscription_url'] ?? '';
+        return $this->pub($u);
+    }
+    function pub(string $u): string {
+        if (preg_match('#^https?://[^/]+(/sub/.*)$#', $u, $m)) return $this->url . $m[1];
         return preg_match('#^https?:#', $u) ? $u : $this->url . $u;
     }
     function remove(string $username): void {

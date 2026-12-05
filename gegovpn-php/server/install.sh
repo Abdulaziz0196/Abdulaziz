@@ -49,7 +49,7 @@ SUDO_USERNAME=$ADMIN
 SUDO_PASSWORD=$PASS
 SQLALCHEMY_DATABASE_URL=sqlite:////var/lib/marzban/db.sqlite3
 XRAY_JSON=/var/lib/marzban/xray_config.json
-XRAY_SUBSCRIPTION_URL_PREFIX=http://$IP:8000
+XRAY_SUBSCRIPTION_URL_PREFIX=http://$IP
 ENV
 chmod 600 "$DIR/.env"
 if [ ! -f "$DATA/xray_config.json" ]; then
