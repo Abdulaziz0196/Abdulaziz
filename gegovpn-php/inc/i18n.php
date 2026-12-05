@@ -176,6 +176,43 @@ final class L {
         'pick_cur' => ['uz' => "💱 Valyutani tanlang\n<i>Balans rublda saqlanadi, narxlar ≈ shu valyutada ko'rsatiladi.</i>", 'ru' => "💱 Выберите валюту\n<i>Баланс хранится в рублях, цены показываются ≈ в выбранной валюте.</i>", 'en' => "💱 Choose a currency\n<i>Your balance is kept in rubles; prices are shown ≈ in this currency.</i>", 'kk' => "💱 Валютаны таңдаңыз\n<i>Баланс рубльмен сақталады, бағалар ≈ осы валютада көрсетіледі.</i>", 'ky' => "💱 Валютаны тандаңыз\n<i>Баланс рубль менен сакталат, баалар ≈ ушул валютада көрсөтүлөт.</i>", 'tg' => "💱 Асъорро интихоб кунед\n<i>Баланс бо рубл нигоҳ дошта мешавад, нархҳо ≈ бо ин асъор нишон дода мешаванд.</i>", 'tk' => "💱 Walýutany saýlaň\n<i>Balans rubl bilen saklanýar, bahalar ≈ saýlanan walýutada görkezilýär.</i>", 'az' => "💱 Valyutanı seçin\n<i>Balans rublla saxlanılır, qiymətlər ≈ bu valyutada göstərilir.</i>", 'hy' => "💱 Ընտրեք արժույթը\n<i>Հաշիվը պահվում է ռուբլով, գները ցուցադրվում են ≈ ընտրված արժույթով։</i>", 'uk' => "💱 Оберіть валюту\n<i>Баланс зберігається в рублях, ціни показуються ≈ у вибраній валюті.</i>"],
         'saved' => ['uz' => '✅ Saqlandi', 'ru' => '✅ Сохранено', 'en' => '✅ Saved', 'kk' => '✅ Сақталды', 'ky' => '✅ Сакталды', 'tg' => '✅ Нигоҳ дошта шуд', 'tk' => '✅ Ýatda saklandy', 'az' => '✅ Yadda saxlanıldı', 'hy' => '✅ Պահպանվեց', 'uk' => '✅ Збережено'],
         ];
+
+        // ---- tushunarli, qisqa va bayroqli menyu matnlari (yuqoridagilarning ustidan yoziladi)
+        $over = [
+            'rk_menu' => ['uz' => '🏠 Bosh sahifa', 'ru' => '🏠 Главная'],
+            'rk_plans' => ['uz' => '💎 Obuna olish', 'ru' => '💎 Купить подписку', 'en' => '💎 Subscribe'],
+            'rk_keys' => ['uz' => '🔑 Mening kalitim', 'ru' => '🔑 Мой ключ', 'en' => '🔑 My key'],
+            'rk_bal' => ['uz' => '💳 Hisobim', 'ru' => '💳 Мой счёт', 'en' => '💳 My balance'],
+            'rk_set' => ['uz' => '🌐 Til va valyuta', 'ru' => '🌐 Язык и валюта', 'en' => '🌐 Language & currency'],
+            'rk_help' => ['uz' => '💬 Yordam', 'ru' => '💬 Помощь'],
+            'b_trial' => ['uz' => "🎁 Bepul sinab ko'rish", 'ru' => '🎁 Попробовать бесплатно', 'en' => '🎁 Try for free'],
+            'b_plans' => ['uz' => '💎 Obuna sotib olish', 'ru' => '💎 Купить подписку', 'en' => '💎 Buy subscription'],
+            'b_keys' => ['uz' => '🔑 Mening kalitim', 'ru' => '🔑 Мой ключ', 'en' => '🔑 My key'],
+            'b_bal' => ['uz' => '💳 Hisobim', 'ru' => '💳 Мой счёт', 'en' => '💳 My balance'],
+            'b_guide' => ['uz' => "📖 Qanday ulanaman?", 'ru' => '📖 Как подключиться?', 'en' => '📖 How to connect?'],
+            'b_ref' => ['uz' => "🤝 Do'st taklif qil: +%s", 'ru' => '🤝 Пригласи друга: +%s', 'en' => '🤝 Invite a friend: +%s'],
+            'b_promo' => ['uz' => '🎟 Promokod', 'ru' => '🎟 Промокод'],
+            'b_countries' => ['uz' => '🌍 Davlatlar', 'ru' => '🌍 Страны'],
+            'b_help' => ['uz' => '💬 Adminga yozish', 'ru' => '💬 Написать админу'],
+            'b_topup' => ['uz' => "➕ Hisobni to'ldirish", 'ru' => '➕ Пополнить счёт', 'en' => '➕ Top up'],
+            'b_topup2' => ['uz' => "➕ Hisobni to'ldirish", 'ru' => '➕ Пополнить счёт', 'en' => '➕ Top up'],
+            'b_other' => ['uz' => "✏️ Boshqa summa", 'ru' => '✏️ Другая сумма', 'en' => '✏️ Other amount', 'kk' => '✏️ Басқа сома', 'ky' => '✏️ Башка сумма', 'tg' => '✏️ Маблағи дигар', 'tk' => '✏️ Başga mukdar', 'az' => '✏️ Başqa məbləğ', 'hy' => '✏️ Այլ գումար', 'uk' => '✏️ Інша сума'],
+            'pay_h' => ['uz' => "💳 <b>Qanday to'laysiz?</b>\n\nIstalgan usulda, <b>o'zingiz xohlagan summani</b> to'lashingiz mumkin 👇", 'ru' => "💳 <b>Как оплатите?</b>\n\nМожно оплатить любым способом и <b>на любую сумму</b> 👇", 'en' => "💳 <b>How would you like to pay?</b>\n\nAny method, <b>any amount you like</b> 👇"],
+            'pm_stars' => ['uz' => '⭐ Telegram Stars — eng oson', 'ru' => '⭐ Telegram Stars — проще всего', 'en' => '⭐ Telegram Stars — easiest'],
+            'pm_humo' => ['uz' => "🇺🇿 Humo — avtomatik (darhol)", 'ru' => '🇺🇿 Humo — автоматически (сразу)', 'en' => '🇺🇿 Humo — automatic (instant)'],
+            'pm_uz' => ['uz' => "🇺🇿 O'zbek kartasi — chek bilan", 'ru' => '🇺🇿 Карта Узбекистана — по чеку', 'en' => '🇺🇿 Uzbek card — with receipt'],
+            'pm_ru' => ['uz' => '🇷🇺 Rossiya kartasi (₽) — chek bilan', 'ru' => '🇷🇺 Карта РФ (₽) — по чеку', 'en' => '🇷🇺 Russian card (₽) — with receipt'],
+            'amt_h' => ['uz' => "💰 <b>Qancha to'ldirasiz?</b>\n\nTayyor summalardan tanlang yoki <b>«Boshqa summa»</b> ni bosib, o'zingiz yozing.", 'ru' => "💰 <b>На сколько пополнить?</b>\n\nВыберите сумму или нажмите <b>«Другая сумма»</b> и впишите свою.", 'en' => "💰 <b>How much to add?</b>\n\nPick an amount or tap <b>“Other amount”</b> and type your own."],
+            'ask_amt' => ['uz' => "✏️ <b>Summani yozing</b>\n\nFaqat raqam, masalan: <code>%s</code>\nEng kami: <b>%s</b>, eng ko'pi: <b>%s</b>", 'ru' => "✏️ <b>Введите сумму</b>\n\nТолько число, например: <code>%s</code>\nМинимум: <b>%s</b>, максимум: <b>%s</b>", 'en' => "✏️ <b>Type the amount</b>\n\nNumber only, e.g. <code>%s</code>\nMinimum: <b>%s</b>, maximum: <b>%s</b>"],
+            'bad_amt' => ['uz' => "❌ Summa noto'g'ri. Faqat raqam yozing (%s dan %s gacha).", 'ru' => '❌ Неверная сумма. Введите число (от %s до %s).', 'en' => '❌ Invalid amount. Enter a number (from %s to %s).'],
+            'set' => ['uz' => "⚙️ <b>Til va valyuta</b>\n\n🌐 Til: <b>%s</b>\n💱 Valyuta: <b>%s</b>\n\n<i>Valyuta faqat narxlar qanday ko'rinishini o'zgartiradi. Hisobingiz rublda yuritiladi.</i>", 'ru' => "⚙️ <b>Язык и валюта</b>\n\n🌐 Язык: <b>%s</b>\n💱 Валюта: <b>%s</b>\n\n<i>Валюта меняет только отображение цен. Счёт ведётся в рублях.</i>", 'en' => "⚙️ <b>Language & currency</b>\n\n🌐 Language: <b>%s</b>\n💱 Currency: <b>%s</b>\n\n<i>Currency only changes how prices are shown. Your balance is kept in rubles.</i>"],
+            'b_lang' => ['uz' => "🌐 Tilni o'zgartirish", 'ru' => '🌐 Сменить язык'],
+            'b_cur' => ['uz' => "💱 Valyutani o'zgartirish", 'ru' => '💱 Сменить валюту'],
+            'plans' => ['uz' => "💎 <b>Obuna tanlang</b>\n\n%s<blockquote>✅ Cheksiz trafik, tezlik cheklanmaydi\n✅ Hamma davlatlar — bitta kalitda\n✅ Reklamasiz va loglarsiz</blockquote>\nNarx 1 ta telefon uchun. Yana bir qurilma qo'shsangiz: <b>+%s/oy</b>.", 'ru' => "💎 <b>Выберите подписку</b>\n\n%s<blockquote>✅ Безлимитный трафик, скорость не режется\n✅ Все страны — в одном ключе\n✅ Без рекламы и логов</blockquote>\nЦена за 1 телефон. Ещё одно устройство: <b>+%s/мес.</b>"],
+            'devq' => ['uz' => "📱 <b>%d oy</b>\n\nNechta qurilmada ishlatasiz? (telefon, planshet, kompyuter)", 'ru' => "📱 <b>%d мес.</b>\n\nНа скольких устройствах будете использовать? (телефон, планшет, компьютер)"],
+            'keys_foot' => ['uz' => "⏳ <b>%s</b> gacha ishlaydi (%d kun qoldi)\n\n👉 Kalitni bosing — nusxalanadi. Keyin GegoVPN ilovasida <b>«Kalitni qo'yish»</b> tugmasini bosing.", 'ru' => "⏳ Работает до <b>%s</b> (осталось %d дн.)\n\n👉 Нажмите на ключ — он скопируется. Затем в приложении GegoVPN нажмите <b>«Вставить ключ»</b>."],
+        ];
+        foreach ($over as $k => $v) $T[$k] = array_merge($T[$k] ?? [], $v);
         return $T;
     }
 }

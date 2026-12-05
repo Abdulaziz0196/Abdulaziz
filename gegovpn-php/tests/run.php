@@ -56,7 +56,7 @@ t('Stars: balansga tushadi, ikki marta hisoblanmaydi, kurs', function () {
 t('valyuta kurslari va til', function () {
     $c = mk(); eq($c->rateOf('RUB'), 1.0); eq($c->rateOf('UZS'), 150.0); $c->setRateOf('KZT', 6); eq($c->rateOf('KZT'), 6.0);
     eq(L::money(9900, 'UZS', 150), '14 850 so\'m'); eq(L::money(9900, 'KZT', 6), '594 ₸'); eq(L::money(9900), '99 ₽');
-    eq(L::t('ru', 'rk_menu'), '🏠 Меню'); eq(L::t('tg', 'b_admin'), '🛠 Админ-панель', 'tg → ru zanjiri'); eq(L::t('xx', 'rk_menu'), '🏠 Menyu');
+    eq(L::t('ru', 'rk_menu'), '🏠 Главная'); eq(L::t('tg', 'b_admin'), '🛠 Админ-панель', 'tg → ru zanjiri'); eq(L::t('xx', 'rk_menu'), '🏠 Bosh sahifa');
     foreach (array_keys(L::table()) as $k) { ok(isset(L::table()[$k]['uz']) || isset(L::table()[$k]['en']), "$k: uz/en yo'q"); }
     // har bir sprintf shabloni uz/ru/en da bir xil o'rinbosarlar soniga ega
     foreach (L::table() as $k => $v) { $n = null; foreach ($v as $l => $tx) { $c2 = preg_match_all('/%(?!%)[sd]/', $tx); if ($n === null) $n = $c2; eq($c2, $n, "$k/$l o'rinbosarlar soni"); } }
@@ -194,7 +194,10 @@ t("bot: til, valyuta, pastki menyu, Stars, admin /grant", function () {
     $last = function () use (&$calls) { for ($i = count($calls) - 1; $i >= 0; $i--) { $p = $calls[$i][1]; if (isset($p['text']) || isset($p['caption'])) return $p['text'] ?? $p['caption']; } return ''; };
     $bot->handle($msg(21, '/start', 'ru')); eq($c->user(21)['lang'], 'ru', 'Telegram tilidan');
     ok(strpos(json_encode(array_column($calls, 1), JSON_UNESCAPED_UNICODE), 'Привет') !== false, 'ruscha salom'); ok(strpos(json_encode(array_column($calls, 1), JSON_UNESCAPED_UNICODE), '"keyboard"') !== false, 'pastki menyu');
-    $bot->handle($msg(21, '💎 Тарифы')); ok(strpos($last(), 'Выберите тариф') !== false, 'pastki tugma rus tilida');
+    $bot->handle($msg(21, '💎 Купить подписку')); ok(strpos($last(), 'Выберите подписку') !== false, 'pastki tugma rus tilida');
+    $bot->handle($cb(21, 'to:stars')); eq($c->user(21)['state'], 'amt:stars'); $bot->handle($msg(21, 'abc')); ok(strpos($last(), '10') !== false, 'noto\'g\'ri summa');
+    $n0 = count($calls); $bot->handle($msg(21, '77')); $inv = null; foreach (array_slice($calls, $n0) as $cl) if ($cl[0] === 'sendInvoice') $inv = $cl[1];
+    ok($inv && $inv['prices'][0]['amount'] === 77 && $inv['payload'] === 'stars:21:77', 'ixtiyoriy Stars summa'); eq($c->user(21)['state'], null);
     $bot->handle($cb(21, 'lng:tg')); eq($c->user(21)['lang'], 'tg'); ok(strpos($last(), 'Салом') !== false, 'tojikcha');
     $bot->handle($cb(21, 'lng:zz')); eq($c->user(21)['lang'], 'tg', 'noto\'g\'ri til rad');
     $bot->handle($cb(21, 'cur:KZT')); eq($c->user(21)['cur'], 'KZT');

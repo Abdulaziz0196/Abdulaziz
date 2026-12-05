@@ -152,6 +152,12 @@ final class Bot {
             if (in_array($text, L::all($k), true)) { $this->c->setState((int)$u['id'], null); $cb === 'menu' ? $this->sendHome($u) : $this->callback($cb, $u); return; }
         }
         if ($u['state'] === 'promo') { $this->c->setState((int)$u['id'], null); $this->redeem($text); return; }
+        if (preg_match('/^amt:(humo|uz|ru|stars)$/', (string)$u['state'], $am)) {
+            $n = (int)preg_replace('/\D+/', '', explode(',', str_replace(['.', ' '], ['', ''], $text))[0]);
+            [$lo, $hi] = self::amtRange($am[1]);
+            if ($n < $lo || $n > $hi) { $this->send($this->t('bad_amt', $lo, $hi)); return; }
+            $this->c->setState((int)$u['id'], null); $this->setUser($u); $this->payAmount($am[1], $n, $u); return;
+        }
         if ($u['state'] === 'support') { $this->c->setState((int)$u['id'], null); $this->toAdmins($u, $text); return; }
         if (is_admin($u['id']) && preg_match('/^reply:(\d+)$/', (string)$u['state'], $rm)) {
             $this->c->setState((int)$u['id'], null);
@@ -339,29 +345,17 @@ final class Bot {
                 $lbl = $m[1] === 'ru' ? "$a ₽" : ($m[1] === 'stars' ? "$a ⭐ → " . $this->m((int)floor($a * $c->starsRub() * 100)) : uzs($a));
                 $k->btn($lbl, "ta:{$m[1]}:$a"); if ($i % 2) $k->row();
             }
-            $this->show($this->t('amt_h'), $k->row()->btn($this->t('b_back'), 'top')->get());
+            $this->show($this->t('amt_h'), $k->row()->btn($this->t('b_other'), "to:{$m[1]}")->row()->btn($this->t('b_back'), 'top')->get());
             return;
         }
-        if (preg_match('/^ta:(humo|uz|ru|stars):(\d+)$/', $d, $m)) {
-            $meth = $m[1]; $amount = (int)$m[2];
-            if (!in_array($amount, [50, 100, 200, 250, 300, 500, 20000, 30000, 50000, 100000], true)) return;
-            if ($meth === 'stars') {
-                if ($amount > 500) return;
-                $this->answer();
-                tg('sendInvoice', ['chat_id' => $this->chat, 'title' => $this->t('stars_t'), 'description' => $this->t('stars_d', $amount, $this->m((int)floor($amount * $c->starsRub() * 100))),
-                    'payload' => "stars:$id:$amount", 'currency' => 'XTR', 'prices' => [['label' => 'GegoVPN', 'amount' => $amount]]]);
-                return;
-            }
-            if ($meth === 'humo') {
-                try { $inv = $c->createHumoInvoice($id, $amount); } catch (Throwable $e) { $this->show($this->t('server_busy'), $this->back()); return; }
-                $this->show($this->t('humo_t', esc(cfg('humo_card')), esc(cfg('humo_owner')), uzs($inv['amount'])), $this->back());
-                return;
-            }
-            $inv = $c->createManualInvoice($id, $meth === 'ru' ? 'RUB' : 'UZS', $amount);
-            $card = $meth === 'ru' ? '<code>' . esc(cfg('ru_card')) . "</code>\n👤 " . esc(cfg('ru_owner')) : '<code>' . esc(cfg('uz_card')) . '</code>';
-            $this->show($this->t('manual_t', (int)$inv['id'], $card, $meth === 'ru' ? "$amount ₽" : uzs($amount)), $this->back());
+        if (preg_match('/^to:(humo|uz|ru|stars)$/', $d, $m)) {
+            [$lo, $hi, $ex] = self::amtRange($m[1]);
+            $c->setState($id, 'amt:' . $m[1]);
+            $f = function ($n) use ($m) { return $m[1] === 'ru' ? "$n ₽" : ($m[1] === 'stars' ? "$n ⭐" : uzs($n)); };
+            $this->show($this->t('ask_amt', $ex, $f($lo), $f($hi)), kb()->btn($this->t('b_back'), 'tm:' . $m[1])->get());
             return;
         }
+        if (preg_match('/^ta:(humo|uz|ru|stars):(\d+)$/', $d, $m)) { $this->payAmount($m[1], (int)$m[2], $u); return; }
         if (preg_match('/^adm:(ok|no):(\d+)$/', $d, $m)) {
             if (!is_admin($id)) { $this->answer("Ruxsat yo'q", true); return; }
             $res = admin_decide((int)$m[2], $m[1] === 'ok');
@@ -369,6 +363,31 @@ final class Bot {
             if ($this->msg) tg('editMessageReplyMarkup', ['chat_id' => $this->chat, 'message_id' => $this->msg, 'reply_markup' => ['inline_keyboard' => []]]);
             return;
         }
+    }
+    // Chegaralar: [eng kami, eng ko'pi, namuna]
+    static function amtRange(string $m): array {
+        return $m === 'ru' ? [10, 50000, '350'] : ($m === 'stars' ? [10, 10000, '75'] : [5000, 5000000, '40000']);
+    }
+    // Tanlangan usul va summa bo'yicha hisob-faktura yaratish
+    private function payAmount(string $meth, int $amount, array $u): void {
+        $id = (int)$u['id']; $c = $this->c;
+        [$lo, $hi] = self::amtRange($meth);
+        if ($amount < $lo || $amount > $hi) { $this->send($this->t('bad_amt', $lo, $hi), kb()->btn($this->t('b_back'), 'tm:' . $meth)->get()); return; }
+        if ($meth === 'stars') {
+            $this->answer();
+            tg('sendInvoice', ['chat_id' => $this->chat, 'title' => $this->t('stars_t'), 'description' => $this->t('stars_d', $amount, $this->m((int)floor($amount * $c->starsRub() * 100))),
+                'payload' => "stars:$id:$amount", 'currency' => 'XTR', 'prices' => [['label' => 'GegoVPN', 'amount' => $amount]]]);
+            return;
+        }
+        if ($meth === 'humo') {
+            try { $inv = $c->createHumoInvoice($id, $amount); } catch (Throwable $e) { $this->show($this->t('server_busy'), $this->back()); return; }
+            $this->show($this->t('humo_t', esc(cfg('humo_card')), esc(cfg('humo_owner')), uzs($inv['amount'])), $this->back());
+            return;
+        }
+        $inv = $c->createManualInvoice($id, $meth === 'ru' ? 'RUB' : 'UZS', $amount);
+        $card = $meth === 'ru' ? '<code>' . esc(cfg('ru_card')) . "</code>\n👤 " . esc(cfg('ru_owner')) : '<code>' . esc(cfg('uz_card')) . '</code>';
+        $this->show($this->t('manual_t', (int)$inv['id'], $card, $meth === 'ru' ? "$amount ₽" : uzs($amount)), $this->back());
+        return;
     }
     // Do'st birinchi xarid qilganda — taklif qilgan odamga (uning tilida) xabar
     private function notifyRef(int $to): void {

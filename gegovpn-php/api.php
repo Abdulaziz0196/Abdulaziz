@@ -33,7 +33,13 @@ function api_main(): void {
                 json_out(200, me_json($c, $c->user($id))); return;
             case 'topup':
                 $meth = (string)($body['method'] ?? ''); $amount = (int)floor((float)($body['amount'] ?? 0));
-                if (!($amount >= 1000 || ($meth === 'ru' && $amount >= 10)) || $amount > 5000000) { json_out(400, ['error' => 'amount']); return; }
+                [$lo, $hi] = Bot::amtRange($meth);
+                if ($amount < $lo || $amount > $hi) { json_out(400, ['error' => 'amount', 'min' => $lo, 'max' => $hi]); return; }
+                if ($meth === 'stars') {
+                    $r = tg('createInvoiceLink', ['title' => 'GegoVPN', 'description' => "$amount ⭐ → balans", 'payload' => "stars:$id:$amount", 'currency' => 'XTR', 'prices' => [['label' => 'GegoVPN', 'amount' => $amount]]]);
+                    if (empty($r['ok'])) { json_out(502, ['error' => 'tg']); return; }
+                    json_out(200, ['method' => 'stars', 'link' => $r['result'], 'stars' => $amount, 'rub' => (int)floor($amount * $c->starsRub())]); return;
+                }
                 if ($meth === 'humo') { $inv = $c->createHumoInvoice($id, $amount); json_out(200, ['method' => $meth, 'invoice' => (int)$inv['id'], 'card' => cfg('humo_card'), 'owner' => cfg('humo_owner'), 'amount' => (int)$inv['amount'], 'currency' => 'UZS']); return; }
                 if ($meth === 'uz' || $meth === 'ru') {
                     $inv = $c->createManualInvoice($id, $meth === 'ru' ? 'RUB' : 'UZS', $amount);
@@ -75,7 +81,7 @@ function me_json(Core $c, array $u): array {
     };
     return [
         'id' => (int)$u['id'], 'name' => $u['first_name'] ?: ($u['username'] ?: ''),
-        'balance_rub' => $u['balance'] / 100, 'balance_uzs' => (int)round($u['balance'] / 100 * $rate), 'rate' => $rate,
+        'balance_rub' => $u['balance'] / 100, 'balance_uzs' => (int)round($u['balance'] / 100 * $rate), 'rate' => $rate, 'stars_rub' => $c->starsRub(),
         'sub' => $sub ? ['expire' => (int)$sub['expire'], 'devices' => (int)$sub['devices'], 'active' => $sub['expire'] > $c->now()] : null,
         'keys' => array_map(function ($k) { return ['idx' => (int)$k['idx'], 'url' => $k['sub_url']]; }, $c->keys((int)$u['id'])),
         'trial_available' => !$u['trial_used'] && !$u['paid_once'],
