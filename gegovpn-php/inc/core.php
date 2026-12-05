@@ -435,6 +435,8 @@ final class Marzban {
     }
     function remove(string $username): void {
         [$code] = $this->req('DELETE', '/api/user/' . rawurlencode($username));
+        // Marzban ba'zan o'chirgandan keyin hisobot bosqichida 500 beradi: foydalanuvchi haqiqatan yo'qmi, tekshiramiz
+        if ($code >= 500) [$code] = $this->req('GET', '/api/user/' . rawurlencode($username));
         if (($code < 200 || $code >= 300) && $code !== 404) throw new RuntimeException("Marzban delete $username: $code");
     }
 }

@@ -88,7 +88,8 @@ echo "==> Tekshiruv: sinov foydalanuvchi"
 RES=$(curl -fsS -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d "{\"username\":\"selftest\",\"status\":\"active\",\"data_limit\":0,\"proxies\":{\"vless\":{\"flow\":\"xtls-rprx-vision\"}},\"inbounds\":{\"vless\":[\"$TAG\"]}}" http://127.0.0.1:8000/api/user || true)
 SUB=$(echo "$RES" | sed -n 's/.*"subscription_url":"\([^"]*\)".*/\1/p')
-LINK=$(curl -fsS --max-time 8 "http://127.0.0.1:8000$SUB" 2>/dev/null | head -c 300 || true)
+case "$SUB" in http*) SUBURL="$SUB";; *) SUBURL="http://127.0.0.1:8000$SUB";; esac
+LINK=$(curl -fsS --max-time 8 "$SUBURL" 2>/dev/null | head -c 300 || true)
 curl -fsS -X DELETE -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8000/api/user/selftest >/dev/null 2>&1 || true
 
 cat > /root/gegovpn-info.txt <<TXT
