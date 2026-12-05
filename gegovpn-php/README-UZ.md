@@ -16,16 +16,17 @@ Obuna tugashidan 1 kun oldin eslatish uchun: cPanel → **Cron Jobs** → har 30
 php /home/FOYDALANUVCHI/public_html/bot/cron.php
 ```
 
+## Yangilash (eski versiyadan)
+Faqat **`gegovpn-bot-update.zip`** ni hostingga yuklab, **Extract** qiling (fayllar ustidan yoziladi). `inc/config.php` va `data/` papkasi zipda yo'q — token va baza saqlanadi. Keyin **`setup.php`** ni bir marta oching.
+
 ## Nimalar bor
-- **Bot:** /start — logoli banner, holat, balans, «🚀 Ilovani ochish» (Mini App), tariflar, kalitlar, ilovani yuklab olish, qo'llanma, do'stlar (+10 ₽), promokod, yordam. Chat pastida doimiy «GegoVPN» tugmasi.
-- **Mini App:** `https://bot.sizningdomen.uz/` — obuna, tariflar, hamyon (to'ldirish, promokod, tarix), do'stlar.
-- **Admin panel:** botda `/admin` yoki menyudagi «🛠 Admin panel» (faqat `admin_ids`):
-  - **Statistika** — mijozlar, faol obunalar, 24 soatda faol, botni bloklaganlar; shu oy kirim / chiqim / foyda va 30 kunlik kirim grafigi.
-  - **Cheklar** — chek rasmini ko'rib tasdiqlash yoki rad etish.
-  - **Mijozlar** — qidirish, balans qo'shish/yechish, **bloklash**, **xabar yozish** (bot orqali boradi).
-  - **Xabarlar** — mijozlar «Adminga yozish» orqali yozgan xabarlar va javob. Yangi xabar botga ham keladi — «↩️ Javob berish» ni bosib, javobni yozing.
-  - **Ko'proq** — chegirma (−% va necha kun), to'ldirish bonusi (+%), promokodlar, xarajatlar (chiqim), hammaga xabar, kurs.
-- **To'lov:** Humo avtomatik (`humo.php`, `webhook_secret` bilan), karta orqali — mijoz chek rasmini botga yuboradi, admin tasdiqlaydi.
+- **Tillar (10):** O'zbekcha, Русский, English, Қазақша, Кыргызча, Тоҷикӣ, Türkmençe, Azərbaycanca, Հայերեն, Українська. Til Telegram tilidan o'zi tanlanadi, menyudagi 🌐 tugma yoki ⚙️ Sozlamalar orqali o'zgartiriladi. Matni yo'q joyda rus → ingliz → o'zbek tiliga o'tadi.
+- **Valyuta:** RUB (asosiy, balans shunda), UZS, KZT, TJS, KGS, TMT, AZN, USD — narxlar tanlangan valyutada ≈ ko'rsatiladi. Kurslar admin panel → Ko'proq → Narxlar.
+- **Menyu:** pastda doimiy menyu (Menyu · Tariflar · Kalitlarim · Balans · Sozlamalar · Yordam) + xabar ichida inline tugmalar + Mini App.
+- **To'lov:** ⭐ **Telegram Stars** (avtomatik, Stars sizning bot balansingizga tushadi), Humo (avtomatik), Uzcard/Humo va rus karta — chek rasmi bilan, admin tasdiqlaydi. Promokod, referal (+10 ₽, o'zgartiriladi).
+- **Bepul sinov:** 1 kun va 500 MB (o'zgartiriladi). Ilova ichida beriladi, bitta IP dan 30 kunda 2 tadan ko'p emas. **Pullik tarifda trafik cheksiz.**
+- **Admin panel** (botda `/admin`): Statistika · Cheklar · Mijozlar (cheklovsiz ro'yxat, qidirish, balans, **kalit/obuna berish**, bloklash, xabar) · Xabarlar · Ko'proq: **Narxlar** (tariflar, sinov, referal, Stars kursi, valyuta kurslari), Chegirma, Promokod, Xarajat, Hammaga xabar, Kurs.
+- **Admin buyruqlari:** `/grant <id> <kun> [qurilma]` — kalit berish · `/give <id> <₽>` — balans · `/price m1 109` — narx · `/rate 150` · `/stats`.
 
 ## Muammo bo'lsa
 - `setup.php` dagi ❌ qatorni o'qing.

@@ -12,6 +12,7 @@ const Map<String, Map<String, String>> gegoStrings = {
     'hidden': 'IP hidden', 'speedHint': 'Measures download and upload through the selected server.',
     'great': 'Great! Enough for video and games 🚀', 'fine': 'Good for everyday use', 'slow': 'Slow. Try another location',
     'session': 'Session', 'fastest': 'Pick the fastest', 'fastestTag': 'Fastest', 'language': 'Language',
+    'clearKeys': 'Clear keys', 'cleared': 'Keys cleared',
   },
   'uz': {
     'off': 'Ulanmagan', 'on': 'Ulangan', 'wait': 'Ulanmoqda…', 'stop': 'Uzilmoqda…', 'fail': "Ulanib bo'lmadi",
@@ -25,6 +26,7 @@ const Map<String, Map<String, String>> gegoStrings = {
     'hidden': 'IP yashirilgan', 'speedHint': "Tanlangan server orqali yuklash va yuborish tezligi o'lchanadi.",
     'great': "A'lo! Video va o'yinlar uchun yetarli 🚀", 'fine': 'Yaxshi. Oddiy foydalanish uchun yetarli', 'slow': "Sekin. Boshqa davlatni tanlab ko'ring",
     'session': 'Ulanish vaqti', 'fastest': 'Eng tezini tanlash', 'fastestTag': 'Eng tez', 'language': 'Til',
+    'clearKeys': 'Kalitlarni tozalash', 'cleared': 'Kalitlar tozalandi',
   },
   'ru': {
     'off': 'Не подключено', 'on': 'Подключено', 'wait': 'Подключение…', 'stop': 'Отключение…', 'fail': 'Не удалось подключиться',
@@ -38,6 +40,7 @@ const Map<String, Map<String, String>> gegoStrings = {
     'hidden': 'IP скрыт', 'speedHint': 'Измеряется скорость загрузки и отдачи через выбранный сервер.',
     'great': 'Отлично! Хватит для видео и игр 🚀', 'fine': 'Хорошо. Хватит для обычного использования', 'slow': 'Медленно. Попробуйте другую страну',
     'session': 'Время подключения', 'fastest': 'Выбрать самый быстрый', 'fastestTag': 'Быстрый', 'language': 'Язык',
+    'clearKeys': 'Очистить ключи', 'cleared': 'Ключи удалены',
   },
   'tg': {
     'off': 'Пайваст нашудааст', 'on': 'Пайваст шуд', 'wait': 'Пайвастшавӣ…', 'stop': 'Қатъ мешавад…', 'fail': 'Пайваст шуда натавонист',

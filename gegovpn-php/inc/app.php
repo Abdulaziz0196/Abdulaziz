@@ -25,6 +25,7 @@ function core(): Core {
         $mz = new Marzban(cfg());
         $core = new Core(gego_db(cfg('db_path')), $mz, cfg('default_rate') ?: 150);
         $mz->bind($core);
+        $core->shortFn = 'public_url';
     }
     return $core;
 }
@@ -35,7 +36,7 @@ function public_url(): string {
     if ($u === '' || strpos($u, 'sizningdomen') !== false) $u = (string)core()->get('public_url', '');
     return rtrim($u, '/');
 }
-function webapp_url(): string { return public_url() ? public_url() . '/' : ''; }
+function webapp_url(): string { return public_url() ? public_url() . '/?v=' . substr(md5_file(__DIR__ . '/../index.html') ?: '0', 0, 8) : ''; }
 function admin_url(): string { return public_url() ? public_url() . '/admin.html' : ''; }
 // Telegram webhook siri: tokendan olinadi (tashqaridan topib bo'lmaydi)
 function tg_secret(): string { return substr(hash('sha256', 'secret:' . cfg('bot_token')), 0, 48); }
