@@ -62,6 +62,8 @@ class GegoTexts {
     "Locations appear once you are connected.",
   );
   String get connect => _p("Ulanish", "Подключиться", "Connect");
+  String get fastest => _p("Eng tezini tanlash", "Выбрать самый быстрый", "Pick the fastest");
+  String get fastestTag => _p("Eng tez", "Быстрый", "Fastest");
   String get refreshPing => _p("Pingni tekshirish", "Проверить пинг", "Test ping");
   String get start => _p("Boshlash", "Начать", "Start");
   String get again => _p("Qayta tekshirish", "Ещё раз", "Run again");
@@ -98,9 +100,9 @@ class GegoTexts {
 
 Color gegoPingColor(int ms) => ms <= 0
     ? gegoMut
-    : ms < 250
+    : ms < 100
     ? gegoGreen2
-    : ms < 600
+    : ms < 250
     ? gegoAmber
     : gegoRed;
 
@@ -550,7 +552,7 @@ class GegoSignal extends StatelessWidget {
   final int ms;
   @override
   Widget build(BuildContext context) {
-    final bars = ms <= 0 ? 0 : (ms < 150 ? 4 : ms < 300 ? 3 : ms < 600 ? 2 : 1);
+    final bars = ms <= 0 ? 0 : (ms < 60 ? 4 : ms < 120 ? 3 : ms < 250 ? 2 : 1);
     final c = gegoPingColor(ms);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,

@@ -121,6 +121,32 @@ class GegoCountrySheet extends HookConsumerWidget {
     }
 
     final items = group?.items.where((e) => e.isVisible && !e.tag.contains('§hide§')).toList() ?? <OutboundInfo>[];
+    bool okMs(int d) => d > 0 && d < 65000;
+    // avtomatik guruh tepada, keyin pingi eng pastdan boshlab
+    int rank(OutboundInfo o) => o.isGroup ? -1 : (okMs(o.urlTestDelay) ? o.urlTestDelay : 1 << 30);
+    items.sort((a, b) => rank(a).compareTo(rank(b)));
+    final fastestTag = items.where((o) => !o.isGroup && okMs(o.urlTestDelay)).map((o) => o.tag).firstOrNull;
+
+    Future<void> pickFastest() async {
+      if (group == null || testing.value) return;
+      testing.value = true;
+      final n = ref.read(proxiesOverviewNotifierProvider.notifier);
+      try {
+        await n.urlTest(group.tag);
+      } catch (_) {}
+      await Future<void>.delayed(const Duration(milliseconds: 2500));
+      final g = ref.read(proxiesOverviewNotifierProvider).valueOrNull ?? group;
+      OutboundInfo? best;
+      for (final o in g.items) {
+        if (o.isGroup || !o.isVisible) continue;
+        if (okMs(o.urlTestDelay) && (best == null || o.urlTestDelay < best.urlTestDelay)) best = o;
+      }
+      if (best != null) await n.changeProxy(g.tag, best.tag);
+      if (context.mounted) {
+        testing.value = false;
+        Navigator.of(context).pop();
+      }
+    }
     return _SheetFrame(
       title: s.pickCountry,
       action: group == null
@@ -137,10 +163,19 @@ class GegoCountrySheet extends HookConsumerWidget {
           : ListView.separated(
               shrinkWrap: true,
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-              itemCount: items.length,
+              itemCount: items.length + 1,
               separatorBuilder: (_, _) => const SizedBox(height: 8),
               itemBuilder: (context, i) {
-                final o = items[i];
+                if (i == 0) {
+                  return GegoGradientButton(
+                    text: testing.value ? s.testing : s.fastest,
+                    icon: Icons.bolt_rounded,
+                    loading: testing.value,
+                    onTap: pickFastest,
+                    colors: const [gegoGreen, Color(0xFF0EA5E9)],
+                  );
+                }
+                final o = items[i - 1];
                 final selected = group.selected == o.tag;
                 final (flag, name) = o.isGroup
                     ? ('⚡️', o.type.toLowerCase().contains('urltest') || o.name.toLowerCase().contains('auto') ? s.auto : o.name)
@@ -153,6 +188,7 @@ class GegoCountrySheet extends HookConsumerWidget {
                   ms: ms > 0 && ms < 65000 ? ms : 0,
                   failed: ms >= 65000,
                   selected: selected,
+                  fastest: o.tag == fastestTag ? s.fastestTag : '',
                   ms_: s.ms,
                   onTap: () async {
                     await HapticFeedback.selectionClick();
@@ -174,9 +210,11 @@ class _CountryRow extends StatelessWidget {
     required this.ms,
     required this.failed,
     required this.selected,
+    required this.fastest,
     required this.ms_,
     required this.onTap,
   });
+  final String fastest;
   final String flag;
   final String name;
   final String sub;
@@ -205,7 +243,19 @@ class _CountryRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w700)),
+                  Row(
+                    children: [
+                      Flexible(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w700))),
+                      if (fastest.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(color: gegoGreen.withValues(alpha: .2), borderRadius: BorderRadius.circular(8)),
+                          child: Text('⚡ $fastest', style: const TextStyle(color: gegoGreen2, fontSize: 11, fontWeight: FontWeight.w700)),
+                        ),
+                      ],
+                    ],
+                  ),
                   if (sub.isNotEmpty) Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: gegoMut, fontSize: 12)),
                 ],
               ),
