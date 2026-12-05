@@ -10,7 +10,7 @@ if c.get("log")!=want:
     c["log"]=want; json.dump(c,open(p,"w"),indent=2); print("jurnal yoqildi -> Marzban qayta ishga tushadi"); open("/tmp/gego_restart","w").write("1")
 PY
 if [ -f /tmp/gego_restart ]; then rm -f /tmp/gego_restart; docker compose restart >/dev/null 2>&1; sleep 12; fi
-rm -f /var/lib/marzban/error.log /var/lib/marzban/access.log
+touch /var/lib/marzban/error.log /var/lib/marzban/access.log; : > /var/lib/marzban/error.log; : > /var/lib/marzban/access.log
 echo
 echo "=============================================="
 echo " ENDI TELEFONDA: GegoVPN'da ULANISH tugmasini bosing,"
