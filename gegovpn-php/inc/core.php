@@ -5,20 +5,46 @@
 const DAY = 86400;
 
 final class Price {
+    // Standart narxlar. Admin paneldan o'zgartirilsa — settings.prices (JSON) bo'yicha ustidan yoziladi.
     const MONTHLY = [1 => 99, 2 => 83, 3 => 75];   // 1 qurilma, oyiga (rubl)
     const EXTRA_DEVICE = 50;                        // har qo'shimcha qurilma, oyiga
     const REFERRAL_BONUS = 10;
-    const TRIAL_DAYS = 3;
+    const TRIAL_DAYS = 1;
+    const TRIAL_MB = 500;
     const MAX_DEVICES = 5;
     const PLANS = [1, 2, 3];
+    public static $monthly = self::MONTHLY;
+    public static $extra = self::EXTRA_DEVICE;
+    public static $referral = self::REFERRAL_BONUS;
+    public static $trialDays = self::TRIAL_DAYS;
+    public static $trialMb = self::TRIAL_MB;
 
+    static function reset(): void {
+        self::$monthly = self::MONTHLY; self::$extra = self::EXTRA_DEVICE; self::$referral = self::REFERRAL_BONUS;
+        self::$trialDays = self::TRIAL_DAYS; self::$trialMb = self::TRIAL_MB;
+    }
+    // Admin kiritgan qiymatlar (xato qiymat standartni buzmasligi uchun tekshiriladi)
+    static function apply(array $o): void {
+        self::reset();
+        foreach ([1, 2, 3] as $m) { $v = $o['m' . $m] ?? null; if (is_numeric($v) && $v >= 1 && $v <= 100000) self::$monthly[$m] = (int)round($v); }
+        if (isset($o['extra']) && is_numeric($o['extra']) && $o['extra'] >= 0 && $o['extra'] <= 100000) self::$extra = (int)round($o['extra']);
+        if (isset($o['referral']) && is_numeric($o['referral']) && $o['referral'] >= 0 && $o['referral'] <= 100000) self::$referral = (int)round($o['referral']);
+        if (isset($o['trial_days']) && is_numeric($o['trial_days']) && $o['trial_days'] >= 1 && $o['trial_days'] <= 30) self::$trialDays = (int)$o['trial_days'];
+        if (isset($o['trial_mb']) && is_numeric($o['trial_mb']) && $o['trial_mb'] >= 0 && $o['trial_mb'] <= 100000) self::$trialMb = (int)$o['trial_mb'];
+    }
+    // Qiymat chegarasi (admin xato kiritsa rad etiladi)
+    static function valid(string $k, $v): bool {
+        if (!is_numeric($v)) return false;
+        $lim = ['m1' => [1, 100000], 'm2' => [1, 100000], 'm3' => [1, 100000], 'extra' => [0, 100000], 'referral' => [0, 100000], 'trial_days' => [1, 30], 'trial_mb' => [0, 100000]];
+        return isset($lim[$k]) && $v >= $lim[$k][0] && $v <= $lim[$k][1];
+    }
     static function monthly(int $m): int {
-        if (!isset(self::MONTHLY[$m])) throw new InvalidArgumentException("Noto'g'ri muddat");
-        return self::MONTHLY[$m];
+        if (!isset(self::$monthly[$m])) throw new InvalidArgumentException("Noto'g'ri muddat");
+        return self::$monthly[$m];
     }
     static function rub(int $months, int $devices): int {
         if ($devices < 1 || $devices > self::MAX_DEVICES) throw new InvalidArgumentException("Noto'g'ri qurilma soni");
-        return $months * self::monthly($months) + ($devices - 1) * self::EXTRA_DEVICE * $months;
+        return $months * self::monthly($months) + ($devices - 1) * self::$extra * $months;
     }
     static function kop($rub): int { return (int)round($rub * 100); }
     static function uzsToKop($uzs, $rate): int { return (int)floor($uzs * 100 / $rate); }
@@ -42,11 +68,13 @@ function gego_db(string $path): PDO {
       CREATE TABLE IF NOT EXISTS reminders(user_id INTEGER NOT NULL, expire INTEGER NOT NULL, PRIMARY KEY(user_id, expire));
       CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, dir TEXT NOT NULL, text TEXT NOT NULL, ts INTEGER NOT NULL, seen INTEGER NOT NULL DEFAULT 0);
       CREATE INDEX IF NOT EXISTS messages_user ON messages(user_id, id);
+      CREATE TABLE IF NOT EXISTS trial_ips(ip TEXT NOT NULL, user_id INTEGER NOT NULL, ts INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS trial_ips_ip ON trial_ips(ip, ts);
       CREATE TABLE IF NOT EXISTS expenses(id INTEGER PRIMARY KEY AUTOINCREMENT, kop INTEGER NOT NULL, note TEXT NOT NULL, ts INTEGER NOT NULL);
     ");
     // eski bazaga yangi ustunlar (yangilanganda ma'lumot yo'qolmaydi)
     $cols = array_column($db->query('PRAGMA table_info(users)')->fetchAll(), 'name');
-    foreach (['blocked' => 'INTEGER NOT NULL DEFAULT 0', 'bot_blocked' => 'INTEGER NOT NULL DEFAULT 0', 'last_seen' => 'INTEGER', 'first_name' => 'TEXT', 'state' => 'TEXT'] as $col => $def)
+    foreach (['blocked' => 'INTEGER NOT NULL DEFAULT 0', 'bot_blocked' => 'INTEGER NOT NULL DEFAULT 0', 'last_seen' => 'INTEGER', 'first_name' => 'TEXT', 'state' => 'TEXT', 'lang' => 'TEXT', 'cur' => 'TEXT'] as $col => $def)
         if (!in_array($col, $cols, true)) $db->exec("ALTER TABLE users ADD COLUMN $col $def");
     return $db;
 }
@@ -57,7 +85,38 @@ final class Core {
     function __construct(PDO $db, $marzban, $defaultRate = 150, ?callable $clock = null) {
         $this->db = $db; $this->mz = $marzban; $this->defaultRate = $defaultRate;
         $this->clock = $clock ?: function () { return time(); };
+        $this->loadPrices();
     }
+    // Narxlar bazadan (admin paneldan) yuklanadi
+    function loadPrices(): void {
+        $o = json_decode((string)$this->get('prices', ''), true);
+        Price::apply(is_array($o) ? $o : []);
+    }
+    function pricesRaw(): array {
+        return ['m1' => Price::$monthly[1], 'm2' => Price::$monthly[2], 'm3' => Price::$monthly[3], 'extra' => Price::$extra,
+            'referral' => Price::$referral, 'trial_days' => Price::$trialDays, 'trial_mb' => Price::$trialMb];
+    }
+    function setPrices(array $o): void {
+        $cur = $this->pricesRaw();
+        foreach ($cur as $k => $v) if (isset($o[$k]) && Price::valid($k, $o[$k])) $cur[$k] = $o[$k];
+        $this->set('prices', json_encode($cur));
+        $this->loadPrices();
+    }
+    // Boshqa valyutalar kursi: 1 ₽ = ? (UZS kursi eski 'rate' kaliti bilan saqlanadi)
+    const CURRENCIES = ['RUB', 'UZS', 'KZT', 'TJS', 'KGS', 'TMT', 'AZN', 'USD'];
+    function rateOf(string $cur): float {
+        if ($cur === 'RUB') return 1.0;
+        if ($cur === 'UZS') return $this->rate();
+        $d = ['KZT' => 5.5, 'TJS' => 0.11, 'KGS' => 1.1, 'TMT' => 0.04, 'AZN' => 0.02, 'USD' => 0.0115];
+        $v = (float)$this->get('rate_' . $cur, $d[$cur] ?? 0);
+        return $v > 0 ? $v : ($d[$cur] ?? 1.0);
+    }
+    function setRateOf(string $cur, $v): void { if ($cur === 'UZS') $this->setRate($v); elseif (in_array($cur, self::CURRENCIES, true) && (float)$v > 0) $this->set('rate_' . $cur, (float)$v); }
+    // Telegram Stars: 1 ⭐ necha rubl balansga tushadi
+    function starsRub(): float { $v = (float)$this->get('stars_rub', 1.0); return $v > 0 ? $v : 1.0; }
+    function setStarsRub($v): void { if ((float)$v > 0 && (float)$v < 1000) $this->set('stars_rub', (float)$v); }
+    function setLang(int $id, string $lang): void { $this->q('UPDATE users SET lang=? WHERE id=?', [$lang, $id]); }
+    function setCur(int $id, string $cur): void { if (in_array($cur, self::CURRENCIES, true)) $this->q('UPDATE users SET cur=? WHERE id=?', [$cur, $id]); }
     function now(): int { return (int)($this->clock)(); }
     private function q(string $sql, array $a = []): PDOStatement { $s = $this->db->prepare($sql); $s->execute($a); return $s; }
     private function one(string $sql, array $a = []) { $r = $this->q($sql, $a)->fetch(); return $r === false ? null : $r; }
@@ -96,11 +155,11 @@ final class Core {
     function credit(int $id, int $kop, string $reason): void { $this->tx(function () use ($id, $kop, $reason) { $this->ledger($id, $kop, $reason); }); }
 
     // ---- Marzban: har qurilma = alohida kalit
-    function provision(int $id, int $expire, int $devices): void {
+    function provision(int $id, int $expire, int $devices, int $limitBytes = 0): void {
         $existing = $this->keys($id);
         for ($i = 1; $i <= $devices; $i++) {
             $name = "g{$id}_{$i}";
-            $url = $this->mz->upsert($name, $expire);
+            $url = $this->mz->upsert($name, $expire, $limitBytes);
             $this->q('INSERT INTO keys(user_id,idx,marzban_user,sub_url) VALUES(?,?,?,?) ON CONFLICT(user_id,idx) DO UPDATE SET sub_url=excluded.sub_url', [$id, $i, $name, $url]);
         }
         foreach ($existing as $k) if ($k['idx'] > $devices) {
@@ -109,14 +168,28 @@ final class Core {
         }
         $this->q('INSERT INTO subs(user_id,expire,devices) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET expire=excluded.expire, devices=excluded.devices', [$id, $expire, $devices]);
     }
-    function startTrial(int $id): array {
+    // Sinov: Price::$trialDays kun va Price::$trialMb MB. $ip berilsa (Mini App) — bitta IP'dan 30 kunda 2 tadan ko'p sinov berilmaydi.
+    function startTrial(int $id, ?string $ip = null): array {
         $u = $this->user($id);
         if (!$u) throw new RuntimeException('Foydalanuvchi topilmadi');
         if ($u['trial_used'] || $u['paid_once']) return ['ok' => false, 'reason' => 'used'];
+        $h = $ip ? hash('sha256', 'ip:' . $ip) : null;
+        if ($h && (int)$this->one('SELECT COUNT(*) c FROM trial_ips WHERE ip=? AND ts>?', [$h, $this->now() - 30 * DAY])['c'] >= 2) return ['ok' => false, 'reason' => 'device'];
         $this->q('UPDATE users SET trial_used=1 WHERE id=?', [$id]);
-        try { $this->provision($id, $this->now() + Price::TRIAL_DAYS * DAY, 1); }
+        try { $this->provision($id, $this->now() + Price::$trialDays * DAY, 1, Price::$trialMb * 1048576); }
         catch (Throwable $e) { $this->q('UPDATE users SET trial_used=0 WHERE id=?', [$id]); throw $e; }
+        if ($h) $this->q('INSERT INTO trial_ips(ip,user_id,ts) VALUES(?,?,?)', [$h, $id, $this->now()]);
         return ['ok' => true, 'keys' => $this->keys($id), 'sub' => $this->sub($id)];
+    }
+    // Admin: istalgan mijozga kalit/obuna berish (limitsiz). Mavjud muddatga qo'shiladi.
+    function grant(int $id, int $days, int $devices = 1): array {
+        if (!$this->user($id)) throw new RuntimeException('Foydalanuvchi topilmadi');
+        if ($days < 1 || $days > 3650 || $devices < 1 || $devices > Price::MAX_DEVICES) throw new InvalidArgumentException('bad');
+        $s = $this->sub($id); $t = $this->now();
+        $expire = (($s && $s['expire'] > $t) ? (int)$s['expire'] : $t) + $days * DAY;
+        $this->provision($id, $expire, $devices, 0);
+        $this->q('INSERT INTO ledger(user_id,delta,reason,ts) VALUES(?,?,?,?)', [$id, 0, "grant {$days}d x{$devices}", $t]);
+        return ['expire' => $expire, 'devices' => $devices, 'keys' => $this->keys($id)];
     }
     function purchase(int $id, int $months, int $devices): array {
         $cost = Price::kop($this->price($months, $devices));
@@ -141,7 +214,7 @@ final class Core {
             throw $e;
         }
         $bonusTo = null;
-        if ($firstPaid && $u['ref_by']) { $this->credit((int)$u['ref_by'], Price::kop(Price::REFERRAL_BONUS), "referral $id"); $bonusTo = (int)$u['ref_by']; }
+        if ($firstPaid && $u['ref_by']) { $this->credit((int)$u['ref_by'], Price::kop(Price::$referral), "referral $id"); $bonusTo = (int)$u['ref_by']; }
         return ['ok' => true, 'cost' => $cost, 'expire' => $expire, 'devices' => $devices, 'keys' => $this->keys($id), 'bonusTo' => $bonusTo];
     }
 
@@ -179,6 +252,18 @@ final class Core {
             $bonus = (int)floor($k * $this->topupBonus() / 100);
             if ($bonus > 0) $this->ledger((int)$inv['user_id'], $bonus, "bonus topup #$id");
             return ['inv' => $inv, 'kop' => $k, 'bonus' => $bonus];
+        });
+    }
+    // Telegram Stars to'lovi: charge_id bo'yicha bir marta hisoblanadi
+    function creditStars(int $userId, int $stars, string $chargeId): ?array {
+        return $this->tx(function () use ($userId, $stars, $chargeId) {
+            if (!$this->user($userId) || $stars < 1) return null;
+            if ($this->one('SELECT 1 x FROM ledger WHERE reason=?', ["stars $chargeId"])) return null;
+            $k = (int)floor($stars * $this->starsRub() * 100);
+            $this->ledger($userId, $k, "stars $chargeId");
+            $bonus = (int)floor($k * $this->topupBonus() / 100);
+            if ($bonus > 0) $this->ledger($userId, $bonus, "bonus stars $chargeId");
+            return ['kop' => $k, 'bonus' => $bonus];
         });
     }
     function reject(int $id): bool { return $this->q("UPDATE invoices SET status='rejected' WHERE id=? AND status='pending'", [$id])->rowCount() > 0; }
@@ -255,7 +340,7 @@ final class Core {
     // Kirim = mijozlar to'lagan pul (to'ldirishlar). Bonus/promokod/referal kirim emas.
     function finance(int $days = 30): array {
         $t = $this->now(); $since = $t - $days * DAY;
-        $inc = "delta>0 AND (reason LIKE 'manual%' OR reason LIKE 'humo%' OR reason LIKE 'topup%')";
+        $inc = "delta>0 AND (reason LIKE 'manual%' OR reason LIKE 'humo%' OR reason LIKE 'topup%' OR reason LIKE 'stars%')";
         $sum = function ($sql, $a) { return (int)$this->one($sql, $a)['c']; };
         $byDay = [];
         for ($i = $days - 1; $i >= 0; $i--) $byDay[date('Y-m-d', $t - $i * DAY)] = ['in' => 0, 'out' => 0];
@@ -281,7 +366,7 @@ final class Core {
     function stats(): array {
         $c = function ($sql, $a = []) { return (int)$this->one($sql, $a)['c']; };
         $t = $this->now();
-        $inc = function ($since) use ($c) { return $c("SELECT COALESCE(SUM(delta),0) c FROM ledger WHERE delta>0 AND ts>? AND (reason LIKE 'manual%' OR reason LIKE 'humo%' OR reason LIKE 'topup%')", [$since]); };
+        $inc = function ($since) use ($c) { return $c("SELECT COALESCE(SUM(delta),0) c FROM ledger WHERE delta>0 AND ts>? AND (reason LIKE 'manual%' OR reason LIKE 'humo%' OR reason LIKE 'topup%' OR reason LIKE 'stars%')", [$since]); };
         return ['users' => $c('SELECT COUNT(*) c FROM users'), 'active' => $c('SELECT COUNT(*) c FROM subs WHERE expire>?', [$t]),
             'paid' => $c('SELECT COUNT(*) c FROM users WHERE paid_once=1'), 'balance' => $c('SELECT COALESCE(SUM(balance),0) c FROM users'),
             'today' => $c('SELECT COUNT(*) c FROM users WHERE created>?', [$t - DAY]), 'trials' => $c('SELECT COUNT(*) c FROM users WHERE trial_used=1'),
@@ -294,12 +379,13 @@ final class Core {
     function pendingInvoices(): array {
         return $this->q("SELECT i.*, u.username FROM invoices i LEFT JOIN users u ON u.id=i.user_id WHERE i.method='manual' AND i.status='pending' AND i.proof IS NOT NULL ORDER BY i.id DESC LIMIT 50")->fetchAll();
     }
-    function findUsers($q): array {
-        $q = ltrim(trim((string)$q), '@');
+    // Cheklovsiz ro'yxat: sahifalab (limit/offset) o'qiladi, admin "yana yuklash" bosadi
+    function findUsers($q, int $limit = 100, int $offset = 0): array {
+        $q = ltrim(trim((string)$q), '@'); $limit = max(1, min(1000, $limit)); $offset = max(0, $offset);
         $sel = 'SELECT u.*, s.expire, s.devices FROM users u LEFT JOIN subs s ON s.user_id=u.id';
-        if ($q === '') return $this->q("$sel ORDER BY u.created DESC LIMIT 30")->fetchAll();
+        if ($q === '') return $this->q("$sel ORDER BY u.created DESC LIMIT $limit OFFSET $offset")->fetchAll();
         if (ctype_digit($q)) return $this->q("$sel WHERE u.id=?", [(int)$q])->fetchAll();
-        return $this->q("$sel WHERE u.username LIKE ? OR u.first_name LIKE ? ORDER BY u.created DESC LIMIT 30", ["%$q%", "%$q%"])->fetchAll();
+        return $this->q("$sel WHERE u.username LIKE ? OR u.first_name LIKE ? ORDER BY u.created DESC LIMIT $limit OFFSET $offset", ["%$q%", "%$q%"])->fetchAll();
     }
     function userIds(): array { return array_map('intval', array_column($this->q('SELECT id FROM users WHERE blocked=0 AND bot_blocked=0')->fetchAll(), 'id')); }
 }
@@ -335,10 +421,10 @@ final class Marzban {
         if ($r[0] === 401 && $retry) { $this->token(true); return $this->req($method, $path, $body, false); }
         return $r;
     }
-    function upsert(string $username, int $expire): string {
-        [$code, $res] = $this->req('PUT', '/api/user/' . rawurlencode($username), ['expire' => $expire, 'status' => 'active', 'data_limit' => 0]);
+    function upsert(string $username, int $expire, int $limitBytes = 0): string {
+        [$code, $res] = $this->req('PUT', '/api/user/' . rawurlencode($username), ['expire' => $expire, 'status' => 'active', 'data_limit' => $limitBytes, 'data_limit_reset_strategy' => 'no_reset']);
         if ($code === 404) {
-            $create = ['username' => $username, 'expire' => $expire, 'status' => 'active', 'data_limit' => 0,
+            $create = ['username' => $username, 'expire' => $expire, 'status' => 'active', 'data_limit' => $limitBytes,
                 'proxies' => ['vless' => $this->flow ? ['flow' => $this->flow] : new stdClass()]];
             if ($this->inbounds) $create['inbounds'] = ['vless' => $this->inbounds];
             [$code, $res] = $this->req('POST', '/api/user', $create);

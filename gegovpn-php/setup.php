@@ -20,14 +20,14 @@ $rows[] = [$https ? '✅' : '⚠️', 'Sayt manzili: ' . esc(public_url()) . ($h
 $me = tg('getMe');
 $rows[] = [$ok(!empty($me['ok'])), 'Bot' . (!empty($me['ok']) ? ': @' . esc($me['result']['username']) : " — token noto'g'ri (inc/config.php)")];
 if (!empty($me['ok'])) {
-    $r = tg('setWebhook', ['url' => public_url() . '/webhook.php', 'secret_token' => tg_secret(), 'allowed_updates' => ['message', 'callback_query'], 'max_connections' => 20]);
+    $r = tg('setWebhook', ['url' => public_url() . '/webhook.php', 'secret_token' => tg_secret(), 'allowed_updates' => ['message', 'callback_query', 'pre_checkout_query'], 'max_connections' => 20]);
     $rows[] = [$ok(!empty($r['ok'])), 'Webhook ulandi' . (empty($r['ok']) ? ': ' . esc($r['description'] ?? '') : '')];
     tg('setMyCommands', ['commands' => [['command' => 'start', 'description' => '🏠 Bosh menyu'], ['command' => 'promo', 'description' => '🎟 Promokod'], ['command' => 'help', 'description' => '💬 Adminga yozish']]]);
     foreach (cfg('admin_ids') as $aid) tg('setMyCommands', ['scope' => ['type' => 'chat', 'chat_id' => $aid], 'commands' => [['command' => 'start', 'description' => '🏠 Bosh menyu'], ['command' => 'admin', 'description' => '🛠 Admin panel'], ['command' => 'promo', 'description' => '🎟 Promokod'], ['command' => 'help', 'description' => '💬 Adminga yozish']]]);
     $r = tg('setChatMenuButton', ['menu_button' => ['type' => 'web_app', 'text' => 'GegoVPN', 'web_app' => ['url' => webapp_url()]]]);
     $rows[] = [$ok(!empty($r['ok'])), 'Chat pastidagi «GegoVPN» tugmasi'];
-    tg('setMyShortDescription', ['short_description' => 'Tez, xavfsiz va reklamasiz VPN. 3 kun bepul 🎁']);
-    tg('setMyDescription', ['description' => "GegoVPN — tez, xavfsiz va reklamasiz VPN.\n\n🎁 3 kun bepul\n💎 75 ₽/oy dan\n🌍 Bir nechta davlat bitta kalitda\n\nBoshlash uchun «Start» ni bosing 👇"]);
+    tg('setMyShortDescription', ['short_description' => 'Tez, xavfsiz va reklamasiz VPN. bepul sinov 🎁']);
+    tg('setMyDescription', ['description' => "GegoVPN — tez, xavfsiz va reklamasiz VPN.\n\n🎁 Bepul sinov\n💎 75 ₽/oy dan\n🌍 Bir nechta davlat bitta kalitda\n\nBoshlash uchun «Start» ni bosing 👇"]);
     sleep(1);
     $info = tg('getWebhookInfo');
     if (!empty($info['result']['last_error_message'])) $rows[] = ['⚠️', 'Telegram xabari: ' . esc($info['result']['last_error_message']) . ' (yangi bo\'lsa — /start yozib, sahifani yangilang)'];

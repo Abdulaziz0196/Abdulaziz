@@ -11,8 +11,8 @@ function t(string $name, callable $fn) {
 function eq($a, $b, string $m = '') { if ($a != $b) throw new Exception("$m: kutilgan " . var_export($b, true) . ', keldi ' . var_export($a, true)); }
 function ok($v, string $m = 'shart bajarilmadi') { if (!$v) throw new Exception($m); }
 
-final class FakeMz { public $users = []; public $down = false;
-    function upsert($n, $e) { if ($this->down) throw new RuntimeException('down'); $this->users[$n] = $e; return "https://sub.test/$n"; }
+final class FakeMz { public $users = []; public $limits = []; public $down = false;
+    function upsert($n, $e, $limit = 0) { if ($this->down) throw new RuntimeException('down'); $this->users[$n] = $e; $this->limits[$n] = $limit; return "https://sub.test/$n"; }
     function remove($n) { unset($this->users[$n]); } }
 function mk(&$t = null, &$mz = null): Core { $t = 1700000000; $mz = new FakeMz(); return new Core(gego_db(':memory:'), $mz, 150, function () use (&$t) { return $t; }); }
 
@@ -20,10 +20,46 @@ t('narxlar', function () {
     eq(Price::rub(1, 1), 99); eq(Price::rub(2, 1), 166); eq(Price::rub(3, 1), 225); eq(Price::rub(1, 2), 149); eq(Price::rub(3, 3), 525);
     $thr = false; try { Price::rub(5, 1); } catch (InvalidArgumentException $e) { $thr = true; } ok($thr, '5 oy rad etilishi kerak');
 });
-t('3 kun sinov bir marta', function () {
-    $c = mk($t); $c->ensureUser(1, 'a');
-    $r = $c->startTrial(1); ok($r['ok']); eq($r['sub']['expire'] - $t, 3 * DAY); eq($r['keys'][0]['sub_url'], 'https://sub.test/g1_1');
+t('1 kunlik 500 MB sinov bir marta, paketli (limitsiz) xarid', function () {
+    $c = mk($t, $mz); $c->ensureUser(1, 'a');
+    $r = $c->startTrial(1); ok($r['ok']); eq($r['sub']['expire'] - $t, DAY); eq($r['keys'][0]['sub_url'], 'https://sub.test/g1_1');
+    eq($mz->limits['g1_1'], 500 * 1048576, 'sinov 500 MB bilan cheklangan');
     eq($c->startTrial(1)['ok'], false);
+    $c->credit(1, 20000, 't'); $c->purchase(1, 1, 1); eq($mz->limits['g1_1'], 0, 'pullik — limitsiz');
+});
+t('sinov: bitta IP dan 30 kunda 2 tadan ortiq emas', function () {
+    $c = mk($t); foreach ([1, 2, 3] as $i) $c->ensureUser($i, 'u' . $i);
+    ok($c->startTrial(1, '1.2.3.4')['ok']); ok($c->startTrial(2, '1.2.3.4')['ok']);
+    eq($c->startTrial(3, '1.2.3.4')['reason'], 'device'); ok($c->startTrial(3, '5.6.7.8')['ok'], 'boshqa IP');
+    $t += 31 * DAY; $c->ensureUser(4, 'x'); ok($c->startTrial(4, '1.2.3.4')['ok'], '30 kundan keyin');
+});
+t('admin kalit beradi: muddatga qo\'shiladi, limitsiz', function () {
+    $c = mk($t, $mz); $c->ensureUser(1, 'a');
+    $r = $c->grant(1, 30, 2); eq($r['expire'] - $t, 30 * DAY); eq(count($r['keys']), 2); eq($mz->limits['g1_2'], 0);
+    $r = $c->grant(1, 10, 2); eq($r['expire'] - $t, 40 * DAY);
+    $thr = false; try { $c->grant(1, 0, 1); } catch (InvalidArgumentException $e) { $thr = true; } ok($thr);
+});
+t('narxlarni admin o\'zgartiradi; xato qiymat standartni buzmaydi', function () {
+    $c = mk(); eq($c->price(1, 1), 99);
+    $c->setPrices(['m1' => 129, 'extra' => 60, 'trial_days' => 2, 'trial_mb' => 300]);
+    eq($c->price(1, 1), 129); eq($c->price(1, 2), 189); eq(Price::$trialDays, 2);
+    $c->setPrices(['m1' => -5, 'm2' => 'abc']); eq($c->price(1, 1), 129, 'xato qiymat e\'tiborsiz');
+    $c2 = new Core($c->db, new FakeMz()); eq($c2->price(1, 1), 129, 'bazadan yuklanadi');
+    Price::reset(); $c->set('prices', ''); $c->loadPrices(); eq($c->price(1, 1), 99);
+});
+t('Stars: balansga tushadi, ikki marta hisoblanmaydi, kurs', function () {
+    $c = mk(); $c->ensureUser(1, 'a');
+    eq($c->creditStars(1, 100, 'ch1')['kop'], 10000); eq($c->creditStars(1, 100, 'ch1'), null); eq($c->user(1)['balance'], 10000);
+    $c->setStarsRub(1.5); eq($c->creditStars(1, 100, 'ch2')['kop'], 15000);
+    ok($c->stats()['balance'] > 0); eq($c->finance(30)['all']['in'], 25000, 'kirimga kiradi');
+});
+t('valyuta kurslari va til', function () {
+    $c = mk(); eq($c->rateOf('RUB'), 1.0); eq($c->rateOf('UZS'), 150.0); $c->setRateOf('KZT', 6); eq($c->rateOf('KZT'), 6.0);
+    eq(L::money(9900, 'UZS', 150), '14 850 so\'m'); eq(L::money(9900, 'KZT', 6), '594 ₸'); eq(L::money(9900), '99 ₽');
+    eq(L::t('ru', 'rk_menu'), '🏠 Меню'); eq(L::t('tg', 'b_admin'), '🛠 Админ-панель', 'tg → ru zanjiri'); eq(L::t('xx', 'rk_menu'), '🏠 Menyu');
+    foreach (array_keys(L::table()) as $k) { ok(isset(L::table()[$k]['uz']) || isset(L::table()[$k]['en']), "$k: uz/en yo'q"); }
+    // har bir sprintf shabloni uz/ru/en da bir xil o'rinbosarlar soniga ega
+    foreach (L::table() as $k => $v) { $n = null; foreach ($v as $l => $tx) { $c2 = preg_match_all('/%(?!%)[sd]/', $tx); if ($n === null) $n = $c2; eq($c2, $n, "$k/$l o'rinbosarlar soni"); } }
 });
 t('sotib olish, uzaytirish, qurilma kamaytirish', function () {
     $c = mk($t, $mz); $c->ensureUser(1, 'a');
@@ -64,7 +100,7 @@ t('promokod', function () {
     eq($c->redeemPromo(2, 'yoq')['reason'], 'none'); eq($c->promos()[0]['used'], 2); eq($c->history(1)[0]['reason'], 'promo GEGO50');
 });
 t('eslatma bir marta', function () {
-    $c = mk($t); $c->ensureUser(1, 'a'); $c->startTrial(1);
+    $c = mk($t); $c->ensureUser(1, 'a'); $c->setPrices(['trial_days' => 3]); $c->startTrial(1);
     eq(count($c->dueReminders()), 0); $t += 2 * DAY + 3600; eq(count($c->dueReminders()), 1); eq(count($c->dueReminders()), 0);
 });
 t('initData imzosi', function () {
@@ -97,7 +133,8 @@ t('bot oqimi: start → banner, menyu, promokod, sinov, humo, xarid, referal', f
     $bot->handle($cb('promo')); $bot->handle($msg('salom')); ok(strpos($last(), '+5 ₽') !== false, 'promo');
     $bot->handle($msg('/promo SALOM')); ok(strpos($last(), 'ishlatgansiz') !== false);
     $c->credit(5, -500, 't');
-    $bot->handle($cb('trial')); ok(strpos($last(), 'sinov yoqildi') !== false); ok(strpos($last(), 'sub.test/g5_1') !== false);
+    $bot->handle($cb('trial')); ok(strpos($last(), 'ilova ichida') !== false, 'sinov ilovada yoqiladi'); ok(strpos(json_encode($calls[count($calls) - 2][1]['reply_markup']), 'web_app') !== false);
+    $c->startTrial(5, '9.9.9.9');
     $bot->handle($cb('trial')); ok(strpos($last(), 'faqat yangi') !== false);
     $bot->handle($cb('buy:c:1:1')); ok(strpos($last(), 'Yetmaydi') !== false);
     $bot->handle($cb('ta:humo:30000')); $inv = $c->db->query('SELECT * FROM invoices')->fetch(); $c->matchHumo((int)$inv['amount']);
@@ -147,6 +184,37 @@ t('bot: blok, adminga yozish va javob', function () {
     $c->ensureUser(99); ok(!admin_message(99, 'x'), 'bloklagan'); eq($c->user(99)['bot_blocked'], 1);
     $c->block(5, true); $calls = []; $bot->handle($msg(5, '/start')); ok(strpos($calls[0][1]['text'], 'bloklangansiz') !== false);
     $GLOBALS['TG_HOOK'] = null; unset($GLOBALS['CORE']);
+});
+t("bot: til, valyuta, pastki menyu, Stars, admin /grant", function () {
+    $calls = [];
+    $GLOBALS['TG_HOOK'] = function ($m, $p) use (&$calls) { $calls[] = [$m, $p]; return ['ok' => true, 'result' => ['message_id' => 1, 'photo' => [['file_id' => 'B']]]]; };
+    $c = mk($t, $mz); $GLOBALS['CORE'] = $c; $bot = new Bot($c); $adm = cfg('admin_ids')[0];
+    $msg = function ($id, $text, $lc = null) { return ['message' => ['message_id' => 9, 'chat' => ['id' => $id, 'type' => 'private'], 'from' => ['id' => $id, 'first_name' => 'U' . $id, 'language_code' => $lc], 'text' => $text]]; };
+    $cb = function ($id, $d) { return ['callback_query' => ['id' => 'q', 'from' => ['id' => $id, 'first_name' => 'U'], 'data' => $d, 'message' => ['message_id' => 1, 'chat' => ['id' => $id]]]]; };
+    $last = function () use (&$calls) { for ($i = count($calls) - 1; $i >= 0; $i--) { $p = $calls[$i][1]; if (isset($p['text']) || isset($p['caption'])) return $p['text'] ?? $p['caption']; } return ''; };
+    $bot->handle($msg(21, '/start', 'ru')); eq($c->user(21)['lang'], 'ru', 'Telegram tilidan');
+    ok(strpos(json_encode(array_column($calls, 1), JSON_UNESCAPED_UNICODE), 'Привет') !== false, 'ruscha salom'); ok(strpos(json_encode(array_column($calls, 1), JSON_UNESCAPED_UNICODE), '"keyboard"') !== false, 'pastki menyu');
+    $bot->handle($msg(21, '💎 Тарифы')); ok(strpos($last(), 'Выберите тариф') !== false, 'pastki tugma rus tilida');
+    $bot->handle($cb(21, 'lng:tg')); eq($c->user(21)['lang'], 'tg'); ok(strpos($last(), 'Салом') !== false, 'tojikcha');
+    $bot->handle($cb(21, 'lng:zz')); eq($c->user(21)['lang'], 'tg', 'noto\'g\'ri til rad');
+    $bot->handle($cb(21, 'cur:KZT')); eq($c->user(21)['cur'], 'KZT');
+    $bot->handle($msg(22, '/start', 'fr')); eq($c->user(22)['lang'], 'uz', "noma'lum til → uz");
+    $bot->handle($msg(23, '/start', 'en')); eq($c->user(23)['lang'], 'en');
+    $calls = []; $bot->handle($cb(23, 'ta:stars:100'));
+    $inv = array_values(array_filter($calls, function ($x) { return $x[0] === 'sendInvoice'; }))[0][1] ?? null;
+    ok($inv && $inv['currency'] === 'XTR' && $inv['prices'][0]['amount'] === 100 && $inv['payload'] === 'stars:23:100', 'Stars hisob-fakturasi');
+    $calls = []; $bot->handle(['pre_checkout_query' => ['id' => 'pc', 'from' => ['id' => 23], 'currency' => 'XTR', 'total_amount' => 100]]);
+    eq($calls[0][0], 'answerPreCheckoutQuery'); eq($calls[0][1]['ok'], true);
+    $pay = ['message' => ['message_id' => 9, 'chat' => ['id' => 23, 'type' => 'private'], 'from' => ['id' => 23, 'first_name' => 'U', 'language_code' => 'en'], 'successful_payment' => ['currency' => 'XTR', 'total_amount' => 100, 'telegram_payment_charge_id' => 'C1', 'invoice_payload' => 'stars:23:100']]];
+    $bot->handle($pay); $bot->handle($pay); eq($c->user(23)['balance'], 10000, 'bir marta hisoblanadi');
+    ok(strpos($last(), 'Stars') !== false);
+    $c->ensureUser($adm, 'adm'); $calls = [];
+    $bot->handle($msg($adm, "/grant 23 30 2")); eq(count($c->keys(23)), 2); eq($mz->limits['g23_1'], 0);
+    ok(array_filter($calls, function ($x) { return ($x[1]['chat_id'] ?? 0) === 23 && strpos($x[1]['text'] ?? '', 'sub.test/g23_1') !== false; }), 'mijozga kalit keldi');
+    $bot->handle($msg($adm, '/price m1 120')); eq($c->price(1, 1), 120);
+    $bot->handle($msg(23, '/grant 21 5')); eq(count($c->keys(21)), 0, 'admin emas');
+    $bot->handle($msg(23, '/price m1 1')); eq($c->price(1, 1), 120, 'admin emas');
+    Price::reset(); $GLOBALS['TG_HOOK'] = null; unset($GLOBALS['CORE']);
 });
 echo "\n$pass ta o'tdi, $fail ta xato\n";
 exit($fail ? 1 : 0);

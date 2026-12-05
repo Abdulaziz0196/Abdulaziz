@@ -74,7 +74,7 @@ const INIT = tg?.initData || (() => { try { return new URLSearchParams(location.
 const $ = (s) => document.querySelector(s), app = $('#app');
 const I = (n) => `<svg class="ic" viewBox="0 0 24 24">${ICONS[n]}</svg>`;
 const T = (n, c) => `<span class="t c${c}">${I(n)}</span>`;
-let tab = 'dash', ST = null, FIN = null, INV = [], US = [], PR = [], IB = [], q = '', more = 'sale', TH = null;
+let PRC = null, tab = 'dash', ST = null, FIN = null, INV = [], US = [], PR = [], IB = [], q = '', more = 'price', TH = null, UMORE = true;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => Number(n).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
 const dt = (ts) => new Date(ts * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -133,8 +133,9 @@ function users() {
   return `<div class="card" style="padding:10px"><div class="row"><input id="q" placeholder="ID, @username yoki ism" value="${esc(q)}" onkeydown="if(event.key==='Enter')search()"><button onclick="search()" style="padding:12px">${I('search')}</button></div></div>
   <div class="card" style="padding:4px 14px">` + (US.length ? US.map((u) => `<div class="u" onclick="openUser(${u.id})"><div class="av">${esc(uname(u)[0].toUpperCase())}</div>
       <div style="min-width:0"><b style="font-weight:600">${esc(uname(u))}</b><div class="mut">${u.id} · ${ago(u.seen)}</div></div>
-      <div class="r"><b>${fmt(u.balance)} ₽</b><br>${u.blocked ? '<span class="badge bad">bloklangan</span>' : u.bot_blocked ? '<span class="badge bad">botni o\'chirgan</span>' : `<span class="badge ${u.active ? 'on' : ''}">${u.active ? 'faol · ' + u.devices : u.trial ? 'sinov' : "yo'q"}</span>`}</div></div>`).join('') : `<div class="empty">Topilmadi</div>`) + '</div>';
+      <div class="r"><b>${fmt(u.balance)} ₽</b><br>${u.blocked ? '<span class="badge bad">bloklangan</span>' : u.bot_blocked ? '<span class="badge bad">botni o\'chirgan</span>' : `<span class="badge ${u.active ? 'on' : ''}">${u.active ? 'faol · ' + u.devices : u.trial ? 'sinov' : "yo'q"}</span>${u.lang ? ` <span class="badge">${u.lang}</span>` : ''}`}</div></div>`).join('') : `<div class="empty">Topilmadi</div>`) + '</div>' + (UMORE && US.length >= 100 && !q ? `<button class="sec w" onclick="moreUsers()">Yana yuklash · ${US.length} ta ko'rsatilgan</button>` : '');
 }
+async function moreUsers() { const r = await api('users', { q, offset: US.length }).catch(() => []); if (r.length < 100) UMORE = false; US = US.concat(r); render(); }
 function sheet(html) { document.querySelector('.sheet')?.remove(); const d = document.createElement('div'); d.className = 'sheet'; d.onclick = (e) => { if (e.target === d) d.remove(); }; d.innerHTML = `<div>${html}</div>`; document.body.append(d); return d; }
 function openUser(id) {
   const u = US.find((x) => x.id === id); if (!u) return;
@@ -142,8 +143,16 @@ function openUser(id) {
     <p class="mut">ID ${u.id}${u.username ? ' · @' + esc(u.username) : ''} · Balans <b style="color:#fff">${fmt(u.balance)} ₽</b><br>Obuna: ${u.expire ? new Date(u.expire * 1000).toLocaleDateString('ru-RU') + (u.active ? ' gacha · ' + u.devices + ' qurilma' : ' (tugagan)') : "yo'q"} · ${u.paid ? "to'lagan" : "to'lamagan"} · ${ago(u.seen)}</p>
     <div class="chips">${[50, 99, 100, 200, 500].map((r) => `<button class="sec" onclick="$('#cr').value=${r}">+${r}</button>`).join('')}</div>
     <div class="row"><input id="cr" type="number" inputmode="decimal" placeholder="₽ (minus — yechish)"><button onclick="credit(${u.id})">Balansga</button></div>
+    <div class="h" style="margin:14px 0 8px;font-size:14px">${T('shield', 3)} Kalit / obuna berish (limitsiz)</div>
+    <div class="chips" style="margin:0 0 8px">${[[7, 1], [30, 1], [30, 2], [90, 1], [365, 1]].map(([d, v]) => `<button class="sec" onclick="$('#gd').value=${d};$('#gv').value=${v}">${d} kun · ${v}📱</button>`).join('')}</div>
+    <div class="row"><input id="gd" type="number" inputmode="numeric" placeholder="Necha kun"><input id="gv" type="number" inputmode="numeric" placeholder="Qurilma" value="1"><button onclick="grant(${u.id})">Berish</button></div>
     <div class="row" style="margin-top:10px"><button class="sec" style="flex:1" onclick="openThread(${u.id})">${I('chat')} Xabar yozish</button>
     <button class="${u.blocked ? 'okb' : 'nob'}" style="flex:1" onclick="block(${u.id},${u.blocked ? 0 : 1})">${I(u.blocked ? 'check' : 'lock')} ${u.blocked ? 'Blokdan chiqarish' : 'Bloklash'}</button></div>`);
+}
+async function grant(id) {
+  const days = Number($('#gd').value), devices = Number($('#gv').value || 1); if (!(days >= 1)) return toast('Kunni kiriting');
+  try { const r = await api('grant', { id, days, devices }); ok(); toast('Berildi · mijozga kalit yuborildi'); document.querySelector('.sheet')?.remove(); US = await api('users', { q }); ST = await api('stats'); render(); }
+  catch (e) { toast(e.status === 502 ? 'VPN serveri (Marzban) ulanmagan yoki xato' : 'Xato'); }
 }
 async function credit(id) {
   const rub = Number($('#cr').value); if (!rub) return;
@@ -155,7 +164,7 @@ function block(id, on) {
     try { await api('block', { id, on }); ok(); toast(on ? 'Bloklandi' : 'Blokdan chiqarildi'); document.querySelector('.sheet')?.remove(); US = await api('users', { q }); ST = await api('stats'); render(); }
     catch { toast('Xato'); } });
 }
-async function search() { q = $('#q').value; US = await api('users', { q }).catch(() => []); render(); }
+async function search() { q = $('#q').value; UMORE = true; US = await api('users', { q }).catch(() => []); render(); }
 // ---- Xabarlar (mijoz <-> admin)
 function inbox() {
   return `<p class="mut" style="margin:0 2px 10px">Mijozlar botda «Adminga yozish» orqali yozadi. Javobingiz botdan boradi.</p>
@@ -179,8 +188,31 @@ async function reply(id) {
 }
 // ---- Ko'proq: chegirma/bonus, promokod, xarajat, xabar, kurs
 function moreView() {
-  const seg = [['sale', 'Chegirma'], ['promo', 'Promokod'], ['exp', 'Xarajat'], ['bc', 'Hammaga'], ['set', 'Kurs']].map(([k, l]) => `<button class="${more === k ? 'on' : ''}" onclick="more='${k}';render()">${l}</button>`).join('');
-  return `<div class="seg">${seg}</div>` + { sale: saleV, promo: promoV, exp: expV, bc: bcV, set: setV }[more]();
+  const seg = [['price', 'Narxlar'], ['sale', 'Chegirma'], ['promo', 'Promokod'], ['exp', 'Xarajat'], ['bc', 'Hammaga'], ['set', 'Kurs']].map(([k, l]) => `<button class="${more === k ? 'on' : ''}" onclick="more='${k}';render()">${l}</button>`).join('');
+  return `<div class="seg">${seg}</div>` + { price: priceV, sale: saleV, promo: promoV, exp: expV, bc: bcV, set: setV }[more]();
+}
+function priceV() {
+  if (!PRC) { api('prices').then((r) => { PRC = r; render(); }).catch(() => toast('Yuklanmadi')); return '<p class="mut">Yuklanmoqda…</p>'; }
+  const p = PRC.prices, F = (id, l, v, st = 1) => `<div><div class="mut" style="margin-bottom:4px">${l}</div><input id="${id}" type="number" inputmode="decimal" step="${st}" value="${v}"></div>`;
+  return `<div class="card"><div class="h">${T('coins', 3)} Tarif narxlari (₽)</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${F('pm1', '1 oy', p.m1)}${F('pm2', '2 oy (oyiga)', p.m2)}${F('pm3', '3 oy (oyiga)', p.m3)}${F('pex', "+1 qurilma (oyiga)", p.extra)}</div>
+    <p class="mut" style="margin-top:8px">Narx 1 qurilma uchun, oyiga. Kamida 3 oylik arzonroq bo'lsin. O'zgarish bot, ilova va saytga darhol ta'sir qiladi.</p></div>
+  <div class="card"><div class="h">${T('gift', 6)} Bepul sinov va referal</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${F('ptd', 'Sinov (kun)', p.trial_days)}${F('ptm', 'Sinov limiti (MB)', p.trial_mb, 50)}${F('prf', "Referal bonusi (₽)", p.referral)}</div>
+    <p class="mut" style="margin-top:8px">Pullik tarifda trafik <b>cheksiz</b>. Faqat bepul sinovda MB limiti bor. Sinov ilova ichida beriladi: bitta IP dan 30 kunda 2 tadan ko'p emas.</p></div>
+  <div class="card"><div class="h">${T('sparkles', 4)} Telegram Stars</div>
+    <div class="row"><input id="psr" type="number" inputmode="decimal" step="0.1" value="${PRC.stars_rub}"><span class="mut" style="white-space:nowrap">₽ = 1 ⭐</span></div>
+    <p class="mut" style="margin-top:8px">Mijoz Stars bilan to'lasa, balansga shuncha rubl tushadi. Stars botning (sizning) Telegram balansingizga tushadi — Telegram/Fragment orqali yechib olasiz.</p></div>
+  <div class="card"><div class="h">${T('settings', 5)} Valyuta kurslari (1 ₽ = ?)</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">${Object.entries(PRC.rates).map(([k, v]) => F('rt_' + k, k, v, 0.0001)).join('')}</div>
+    <p class="mut" style="margin-top:8px">Mijoz tanlagan valyutada narxlar taxminiy ko'rsatiladi. Balans doim rublda. UZS kursi «Kurs» bo'limidagi bilan bir xil.</p></div>
+  <button class="w" onclick="savePrices()">${I('check')} Hammasini saqlash</button>`;
+}
+async function savePrices() {
+  const n = (id) => Number($('#' + id).value);
+  const body = { m1: n('pm1'), m2: n('pm2'), m3: n('pm3'), extra: n('pex'), trial_days: n('ptd'), trial_mb: n('ptm'), referral: n('prf'), stars_rub: n('psr') };
+  for (const k of Object.keys(PRC.rates)) body['rate_' + k] = n('rt_' + k);
+  try { PRC = await api('prices', body); ok(); toast('Saqlandi'); ST = await api('stats'); render(); } catch { toast('Xato: qiymatlarni tekshiring'); }
 }
 function saleV() {
   const s = ST.sale || { pct: 0 }, b = ST.topup_bonus || 0;
