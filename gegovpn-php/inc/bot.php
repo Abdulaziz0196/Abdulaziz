@@ -52,6 +52,7 @@ final class Bot {
     private function menu(array $u): array {
         $k = kb();
         if (webapp_url()) $k->app($this->t('b_app'), webapp_url())->row();
+        if (alt_webapp_url()) $k->app($this->t('b_app2'), alt_webapp_url())->row();
         if (!$u['trial_used'] && !$u['paid_once']) $k->btn($this->t('b_trial'), 'trial');
         $k->btn($this->t('b_plans'), 'buy')->row()
           ->btn($this->t('b_keys'), 'keys')->btn($this->t('b_bal'), 'bal')->row()
@@ -59,9 +60,10 @@ final class Bot {
           ->btn($this->t('b_ref', $this->m(Price::kop(Price::$referral))), 'ref')->btn($this->t('b_promo'), 'promo')->row()
           ->btn($this->t('b_countries'), 'countries')->btn($this->langBtn(), 'lang')->row()
           ->btn($this->t('b_help'), 'help');
-        if (is_admin($u['id']) && admin_url()) $k->row()->app($this->t('b_admin'), admin_url());
+        if (is_admin($u['id']) && admin_url()) { $k->row()->app($this->t('b_admin'), admin_url()); if (alt_url()) $k->app('🛠 VPN', admin_url(alt_url())); }
         return $k->get();
     }
+    private function appKb() { $k = kb()->app($this->t('b_app'), webapp_url())->row(); if (alt_webapp_url()) $k->app($this->t('b_app2'), alt_webapp_url())->row(); return $k; }
     private function langBtn(): string { [$f, $n] = L::LANGS[$this->lang()]; return "$f $n"; }
     private function supportUrl(): string { $s = cfg('support'); return $s ? 'https://t.me/' . ltrim($s, '@') : ''; }
     private function back(string $to = 'menu', ?string $label = null): array { return kb()->btn($label ?? $this->t('b_back'), $to)->get(); }
@@ -191,7 +193,7 @@ final class Bot {
             case 'settings': $this->callback('set', $u); return;
             case 'admin':
                 if (!is_admin($id)) break;
-                $this->send("🛠 <b>Admin panel</b>\nStatistika · cheklar · mijozlar · promokodlar · xabar yuborish", kb()->app('🛠 Ochish', admin_url())->get()); return;
+                $this->send("🛠 <b>Admin panel</b>\nStatistika · cheklar · mijozlar · promokodlar · xabar yuborish", (alt_url() ? kb()->app('🛠 Ochish', admin_url())->app('🛠 VPN bilan', admin_url(alt_url())) : kb()->app('🛠 Ochish', admin_url()))->get()); return;
             case 'stats':
                 if (!is_admin($id)) break; $s = $this->c->stats();
                 $this->send("👥 Foydalanuvchi: {$s['users']}\n🟢 Faol obuna: {$s['active']}\n💰 To'lagan: {$s['paid']}\n💳 Balanslar: " . rub($s['balance']) . "\n📈 Kurs: {$s['rate']}"); return;
@@ -261,7 +263,7 @@ final class Bot {
         // ---- bepul sinov: IP bo'yicha himoya uchun ilova (Mini App) ichida yoqiladi
         if ($d === 'trial') {
             if ($u['trial_used'] || $u['paid_once']) { $this->show($this->t('trial_used'), kb()->btn($this->t('b_plans'), 'buy')->btn($this->t('b_back'), 'menu')->get()); return; }
-            if (webapp_url()) { $this->show($this->t('trial_app', $this->trialLbl()), kb()->app($this->t('b_app'), webapp_url())->row()->btn($this->t('b_back'), 'menu')->get()); return; }
+            if (webapp_url()) { $this->show($this->t('trial_app', $this->trialLbl()), $this->appKb()->btn($this->t('b_back'), 'menu')->get()); return; }
             try {
                 $r = $c->startTrial($id);
                 ref_join_check($id);

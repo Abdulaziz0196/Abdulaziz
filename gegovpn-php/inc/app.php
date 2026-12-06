@@ -37,7 +37,13 @@ function public_url(): string {
     return rtrim($u, '/');
 }
 function webapp_url(): string { return public_url() ? public_url() . '/?v=' . substr(md5_file(__DIR__ . '/../index.html') ?: '0', 0, 8) : ''; }
-function admin_url(): string { return public_url() ? public_url() . '/admin.html' : ''; }
+function admin_url(?string $base = null): string { $b = $base ?? public_url(); return $b ? $b . '/admin.html' : ''; }
+// Zaxira manzil (Cloudflare): boshqa VPN yoqilganda Rossiya manzili ochilmasa, shu orqali ochiladi
+function alt_url(): string {
+    $a = rtrim((string)(cfg('alt_url') ?: cfg('webhook_url')), '/');
+    return ($a !== '' && $a !== public_url()) ? $a : '';
+}
+function alt_webapp_url(): string { return alt_url() ? alt_url() . '/?v=' . substr(md5_file(__DIR__ . '/../index.html') ?: '0', 0, 8) : ''; }
 // Telegram webhook siri: tokendan olinadi (tashqaridan topib bo'lmaydi)
 function tg_secret(): string { return substr(hash('sha256', 'secret:' . cfg('bot_token')), 0, 48); }
 
