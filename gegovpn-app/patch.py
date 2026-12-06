@@ -133,5 +133,8 @@ edit("lib/features/settings/data/config_option_repository.dart", sub1(
     '"http://captive.apple.com/hotspot-detect.html",\n    possibleValues', '"http://cp.cloudflare.com",\n    possibleValues'))
 edit("lib/features/settings/data/config_option_repository.dart", sub1(
     '"url-test-interval",\n    const Duration(minutes: 10),', '"url-test-interval",\n    const Duration(minutes: 3),'))
+# 11. Yuklash 0 Mbit/s muammosi: TUN MTU 9000 -> 1400 (Cloudflare/operator orqali katta paketlar o'tmasligi mumkin)
+edit("lib/features/settings/data/config_option_repository.dart", sub1(
+    'PreferencesNotifier.create<int, int>("mtu", 9000)', 'PreferencesNotifier.create<int, int>("mtu", 1400)'))
 print("ok tugma va ping")
 print("GegoVPN moslash tugadi")
