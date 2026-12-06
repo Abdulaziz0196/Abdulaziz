@@ -383,6 +383,32 @@ final class Core {
         $this->q('INSERT INTO expenses(kop,note,ts) VALUES(?,?,?)', [Price::kop($rub), mb_substr(trim($note) ?: 'Xarajat', 0, 120), $this->now()]);
     }
     function expenses(): array { return $this->q('SELECT * FROM expenses ORDER BY id DESC LIMIT 50')->fetchAll(); }
+    // ---- To'liq tozalash (admin): ikki bosqichli, Telegramga kelgan kod bilan tasdiqlanadi ----
+    const WIPE_TABLES = ['users', 'subs', 'keys', 'shorts', 'invoices', 'ledger', 'promo_uses', 'reminders', 'messages', 'trial_ips', 'expenses'];
+    function resetRequest(): string {
+        $code = sprintf('%06d', random_int(0, 999999));
+        $this->set('reset_hash', hash('sha256', $code)); $this->set('reset_exp', $this->now() + 300); $this->set('reset_tries', 0);
+        return $code;
+    }
+    function resetConfirm(string $code, bool $vpn): array {
+        $h = (string)$this->get('reset_hash', ''); $tries = (int)$this->get('reset_tries', 0);
+        if ($h === '' || $this->now() > (int)$this->get('reset_exp', 0) || $tries >= 5) return ['ok' => false, 'reason' => 'expired'];
+        if (!hash_equals($h, hash('sha256', trim($code)))) {
+            $this->set('reset_tries', $tries + 1);
+            if ($tries + 1 >= 5) $this->set('reset_hash', '');
+            return ['ok' => false, 'reason' => 'code'];
+        }
+        $this->set('reset_hash', ''); $this->set('reset_exp', 0); $this->set('reset_tries', 0);
+        $removed = 0; $failed = 0;
+        if ($vpn) foreach ($this->db->query('SELECT marzban_user FROM keys')->fetchAll() as $k) {
+            try { $this->mz->remove($k['marzban_user']); $removed++; } catch (Throwable $e) { $failed++; }
+        }
+        $this->db->beginTransaction();
+        foreach (self::WIPE_TABLES as $tb) $this->db->exec("DELETE FROM $tb");
+        try { $this->db->exec("DELETE FROM sqlite_sequence WHERE name IN ('invoices','ledger','messages','expenses')"); } catch (Throwable $e) {}
+        $this->db->commit();
+        return ['ok' => true, 'vpn_removed' => $removed, 'vpn_failed' => $failed];
+    }
     function deleteExpense(int $id): bool { return $this->q('DELETE FROM expenses WHERE id=?', [$id])->rowCount() > 0; }
     // Kirim = mijozlar to'lagan pul (to'ldirishlar). Bonus/promokod/referal kirim emas.
     function finance(int $days = 30): array {

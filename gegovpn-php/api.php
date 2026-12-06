@@ -203,6 +203,13 @@ function api_admin(string $op, array $b, Core $c): void {
             $f = $c->finance(30); $k = function ($a) { return array_map(function ($v) { return $v / 100; }, $a); };
             json_out(200, ['days' => array_map($k, $f['days']), 'month' => $k($f['month']), 'all' => $k($f['all']),
                 'expenses' => array_map(function ($e) { return ['id' => (int)$e['id'], 'rub' => $e['kop'] / 100, 'note' => $e['note'], 'ts' => (int)$e['ts']]; }, $c->expenses())]); return;
+        case 'reset_request':
+            $code = $c->resetRequest(); $n = 0;
+            foreach (cfg('admin_ids') as $a) { $r = tg('sendMessage', ['chat_id' => $a, 'parse_mode' => 'HTML', 'text' => "🔐 <b>To'liq tozalash kodi:</b> <code>$code</code>\nAmal qiladi: 5 daqiqa. Siz so'ramagan bo'lsangiz — e'tibor bermang."]); if (!empty($r['ok'])) $n++; }
+            json_out(200, ['ok' => $n > 0, 'sent' => $n]); return;
+        case 'reset_do':
+            $r = $c->resetConfirm((string)($b['code'] ?? ''), !empty($b['vpn']));
+            json_out($r['ok'] ? 200 : 400, $r); return;
         case 'server': json_out(200, server_info($c)); return;
         case 'expense_add': $c->addExpense((float)($b['rub'] ?? 0), (string)($b['note'] ?? '')); json_out(200, ['ok' => true]); return;
         case 'expense_del': json_out(200, ['ok' => $c->deleteExpense((int)($b['id'] ?? 0))]); return;

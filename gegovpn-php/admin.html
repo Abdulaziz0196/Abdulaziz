@@ -74,7 +74,7 @@ const INIT = tg?.initData || (() => { try { return new URLSearchParams(location.
 const $ = (s) => document.querySelector(s), app = $('#app');
 const I = (n) => `<svg class="ic" viewBox="0 0 24 24">${ICONS[n]}</svg>`;
 const T = (n, c) => `<span class="t c${c}">${I(n)}</span>`;
-let SRV = null, PRC = null, tab = 'dash', ST = null, FIN = null, INV = [], US = [], PR = [], IB = [], q = '', more = 'price', TH = null, UMORE = true;
+let RS = 0, SRV = null, PRC = null, tab = 'dash', ST = null, FIN = null, INV = [], US = [], PR = [], IB = [], q = '', more = 'price', TH = null, UMORE = true;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => Number(n).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
 const dt = (ts) => new Date(ts * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -213,7 +213,27 @@ function srvV() {
     <p class="mut" style="margin-top:6px">Haqiqiy chegara — trafik va RAM: bitta oddiy VPS 100–300 ta bir vaqtda onlayn mijozga yetadi. Onlayn soni 150 dan oshsa, ikkinchi server qo'shing.</p></div>
   <div class="card"><div class="h">${T('chart', 2)} Eng ko'p trafik ishlatganlar</div>
     ${S.top.length ? S.top.map((x) => `<div style="margin-bottom:10px"><div class="row" style="justify-content:space-between"><span>${esc(x.name)}${x.id ? ` <span class="mut">#${x.id}</span>` : ''}</span><b>${gb(x.used)}${x.limit ? ' / ' + gb(x.limit) : ''}</b></div>${meter((x.used / mx) * 100, '#C026D3')}</div>`).join('') : '<p class="mut">Hozircha ma\'lumot yo\'q</p>'}</div>
+  ${dangerV()}
   <button class="sec w" onclick="SRV=null;render()">${I('refresh')} Yangilash</button>`;
+}
+function dangerV() {
+  return `<div class="card" style="border:1px solid #7f1d1d"><div class="h">⚠️ Xavfli zona: to'liq tozalash</div>
+    <p class="mut" style="margin-bottom:10px">Barcha mijozlar, balanslar, to'lovlar, xabarlar va xarajatlar o'chadi. Narxlar, kurslar va promokodlar qoladi. Faqat sinov tugab, ishga tushirishdan oldin foydalaning.</p>
+    ${RS ? `<input id="rc" inputmode="numeric" maxlength="6" placeholder="Telegramga kelgan 6 xonali kod" style="margin-bottom:8px">
+      <label class="row" style="margin-bottom:10px"><input id="rv" type="checkbox" style="width:auto"><span>VPN kalitlarini (Marzban) ham o'chirish</span></label>
+      <div class="row"><button class="nob" onclick="RS=0;render()">Bekor qilish</button><button style="flex:1" onclick="resetDo()">Tasdiqlash va tozalash</button></div>`
+    : `<button class="nob w" onclick="resetAsk()">Tozalashni boshlash</button>`}</div>`;
+}
+async function resetAsk() {
+  if (!confirm("Haqiqatan ham HAMMA ma'lumotni tozalamoqchimisiz? Telegramga kod yuboriladi.")) return;
+  try { const r = await api('reset_request'); if (!r.ok) return toast('Kod yuborilmadi'); RS = 1; toast('Kod Telegramga yuborildi'); render(); } catch { toast('Xato'); }
+}
+async function resetDo() {
+  const code = ($('#rc').value || '').trim(), vpn = $('#rv').checked;
+  if (code.length !== 6) return toast('6 xonali kodni kiriting');
+  if (!confirm("OXIRGI TASDIQ: bu amalni qaytarib bo'lmaydi. Davom etamizmi?")) return;
+  try { const r = await api('reset_do', { code, vpn }); RS = 0; SRV = null; ST = await api('stats'); ok(); toast("Tozalandi" + (vpn ? ` · VPN kalit: ${r.vpn_removed} o'chdi${r.vpn_failed ? ', ' + r.vpn_failed + ' xato' : ''}` : '')); render(); }
+  catch { toast("Kod noto'g'ri yoki muddati tugagan"); }
 }
 function priceV() {
   if (!PRC) { api('prices').then((r) => { PRC = r; render(); }).catch(() => toast('Yuklanmadi')); return '<p class="mut">Yuklanmoqda…</p>'; }

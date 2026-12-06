@@ -234,5 +234,14 @@ t('admin: server_info (Marzban javob bermasa ham ishlaydi)', function () {
     require_once __DIR__ . '/../api.php'; $c = mk(); $c->ensureUser(1, 'a');
     $r = server_info($c); ok(array_key_exists('vpn', $r) && $r['vpn'] === null, 'vpn null'); eq($r['users'], 1); ok($r['per_user'] >= 4096); ok(is_array($r['top']));
 });
+t('admin: to\'liq tozalash faqat to\'g\'ri kod bilan, 5 xato urinishdan keyin bloklanadi', function () {
+    $c = mk($t, $mz); $c->ensureUser(1, 'a'); $c->credit(1, 5000, 't'); $c->grant(1, 30, 1); $c->set('rate', 123);
+    $code = $c->resetRequest(); ok(strlen($code) === 6);
+    eq($c->resetConfirm('000000' === $code ? '111111' : '000000', true)['ok'], false); ok(count($mz->users) === 1, 'noto\'g\'ri kodda hech narsa o\'chmasin');
+    $r = $c->resetConfirm($code, true); ok($r['ok']); eq($r['vpn_removed'], 1); eq(count($mz->users), 0); eq($c->stats()['users'], 0); eq((float)$c->get('rate'), 123.0, 'sozlama qoladi');
+    eq($c->resetConfirm($code, true)['ok'], false, 'kod bir marta ishlaydi');
+    $c->ensureUser(2, 'b'); $code = $c->resetRequest(); $t += 301; eq($c->resetConfirm($code, false)['ok'], false, 'muddati tugagan'); eq($c->stats()['users'], 1);
+    $code = $c->resetRequest(); for ($i = 0; $i < 5; $i++) $c->resetConfirm('x' . $i, false); eq($c->resetConfirm($code, false)['ok'], false, '5 xatodan keyin kod bekor'); eq($c->stats()['users'], 1);
+});
 echo "\n$pass ta o'tdi, $fail ta xato\n";
 exit($fail ? 1 : 0);
