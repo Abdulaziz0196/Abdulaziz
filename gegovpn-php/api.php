@@ -100,6 +100,27 @@ function me_json(Core $c, array $u): array {
     ];
 }
 
+/** Server holati: VPN trafigi, eng ko'p ishlatganlar, baza, disk, xotira, taxminiy sig'im */
+function server_info(Core $c): array {
+    $mz = $c->mz; $sys = method_exists($mz, 'fetch') ? $mz->fetch('/api/system') : null;
+    $top = []; $topRes = method_exists($mz, 'fetch') ? $mz->fetch('/api/users?sort=-used_traffic&limit=15') : null;
+    foreach (($topRes['users'] ?? []) as $x) {
+        $tid = preg_match('/^g(\d+)_/', (string)$x['username'], $m) ? (int)$m[1] : 0; $u = $tid ? $c->user($tid) : null;
+        $top[] = ['id' => $tid, 'name' => $u ? ($u['username'] ? '@' . $u['username'] : $u['first_name']) : $x['username'], 'used' => (int)($x['used_traffic'] ?? 0),
+            'limit' => (int)($x['data_limit'] ?? 0), 'status' => $x['status'] ?? '', 'online' => $x['online_at'] ?? null];
+    }
+    $mem = ['total' => 0, 'free' => 0];
+    if (is_readable('/proc/meminfo')) { $t = (string)@file_get_contents('/proc/meminfo'); if (preg_match('/MemTotal:\s+(\d+)/', $t, $a)) $mem['total'] = (int)$a[1] * 1024; if (preg_match('/MemAvailable:\s+(\d+)/', $t, $a)) $mem['free'] = (int)$a[1] * 1024; }
+    $dir = dirname(cfg('db_path')); $db = (int)@filesize(cfg('db_path')); $users = max(1, (int)$c->stats()['users']);
+    $free = (int)@disk_free_space($dir); $perUser = max(4096, (int)($db / $users));
+    $load = function_exists('sys_getloadavg') ? sys_getloadavg() : [0, 0, 0];
+    return ['vpn' => $sys ? ['version' => $sys['version'] ?? '', 'users' => (int)($sys['total_user'] ?? 0), 'active' => (int)($sys['users_active'] ?? 0), 'online' => (int)($sys['online_users'] ?? 0),
+            'in' => (int)($sys['incoming_bandwidth'] ?? 0), 'out' => (int)($sys['outgoing_bandwidth'] ?? 0), 'cpu' => (float)($sys['cpu_usage'] ?? 0), 'cores' => (int)($sys['cpu_cores'] ?? 0),
+            'mem_used' => (int)($sys['mem_used'] ?? 0), 'mem_total' => (int)($sys['mem_total'] ?? 0)] : null,
+        'top' => $top, 'db' => $db, 'disk_free' => $free, 'disk_total' => (int)@disk_total_space($dir), 'mem' => $mem, 'load' => array_map(function ($v) { return round($v, 2); }, $load),
+        'users' => $users, 'per_user' => $perUser, 'room_users' => (int)($free / $perUser)];
+}
+
 function api_admin(string $op, array $b, Core $c): void {
     switch ($op) {
         case 'stats': $s = $c->stats(); foreach (['balance', 'income7', 'income30'] as $k) $s[$k] /= 100; $s['bc_last'] = json_decode((string)$c->get('bc_last', 'null'), true); $s['sale'] = $c->sale(); $s['topup_bonus'] = $c->topupBonus(); json_out(200, $s); return;
@@ -181,6 +202,7 @@ function api_admin(string $op, array $b, Core $c): void {
             $f = $c->finance(30); $k = function ($a) { return array_map(function ($v) { return $v / 100; }, $a); };
             json_out(200, ['days' => array_map($k, $f['days']), 'month' => $k($f['month']), 'all' => $k($f['all']),
                 'expenses' => array_map(function ($e) { return ['id' => (int)$e['id'], 'rub' => $e['kop'] / 100, 'note' => $e['note'], 'ts' => (int)$e['ts']]; }, $c->expenses())]); return;
+        case 'server': json_out(200, server_info($c)); return;
         case 'expense_add': $c->addExpense((float)($b['rub'] ?? 0), (string)($b['note'] ?? '')); json_out(200, ['ok' => true]); return;
         case 'expense_del': json_out(200, ['ok' => $c->deleteExpense((int)($b['id'] ?? 0))]); return;
     }

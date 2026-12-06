@@ -70,7 +70,7 @@ t('sotib olish, uzaytirish, qurilma kamaytirish', function () {
     $b = $c->purchase(1, 2, 2); eq($b['expire'] - $a['expire'], 60 * DAY);
     $c->purchase(1, 1, 1); eq(count($c->keys(1)), 1); eq(count($mz->users), 1);
     $c->shortFn = function () { return 'https://x.ru/gego'; };
-    $k = $c->keys(1)[0]; ok(preg_match('#^https://x\.ru/gego/s/[A-Za-z0-9]{7}$#', $k['sub_url']) === 1, 'qisqa havola');
+    $k = $c->keys(1)[0]; ok(preg_match('#^https://x\.ru/gego/s\\.php\\?[A-Za-z0-9]{7}$#', $k['sub_url']) === 1, 'qisqa havola');
     eq($c->keys(1)[0]['sub_url'], $k['sub_url'], 'kod barqaror'); eq($c->keyByCode(substr($k['sub_url'], -7)), $k['real_url']); eq($c->keyByCode('zzzzzzz'), null);
 });
 t('referal 10 ₽ faqat birinchi xaridda', function () {
@@ -222,6 +222,10 @@ t("bot: til, valyuta, pastki menyu, Stars, admin /grant", function () {
     $bot->handle($msg(23, '/grant 21 5')); eq(count($c->keys(21)), 0, 'admin emas');
     $bot->handle($msg(23, '/price m1 1')); eq($c->price(1, 1), 120, 'admin emas');
     Price::reset(); $GLOBALS['TG_HOOK'] = null; unset($GLOBALS['CORE']);
+});
+t('admin: server_info (Marzban javob bermasa ham ishlaydi)', function () {
+    require_once __DIR__ . '/../api.php'; $c = mk(); $c->ensureUser(1, 'a');
+    $r = server_info($c); ok(array_key_exists('vpn', $r) && $r['vpn'] === null, 'vpn null'); eq($r['users'], 1); ok($r['per_user'] >= 4096); ok(is_array($r['top']));
 });
 echo "\n$pass ta o'tdi, $fail ta xato\n";
 exit($fail ? 1 : 0);
