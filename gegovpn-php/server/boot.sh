@@ -8,7 +8,8 @@ chown www-data:www-data go.html ok.txt inc/*.php
 php -l inc/app.php >/dev/null || { echo "❌ app.php xato"; exit 1; }
 echo "fayllar: OK"
 if [ "${BOOT:-0}" = 1 ]; then
-  grep -q "'boot_url'" inc/config.php || sed -i "0,/'public_url'/s#^\(\s*\)'public_url'#\1'boot_url' => 'https://s.gegonet.uz',\n\1'public_url'#" inc/config.php
+  cp inc/config.php /root/config.php.bak
+  grep -q "'boot_url'" inc/config.php || sed -i "0,/^return \[/s##return [\n    'boot_url' => 'https://s.gegonet.uz',#" inc/config.php
   grep -n "boot_url\|public_url\|webhook_url" inc/config.php
   php -l inc/config.php >/dev/null || { echo "❌ config xato"; exit 1; }
   curl -s -m 40 https://s.gegonet.uz/setup.php | sed 's/<[^>]*>/ /g' | tr -s ' \n' | grep -o "Chat pastidagi[^❌✅]*\|Webhook[^❌✅]*" | head -3
