@@ -46,7 +46,13 @@ server {
 }
 CONF
 nginx -t >/dev/null 2>&1 && systemctl reload nginx || { echo "❌ nginx xato"; nginx -t; rm -f /etc/nginx/conf.d/gego_ru.conf; exit 1; }
+sleep 3
 L=$(curl -s -m 10 -o /dev/null -w '%{http_code}' --resolve $DOM:$PORT:127.0.0.1 https://$DOM:$PORT/ || true)
+if [ "$L" != 200 ]; then
+  echo "   sertifikatsiz: $(curl -sk -m 10 -o /dev/null -w '%{http_code}' --resolve $DOM:$PORT:127.0.0.1 https://$DOM:$PORT/)"
+  curl -sv -m 10 -o /dev/null --resolve $DOM:$PORT:127.0.0.1 https://$DOM:$PORT/ 2>&1 | grep -iE 'subject|issuer|error|fail' | head -5
+  ss -ltnp | grep ":$PORT "
+fi
 echo "   Germaniyadagi nusxa: $L (200 bo'lishi kerak)"
 echo "5/6 Xray: $DOM -> ichki nusxa..."
 cp "$XC" "$XC.bak.$(date +%s)"
