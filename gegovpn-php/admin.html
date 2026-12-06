@@ -198,15 +198,15 @@ const gb = (n) => { n = Number(n) || 0; return n >= 1099511627776 ? (n / 1099511
 const meter = (p, c = 'var(--ok)') => `<div style="height:8px;border-radius:5px;background:rgba(255,255,255,.08);margin:6px 0 10px;overflow:hidden"><i style="display:block;height:100%;width:${Math.min(100, Math.max(1, p))}%;background:${p > 85 ? 'var(--bad)' : c}"></i></div>`;
 function srvV() {
   if (!SRV) { api('server').then((r) => { SRV = r; render(); }).catch(() => toast('Server ma\'lumoti yuklanmadi')); return '<p class="mut">Yuklanmoqda…</p>'; }
-  const S = SRV, v = S.vpn, dUsed = S.disk_total ? Math.round((1 - S.disk_free / S.disk_total) * 100) : 0, mUsed = S.mem.total ? Math.round((1 - S.mem.free / S.mem.total) * 100) : 0;
+  const S = SRV, v = S.vpn, dUsed = S.disk_total ? Math.round((1 - S.disk_free / S.disk_total) * 100) : 0, vm = v && v.mem_total ? { u: v.mem_used, t: v.mem_total } : { u: S.mem.total - S.mem.free, t: S.mem.total }, mUsed = vm.t ? Math.round((vm.u / vm.t) * 100) : 0;
   const mx = Math.max(1, ...S.top.map((x) => x.used));
   return `<div class="kpi">${K('VPN: jami trafik', v ? gb(v.in + v.out) : '—', 'trending', 3, 1)}${K('Hozir onlayn', v ? v.online : '—', 'users', 5)}
     ${K('Yuklab olingan', v ? gb(v.out) : '—', 'download', 7)}${K('Yuklangan', v ? gb(v.in) : '—', 'send', 8)}</div>
   ${v ? '' : `<div class="card mut">VPN serveri (Marzban) javob bermadi. Trafik ma'lumoti yo'q.</div>`}
   <div class="card"><div class="h">${T('shield', 1)} Server resurslari</div>
-    <div class="mut">Disk: ${gb(S.disk_total - S.disk_free)} / ${gb(S.disk_total)} (${dUsed}%)</div>${meter(dUsed)}
-    <div class="mut">Xotira (RAM): ${gb(S.mem.total - S.mem.free)} / ${gb(S.mem.total)} (${mUsed}%)</div>${meter(mUsed, '#8B5CF6')}
-    ${v ? `<div class="mut">Protsessor: ${Math.round(v.cpu)}% · ${v.cores} yadro · yuklama ${S.load[0]}</div>${meter(v.cpu, '#60A5FA')}` : ''}</div>
+    <div class="mut">Disk (botning o'z serveri): ${gb(S.disk_total - S.disk_free)} / ${gb(S.disk_total)} (${dUsed}%)</div>${meter(dUsed)}
+    <div class="mut">Xotira (RAM, VPN serveri): ${gb(vm.u)} / ${gb(vm.t)} (${mUsed}%)</div>${meter(mUsed, '#8B5CF6')}
+    ${v ? `<div class="mut">Protsessor (VPN serveri): ${Math.round(v.cpu)}% · ${v.cores} yadro</div>${meter(v.cpu, '#60A5FA')}` : ''}</div>
   <div class="card"><div class="h">${T('coins', 4)} Baza va sig'im</div>
     <div class="mut">Baza hajmi: <b style="color:var(--tx)">${gb(S.db)}</b> · mijozlar: <b style="color:var(--tx)">${fmt(S.users)}</b> · bir mijoz ≈ ${gb(S.per_user)}</div>
     <p style="margin-top:8px">Bo'sh joyga taxminan <b>${fmt(S.room_users)}</b> mijoz sig'adi (faqat baza hisobida).</p>
