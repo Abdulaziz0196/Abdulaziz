@@ -50,6 +50,7 @@ function alt_url(): string {
     $a = rtrim((string)(cfg('alt_url') ?: cfg('webhook_url')), '/');
     return ($a !== '' && $a !== public_url()) ? $a : '';
 }
+function xabarchi_url(): string { $u = cfg('xabarchi_url'); return $u === null ? 'https://tashlanov.uz/xabarchi/' : (string)$u; } // '' = tugmani o'chirish
 function apk_url(): string { return (string)(cfg('apk_url') ?: 'https://github.com/Abdulaziz0196/Abdulaziz/releases/download/gegovpn-latest/GegoVPN-arm64.apk'); }
 function apk_mirror_url(): string { return public_url() ? public_url() . '/dl/GegoVPN.apk' : apk_url(); }
 function alt_webapp_url(): string { return alt_url() ? alt_url() . '/?v=' . substr(md5_file(__DIR__ . '/../index.html') ?: '0', 0, 8) : ''; }

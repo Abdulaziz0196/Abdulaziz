@@ -83,6 +83,7 @@ final class L {
         'b_help' => ['uz' => '💬 Adminga yozish', 'ru' => '💬 Написать админу', 'en' => '💬 Contact admin', 'kk' => '💬 Админге жазу', 'ky' => '💬 Админге жазуу', 'tg' => '💬 Ба админ навиштан', 'tk' => '💬 Admine ýaz', 'az' => '💬 Admin-ə yaz', 'hy' => '💬 Գրել ադմինին', 'uk' => '💬 Написати адміну'],
         'b_app2' => ['uz' => '🌐 VPN yoqilgan bo\'lsa — shu yerdan oching', 'ru' => '🌐 Если включён VPN — открыть здесь', 'en' => '🌐 With VPN on — open here'],
         'b_trial_here' => ['uz' => '✅ Shu yerda (botda) yoqish', 'ru' => '✅ Включить здесь, в боте', 'en' => '✅ Turn on here in the bot'],
+        'b_xab' => ['uz' => '📨 Xabarchi — VPN\'siz Telegram', 'ru' => '📨 Xabarchi — Telegram без VPN', 'en' => '📨 Xabarchi — Telegram without VPN'],
         'b_admin' => ['uz' => '🛠 Admin panel', 'ru' => '🛠 Админ-панель', 'en' => '🛠 Admin panel'],
         'b_back' => ['uz' => '‹ Orqaga', 'ru' => '‹ Назад', 'en' => '‹ Back', 'kk' => '‹ Артқа', 'ky' => '‹ Артка', 'tg' => '‹ Бозгашт', 'tk' => '‹ Yza', 'az' => '‹ Geri', 'hy' => '‹ Հետ', 'uk' => '‹ Назад'],
         'b_menu' => ['uz' => '‹ Menyu', 'ru' => '‹ Меню', 'en' => '‹ Menu', 'kk' => '‹ Мәзір', 'ky' => '‹ Меню', 'tg' => '‹ Меню', 'tk' => '‹ Menýu', 'az' => '‹ Menyu', 'hy' => '‹ Մենյու', 'uk' => '‹ Меню'],

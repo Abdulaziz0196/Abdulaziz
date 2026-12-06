@@ -60,6 +60,7 @@ final class Bot {
           ->btn($this->t('b_ref', $this->m(Price::kop(Price::$referral))), 'ref')->btn($this->t('b_promo'), 'promo')->row()
           ->btn($this->t('b_countries'), 'countries')->btn($this->langBtn(), 'lang')->row()
           ->btn($this->t('b_help'), 'help');
+        if (xabarchi_url()) $k->row()->url($this->t('b_xab'), xabarchi_url());
         if (is_admin($u['id']) && admin_url()) { $k->row()->app($this->t('b_admin'), admin_url()); if (alt_url()) $k->app('🛠 VPN', admin_url(alt_url())); }
         return $k->get();
     }
