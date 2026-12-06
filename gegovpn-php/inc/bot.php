@@ -315,7 +315,7 @@ final class Bot {
             return;
         }
         if ($d === 'guide') {
-            $this->show($this->t('guide'), kb()->url($this->t('b_dl'), cfg('site_url'))->row()->btn($this->t('b_keys'), 'keys')->btn($this->t('b_back'), 'menu')->get());
+            $this->show($this->t('guide', apk_url(), apk_mirror_url()), kb()->url($this->t('b_dl'), cfg('site_url'))->row()->btn($this->t('b_keys'), 'keys')->btn($this->t('b_back'), 'menu')->get());
             return;
         }
         if ($d === 'ref') {
