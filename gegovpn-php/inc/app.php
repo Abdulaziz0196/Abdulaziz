@@ -36,7 +36,14 @@ function public_url(): string {
     if ($u === '' || strpos($u, 'sizningdomen') !== false) $u = (string)core()->get('public_url', '');
     return rtrim($u, '/');
 }
-function webapp_url(): string { return public_url() ? public_url() . '/?v=' . substr(md5_file(__DIR__ . '/../index.html') ?: '0', 0, 8) : ''; }
+function webapp_url(): string {
+    if (!public_url()) return '';
+    $v = substr(md5_file(__DIR__ . '/../index.html') ?: '0', 0, 8);
+    // boot_url: kichik go.html sahifasi — Rossiya yoki zaxira (Cloudflare) manzilidan qaysi biri ochilsa, o'shani tanlaydi
+    $boot = rtrim((string)cfg('boot_url'), '/');
+    if ($boot !== '' && alt_url()) return $boot . '/go.html?v=' . $v . '&a=' . rawurlencode(public_url()) . '&b=' . rawurlencode(alt_url());
+    return public_url() . '/?v=' . $v;
+}
 function admin_url(?string $base = null): string { $b = $base ?? public_url(); return $b ? $b . '/admin.html' : ''; }
 // Zaxira manzil (Cloudflare): boshqa VPN yoqilganda Rossiya manzili ochilmasa, shu orqali ochiladi
 function alt_url(): string {
