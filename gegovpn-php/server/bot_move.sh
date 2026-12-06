@@ -4,7 +4,7 @@
 # Ishga tushirish:  curl -fsSL <RAW-URL>/bot_move.sh | REF=<commit> bash
 set -eu
 export DEBIAN_FRONTEND=noninteractive
-REF=${REF:-claude/gegovpn-admin}; HOSTN=s.gegonet.uz; PORT=8443
+REF=${REF:-claude/gegovpn-admin}; HOSTN=${HOSTN:-s.gegonet.uz}; PORT=8443
 PUBLIC="https://$HOSTN:$PORT"; WEB=/var/www/gegovpn; ENVF=/opt/marzban/.env
 get() { grep -E "^$1=" "$ENVF" | head -1 | cut -d= -f2- | tr -d '"'; }
 [ -f "$ENVF" ] || { echo "Marzban topilmadi"; exit 1; }

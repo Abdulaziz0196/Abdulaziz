@@ -10,6 +10,7 @@ import 'package:hiddify/core/localization/locale_preferences.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/home/widget/gego_home_view.dart';
+import 'package:hiddify/features/home/widget/gego_servers.dart';
 import 'package:hiddify/features/proxy/active/active_proxy_notifier.dart';
 import 'package:hiddify/features/proxy/model/proxy_entity.dart';
 import 'package:hiddify/features/proxy/overview/proxies_overview_notifier.dart';
@@ -201,6 +202,102 @@ class GegoCountrySheet extends HookConsumerWidget {
                 );
               },
             ),
+    );
+  }
+}
+
+
+/// Ulanmagan paytdagi davlatlar ro'yxati: haqiqiy ping (telefondan serverga) va "Tez orada" davlatlar.
+class GegoServersSheet extends HookWidget {
+  const GegoServersSheet({super.key, required this.s});
+  final GegoTexts s;
+
+  @override
+  Widget build(BuildContext context) {
+    final servers = useState<List<GegoServer>>(gegoFallbackServers);
+    final pings = useState<Map<String, int>>({});
+    final testing = useState(false);
+
+    Future<void> run() async {
+      testing.value = true;
+      final l = await gegoLoadServers();
+      if (!context.mounted) return;
+      servers.value = l;
+      pings.value = {};
+      for (final x in l.where((x) => x.live && x.host.isNotEmpty)) {
+        final p = await gegoTcpPing(x.host, x.port);
+        if (!context.mounted) return;
+        pings.value = {...pings.value, x.name: p};
+      }
+      if (context.mounted) testing.value = false;
+    }
+
+    useEffect(() {
+      Future.microtask(run);
+      return null;
+    }, const []);
+
+    final live = servers.value.where((x) => x.live).toList()
+      ..sort((a, b) {
+        int r(GegoServer x) => (pings.value[x.name] ?? 0) > 0 ? pings.value[x.name]! : 1 << 30;
+        return r(a).compareTo(r(b));
+      });
+    final soon = servers.value.where((x) => !x.live).toList();
+    return _SheetFrame(
+      title: s.pickCountry,
+      action: IconButton(
+        tooltip: s.refreshPing,
+        onPressed: testing.value ? null : run,
+        icon: testing.value
+            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+            : const Icon(Icons.refresh_rounded, color: Colors.white),
+      ),
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10, left: 4),
+            child: Text(s.serversHint, style: const TextStyle(color: gegoMut, fontSize: 12.5)),
+          ),
+          for (final x in live) ...[
+            _CountryRow(
+              flag: x.flag,
+              name: x.name,
+              sub: '',
+              ms: pings.value[x.name] ?? 0,
+              failed: pings.value.containsKey(x.name) && (pings.value[x.name] ?? 0) == 0,
+              selected: false,
+              fastest: '',
+              ms_: s.ms,
+              onTap: () => Navigator.of(context).pop(),
+            ),
+            const SizedBox(height: 8),
+          ],
+          for (final x in soon) ...[
+            Opacity(
+              opacity: .55,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(color: gegoGlass, borderRadius: BorderRadius.circular(18), border: Border.all(color: gegoGlassLine)),
+                child: Row(
+                  children: [
+                    Text(x.flag, style: const TextStyle(fontSize: 28)),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text(x.name, style: const TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w700))),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                      decoration: BoxDecoration(color: gegoPurple.withValues(alpha: .25), borderRadius: BorderRadius.circular(9)),
+                      child: Text(s.soon, style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ],
+      ),
     );
   }
 }

@@ -25,6 +25,7 @@ function api_main(): void {
             case 'me': json_out(200, me_json($c, $u)); return;
             case 'trial':
                 $res = $c->startTrial($id, client_ip());
+                if ($res['ok']) ref_join_check($id);
                 $res['ok'] ? json_out(200, me_json($c, $c->user($id))) : json_out(400, ['error' => $res['reason'] === 'device' ? 'trial_device' : 'trial_used']); return;
             case 'buy':
                 $res = $c->purchase($id, (int)($body['months'] ?? 0), (int)($body['devices'] ?? 0));
@@ -93,7 +94,7 @@ function me_json(Core $c, array $u): array {
         'is_admin' => is_admin($u['id']),
         'sale' => $c->sale(), 'topup_bonus' => $c->topupBonus(),
         'price_table' => array_map(function ($m) use ($c) { return array_map(function ($d) use ($c, $m) { return $c->price($m, $d); }, range(1, Price::MAX_DEVICES)); }, array_combine(Price::PLANS, Price::PLANS)),
-        'prices' => ['monthly' => Price::$monthly, 'extra_device' => Price::$extra, 'max_devices' => Price::MAX_DEVICES, 'referral' => Price::$referral, 'trial_days' => Price::$trialDays, 'trial_mb' => Price::$trialMb],
+        'prices' => ['monthly' => Price::$monthly, 'extra_device' => Price::$extra, 'max_devices' => Price::MAX_DEVICES, 'referral' => Price::$referral, 'ref_join' => Price::$refJoin, 'trial_days' => Price::$trialDays, 'trial_mb' => Price::$trialMb],
         'langs' => L::LANGS, 'curs' => Core::CURRENCIES, 'username' => $u['username'] ?? '', 'lang' => user_lang($u), 'cur' => in_array($u['cur'] ?? '', Core::CURRENCIES, true) ? $u['cur'] : 'RUB',
         'countries' => cfg('countries'), 'support' => cfg('support'), 'site' => cfg('site_url'),
         'history' => array_map(function ($h) use ($kind) { return ['rub' => $h['delta'] / 100, 'ts' => (int)$h['ts'], 'kind' => $kind($h['reason'])]; }, $c->history((int)$u['id'])),
@@ -202,6 +203,13 @@ function api_admin(string $op, array $b, Core $c): void {
             $f = $c->finance(30); $k = function ($a) { return array_map(function ($v) { return $v / 100; }, $a); };
             json_out(200, ['days' => array_map($k, $f['days']), 'month' => $k($f['month']), 'all' => $k($f['all']),
                 'expenses' => array_map(function ($e) { return ['id' => (int)$e['id'], 'rub' => $e['kop'] / 100, 'note' => $e['note'], 'ts' => (int)$e['ts']]; }, $c->expenses())]); return;
+        case 'reset_request':
+            $code = $c->resetRequest(); $n = 0;
+            foreach (cfg('admin_ids') as $a) { $r = tg('sendMessage', ['chat_id' => $a, 'parse_mode' => 'HTML', 'text' => "🔐 <b>To'liq tozalash kodi:</b> <code>$code</code>\nAmal qiladi: 5 daqiqa. Siz so'ramagan bo'lsangiz — e'tibor bermang."]); if (!empty($r['ok'])) $n++; }
+            json_out(200, ['ok' => $n > 0, 'sent' => $n]); return;
+        case 'reset_do':
+            $r = $c->resetConfirm((string)($b['code'] ?? ''), !empty($b['vpn']));
+            json_out($r['ok'] ? 200 : 400, $r); return;
         case 'server': json_out(200, server_info($c)); return;
         case 'expense_add': $c->addExpense((float)($b['rub'] ?? 0), (string)($b['note'] ?? '')); json_out(200, ['ok' => true]); return;
         case 'expense_del': json_out(200, ['ok' => $c->deleteExpense((int)($b['id'] ?? 0))]); return;

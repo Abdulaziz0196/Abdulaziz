@@ -142,6 +142,7 @@ final class Bot {
             $ref = (isset($mm[1]) && preg_match('/^ref_(\d+)$/', $mm[1], $r)) ? (int)$r[1] : null;
             $u = $this->c->ensureUser((int)$this->from['id'], $this->from['username'] ?? null, $ref, $this->from['first_name'] ?? null);
             $this->c->setState((int)$u['id'], null);
+            ref_join_check((int)$u['id']);
             $this->ensureReplyKb();
             $this->sendHome($this->me()); return;
         }
@@ -263,6 +264,7 @@ final class Bot {
             if (webapp_url()) { $this->show($this->t('trial_app', $this->trialLbl()), kb()->app($this->t('b_app'), webapp_url())->row()->btn($this->t('b_back'), 'menu')->get()); return; }
             try {
                 $r = $c->startTrial($id);
+                ref_join_check($id);
                 $this->show($this->t('trial_on', $this->trialLbl()) . $this->keysText($r['keys'], $r['sub']),
                     kb()->url($this->t('b_dl'), cfg('site_url'))->row()->btn($this->t('b_how'), 'guide')->btn($this->t('b_menu'), 'menu')->get());
             } catch (Throwable $e) { error_log('trial: ' . $e->getMessage()); $this->show($this->t('server_busy'), $this->back()); }
@@ -317,7 +319,7 @@ final class Bot {
         if ($d === 'ref') {
             $link = 'https://t.me/' . cfg('bot_username') . "?start=ref_$id";
             $share = 'https://t.me/share/url?url=' . rawurlencode($link) . '&text=' . rawurlencode($this->t('share_txt'));
-            $this->show($this->t('ref', $this->m(Price::kop(Price::$referral)), $link), kb()->url($this->t('b_share'), $share)->row()->btn($this->t('b_back'), 'menu')->get());
+            $this->show($this->t('ref', $this->m(Price::kop(Price::$referral)), $link) . (Price::$refJoin > 0 ? $this->t('ref_note', $this->m(Price::kop(Price::$refJoin))) : ''), kb()->url($this->t('b_share'), $share)->row()->btn($this->t('b_back'), 'menu')->get());
             return;
         }
         if ($d === 'countries') {
