@@ -253,7 +253,7 @@ function refView() {
   return `<div class="card hero" style="text-align:center"><div class="l">Har bir do'stingiz uchun</div><div class="big" style="margin:4px 0">+${S.prices.referral}<small>₽</small></div><p style="opacity:.85;font-size:14px">Do'stingiz havolangiz orqali kirib birinchi xaridini qilsa — balansingizga tushadi. Cheklov yo'q.</p>
     <button class="wh w" style="margin-top:16px" onclick="share()">${I('send')} Do'stlarga yuborish</button></div>
   <div class="card"><div class="h">${T('users', 8)} Havolangiz</div><div class="key">${esc(S.ref_link)}</div><button class="sec w" onclick="copy(${js(S.ref_link)})">${I('copy')} Nusxalash</button></div>
-  <div class="card"><div class="h">${T('sparkles', 4)} Qanday ishlaydi?</div><div class="steps"><div>Havolani do'stlaringizga yuboring</div><div>Do'stingiz bepul sinaydi</div><div>Birinchi xaridida sizga +${S.prices.referral} ₽</div></div></div>`;
+  <div class="card"><div class="h">${T('sparkles', 4)} Qanday ishlaydi?</div><div class="steps">${S.prices.ref_join ? `<div>Do'stingiz qo'shilsa (sinovdan foydalansa) — +${S.prices.ref_join} ₽</div>` : ''}<div>Havolani do'stlaringizga yuboring</div><div>Do'stingiz bepul sinaydi</div><div>Birinchi xaridida sizga +${S.prices.referral} ₽</div></div></div>`;
 }
 function supView() {
   const ms = S.msgs || [];

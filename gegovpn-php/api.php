@@ -25,6 +25,7 @@ function api_main(): void {
             case 'me': json_out(200, me_json($c, $u)); return;
             case 'trial':
                 $res = $c->startTrial($id, client_ip());
+                if ($res['ok']) ref_join_check($id);
                 $res['ok'] ? json_out(200, me_json($c, $c->user($id))) : json_out(400, ['error' => $res['reason'] === 'device' ? 'trial_device' : 'trial_used']); return;
             case 'buy':
                 $res = $c->purchase($id, (int)($body['months'] ?? 0), (int)($body['devices'] ?? 0));
@@ -93,7 +94,7 @@ function me_json(Core $c, array $u): array {
         'is_admin' => is_admin($u['id']),
         'sale' => $c->sale(), 'topup_bonus' => $c->topupBonus(),
         'price_table' => array_map(function ($m) use ($c) { return array_map(function ($d) use ($c, $m) { return $c->price($m, $d); }, range(1, Price::MAX_DEVICES)); }, array_combine(Price::PLANS, Price::PLANS)),
-        'prices' => ['monthly' => Price::$monthly, 'extra_device' => Price::$extra, 'max_devices' => Price::MAX_DEVICES, 'referral' => Price::$referral, 'trial_days' => Price::$trialDays, 'trial_mb' => Price::$trialMb],
+        'prices' => ['monthly' => Price::$monthly, 'extra_device' => Price::$extra, 'max_devices' => Price::MAX_DEVICES, 'referral' => Price::$referral, 'ref_join' => Price::$refJoin, 'trial_days' => Price::$trialDays, 'trial_mb' => Price::$trialMb],
         'langs' => L::LANGS, 'curs' => Core::CURRENCIES, 'username' => $u['username'] ?? '', 'lang' => user_lang($u), 'cur' => in_array($u['cur'] ?? '', Core::CURRENCIES, true) ? $u['cur'] : 'RUB',
         'countries' => cfg('countries'), 'support' => cfg('support'), 'site' => cfg('site_url'),
         'history' => array_map(function ($h) use ($kind) { return ['rub' => $h['delta'] / 100, 'ts' => (int)$h['ts'], 'kind' => $kind($h['reason'])]; }, $c->history((int)$u['id'])),

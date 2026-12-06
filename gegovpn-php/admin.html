@@ -112,7 +112,7 @@ function dash() {
   <div class="kpi">${K('Mijozlar', fmt(ST.users), 'users', 1, 1)}${K('Faol obuna', fmt(ST.active), 'shield', 3, 1)}
   ${K('Bugun yangi', '+' + fmt(ST.today), 'sparkles', 4)}${K('24 soatda faol', fmt(ST.online), 'clock', 7)}
   ${K("To'laganlar", fmt(ST.paid), 'crown', 2)}${K('Sinov olgan', fmt(ST.trials), 'gift', 6)}
-  ${K('Botni bloklagan', fmt(ST.bot_blocked), 'x', 6)}${K('Siz bloklagan', fmt(ST.blocked), 'lock', 8)}</div>
+  ${K('Takliflar', fmt(ST.refs || 0) + ' <small class="mut">(' + fmt(ST.refs_paid || 0) + " to'lagan)</small>", 'send', 5)}${K('Botni bloklagan', fmt(ST.bot_blocked), 'x', 6)}${K('Siz bloklagan', fmt(ST.blocked), 'lock', 8)}</div>
   <div class="h" style="margin:4px 2px 10px">${T('coins', 3)} Kirim / chiqim · shu oy</div>
   <div class="fin"><div><span>Kirim</span><b style="color:#6EE7B7">+${fmt(m.in)} ₽</b></div><div><span>Chiqim</span><b style="color:#FDA4AF">−${fmt(m.out)} ₽</b></div><div><span>Foyda</span><b>${fmt(m.in - m.out)} ₽</b></div></div>
   ${FIN ? chart() : ''}
@@ -222,7 +222,7 @@ function priceV() {
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${F('pm1', '1 oy', p.m1)}${F('pm2', '2 oy (oyiga)', p.m2)}${F('pm3', '3 oy (oyiga)', p.m3)}${F('pex', "+1 qurilma (oyiga)", p.extra)}</div>
     <p class="mut" style="margin-top:8px">Narx 1 qurilma uchun, oyiga. Kamida 3 oylik arzonroq bo'lsin. O'zgarish bot, ilova va saytga darhol ta'sir qiladi.</p></div>
   <div class="card"><div class="h">${T('gift', 6)} Bepul sinov va referal</div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${F('ptd', 'Sinov (kun)', p.trial_days)}${F('ptm', 'Sinov limiti (MB)', p.trial_mb, 50)}${F('prf', "Referal bonusi (₽)", p.referral)}</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${F('ptd', 'Sinov (kun)', p.trial_days)}${F('ptm', 'Sinov limiti (MB)', p.trial_mb, 50)}${F('prf', "Do'st to'lasa (₽)", p.referral)}${F('prj', "Do'st qo'shilsa (₽)", p.ref_join)}</div>
     <p class="mut" style="margin-top:8px">Pullik tarifda trafik <b>cheksiz</b>. Faqat bepul sinovda MB limiti bor. Sinov ilova ichida beriladi: bitta IP dan 30 kunda 2 tadan ko'p emas.</p></div>
   <div class="card"><div class="h">${T('sparkles', 4)} Telegram Stars</div>
     <div class="row"><input id="psr" type="number" inputmode="decimal" step="0.1" value="${PRC.stars_rub}"><span class="mut" style="white-space:nowrap">₽ = 1 ⭐</span></div>
@@ -234,7 +234,7 @@ function priceV() {
 }
 async function savePrices() {
   const n = (id) => Number($('#' + id).value);
-  const body = { m1: n('pm1'), m2: n('pm2'), m3: n('pm3'), extra: n('pex'), trial_days: n('ptd'), trial_mb: n('ptm'), referral: n('prf'), stars_rub: n('psr') };
+  const body = { m1: n('pm1'), m2: n('pm2'), m3: n('pm3'), extra: n('pex'), trial_days: n('ptd'), trial_mb: n('ptm'), referral: n('prf'), ref_join: n('prj'), stars_rub: n('psr') };
   for (const k of Object.keys(PRC.rates)) body['rate_' + k] = n('rt_' + k);
   try { PRC = await api('prices', body); ok(); toast('Saqlandi'); ST = await api('stats'); render(); } catch { toast('Xato: qiymatlarni tekshiring'); }
 }

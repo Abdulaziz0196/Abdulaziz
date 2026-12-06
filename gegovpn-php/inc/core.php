@@ -8,7 +8,8 @@ final class Price {
     // Standart narxlar. Admin paneldan o'zgartirilsa — settings.prices (JSON) bo'yicha ustidan yoziladi.
     const MONTHLY = [1 => 99, 2 => 83, 3 => 75];   // 1 qurilma, oyiga (rubl)
     const EXTRA_DEVICE = 50;                        // har qo'shimcha qurilma, oyiga
-    const REFERRAL_BONUS = 10;
+    const REFERRAL_BONUS = 30;                      // do'st birinchi marta to'lasa (₽)
+    const REF_JOIN_BONUS = 5;                       // do'st qo'shilsa (kanalga a'zo bo'lsa / sinov olsa) (₽)
     const TRIAL_DAYS = 1;
     const TRIAL_MB = 500;
     const MAX_DEVICES = 5;
@@ -16,11 +17,12 @@ final class Price {
     public static $monthly = self::MONTHLY;
     public static $extra = self::EXTRA_DEVICE;
     public static $referral = self::REFERRAL_BONUS;
+    public static $refJoin = self::REF_JOIN_BONUS;
     public static $trialDays = self::TRIAL_DAYS;
     public static $trialMb = self::TRIAL_MB;
 
     static function reset(): void {
-        self::$monthly = self::MONTHLY; self::$extra = self::EXTRA_DEVICE; self::$referral = self::REFERRAL_BONUS;
+        self::$monthly = self::MONTHLY; self::$extra = self::EXTRA_DEVICE; self::$referral = self::REFERRAL_BONUS; self::$refJoin = self::REF_JOIN_BONUS;
         self::$trialDays = self::TRIAL_DAYS; self::$trialMb = self::TRIAL_MB;
     }
     // Admin kiritgan qiymatlar (xato qiymat standartni buzmasligi uchun tekshiriladi)
@@ -29,13 +31,14 @@ final class Price {
         foreach ([1, 2, 3] as $m) { $v = $o['m' . $m] ?? null; if (is_numeric($v) && $v >= 1 && $v <= 100000) self::$monthly[$m] = (int)round($v); }
         if (isset($o['extra']) && is_numeric($o['extra']) && $o['extra'] >= 0 && $o['extra'] <= 100000) self::$extra = (int)round($o['extra']);
         if (isset($o['referral']) && is_numeric($o['referral']) && $o['referral'] >= 0 && $o['referral'] <= 100000) self::$referral = (int)round($o['referral']);
+        if (isset($o['ref_join']) && is_numeric($o['ref_join']) && $o['ref_join'] >= 0 && $o['ref_join'] <= 100000) self::$refJoin = (int)round($o['ref_join']);
         if (isset($o['trial_days']) && is_numeric($o['trial_days']) && $o['trial_days'] >= 1 && $o['trial_days'] <= 30) self::$trialDays = (int)$o['trial_days'];
         if (isset($o['trial_mb']) && is_numeric($o['trial_mb']) && $o['trial_mb'] >= 0 && $o['trial_mb'] <= 100000) self::$trialMb = (int)$o['trial_mb'];
     }
     // Qiymat chegarasi (admin xato kiritsa rad etiladi)
     static function valid(string $k, $v): bool {
         if (!is_numeric($v)) return false;
-        $lim = ['m1' => [1, 100000], 'm2' => [1, 100000], 'm3' => [1, 100000], 'extra' => [0, 100000], 'referral' => [0, 100000], 'trial_days' => [1, 30], 'trial_mb' => [0, 100000]];
+        $lim = ['m1' => [1, 100000], 'm2' => [1, 100000], 'm3' => [1, 100000], 'extra' => [0, 100000], 'referral' => [0, 100000], 'ref_join' => [0, 100000], 'trial_days' => [1, 30], 'trial_mb' => [0, 100000]];
         return isset($lim[$k]) && $v >= $lim[$k][0] && $v <= $lim[$k][1];
     }
     static function monthly(int $m): int {
@@ -75,7 +78,7 @@ function gego_db(string $path): PDO {
     ");
     // eski bazaga yangi ustunlar (yangilanganda ma'lumot yo'qolmaydi)
     $cols = array_column($db->query('PRAGMA table_info(users)')->fetchAll(), 'name');
-    foreach (['blocked' => 'INTEGER NOT NULL DEFAULT 0', 'bot_blocked' => 'INTEGER NOT NULL DEFAULT 0', 'last_seen' => 'INTEGER', 'first_name' => 'TEXT', 'state' => 'TEXT', 'lang' => 'TEXT', 'cur' => 'TEXT'] as $col => $def)
+    foreach (['blocked' => 'INTEGER NOT NULL DEFAULT 0', 'bot_blocked' => 'INTEGER NOT NULL DEFAULT 0', 'last_seen' => 'INTEGER', 'first_name' => 'TEXT', 'state' => 'TEXT', 'lang' => 'TEXT', 'cur' => 'TEXT', 'ref_join_paid' => 'INTEGER NOT NULL DEFAULT 0'] as $col => $def)
         if (!in_array($col, $cols, true)) $db->exec("ALTER TABLE users ADD COLUMN $col $def");
     return $db;
 }
@@ -95,7 +98,7 @@ final class Core {
     }
     function pricesRaw(): array {
         return ['m1' => Price::$monthly[1], 'm2' => Price::$monthly[2], 'm3' => Price::$monthly[3], 'extra' => Price::$extra,
-            'referral' => Price::$referral, 'trial_days' => Price::$trialDays, 'trial_mb' => Price::$trialMb];
+            'referral' => Price::$referral, 'ref_join' => Price::$refJoin, 'trial_days' => Price::$trialDays, 'trial_mb' => Price::$trialMb];
     }
     function setPrices(array $o): void {
         $cur = $this->pricesRaw();
@@ -208,6 +211,20 @@ final class Core {
         catch (Throwable $e) { $this->q('UPDATE users SET trial_used=0 WHERE id=?', [$id]); throw $e; }
         if ($h) $this->q('INSERT INTO trial_ips(ip,user_id,ts) VALUES(?,?,?)', [$h, $id, $this->now()]);
         return ['ok' => true, 'keys' => $this->keys($id), 'sub' => $this->sub($id)];
+    }
+    // Do'st qo'shilganda (sinov oldi / to'lov qildi, kanal ulangan bo'lsa a'zo bo'ldi) taklif qilganga bir martalik bonus.
+    // Qaytaradi: bonus olgan odamning ID'si yoki null. Bitta odam ko'pi bilan 50 ta shunday bonus oladi (soxta akkauntlardan himoya).
+    const REF_JOIN_MAX = 50;
+    function refJoinPay(int $id): ?int {
+        $u = $this->user($id);
+        if (!$u || !$u['ref_by'] || $u['ref_join_paid'] || Price::$refJoin <= 0) return null;
+        $ref = (int)$u['ref_by']; $paid = false;
+        if ((int)$this->one('SELECT COUNT(*) c FROM users WHERE ref_by=? AND ref_join_paid=1', [$ref])['c'] >= self::REF_JOIN_MAX) return null;
+        $this->tx(function () use ($id, $ref, &$paid) {
+            if ($this->q('UPDATE users SET ref_join_paid=1 WHERE id=? AND ref_join_paid=0', [$id])->rowCount() !== 1) return;
+            $this->ledger($ref, Price::kop(Price::$refJoin), "referral join $id"); $paid = true;
+        });
+        return $paid ? $ref : null;
     }
     // Admin: istalgan mijozga kalit/obuna berish (limitsiz). Mavjud muddatga qo'shiladi.
     // $days — kun; $minutes > 0 bo'lsa — daqiqa (test uchun: 5 daqiqa, 1 soat va h.k.)
@@ -404,6 +421,7 @@ final class Core {
             'income7' => $inc($t - 7 * DAY), 'income30' => $inc($t - 30 * DAY), 'rate' => $this->rate(),
             'online' => $c('SELECT COUNT(*) c FROM users WHERE last_seen>?', [$t - DAY]),
             'blocked' => $c('SELECT COUNT(*) c FROM users WHERE blocked=1'), 'bot_blocked' => $c('SELECT COUNT(*) c FROM users WHERE bot_blocked=1'),
+            'refs' => $c('SELECT COUNT(*) c FROM users WHERE ref_by IS NOT NULL'), 'refs_paid' => $c('SELECT COUNT(*) c FROM users WHERE ref_by IS NOT NULL AND paid_once=1'),
             'unread' => $this->unread()];
     }
     function pendingInvoices(): array {

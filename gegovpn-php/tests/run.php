@@ -73,10 +73,17 @@ t('sotib olish, uzaytirish, qurilma kamaytirish', function () {
     $k = $c->keys(1)[0]; ok(preg_match('#^https://x\.ru/gego/s\\.php\\?[A-Za-z0-9]{7}$#', $k['sub_url']) === 1, 'qisqa havola');
     eq($c->keys(1)[0]['sub_url'], $k['sub_url'], 'kod barqaror'); eq($c->keyByCode(substr($k['sub_url'], -7)), $k['real_url']); eq($c->keyByCode('zzzzzzz'), null);
 });
-t('referal 10 ₽ faqat birinchi xaridda', function () {
+t('referal 30 ₽ faqat birinchi xaridda', function () {
     $c = mk(); $c->ensureUser(10, 'i'); $c->ensureUser(11, 'f', 10); $c->ensureUser(12, 's', 12);
     eq($c->user(12)['ref_by'], null); $c->credit(11, Price::kop(1000), 't');
-    eq($c->purchase(11, 1, 1)['bonusTo'], 10); eq($c->purchase(11, 1, 1)['bonusTo'], null); eq($c->user(10)['balance'], 1000);
+    eq($c->purchase(11, 1, 1)['bonusTo'], 10); eq($c->purchase(11, 1, 1)['bonusTo'], null); eq($c->user(10)['balance'], 3000);
+});
+t('referal: do\'st qo\'shilganda +5 ₽ (bir marta, 50 tagacha)', function () {
+    $c = mk(); $c->ensureUser(10, 'i'); $c->ensureUser(11, 'f', 10);
+    eq($c->refJoinPay(11), 10); eq($c->user(10)['balance'], 500); eq($c->refJoinPay(11), null, 'ikkinchi marta yo\'q'); eq($c->user(10)['balance'], 500);
+    $c->ensureUser(12, 'g'); eq($c->refJoinPay(12), null, 'taklifsiz');
+    for ($i = 100; $i < 160; $i++) { $c->ensureUser($i, 'u' . $i, 10); $c->refJoinPay($i); }
+    eq($c->user(10)['balance'], 500 + 49 * 500, 'jami 50 ta bilan cheklangan');
 });
 t('Marzban xatosida pul qaytadi', function () {
     $c = mk($t, $mz); $c->ensureUser(1, 'a'); $c->credit(1, 20000, 't'); $mz->down = true;
@@ -144,8 +151,8 @@ t('bot oqimi: start → banner, menyu, promokod, sinov, humo, xarid, referal', f
     $bot->handle($cb('ta:humo:30000')); $inv = $c->db->query('SELECT * FROM invoices')->fetch(); $c->matchHumo((int)$inv['amount']);
     $bot->handle($cb('buy:ok:1:1'));
     ok(array_filter($calls, function ($x) { return strpos($x[1]['text'] ?? '', "To'lov qabul qilindi") !== false; }), 'xarid');
-    ok(array_filter($calls, function ($x) { return ($x[1]['chat_id'] ?? 0) === 7 && strpos($x[1]['text'] ?? '', '+10 ₽') !== false; }), 'referal xabari');
-    eq($c->user(7)['balance'], 1000);
+    ok(array_filter($calls, function ($x) { return ($x[1]['chat_id'] ?? 0) === 7 && strpos($x[1]['text'] ?? '', '+30 ₽') !== false; }), 'referal xabari');
+    eq($c->user(7)['balance'], 3000);
     $bot->handle($msg('/rate 160')); eq($c->rate(), 150.0);       // admin emas
     $bot->handle(['message' => ['message_id' => 3, 'chat' => ['id' => 5, 'type' => 'private'], 'from' => $from, 'photo' => [['file_id' => 'P']]]]);
     ok(strpos($last(), "kutilayotgan to'lov yo'q") !== false);
