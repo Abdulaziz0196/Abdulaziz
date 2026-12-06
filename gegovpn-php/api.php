@@ -96,7 +96,7 @@ function me_json(Core $c, array $u): array {
         'price_table' => array_map(function ($m) use ($c) { return array_map(function ($d) use ($c, $m) { return $c->price($m, $d); }, range(1, Price::MAX_DEVICES)); }, array_combine(Price::PLANS, Price::PLANS)),
         'prices' => ['monthly' => Price::$monthly, 'extra_device' => Price::$extra, 'max_devices' => Price::MAX_DEVICES, 'referral' => Price::$referral, 'ref_join' => Price::$refJoin, 'trial_days' => Price::$trialDays, 'trial_mb' => Price::$trialMb],
         'langs' => L::LANGS, 'curs' => Core::CURRENCIES, 'username' => $u['username'] ?? '', 'lang' => user_lang($u), 'cur' => in_array($u['cur'] ?? '', Core::CURRENCIES, true) ? $u['cur'] : 'RUB',
-        'countries' => cfg('countries'), 'support' => cfg('support'), 'site' => cfg('site_url'),
+        'countries' => cfg('countries'), 'support' => cfg('support'), 'site' => cfg('site_url'), 'apk' => apk_url(), 'apk2' => apk_mirror_url(),
         'history' => array_map(function ($h) use ($kind) { return ['rub' => $h['delta'] / 100, 'ts' => (int)$h['ts'], 'kind' => $kind($h['reason'])]; }, $c->history((int)$u['id'])),
     ];
 }

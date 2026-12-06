@@ -261,9 +261,9 @@ final class Bot {
         }
 
         // ---- bepul sinov: IP bo'yicha himoya uchun ilova (Mini App) ichida yoqiladi
-        if ($d === 'trial') {
+        if ($d === 'trial' || $d === 'trial_go') {
             if ($u['trial_used'] || $u['paid_once']) { $this->show($this->t('trial_used'), kb()->btn($this->t('b_plans'), 'buy')->btn($this->t('b_back'), 'menu')->get()); return; }
-            if (webapp_url()) { $this->show($this->t('trial_app', $this->trialLbl()), $this->appKb()->btn($this->t('b_back'), 'menu')->get()); return; }
+            if (webapp_url() && $d === 'trial') { $this->show($this->t('trial_app', $this->trialLbl()), $this->appKb()->btn($this->t('b_trial_here'), 'trial_go')->row()->btn($this->t('b_back'), 'menu')->get()); return; }
             try {
                 $r = $c->startTrial($id);
                 ref_join_check($id);

@@ -145,7 +145,9 @@ t('bot oqimi: start → banner, menyu, promokod, sinov, humo, xarid, referal', f
     $bot->handle($msg('/promo SALOM')); ok(strpos($last(), 'ishlatgansiz') !== false);
     $c->credit(5, -500, 't');
     $bot->handle($cb('trial')); ok(strpos($last(), 'ilova ichida') !== false, 'sinov ilovada yoqiladi'); ok(strpos(json_encode($calls[count($calls) - 2][1]['reply_markup']), 'web_app') !== false);
-    $c->startTrial(5, '9.9.9.9');
+    ok(strpos(json_encode($calls[count($calls) - 2][1]['reply_markup']), 'trial_go') !== false, 'botda yoqish tugmasi');
+    $bot->handle($cb('trial_go')); ok(strpos($last(), 'Qurilma') !== false || strpos($last(), 'faol') !== false || strpos($last(), 'sinov') !== false, 'sinov botda yoqildi: ' . mb_substr(strip_tags($last()), 0, 80));
+    ok((int)$c->user(5)['trial_used'] === 1, 'trial_used');
     $bot->handle($cb('trial')); ok(strpos($last(), 'faqat yangi') !== false);
     $bot->handle($cb('buy:c:1:1')); ok(strpos($last(), 'Yetmaydi') !== false);
     $bot->handle($cb('ta:humo:30000')); $inv = $c->db->query('SELECT * FROM invoices')->fetch(); $c->matchHumo((int)$inv['amount']);
