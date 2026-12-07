@@ -388,11 +388,11 @@ final class Bot {
         }
         if ($meth === 'humo') {
             try { $inv = $c->createHumoInvoice($id, $amount); } catch (Throwable $e) { $this->show($this->t('server_busy'), $this->back()); return; }
-            $this->show($this->t('humo_t', esc(cfg('humo_card')), esc(cfg('humo_owner')), uzs($inv['amount'])), $this->back());
+            $this->show($this->t('humo_t', esc(pay_cfg('humo_card')), esc(pay_cfg('humo_owner')), uzs($inv['amount'])), $this->back());
             return;
         }
         $inv = $c->createManualInvoice($id, $meth === 'ru' ? 'RUB' : 'UZS', $amount);
-        $card = $meth === 'ru' ? '<code>' . esc(cfg('ru_card')) . "</code>\n👤 " . esc(cfg('ru_owner')) : '<code>' . esc(cfg('uz_card')) . '</code>';
+        $card = $meth === 'ru' ? '<code>' . esc(pay_cfg('ru_card')) . "</code>\n👤 " . esc(pay_cfg('ru_owner')) : '<code>' . esc(pay_cfg('uz_card')) . '</code>';
         $this->show($this->t('manual_t', (int)$inv['id'], $card, $meth === 'ru' ? "$amount ₽" : uzs($amount)), $this->back());
         return;
     }

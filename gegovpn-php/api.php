@@ -41,10 +41,10 @@ function api_main(): void {
                     if (empty($r['ok'])) { json_out(502, ['error' => 'tg']); return; }
                     json_out(200, ['method' => 'stars', 'link' => $r['result'], 'stars' => $amount, 'rub' => (int)floor($amount * $c->starsRub())]); return;
                 }
-                if ($meth === 'humo') { $inv = $c->createHumoInvoice($id, $amount); json_out(200, ['method' => $meth, 'invoice' => (int)$inv['id'], 'card' => cfg('humo_card'), 'owner' => cfg('humo_owner'), 'amount' => (int)$inv['amount'], 'currency' => 'UZS']); return; }
+                if ($meth === 'humo') { $inv = $c->createHumoInvoice($id, $amount); json_out(200, ['method' => $meth, 'invoice' => (int)$inv['id'], 'card' => pay_cfg('humo_card'), 'owner' => pay_cfg('humo_owner'), 'amount' => (int)$inv['amount'], 'currency' => 'UZS']); return; }
                 if ($meth === 'uz' || $meth === 'ru') {
                     $inv = $c->createManualInvoice($id, $meth === 'ru' ? 'RUB' : 'UZS', $amount);
-                    json_out(200, ['method' => $meth, 'invoice' => (int)$inv['id'], 'card' => cfg($meth === 'ru' ? 'ru_card' : 'uz_card'), 'owner' => $meth === 'ru' ? cfg('ru_owner') : '', 'amount' => $amount, 'currency' => $inv['currency']]); return;
+                    json_out(200, ['method' => $meth, 'invoice' => (int)$inv['id'], 'card' => pay_cfg($meth === 'ru' ? 'ru_card' : 'uz_card'), 'owner' => $meth === 'ru' ? pay_cfg('ru_owner') : '', 'amount' => $amount, 'currency' => $inv['currency']]); return;
                 }
                 json_out(400, ['error' => 'method']); return;
             case 'prefs':
@@ -211,6 +211,24 @@ function api_admin(string $op, array $b, Core $c): void {
             $r = $c->resetConfirm((string)($b['code'] ?? ''), !empty($b['vpn']));
             json_out($r['ok'] ? 200 : 400, $r); return;
         case 'server': json_out(200, server_info($c)); return;
+        case 'cards':
+            $keys = ['humo_card', 'humo_owner', 'uz_card', 'ru_card', 'ru_owner'];
+            if ($b) {
+                $o = [];
+                foreach ($keys as $k) if (isset($b[$k])) $o[$k] = mb_substr(trim((string)$b[$k]), 0, 60);
+                $c->set('cards', json_encode($o, JSON_UNESCAPED_UNICODE));
+            }
+            $r = []; foreach ($keys as $k) $r[$k] = pay_cfg($k);
+            json_out(200, $r); return;
+        case 'online':
+            $res = $c->mz->fetch('/api/users?sort=-online_at&limit=100'); $now = time(); $list = [];
+            foreach (($res['users'] ?? []) as $x) {
+                $at = !empty($x['online_at']) ? strtotime($x['online_at'] . (preg_match('/(Z|[+-]\d\d:?\d\d)$/', $x['online_at']) ? '' : ' UTC')) : 0;
+                if (!$at || $now - $at > 180) continue;
+                $tid = preg_match('/^g(\d+)_/', (string)$x['username'], $m) ? (int)$m[1] : 0; $u = $tid ? $c->user($tid) : null;
+                $list[] = ['id' => $tid, 'name' => $u ? ($u['username'] ? '@' . $u['username'] : $u['first_name']) : $x['username'], 'ago' => $now - $at, 'used' => (int)($x['used_traffic'] ?? 0)];
+            }
+            json_out(200, ['count' => count($list), 'users' => $list]); return;
         case 'expense_add': $c->addExpense((float)($b['rub'] ?? 0), (string)($b['note'] ?? '')); json_out(200, ['ok' => true]); return;
         case 'expense_del': json_out(200, ['ok' => $c->deleteExpense((int)($b['id'] ?? 0))]); return;
     }

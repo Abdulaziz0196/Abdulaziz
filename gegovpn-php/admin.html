@@ -189,8 +189,8 @@ async function reply(id) {
 }
 // ---- Ko'proq: chegirma/bonus, promokod, xarajat, xabar, kurs
 function moreView() {
-  const seg = [['price', 'Narxlar'], ['sale', 'Chegirma'], ['promo', 'Promokod'], ['exp', 'Xarajat'], ['bc', 'Hammaga'], ['set', 'Kurs'], ['srv', 'Server']].map(([k, l]) => `<button class="${more === k ? 'on' : ''}" onclick="more='${k}';render()">${l}</button>`).join('');
-  return `<div class="seg">${seg}</div>` + { price: priceV, sale: saleV, promo: promoV, exp: expV, bc: bcV, set: setV, srv: srvV }[more]();
+  const seg = [['price', 'Narxlar'], ['sale', 'Chegirma'], ['promo', 'Promokod'], ['exp', 'Xarajat'], ['bc', 'Hammaga'], ['cards', 'Kartalar'], ['onl', 'Onlayn'], ['set', 'Kurs'], ['srv', 'Server']].map(([k, l]) => `<button class="${more === k ? 'on' : ''}" onclick="more='${k}';render()">${l}</button>`).join('');
+  return `<div class="seg">${seg}</div>` + { price: priceV, sale: saleV, promo: promoV, exp: expV, bc: bcV, cards: cardsV, onl: onlV, set: setV, srv: srvV }[more]();
 }
 
 // ---- Server: trafik, baza, disk, xotira, sig'im
@@ -310,6 +310,22 @@ function bcV() {
 async function broadcast() {
   const text = $('#txt').value.trim(); if (!text) return;
   confirm_('Hammaga yuborilsinmi?', async () => { try { const r = await api('broadcast', { text }); ok(); toast(r.count + ' kishiga yuborilmoqda'); $('#txt').value = ''; } catch (e) { toast(e.status === 409 ? 'Oldingi xabar hali yuborilmoqda' : 'Xato'); } });
+}
+let CARDS = null, ONL = null;
+function cardsV() {
+  if (!CARDS) { api('cards').then((r) => { CARDS = r; render(); }).catch(() => toast('Yuklanmadi')); return '<p class="mut">Yuklanmoqda…</p>'; }
+  const F = (id, l) => `<div class="mut" style="margin:8px 0 4px">${l}</div><input id="cd_${id}" value="${esc(CARDS[id] || '')}">`;
+  return `<div class="card"><div class="h">${T('settings', 5)} To'lov kartalari</div>${F('humo_card', 'Humo karta')}${F('humo_owner', 'Humo egasi')}${F('uz_card', 'Uzcard karta')}${F('ru_card', 'Rossiya karta (Sber va b.)')}${F('ru_owner', 'Rossiya karta egasi')}
+  <button class="w" style="margin-top:12px" onclick="saveCards()">Saqlash</button><p class="mut" style="margin-top:8px">Mijozlar to'lov oynasida shu kartalarni ko'radi. Bo'sh qoldirilsa — config.php dagi qiymat ishlaydi.</p></div>`;
+}
+async function saveCards() {
+  const b = {}; for (const k of ['humo_card', 'humo_owner', 'uz_card', 'ru_card', 'ru_owner']) b[k] = $('#cd_' + k).value;
+  try { CARDS = await api('cards', b); ok(); toast('Saqlandi'); } catch { toast('Xato'); }
+}
+function onlV() {
+  if (!ONL) { api('online').then((r) => { ONL = r; render(); setTimeout(() => { ONL = null; }, 15000); }).catch(() => toast('Yuklanmadi')); return '<p class="mut">Yuklanmoqda…</p>'; }
+  const ago = (s) => (s < 60 ? 'hozir' : Math.round(s / 60) + ' daq oldin');
+  return `<div class="card"><div class="h">${T('users', 5)} Hozir onlayn: ${ONL.count}</div>` + (ONL.users.length ? ONL.users.map((u) => `<div class="row" style="justify-content:space-between;padding:6px 0"><span>${esc(u.name)}</span><span class="mut">${ago(u.ago)} · ${gb(u.used)}</span></div>`).join('') : '<div class="empty">Hech kim ulanmagan</div>') + `<button class="sec w" style="margin-top:10px" onclick="ONL=null;render()">${I('refresh')} Yangilash</button></div>`;
 }
 function setV() {
   return `<div class="card"><div class="h">${T('settings', 5)} Kurs: 1 ₽ = ? so'm</div><div class="row"><input id="rate" type="number" inputmode="decimal" value="${ST.rate}"><button onclick="setRate()">Saqlash</button></div>

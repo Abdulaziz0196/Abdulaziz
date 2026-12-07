@@ -18,6 +18,11 @@ function cfg(?string $k = null) {
     }
     return $k === null ? $c : ($c[$k] ?? null);
 }
+/** To'lov kartalari: admin paneldan saqlangan qiymat (settings.cards) config.php dan ustun */
+function pay_cfg(string $k): string {
+    $o = json_decode((string)core()->get('cards', '{}'), true);
+    return (string)(is_array($o) && isset($o[$k]) && $o[$k] !== '' ? $o[$k] : cfg($k));
+}
 function core(): Core {
     if (isset($GLOBALS['CORE'])) return $GLOBALS['CORE']; // testlar uchun
     static $core = null;
