@@ -189,8 +189,8 @@ async function reply(id) {
 }
 // ---- Ko'proq: chegirma/bonus, promokod, xarajat, xabar, kurs
 function moreView() {
-  const seg = [['price', 'Narxlar'], ['sale', 'Chegirma'], ['promo', 'Promokod'], ['exp', 'Xarajat'], ['bc', 'Hammaga'], ['cards', 'Kartalar'], ['onl', 'Onlayn'], ['set', 'Kurs'], ['srv', 'Server']].map(([k, l]) => `<button class="${more === k ? 'on' : ''}" onclick="more='${k}';render()">${l}</button>`).join('');
-  return `<div class="seg">${seg}</div>` + { price: priceV, sale: saleV, promo: promoV, exp: expV, bc: bcV, cards: cardsV, onl: onlV, set: setV, srv: srvV }[more]();
+  const seg = [['price', 'Narxlar'], ['sale', 'Chegirma'], ['promo', 'Promokod'], ['exp', 'Xarajat'], ['bc', 'Hammaga'], ['rep', 'Hisobot'], ['cards', 'Kartalar'], ['onl', 'Onlayn'], ['set', 'Kurs'], ['srv', 'Server']].map(([k, l]) => `<button class="${more === k ? 'on' : ''}" onclick="more='${k}';render()">${l}</button>`).join('');
+  return `<div class="seg">${seg}</div>` + { price: priceV, sale: saleV, promo: promoV, exp: expV, bc: bcV, rep: repV, cards: cardsV, onl: onlV, set: setV, srv: srvV }[more]();
 }
 
 // ---- Server: trafik, baza, disk, xotira, sig'im
@@ -311,7 +311,11 @@ async function broadcast() {
   const text = $('#txt').value.trim(); if (!text) return;
   confirm_('Hammaga yuborilsinmi?', async () => { try { const r = await api('broadcast', { text }); ok(); toast(r.count + ' kishiga yuborilmoqda'); $('#txt').value = ''; } catch (e) { toast(e.status === 409 ? 'Oldingi xabar hali yuborilmoqda' : 'Xato'); } });
 }
-let CARDS = null, ONL = null;
+let CARDS = null, ONL = null, REP = null;
+function repV() {
+  if (!REP) { api('monthly').then((r) => { REP = r; render(); }).catch(() => toast('Yuklanmadi')); return '<p class="mut">Yuklanmoqda…</p>'; }
+  return `<div class="card"><div class="h">${T('chart', 3)} Oylik hisobot</div>` + REP.map((m) => `<div style="padding:8px 0;border-bottom:1px solid rgba(255,255,255,.07)"><b>${m.month}</b><div class="mut">Daromad ${fmt(m.income)} ₽ · Xarajat ${fmt(m.expense)} ₽ · <b>Foyda ${fmt(m.income - m.expense)} ₽</b><br>Yangi mijoz ${m.new_users} · Sotuv ${m.sales} · Bepul kun ${m.free}</div></div>`).join('') + '</div>';
+}
 function cardsV() {
   if (!CARDS) { api('cards').then((r) => { CARDS = r; render(); }).catch(() => toast('Yuklanmadi')); return '<p class="mut">Yuklanmoqda…</p>'; }
   const F = (id, l) => `<div class="mut" style="margin:8px 0 4px">${l}</div><input id="cd_${id}" value="${esc(CARDS[id] || '')}">`;

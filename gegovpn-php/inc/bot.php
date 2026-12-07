@@ -54,6 +54,7 @@ final class Bot {
         if (webapp_url()) $k->app($this->t('b_app'), webapp_url())->row();
         if (alt_webapp_url()) $k->app($this->t('b_app2'), alt_webapp_url())->row();
         if (!$u['trial_used'] && !$u['paid_once']) $k->btn($this->t('b_trial'), 'trial');
+        if ($this->c->freeAvailable((int)$u['id'])) $k->btn($this->t('b_free'), 'free')->row();
         $k->btn($this->t('b_plans'), 'buy')->row()
           ->btn($this->t('b_keys'), 'keys')->btn($this->t('b_bal'), 'bal')->row()
           ->url($this->t('b_dl'), cfg('site_url'))->btn($this->t('b_guide'), 'guide')->row()
@@ -271,6 +272,14 @@ final class Bot {
                 $this->show($this->t('trial_on', $this->trialLbl()) . $this->keysText($r['keys'], $r['sub']),
                     kb()->url($this->t('b_dl'), cfg('site_url'))->row()->btn($this->t('b_how'), 'guide')->btn($this->t('b_menu'), 'menu')->get());
             } catch (Throwable $e) { error_log('trial: ' . $e->getMessage()); $this->show($this->t('server_busy'), $this->back()); }
+            return;
+        }
+        if ($d === 'free') {
+            try {
+                $r = $c->claimFree($id);
+                if (!$r['ok']) { $this->show($this->t('free_no'), $this->back()); return; }
+                $this->show($this->t('free_on', Core::FREE_MB) . $this->keysText($r['keys'], $r['sub']), kb()->btn($this->t('b_plans'), 'buy')->btn($this->t('b_menu'), 'menu')->get());
+            } catch (Throwable $e) { error_log('free: ' . $e->getMessage()); $this->show($this->t('server_busy'), $this->back()); }
             return;
         }
         if ($d === 'buy') {

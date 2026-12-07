@@ -211,6 +211,7 @@ function api_admin(string $op, array $b, Core $c): void {
             $r = $c->resetConfirm((string)($b['code'] ?? ''), !empty($b['vpn']));
             json_out($r['ok'] ? 200 : 400, $r); return;
         case 'server': json_out(200, server_info($c)); return;
+        case 'monthly': json_out(200, $c->monthly(6)); return;
         case 'cards':
             $keys = ['humo_card', 'humo_owner', 'uz_card', 'ru_card', 'ru_owner'];
             if ($b) {

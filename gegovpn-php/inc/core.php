@@ -212,6 +212,35 @@ final class Core {
         if ($h) $this->q('INSERT INTO trial_ips(ip,user_id,ts) VALUES(?,?,?)', [$h, $id, $this->now()]);
         return ['ok' => true, 'keys' => $this->keys($id), 'sub' => $this->sub($id)];
     }
+    // Obuna tugagach: har kuni FREE_MB MB bepul (mijoz botda tugmani bosadi; esdan chiqsa — keyingi kuni yana ochadi)
+    const FREE_MB = 200;
+    function freeAvailable(int $id): bool {
+        $u = $this->user($id);
+        return $u && ($u['trial_used'] || $u['paid_once']) && !$this->isActive($id);
+    }
+    function claimFree(int $id): array {
+        if (!$this->freeAvailable($id)) return ['ok' => false, 'reason' => 'active'];
+        $exp = $this->now() + DAY;
+        $this->provision($id, $exp, 1, self::FREE_MB * 1048576);
+        foreach ($this->keys($id) as $k) if (method_exists($this->mz, 'resetUsage')) $this->mz->resetUsage($k['marzban_user']);
+        $this->q('INSERT INTO ledger(user_id,delta,reason,ts) VALUES(?,?,?,?)', [$id, 0, 'free daily', $this->now()]);
+        return ['ok' => true, 'keys' => $this->keys($id), 'sub' => $this->sub($id)];
+    }
+    // Oylik hisobot: oxirgi $n oy (daromad, xarajat, yangi mijoz, sotuv, bepul kunlik)
+    function monthly(int $n = 6): array {
+        $out = []; $now = $this->now();
+        for ($i = 0; $i < $n; $i++) {
+            $a = strtotime(date('Y-m-01', strtotime("-$i month", $now))); $b = strtotime('+1 month', $a);
+            $c = function ($sql) use ($a, $b) { return (int)$this->one($sql, [$a, $b])['c']; };
+            $out[] = ['month' => date('Y-m', $a),
+                'income' => $c("SELECT COALESCE(SUM(delta),0) c FROM ledger WHERE delta>0 AND ts>=? AND ts<? AND (reason LIKE 'manual%' OR reason LIKE 'humo%' OR reason LIKE 'topup%' OR reason LIKE 'stars%')") / 100,
+                'expense' => $c('SELECT COALESCE(SUM(kop),0) c FROM expenses WHERE ts>=? AND ts<?') / 100,
+                'new_users' => $c('SELECT COUNT(*) c FROM users WHERE created>=? AND created<?'),
+                'sales' => $c("SELECT COUNT(*) c FROM ledger WHERE reason LIKE 'buy %' AND ts>=? AND ts<?"),
+                'free' => $c("SELECT COUNT(*) c FROM ledger WHERE reason='free daily' AND ts>=? AND ts<?")];
+        }
+        return $out;
+    }
     // Do'st qo'shilganda (sinov oldi / to'lov qildi, kanal ulangan bo'lsa a'zo bo'ldi) taklif qilganga bir martalik bonus.
     // Qaytaradi: bonus olgan odamning ID'si yoki null. Bitta odam ko'pi bilan 50 ta shunday bonus oladi (soxta akkauntlardan himoya).
     const REF_JOIN_MAX = 50;
@@ -517,6 +546,7 @@ final class Marzban {
         if (preg_match('#^https?://[^/]+(/sub/.*)$#', $u, $m)) return $this->url . $m[1];
         return preg_match('#^https?:#', $u) ? $u : $this->url . $u;
     }
+    function resetUsage(string $username): void { try { $this->req('POST', '/api/user/' . rawurlencode($username) . '/reset'); } catch (Throwable $e) { error_log('reset: ' . $e->getMessage()); } }
     function remove(string $username): void {
         [$code] = $this->req('DELETE', '/api/user/' . rawurlencode($username));
         // Marzban ba'zan o'chirgandan keyin hisobot bosqichida 500 beradi: foydalanuvchi haqiqatan yo'qmi, tekshiramiz
