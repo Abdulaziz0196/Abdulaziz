@@ -69,6 +69,7 @@ function gego_db(string $path): PDO {
       CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS promos(code TEXT PRIMARY KEY, kop INTEGER NOT NULL, uses_left INTEGER NOT NULL, created INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS promo_uses(code TEXT NOT NULL, user_id INTEGER NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY(code, user_id));
+      CREATE TABLE IF NOT EXISTS bc_clicks(bid INTEGER NOT NULL, user_id INTEGER NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY(bid, user_id));
       CREATE TABLE IF NOT EXISTS reminders(user_id INTEGER NOT NULL, expire INTEGER NOT NULL, PRIMARY KEY(user_id, expire));
       CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, dir TEXT NOT NULL, text TEXT NOT NULL, ts INTEGER NOT NULL, seen INTEGER NOT NULL DEFAULT 0);
       CREATE INDEX IF NOT EXISTS messages_user ON messages(user_id, id);
@@ -461,10 +462,19 @@ final class Core {
     function history(int $id, int $limit = 15): array { return $this->q('SELECT delta, reason, ts FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT ' . (int)$limit, [$id])->fetchAll(); }
     function dueReminders(int $within = DAY): array {
         $t = $this->now();
-        $rows = $this->q('SELECT s.user_id, s.expire FROM subs s WHERE s.expire>? AND s.expire<=? AND NOT EXISTS (SELECT 1 FROM reminders r WHERE r.user_id=s.user_id AND r.expire=s.expire)', [$t, $t + $within])->fetchAll();
+        $rows = $this->q("SELECT s.user_id, s.expire FROM subs s WHERE s.expire>? AND s.expire<=? AND NOT EXISTS (SELECT 1 FROM reminders r WHERE r.user_id=s.user_id AND r.expire=s.expire) AND NOT EXISTS (SELECT 1 FROM ledger l WHERE l.user_id=s.user_id AND l.reason='free daily' AND l.ts=s.expire-86400)", [$t, $t + $within])->fetchAll();
         foreach ($rows as $r) $this->q('INSERT OR IGNORE INTO reminders(user_id,expire) VALUES(?,?)', [$r['user_id'], $r['expire']]);
         return $rows;
     }
+    // Bepul kun hozirgina tugagan mijozlar (cron har 30 daqiqada): qayta yoqish haqida eslatma
+    function freeEnded(): array {
+        $t = $this->now();
+        $rows = $this->q("SELECT s.user_id, s.expire FROM subs s WHERE s.expire<=? AND s.expire>? AND EXISTS (SELECT 1 FROM ledger l WHERE l.user_id=s.user_id AND l.reason='free daily' AND l.ts=s.expire-86400) AND NOT EXISTS (SELECT 1 FROM reminders r WHERE r.user_id=s.user_id AND r.expire=s.expire)", [$t, $t - 2 * DAY])->fetchAll();
+        foreach ($rows as $r) $this->q('INSERT OR IGNORE INTO reminders(user_id,expire) VALUES(?,?)', [$r['user_id'], $r['expire']]);
+        return $rows;
+    }
+    function bcClick(int $bid, int $uid): void { $this->q('INSERT OR IGNORE INTO bc_clicks(bid,user_id,ts) VALUES(?,?,?)', [$bid, $uid, $this->now()]); }
+    function bcClicks(int $bid): int { return (int)$this->one('SELECT COUNT(*) c FROM bc_clicks WHERE bid=?', [$bid])['c']; }
     function stats(): array {
         $c = function ($sql, $a = []) { return (int)$this->one($sql, $a)['c']; };
         $t = $this->now();

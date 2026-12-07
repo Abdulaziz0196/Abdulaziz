@@ -304,12 +304,13 @@ function delExp(id) { confirm_("O'chirilsinmi?", async () => { await api('expens
 function bcV() {
   const l = ST.bc_last;
   return `<div class="card"><div class="h">${T('mega', 2)} Hammaga xabar</div><textarea id="txt" placeholder="Masalan: 🔥 Bugun barcha tariflarga −20%!"></textarea>
+  <div class="row" style="margin-top:8px"><input id="bt" placeholder="Tugma matni (ixtiyoriy)"><input id="bu" placeholder="https://… havola"></div>
   <button class="w" style="margin-top:10px" onclick="broadcast()">${I('send')} Yuborish · ${fmt(ST.users - ST.blocked - ST.bot_blocked)} kishi</button>
-  <p class="mut" style="margin-top:8px">Xabar bot orqali fonda yuboriladi. Bloklanganlar va botni o'chirganlarga bormaydi.${l ? `<br>Oxirgisi: ${dt(l.ts)} · ✅ ${l.ok} · ❌ ${l.fail}` : ''}</p></div>`;
+  <p class="mut" style="margin-top:8px">Xabar bot orqali fonda yuboriladi. Bloklanganlar va botni o'chirganlarga bormaydi.${l ? `<br>Oxirgisi: ${dt(l.ts)} · ✅ yetdi ${l.ok} · 🚫 bloklagan ${l.blocked || 0} · ❌ xato ${l.fail}${l.btn ? ` · 👆 tugma bosdi ${l.clicks || 0}` : ''}<br>Telegram kim o'qiganini bermaydi — faqat shu ko'rsatkichlar bor.` : ''}</p></div>`;
 }
 async function broadcast() {
   const text = $('#txt').value.trim(); if (!text) return;
-  confirm_('Hammaga yuborilsinmi?', async () => { try { const r = await api('broadcast', { text }); ok(); toast(r.count + ' kishiga yuborilmoqda'); $('#txt').value = ''; } catch (e) { toast(e.status === 409 ? 'Oldingi xabar hali yuborilmoqda' : 'Xato'); } });
+  confirm_('Hammaga yuborilsinmi?', async () => { try { const r = await api('broadcast', { text, btn_text: $('#bt').value.trim(), btn_url: $('#bu').value.trim() }); ok(); toast(r.count + ' kishiga yuborilmoqda'); $('#txt').value = ''; } catch (e) { toast(e.status === 409 ? 'Oldingi xabar hali yuborilmoqda' : e.message === 'bad_url' ? 'Havola https:// bilan boshlansin' : 'Xato'); } });
 }
 let CARDS = null, ONL = null, REP = null;
 function repV() {

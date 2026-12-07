@@ -124,7 +124,7 @@ function server_info(Core $c): array {
 
 function api_admin(string $op, array $b, Core $c): void {
     switch ($op) {
-        case 'stats': $s = $c->stats(); foreach (['balance', 'income7', 'income30'] as $k) $s[$k] /= 100; $s['bc_last'] = json_decode((string)$c->get('bc_last', 'null'), true); $s['sale'] = $c->sale(); $s['topup_bonus'] = $c->topupBonus(); json_out(200, $s); return;
+        case 'stats': $s = $c->stats(); foreach (['balance', 'income7', 'income30'] as $k) $s[$k] /= 100; $s['bc_last'] = json_decode((string)$c->get('bc_last', 'null'), true); if ($s['bc_last'] && !empty($s['bc_last']['id'])) $s['bc_last']['clicks'] = $c->bcClicks((int)$s['bc_last']['id']); $s['sale'] = $c->sale(); $s['topup_bonus'] = $c->topupBonus(); json_out(200, $s); return;
         case 'invoices':
             json_out(200, array_map(function ($i) { return ['id' => (int)$i['id'], 'user_id' => (int)$i['user_id'], 'username' => $i['username'], 'amount' => (int)$i['amount'], 'currency' => $i['currency'], 'created' => (int)$i['created']]; }, $c->pendingInvoices())); return;
         case 'invoice':
@@ -180,11 +180,21 @@ function api_admin(string $op, array $b, Core $c): void {
             $text = trim((string)($b['text'] ?? ''));
             if ($text === '' || mb_strlen($text) > 3500) { json_out(400, ['error' => 'bad']); return; }
             if ((int)$c->get('bc_until', 0) > time()) { json_out(409, ['error' => 'busy']); return; }
+            $btnT = trim((string)($b['btn_text'] ?? '')); $btnU = trim((string)($b['btn_url'] ?? ''));
+            if ($btnT !== '' && !preg_match('#^https?://#i', $btnU)) { json_out(400, ['error' => 'bad_url']); return; }
             $ids = $c->userIds(); $c->set('bc_until', time() + 30 + count($ids) / 20);
+            $bid = time(); if ($btnT !== '') $c->set("bc_url_$bid", $btnU);
             json_out(200, ['ok' => true, 'count' => count($ids)]);
             finish_request();   // javob ketdi, endi fonda yuboramiz (~25 ta/soniya)
-            $okN = 0; foreach ($ids as $i) { $r2 = tg('sendMessage', ['chat_id' => $i, 'text' => $text]); if (!empty($r2['ok'])) $okN++; usleep(40000); }
-            $c->set('bc_last', json_encode(['ts' => time(), 'ok' => $okN, 'fail' => count($ids) - $okN]));
+            $okN = 0; $blk = 0;
+            foreach ($ids as $i) {
+                $p = ['chat_id' => $i, 'text' => $text];
+                if ($btnT !== '') $p['reply_markup'] = kb()->url(mb_substr($btnT, 0, 40), public_url() . "/c.php?b=$bid&u=$i")->get();
+                $r2 = tg('sendMessage', $p);
+                if (!empty($r2['ok'])) $okN++; elseif (($r2['error_code'] ?? 0) == 403) $blk++;
+                usleep(40000);
+            }
+            $c->set('bc_last', json_encode(['id' => $bid, 'ts' => time(), 'ok' => $okN, 'fail' => count($ids) - $okN, 'blocked' => $blk, 'btn' => $btnT !== '']));
             $c->set('bc_until', 0); return;
         case 'block':
             $id = (int)($b['id'] ?? 0); if (is_admin($id)) { json_out(400, ['error' => 'admin']); return; }

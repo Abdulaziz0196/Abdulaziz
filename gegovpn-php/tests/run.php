@@ -114,6 +114,16 @@ t('eslatma bir marta', function () {
     $c = mk($t); $c->ensureUser(1, 'a'); $c->setPrices(['trial_days' => 3]); $c->startTrial(1);
     eq(count($c->dueReminders()), 0); $t += 2 * DAY + 3600; eq(count($c->dueReminders()), 1); eq(count($c->dueReminders()), 0);
 });
+t('bepul kun: faqat tugagach, eslatma, bosish soni', function () {
+    $c = mk($t); $c->ensureUser(1, 'a'); $c->setPrices(['trial_days' => 1]);
+    ok(!$c->freeAvailable(1), 'sinovsiz mumkin emas'); $c->startTrial(1);
+    ok(!$c->freeAvailable(1), 'faol obunada mumkin emas'); eq($c->claimFree(1)['ok'], false);
+    $t += 2 * DAY; ok($c->freeAvailable(1)); ok($c->claimFree(1)['ok']); ok(!$c->freeAvailable(1));
+    eq(count($c->dueReminders()), 0, 'bepul kunga eski eslatma yuborilmaydi');
+    $t += DAY + 60; eq(count($c->freeEnded()), 1); eq(count($c->freeEnded()), 0); ok($c->freeAvailable(1));
+    $c->bcClick(5, 1); $c->bcClick(5, 1); eq($c->bcClicks(5), 1);
+    eq(count($c->monthly(2)), 2);
+});
 t('initData imzosi', function () {
     $tok = '123:ABC';
     $sign = function ($user, $tok, $age = 0) { $p = ['auth_date' => (string)(time() - $age), 'user' => json_encode($user)]; ksort($p);
