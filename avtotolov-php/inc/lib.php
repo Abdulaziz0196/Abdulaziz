@@ -193,6 +193,11 @@ function after_paid(array $inv): void {
 }
 
 /** Egasining (admin) kartasiga tushgan, AvtoTolov hisobiga mos kelmagan tushumni GegoVPN ga uzatadi. true/false = mos keldi/kelmadi, null = yetib bormadi. */
+/** GegoVPN ga uzatiladigan karta egasi: bot admini yoki gego_owner sozlamasidagi foydalanuvchi(lar). */
+function is_gego_owner(int $owner): bool {
+    if ($owner === admin_id()) return true;
+    return in_array($owner, array_map('intval', array_filter(explode(',', setting('gego_owner')))), true);
+}
 function forward_income(int $amount, string $card = 'humo'): ?bool {
     $url = setting('gego_url'); $sec = setting('gego_secret');
     if ($url === '' || $sec === '') return null;
@@ -226,11 +231,12 @@ function on_income_raw(int $owner, int $amount, string $card = 'humo'): string {
     $s = db()->prepare("SELECT i.* FROM invoices i JOIN kassas k ON k.id=i.merchant_id WHERE k.owner=? AND i.status='pending' AND i.expires>? AND i.amount=? ORDER BY i.id LIMIT 1");
     $s->execute([$owner, now(), $amount]);
     if ($inv = $s->fetch()) { mark_paid((int)$inv['id'], 'auto'); return 'paid'; }
-    $fwdFailed = false;
-    if ($owner === admin_id()) {
+    $fwdNote = '';
+    if (is_gego_owner($owner)) {
         $f = forward_income($amount, $card);
         if ($f === true) return 'forwarded';                       // GegoVPN hisobiga mos keldi
-        $fwdFailed = ($f === null && setting('gego_url') !== '');   // ulangan, lekin yetib bormadi
+        if ($f === null && setting('gego_url') !== '') $fwdNote = '; GegoVPN ga yetib bormadi';
+        elseif ($f === false) $fwdNote = '; GegoVPN da ochiq hisob topilmadi';
     }
     $s = db()->prepare("SELECT i.* FROM invoices i JOIN kassas k ON k.id=i.merchant_id WHERE k.owner=? AND i.status='expired' AND i.expires>? AND i.amount=? ORDER BY i.id DESC LIMIT 1");
     $s->execute([$owner, now() - 3600, $amount]);
@@ -238,7 +244,7 @@ function on_income_raw(int $owner, int $amount, string $card = 'humo'): string {
         say($owner, "⚠️ Muddati o'tgan hisobga to'lov keldi: #{$inv['id']} · <b>" . uzs($amount) . " so'm</b>. Tasdiqlaysizmi?", [[['text' => '✅ Tasdiqlash', 'callback_data' => 'ok:' . $inv['id']]]]);
         return 'late';
     }
-    say($owner, "💰 Karta tushumi: <b>" . uzs($amount) . " so'm</b> (hech qaysi hisobga mos kelmadi" . ($fwdFailed ? '; GegoVPN ga yetib bormadi' : '') . ')');
+    say($owner, "💰 Karta tushumi: <b>" . uzs($amount) . " so'm</b> (hech qaysi hisobga mos kelmadi" . $fwdNote . ')');
     return 'unmatched';
 }
 

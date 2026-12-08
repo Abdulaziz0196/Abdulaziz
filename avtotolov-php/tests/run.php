@@ -87,6 +87,8 @@ $calls = []; $GLOBALS['gego_stub'] = function ($a, $c) use (&$calls) { $calls[] 
 t('admin income forwarded+matched', on_income(1, 31045, 'humo') === 'forwarded' && $calls === [[31045, 'humo']]);
 t('admin income not matched by gego', on_income(1, 40000, 'uzcard') === 'unmatched' && end($calls) === [40000, 'uzcard']);
 $n0 = count($calls); t('non-admin never forwarded', on_income(5, 31045) === 'unmatched' && count($calls) === $n0);
+set_setting('gego_owner', '5'); t('gego_owner forwarded', on_income(5, 31045) === 'forwarded' && count($calls) === $n0 + 1); set_setting('gego_owner', '');
+$GLOBALS['sent'] = []; on_income(1, 40001, 'humo'); t('gego not found noted', str_contains(json_encode($GLOBALS['sent'], JSON_UNESCAPED_UNICODE), 'topilmadi'));
 $GLOBALS['gego_stub'] = fn($a, $c) => null; $GLOBALS['sent'] = [];
 on_income(1, 777, 'humo'); t('forward failure noted', str_contains(json_encode($GLOBALS['sent'], JSON_UNESCAPED_UNICODE), 'yetib bormadi'));
 // AvtoTolov hisobi birinchi: admin obuna hisobi GegoVPN ga ketmaydi
