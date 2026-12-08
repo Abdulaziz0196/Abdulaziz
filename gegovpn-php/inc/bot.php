@@ -351,10 +351,17 @@ final class Bot {
             return;
         }
         if ($d === 'top') {
+            if (($ex = $c->pendingAuto($id))) { $this->showAuto($ex, true); return; }
             $this->show($this->t('pay_h'), kb()->btn($this->t('pm_stars'), 'tm:stars')->row()->btn($this->t('pm_humo'), 'tm:humo')->row()->btn($this->t('pm_uz'), 'tm:uz')->row()->btn($this->t('pm_ru'), 'tm:ru')->row()->btn($this->t('b_back'), 'bal')->get());
             return;
         }
+        if (preg_match('/^pcx:(\d+)$/', $d, $m)) {
+            $c->cancelInvoice((int)$m[1], $id);
+            $this->show($this->t('pay_cancel'), kb()->btn($this->t('b_topup'), 'top')->btn($this->t('b_menu'), 'menu')->get());
+            return;
+        }
         if (preg_match('/^tm:(humo|uz|ru|stars)$/', $d, $m)) {
+            if (in_array($m[1], ['humo', 'uz'], true) && ($m[1] === 'humo' || cfg('uz_auto')) && ($ex = $c->pendingAuto($id))) { $this->showAuto($ex, true); return; }
             $k = kb();
             $amts = $m[1] === 'ru' ? [100, 200, 300, 500] : ($m[1] === 'stars' ? [50, 100, 250, 500] : [20000, 30000, 50000, 100000]);
             foreach ($amts as $i => $a) {
@@ -382,7 +389,7 @@ final class Bot {
     }
     // Chegaralar: [eng kami, eng ko'pi, namuna]
     static function amtRange(string $m): array {
-        return $m === 'ru' ? [10, 50000, '350'] : ($m === 'stars' ? [1, 10000, '75'] : [5000, 5000000, '40000']);
+        return $m === 'ru' ? [10, 1000000, '350'] : ($m === 'stars' ? [1, 10000, '75'] : [1000, 100000000, '40000']);
     }
     // Tanlangan usul va summa bo'yicha hisob-faktura yaratish
     private function payAmount(string $meth, int $amount, array $u): void {
@@ -395,15 +402,23 @@ final class Bot {
                 'payload' => "stars:$id:$amount", 'currency' => 'XTR', 'prices' => [['label' => 'GegoVPN', 'amount' => $amount]]]);
             return;
         }
-        if ($meth === 'humo') {
-            try { $inv = $c->createHumoInvoice($id, $amount); } catch (Throwable $e) { $this->show($this->t('server_busy'), $this->back()); return; }
-            $this->show($this->t('humo_t', esc(pay_cfg('humo_card')), esc(pay_cfg('humo_owner')), uzs($inv['amount'])), $this->back());
+        if ($meth === 'humo' || ($meth === 'uz' && cfg('uz_auto'))) {
+            try { $inv = $c->createAutoInvoice($id, $meth === 'humo' ? 'humo' : 'uzauto', $amount); } catch (Throwable $e) { $this->show($this->t('server_busy'), $this->back()); return; }
+            $this->showAuto($inv, !empty($inv['reused']));
             return;
         }
         $inv = $c->createManualInvoice($id, $meth === 'ru' ? 'RUB' : 'UZS', $amount);
         $card = $meth === 'ru' ? '<code>' . esc(pay_cfg('ru_card')) . "</code>\n👤 " . esc(pay_cfg('ru_owner')) : '<code>' . esc(pay_cfg('uz_card')) . '</code>';
         $this->show($this->t('manual_t', (int)$inv['id'], $card, $meth === 'ru' ? "$amount ₽" : uzs($amount)), $this->back());
         return;
+    }
+    // Ochiq avto-to'lov ma'lumoti: karta, aniq summa, qolgan vaqt va "Bekor qilish" tugmasi
+    private function showAuto(array $inv, bool $again = false): void {
+        $uz = $inv['method'] === 'uzauto';
+        $card = esc(pay_cfg($uz ? 'uz_card' : 'humo_card')); $owner = $uz ? '—' : esc(pay_cfg('humo_owner'));
+        $min = max(1, (int)ceil(((int)$inv['expires'] - $this->c->now()) / 60));
+        $txt = ($again ? $this->t('auto_again') : '') . $this->t('auto_t', $uz ? 'Uzcard' : 'Humo', $card, $owner, uzs($inv['amount']), $min);
+        $this->show($txt, kb()->btn($this->t('b_cancelpay'), 'pcx:' . (int)$inv['id'])->row()->btn($this->t('b_menu'), 'menu')->get());
     }
     // Do'st birinchi xarid qilganda — taklif qilgan odamga (uning tilida) xabar
     private function notifyRef(int $to): void {

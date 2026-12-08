@@ -124,6 +124,18 @@ t('bepul kun: faqat tugagach, eslatma, bosish soni', function () {
     $c->bcClick(5, 1); $c->bcClick(5, 1); eq($c->bcClicks(5), 1);
     eq(count($c->monthly(2)), 2);
 });
+t('avto-to\'lov: bitta ochiq hisob, 5 daqiqa, bekor qilish, Uzcard', function () {
+    $c = mk($t); $c->ensureUser(1, 'a'); $c->ensureUser(2, 'b');
+    $a = $c->createAutoInvoice(1, 'humo', 30000); $again = $c->createAutoInvoice(1, 'humo', 50000);
+    eq($again['id'], $a['id']); ok(!empty($again['reused']), 'qayta ochilmaydi');
+    $b = $c->createAutoInvoice(2, 'humo', 30000); ok($b['amount'] != $a['amount'], 'summa boshqaniki bilan bir xil emas');
+    ok($c->cancelInvoice((int)$a['id'], 2) === false, 'boshqaning hisobini bekor qilib bo\'lmaydi'); ok($c->cancelInvoice((int)$a['id'], 1));
+    eq($c->matchHumo((int)$a['amount']), null, 'bekor qilingan hisob to\'lanmaydi');
+    $u = $c->createAutoInvoice(1, 'uzauto', 40000); eq($c->matchHumo((int)$u['amount'], 'humo'), null, 'Humo Uzcard hisobiga tushmaydi');
+    ok($c->matchHumo((int)$u['amount'], 'uzauto') !== null);
+    $x = $c->createAutoInvoice(1, 'humo', 20000); $t += 6 * 60; eq($c->matchHumo((int)$x['amount']), null, '5 daqiqadan keyin tushmaydi');
+    ok(!empty($c->createAutoInvoice(1, 'humo', 20000)['id']) && empty($c->pendingAuto(2)['reused']), 'muddat tugagach yangisi ochiladi');
+});
 t('initData imzosi', function () {
     $tok = '123:ABC';
     $sign = function ($user, $tok, $age = 0) { $p = ['auth_date' => (string)(time() - $age), 'user' => json_encode($user)]; ksort($p);

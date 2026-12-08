@@ -296,17 +296,30 @@ final class Core {
     }
 
     // ---- to'lovlar
-    function createHumoInvoice(int $userId, int $baseUzs, int $ttlMin = 30): array {
-        $used = array_column($this->q("SELECT amount FROM invoices WHERE method='humo' AND status='pending' AND expires>?", [$this->now()])->fetchAll(), 'amount');
+    // Avtomatik to'lov (Humo / Uzcard): har mijozga bir vaqtda bitta ochiq hisob; summa boshqalarnikiga to'g'ri kelmaydi (+1..99 so'm), 5 daqiqa amal qiladi
+    const AUTO_METHODS = ['humo', 'uzauto'];
+    function pendingAuto(int $userId) {
+        return $this->one("SELECT * FROM invoices WHERE user_id=? AND method IN ('humo','uzauto') AND status='pending' AND expires>? ORDER BY id DESC LIMIT 1", [$userId, $this->now()]);
+    }
+    function createAutoInvoice(int $userId, string $method, int $baseUzs, int $ttlMin = 5): array {
+        if (!in_array($method, self::AUTO_METHODS, true)) throw new InvalidArgumentException('method');
+        $ex = $this->pendingAuto($userId);
+        if ($ex) { $ex['reused'] = true; return $ex; }   // tugallanmagan to'lov bor: yangisi ochilmaydi, avval bekor qilinadi
+        $t = $this->now();
+        $this->q("UPDATE invoices SET status='expired' WHERE method IN ('humo','uzauto') AND status='pending' AND expires<=?", [$t]);
+        $used = array_column($this->q("SELECT amount FROM invoices WHERE method=? AND status='pending' AND expires>?", [$method, $t])->fetchAll(), 'amount');
         for ($i = 0; $i < 200; $i++) {
             $amount = $baseUzs + random_int(1, 99);
             if (!in_array($amount, $used)) {
-                $t = $this->now();
-                $this->q("INSERT INTO invoices(user_id,method,currency,amount,status,created,expires) VALUES(?,?,?,?,?,?,?)", [$userId, 'humo', 'UZS', $amount, 'pending', $t, $t + $ttlMin * 60]);
+                $this->q("INSERT INTO invoices(user_id,method,currency,amount,status,created,expires) VALUES(?,?,?,?,?,?,?)", [$userId, $method, 'UZS', $amount, 'pending', $t, $t + $ttlMin * 60]);
                 return $this->invoice((int)$this->db->lastInsertId());
             }
         }
         throw new RuntimeException("Hozir band, keyinroq urinib ko'ring");
+    }
+    function createHumoInvoice(int $userId, int $baseUzs, int $ttlMin = 5): array { return $this->createAutoInvoice($userId, 'humo', $baseUzs, $ttlMin); }
+    function cancelInvoice(int $id, int $userId): bool {
+        return $this->q("UPDATE invoices SET status='cancelled' WHERE id=? AND user_id=? AND status='pending'", [$id, $userId])->rowCount() > 0;
     }
     function createManualInvoice(int $userId, string $currency, int $amount): array {
         $t = $this->now();
@@ -344,9 +357,10 @@ final class Core {
         });
     }
     function reject(int $id): bool { return $this->q("UPDATE invoices SET status='rejected' WHERE id=? AND status='pending'", [$id])->rowCount() > 0; }
-    function matchHumo(int $amount) {
-        $inv = $this->one("SELECT * FROM invoices WHERE method='humo' AND status='pending' AND amount=? AND expires>? ORDER BY id DESC LIMIT 1", [$amount, $this->now()]);
-        return $inv ? $this->settle((int)$inv['id'], 'humo') : null;
+    function matchHumo(int $amount, string $method = 'humo') {
+        $method = $method === 'uzauto' ? 'uzauto' : 'humo';
+        $inv = $this->one("SELECT * FROM invoices WHERE method=? AND status='pending' AND amount=? AND expires>? ORDER BY id DESC LIMIT 1", [$method, $amount, $this->now()]);
+        return $inv ? $this->settle((int)$inv['id'], $method === 'uzauto' ? 'uzcard' : 'humo') : null;
     }
 
     // ---- promokod
