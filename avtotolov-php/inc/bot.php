@@ -1,9 +1,9 @@
 <?php
 // AvtoTolov — bot (Uzbekcha). Pastki doimiy menyu + kassalar.
-const BTN_K = '🏦 Kassalarim', BTN_S = '⚙️ Sozlamalar', BTN_A = '🛠 API / Integratsiya', BTN_C = '👤 Kabinet', BTN_M = '✍️ Murojaat', BTN_ADM = '👑 Admin';
+const BTN_K = '🏦 Kassalarim', BTN_S = '⚙️ Sozlamalar', BTN_A = '🛠 API / Integratsiya', BTN_C = '👤 Kabinet', BTN_M = '✍️ Murojaat', BTN_I = '📥 Kirimlar', BTN_ADM = '👑 Admin';
 
 function reply_kb(int $uid): array {
-    $rows = [[['text' => BTN_K]], [['text' => BTN_S], ['text' => BTN_A]], [['text' => BTN_C], ['text' => BTN_M]]];
+    $rows = [[['text' => BTN_K]], [['text' => BTN_S], ['text' => BTN_A]], [['text' => BTN_C], ['text' => BTN_I]], [['text' => BTN_M]]];
     if ($uid === admin_id()) $rows[] = [['text' => BTN_ADM]];
     return ['keyboard' => $rows, 'resize_keyboard' => true, 'is_persistent' => true];
 }
@@ -83,6 +83,16 @@ function show_api_doc(array $k): void {
     say((int)$k['owner'], "🛠 <b>API: " . esc($k['name']) . "</b>\nKalit (hech kimga bermang):\n<code>{$k['api_key']}</code>\n\n<b>To'lov yaratish</b>\n<code>POST $base/api.php?a=create\nX-Api-Key: KALIT\n{\"amount\":30000,\"order_id\":\"A1\"}</code>\nJavob: <code>{id, amount, card, expires_at}</code>, mijoz aynan <b>amount</b> so'mni o'tkazadi.\n\n" .
         "<b>Holat:</b> <code>GET $base/api.php?a=status&amp;id=12</code>\n<b>Bekor:</b> <code>POST $base/api.php?a=cancel {\"id\":12}</code>\n\nTo'langanda kassa webhook URL ga POST <code>{event,id,order_id,amount,paid_at}</code> keladi, sarlavha <code>X-Signature</code> = HMAC-SHA256(tana, KALIT).", back_kb('k:' . $k['id']));
 }
+function show_incomes(array $u): void {
+    $id = (int)$u['id']; $day = strtotime('today', now());
+    $s = db()->prepare('SELECT COUNT(*), COALESCE(SUM(amount),0) FROM incomes WHERE owner=? AND created>=?'); $s->execute([$id, $day]); [$n, $sum] = array_map('intval', array_values($s->fetch()));
+    $s = db()->prepare('SELECT * FROM incomes WHERE owner=? ORDER BY id DESC LIMIT 25'); $s->execute([$id]); $rows = $s->fetchAll();
+    $L = ['paid' => '✅ hisob to\'landi', 'forwarded' => '✅ GegoVPN', 'late' => '⚠️ muddati o\'tgan', 'unmatched' => '❔ mos kelmadi'];
+    $t = "📥 <b>Kartaga tushgan kirimlar</b>\nBugun: <b>" . uzs($sum) . " so'm</b> ($n ta)\n\n";
+    foreach ($rows as $r) $t .= gmdate('d.m H:i', (int)$r['created'] + 5 * 3600) . ' · <b>' . uzs((int)$r['amount']) . "</b> · " . strtoupper($r['card']) . ' · ' . ($L[$r['result']] ?? $r['result']) . "\n";
+    if (!$rows) $t .= "Hali kirim yo'q. Karta orqali pul tushganda shu yerda ko'rinadi.";
+    say($id, $t);
+}
 function show_cabinet(array $u): void {
     $n = count(kassas_of((int)$u['id'])); $P = plans(); $used = today_used((int)$u['id']); $lim = daily_limit($u);
     say((int)$u['id'], "👤 <b>Kabinet</b>\n🆔 ID: <code>{$u['id']}</code>\nIsm: " . esc($u['name']) . "\nKassalar: <b>$n</b>\nTelegram: " . (($u['ub_on'] || $u['biz_on']) ? '✅ ulangan' : '❌ ulanmagan') .
@@ -116,12 +126,13 @@ function handle_message(array $msg): void {
     if ($text === '/start' || $text === '/menu') { if (str_starts_with((string)$u['state'], 'ub')) ub_job($id, 'cancel'); save_state($id, ''); show_welcome($u); return; }
     if ($id === admin_id() && preg_match('~^/(stat|narx|ber|blok)\b\s*(\d+)?\s*(\d+)?~u', $text, $mm)) { admin_cmd($mm[1], (int)($mm[2] ?? 0), (int)($mm[3] ?? 0)); return; }
     // pastki menyu tugmalari
-    $menu = [BTN_K => 'k', BTN_S => 's', BTN_A => 'a', BTN_C => 'c', BTN_M => 'm', BTN_ADM => 'adm'];
+    $menu = [BTN_K => 'k', BTN_S => 's', BTN_A => 'a', BTN_C => 'c', BTN_M => 'm', BTN_I => 'i', BTN_ADM => 'adm'];
     if (isset($menu[$text])) {
         if (str_starts_with((string)$u['state'], 'ub')) ub_job($id, 'cancel');
         save_state($id, '');
         switch ($menu[$text]) {
             case 'k': show_kassas($u); break;
+            case 'i': show_incomes($u); break;
             case 's': show_kassas($u); break;
             case 'a': show_api($u); break;
             case 'c': show_cabinet($u); break;

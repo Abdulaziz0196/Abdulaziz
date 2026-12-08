@@ -63,4 +63,5 @@ $GLOBALS['sent'] = []; cb($P, 'kb:' . $kp['id']); t('premium sees Business guide
 // kassa ichidagi limit
 cb($X, 'kn'); msg($X, 'Karim kassa'); $kx = kassas_of(55)[0]; db()->exec("UPDATE kassas SET card='9860123412341234' WHERE id=" . $kx['id']); db()->exec("UPDATE users SET plan='free' WHERE id=55");
 cb($X, 'ki:' . $kx['id']); $GLOBALS['sent'] = []; msg($X, '30000'); t('free limit message', str_contains(texts(), 'kunlik limit'));
+on_income(55, 12345); $GLOBALS['sent'] = []; msg($X, BTN_I); t('incomes list', str_contains(texts(), '12 345') && str_contains(texts(), 'mos kelmadi'));
 echo $fail ? "$fail FAILED\n" : "flow OK\n"; exit($fail ? 1 : 0);

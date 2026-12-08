@@ -33,6 +33,8 @@ function db(): PDO {
     CREATE TABLE IF NOT EXISTS ub_jobs(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, kind TEXT, data TEXT DEFAULT '', done INTEGER DEFAULT 0, created INTEGER);
     CREATE TABLE IF NOT EXISTS ub_sessions(user_id INTEGER PRIMARY KEY, enc TEXT, phone TEXT, created INTEGER);
     CREATE TABLE IF NOT EXISTS outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, merchant_id INTEGER, invoice_id INTEGER, tries INTEGER DEFAULT 0, next_at INTEGER, done INTEGER DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS incomes(id INTEGER PRIMARY KEY AUTOINCREMENT, owner INTEGER, amount INTEGER, card TEXT, result TEXT, created INTEGER);
+    CREATE INDEX IF NOT EXISTS inc_o ON incomes(owner, created);
     CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT);");
     $have = array_column($pdo->query('PRAGMA table_info(users)')->fetchAll(), 'name');          // eski bazalarni yangilash
     foreach (['plan' => "TEXT DEFAULT 'free'", 'plan_until' => 'INTEGER DEFAULT 0', 'premium' => 'INTEGER DEFAULT 0', 'ub_on' => 'INTEGER DEFAULT 0', 'ub_phone' => "TEXT DEFAULT ''"] as $c => $def)
@@ -205,7 +207,14 @@ function forward_income(int $amount, string $card = 'humo'): ?bool {
 }
 
 /** Business/SMS/Userbot orqali kelgan tushumni egasining mos hisob-fakturasiga bog'laydi. $card: humo|uzcard (qaysi bot yozgan). */
+function log_income(int $owner, int $amount, string $card, string $result): string {
+    db()->prepare('INSERT INTO incomes(owner,amount,card,result,created) VALUES(?,?,?,?,?)')->execute([$owner, $amount, $card, $result, now()]);
+    return $result;
+}
 function on_income(int $owner, int $amount, string $card = 'humo'): string {
+    return log_income($owner, $amount, $card, on_income_raw($owner, $amount, $card));
+}
+function on_income_raw(int $owner, int $amount, string $card = 'humo'): string {
     $s = db()->prepare("SELECT i.* FROM invoices i JOIN kassas k ON k.id=i.merchant_id WHERE k.owner=? AND i.status='pending' AND i.expires>? AND i.amount=? ORDER BY i.id LIMIT 1");
     $s->execute([$owner, now(), $amount]);
     if ($inv = $s->fetch()) { mark_paid((int)$inv['id'], 'auto'); return 'paid'; }
