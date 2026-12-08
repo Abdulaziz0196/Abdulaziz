@@ -42,6 +42,7 @@ function api_main(): void {
                     json_out(200, ['method' => 'stars', 'link' => $r['result'], 'stars' => $amount, 'rub' => (int)floor($amount * $c->starsRub())]); return;
                 }
                 if ($meth === 'humo') { $inv = $c->createHumoInvoice($id, $amount); json_out(200, ['method' => $meth, 'invoice' => (int)$inv['id'], 'card' => pay_cfg('humo_card'), 'owner' => pay_cfg('humo_owner'), 'amount' => (int)$inv['amount'], 'currency' => 'UZS']); return; }
+                if ($meth === 'ru' && !cfg('ru_on')) { json_out(400, ['error' => 'method']); return; }
                 if ($meth === 'uz' || $meth === 'ru') {
                     $inv = $c->createManualInvoice($id, $meth === 'ru' ? 'RUB' : 'UZS', $amount);
                     json_out(200, ['method' => $meth, 'invoice' => (int)$inv['id'], 'card' => pay_cfg($meth === 'ru' ? 'ru_card' : 'uz_card'), 'owner' => $meth === 'ru' ? pay_cfg('ru_owner') : '', 'amount' => $amount, 'currency' => $inv['currency']]); return;
@@ -86,7 +87,7 @@ function me_json(Core $c, array $u): array {
     };
     return [
         'id' => (int)$u['id'], 'name' => $u['first_name'] ?: ($u['username'] ?: ''),
-        'balance_rub' => $u['balance'] / 100, 'balance_uzs' => (int)round($u['balance'] / 100 * $rate), 'rate' => $rate, 'stars_rub' => $c->starsRub(),
+        'ru_on' => (bool)cfg('ru_on'), 'balance_rub' => $u['balance'] / 100, 'balance_uzs' => (int)round($u['balance'] / 100 * $rate), 'rate' => $rate, 'stars_rub' => $c->starsRub(),
         'sub' => $sub ? ['expire' => (int)$sub['expire'], 'devices' => (int)$sub['devices'], 'active' => $sub['expire'] > $c->now()] : null,
         'keys' => array_map(function ($k) { return ['idx' => (int)$k['idx'], 'url' => $k['sub_url']]; }, $c->keys((int)$u['id'])),
         'trial_available' => !$u['trial_used'] && !$u['paid_once'],

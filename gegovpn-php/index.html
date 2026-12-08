@@ -200,7 +200,7 @@ function balView() {
   <div class="card" style="padding:8px 16px"><button class="it" onclick="pick('stars')">${T('sparkles', 4)}<span>⭐ Telegram Stars<small>Eng oson — Telegram ichida, darhol tushadi</small></span><span class="ar">${I('chev')}</span></button>
   <button class="it" onclick="pick('humo')">${T('bolt', 3)}<span>🇺🇿 Humo<small>Avtomatik — darhol tushadi</small></span><span class="ar">${I('chev')}</span></button>
   <button class="it" onclick="pick('uz')">${T('card', 5)}<span>🇺🇿 Uzcard / Humo<small>Chek yuborasiz, admin tasdiqlaydi</small></span><span class="ar">${I('chev')}</span></button>
-  <button class="it" onclick="pick('ru')">${T('card', 6)}<span>🇷🇺 Rus karta (₽)<small>Chek yuborasiz, admin tasdiqlaydi</small></span><span class="ar">${I('chev')}</span></button></div>
+  ${S.ru_on ? `<button class="it" onclick="pick('ru')">${T('card', 6)}<span>🇷🇺 Rus karta (₽)<small>Chek yuborasiz, admin tasdiqlaydi</small></span><span class="ar">${I('chev')}</span></button>` : ''}</div>
   <div class="card"><div class="h">${T('ticket', 4)} Promokod</div><div class="row"><input id="pc" placeholder="Kodni kiriting" autocomplete="off"><button onclick="promo()">Faollash</button></div></div>
   <div class="card"><div class="h">${T('history', 1)} Tarix</div>${hist.length ? hist.map((x) => { const k = KIND[x.kind] || KIND.topup;
     return `<div class="hist">${T(k[0], k[1])}<div><div style="font-weight:600">${k[2]}</div><div class="mut" style="font-size:12px">${new Date(x.ts * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</div></div><div class="v ${x.rub > 0 ? 'plus' : ''}">${x.rub > 0 ? '+' : ''}${x.rub} ₽</div></div>`; }).join('') : '<p class="mut">Hali amallar yo\'q</p>'}</div>`;

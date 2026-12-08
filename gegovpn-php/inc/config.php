@@ -18,6 +18,7 @@ return [
     'uz_card'      => '8600 0000 0000 0000',
     'ru_card'      => '2200 0000 0000 0000',
     'ru_owner'     => 'ИМЯ Ф.',
+    'ru_on'        => false,   // Rus karta (Sber) bilan to'lov tugmasi: hozircha o'chiq. Yoqish uchun true
     // Kanal (ixtiyoriy): '@kanalnomi'. Ulansa, do'st kanalga a'zo bo'lgandagina taklif qilganga +5 ₽ beriladi. Bot kanalda admin bo'lsin.
     'channel'      => '',
     'support'      => '@gegosupport',   // yordam uchun Telegram username

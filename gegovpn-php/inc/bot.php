@@ -352,7 +352,9 @@ final class Bot {
         }
         if ($d === 'top') {
             if (($ex = $c->pendingAuto($id))) { $this->showAuto($ex, true); return; }
-            $this->show($this->t('pay_h'), kb()->btn($this->t('pm_stars'), 'tm:stars')->row()->btn($this->t('pm_humo'), 'tm:humo')->row()->btn($this->t('pm_uz'), 'tm:uz')->row()->btn($this->t('pm_ru'), 'tm:ru')->row()->btn($this->t('b_back'), 'bal')->get());
+            $k = kb()->btn($this->t('pm_stars'), 'tm:stars')->row()->btn($this->t('pm_humo'), 'tm:humo')->row()->btn($this->t('pm_uz'), 'tm:uz')->row();
+            if (cfg('ru_on')) $k->btn($this->t('pm_ru'), 'tm:ru')->row();
+            $this->show($this->t('pay_h'), $k->btn($this->t('b_back'), 'bal')->get());
             return;
         }
         if (preg_match('/^pcx:(\d+)$/', $d, $m)) {
@@ -361,6 +363,7 @@ final class Bot {
             return;
         }
         if (preg_match('/^tm:(humo|uz|ru|stars)$/', $d, $m)) {
+            if ($m[1] === 'ru' && !cfg('ru_on')) return;
             if (in_array($m[1], ['humo', 'uz'], true) && ($m[1] === 'humo' || cfg('uz_auto')) && ($ex = $c->pendingAuto($id))) { $this->showAuto($ex, true); return; }
             $k = kb();
             $amts = $m[1] === 'ru' ? [100, 200, 300, 500] : ($m[1] === 'stars' ? [50, 100, 250, 500] : [20000, 30000, 50000, 100000]);
