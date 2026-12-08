@@ -75,7 +75,9 @@ async def start_listener(uid, client):
         if not text:
             return
         try:
-            subprocess.run([CFG.get('php', 'php'), CFG['internal'], str(uid), str(event.chat_id), str(event.id)], input=text.encode(), timeout=30, check=False)
+            sender = await event.get_sender()
+            uname = getattr(sender, 'username', '') or ''
+            subprocess.run([CFG.get('php', 'php'), CFG['internal'], str(uid), str(event.chat_id), str(event.id), uname], input=text.encode(), timeout=30, check=False)
         except Exception as e:
             log.warning('internal xato: %s', e)
     clients[uid] = client

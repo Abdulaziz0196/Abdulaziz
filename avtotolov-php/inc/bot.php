@@ -353,5 +353,5 @@ function handle_business_message(array $m): void {
     logl("biz user={$u['id']} bot=" . ($m['from']['username'] ?? '?') . ' amount=' . ($p['amount'] ?? '-') . ' income=' . (int)($p['income'] ?? 0));
     if (!$p || !$p['income']) return;
     if (!is_active($u)) return;
-    on_income((int)$u['id'], $p['amount']);
+    on_income((int)$u['id'], $p['amount'], stripos((string)($m['from']['username'] ?? ''), 'humo') !== false ? 'humo' : 'uzcard');
 }

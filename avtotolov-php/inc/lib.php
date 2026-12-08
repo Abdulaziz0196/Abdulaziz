@@ -189,18 +189,38 @@ function after_paid(array $inv): void {
     }
 }
 
-/** Business/SMS orqali kelgan tushumni egasining mos hisob-fakturasiga bog'laydi. */
-function on_income(int $owner, int $amount): string {
+/** Egasining (admin) kartasiga tushgan, AvtoTolov hisobiga mos kelmagan tushumni GegoVPN ga uzatadi. true/false = mos keldi/kelmadi, null = yetib bormadi. */
+function forward_income(int $amount, string $card = 'humo'): ?bool {
+    $url = setting('gego_url'); $sec = setting('gego_secret');
+    if ($url === '' || $sec === '') return null;
+    if (isset($GLOBALS['gego_stub'])) return ($GLOBALS['gego_stub'])($amount, $card);
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 12, CURLOPT_POSTFIELDS => json_encode(['amount' => $amount, 'card' => $card]),
+        CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'x-secret: ' . $sec]]);
+    $r = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+    $j = json_decode((string)$r, true);
+    logl("gego forward amount=$amount http=$code matched=" . var_export($j['matched'] ?? null, true));
+    return ($code === 200 && is_array($j)) ? !empty($j['matched']) : null;
+}
+
+/** Business/SMS/Userbot orqali kelgan tushumni egasining mos hisob-fakturasiga bog'laydi. $card: humo|uzcard (qaysi bot yozgan). */
+function on_income(int $owner, int $amount, string $card = 'humo'): string {
     $s = db()->prepare("SELECT i.* FROM invoices i JOIN kassas k ON k.id=i.merchant_id WHERE k.owner=? AND i.status='pending' AND i.expires>? AND i.amount=? ORDER BY i.id LIMIT 1");
     $s->execute([$owner, now(), $amount]);
     if ($inv = $s->fetch()) { mark_paid((int)$inv['id'], 'auto'); return 'paid'; }
+    $fwdFailed = false;
+    if ($owner === admin_id()) {
+        $f = forward_income($amount, $card);
+        if ($f === true) return 'forwarded';                       // GegoVPN hisobiga mos keldi
+        $fwdFailed = ($f === null && setting('gego_url') !== '');   // ulangan, lekin yetib bormadi
+    }
     $s = db()->prepare("SELECT i.* FROM invoices i JOIN kassas k ON k.id=i.merchant_id WHERE k.owner=? AND i.status='expired' AND i.expires>? AND i.amount=? ORDER BY i.id DESC LIMIT 1");
     $s->execute([$owner, now() - 3600, $amount]);
     if ($inv = $s->fetch()) {
         say($owner, "⚠️ Muddati o'tgan hisobga to'lov keldi: #{$inv['id']} · <b>" . uzs($amount) . " so'm</b>. Tasdiqlaysizmi?", [[['text' => '✅ Tasdiqlash', 'callback_data' => 'ok:' . $inv['id']]]]);
         return 'late';
     }
-    say($owner, "💰 Karta tushumi: <b>" . uzs($amount) . " so'm</b> (hech qaysi hisobga mos kelmadi)");
+    say($owner, "💰 Karta tushumi: <b>" . uzs($amount) . " so'm</b> (hech qaysi hisobga mos kelmadi" . ($fwdFailed ? '; GegoVPN ga yetib bormadi' : '') . ')');
     return 'unmatched';
 }
 

@@ -78,4 +78,16 @@ t('plan unl', plan_of(user(9)) === 'unl' && is_array(create_invoice($k9['id'], 5
 // dedup har foydalanuvchida alohida
 $q = db()->prepare('INSERT OR IGNORE INTO seen2(uid,chat_id,msg_id) VALUES(?,?,?)'); $q->execute([5, 555, 1]); $a1 = $q->rowCount(); $q->execute([6, 555, 1]); $a2 = $q->rowCount(); $q->execute([5, 555, 1]); $a3 = $q->rowCount();
 t('dedupe per user', $a1 === 1 && $a2 === 1 && $a3 === 0);
+// GegoVPN ga uzatish: faqat admin tushumi, AvtoTolov hisobi bo'lmaganda
+set_setting('gego_url', 'https://x/humo.php'); set_setting('gego_secret', 's');
+$calls = []; $GLOBALS['gego_stub'] = function ($a, $c) use (&$calls) { $calls[] = [$a, $c]; return $a === 31045; };
+t('admin income forwarded+matched', on_income(1, 31045, 'humo') === 'forwarded' && $calls === [[31045, 'humo']]);
+t('admin income not matched by gego', on_income(1, 40000, 'uzcard') === 'unmatched' && end($calls) === [40000, 'uzcard']);
+$n0 = count($calls); t('non-admin never forwarded', on_income(5, 31045) === 'unmatched' && count($calls) === $n0);
+$GLOBALS['gego_stub'] = fn($a, $c) => null; $GLOBALS['sent'] = [];
+on_income(1, 777, 'humo'); t('forward failure noted', str_contains(json_encode($GLOBALS['sent'], JSON_UNESCAPED_UNICODE), 'yetib bormadi'));
+// AvtoTolov hisobi birinchi: admin obuna hisobi GegoVPN ga ketmaydi
+$GLOBALS['gego_stub'] = function ($a, $c) use (&$calls) { $calls[] = 'LEAK'; return true; };
+$sb = create_invoice($ak['id'], 10000, 600, 'sub', '', '9|mid'); t('own invoice wins', on_income(1, (int)$sb['amount']) === 'paid' && !in_array('LEAK', $calls, true));
+unset($GLOBALS['gego_stub']);
 echo $fail ? "$fail/$n FAILED\n" : "OK $n tests\n"; exit($fail ? 1 : 0);
