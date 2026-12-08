@@ -6,6 +6,7 @@ require __DIR__ . '/../inc/lib.php';
 $fail = 0; $n = 0;
 function t(string $name, $cond) { global $fail, $n; $n++; if (!$cond) { $fail++; echo "FAIL: $name\n"; } }
 
+t('detect card', detect_card('', '💳 HUMOCARD *2014') === 'humo' && detect_card('CardXabarBot', 'x') === 'uzcard' && detect_card('HUMOcardbot', '') === 'humo' && detect_card('', '') === 'humo');
 t('parse humo', parse_payment("To'ldirish ➕ 30 045,00 UZS") == ['amount' => 30045, 'income' => true]);
 t('parse dot', parse_payment('➕ 1.030.045,00 UZS')['amount'] === 1030045);
 t('parse en', parse_payment('Kirim 30,045.00 UZS')['amount'] === 30045);

@@ -10,4 +10,4 @@ $ins = db()->prepare('INSERT OR IGNORE INTO seen2(uid,chat_id,msg_id) VALUES(?,?
 if ($ins->rowCount() < 1) exit(0);
 $p = parse_payment($text);
 logl("ub user=$uid amount=" . ($p['amount'] ?? '-') . ' income=' . (int)($p['income'] ?? 0));
-if ($p && $p['income']) on_income((int)$uid, $p['amount'], stripos((string)$bot, 'humo') !== false ? 'humo' : 'uzcard');
+if ($p && $p['income']) on_income((int)$uid, $p['amount'], detect_card((string)$bot, $text));

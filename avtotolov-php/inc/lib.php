@@ -207,6 +207,14 @@ function forward_income(int $amount, string $card = 'humo'): ?bool {
 }
 
 /** Business/SMS/Userbot orqali kelgan tushumni egasining mos hisob-fakturasiga bog'laydi. $card: humo|uzcard (qaysi bot yozgan). */
+/** Qaysi karta xabari: avval yuboruvchi username, keyin matn; noaniq bo'lsa Humo. */
+function detect_card(string $bot, string $text): string {
+    if (stripos($bot, 'humo') !== false) return 'humo';
+    if (preg_match('/xabar|uzcard/i', $bot)) return 'uzcard';
+    if (preg_match('/humo/i', $text)) return 'humo';
+    if (preg_match('/uzcard/i', $text)) return 'uzcard';
+    return 'humo';
+}
 function log_income(int $owner, int $amount, string $card, string $result): string {
     db()->prepare('INSERT INTO incomes(owner,amount,card,result,created) VALUES(?,?,?,?,?)')->execute([$owner, $amount, $card, $result, now()]);
     return $result;
