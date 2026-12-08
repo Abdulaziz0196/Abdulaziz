@@ -19,7 +19,8 @@ function db(): PDO {
     $pdo->exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;');
     $pdo->exec("CREATE TABLE IF NOT EXISTS users(
         id INTEGER PRIMARY KEY, name TEXT, username TEXT, trial_until INTEGER DEFAULT 0, sub_until INTEGER DEFAULT 0,
-        biz_conn TEXT DEFAULT '', biz_on INTEGER DEFAULT 0, created INTEGER, state TEXT DEFAULT '', sdata TEXT DEFAULT '', blocked INTEGER DEFAULT 0, rem INTEGER DEFAULT 0);
+        biz_conn TEXT DEFAULT '', biz_on INTEGER DEFAULT 0, created INTEGER, state TEXT DEFAULT '', sdata TEXT DEFAULT '', blocked INTEGER DEFAULT 0, rem INTEGER DEFAULT 0,
+        plan TEXT DEFAULT 'free', plan_until INTEGER DEFAULT 0, premium INTEGER DEFAULT 0, ub_on INTEGER DEFAULT 0, ub_phone TEXT DEFAULT '');
     CREATE TABLE IF NOT EXISTS kassas(
         id INTEGER PRIMARY KEY AUTOINCREMENT, owner INTEGER, name TEXT, card TEXT DEFAULT '', api_key TEXT UNIQUE, webhook_url TEXT DEFAULT '',
         wait_min INTEGER DEFAULT 5, min_amt INTEGER DEFAULT 1000, max_amt INTEGER DEFAULT 10000000, active INTEGER DEFAULT 1, created INTEGER);
@@ -28,16 +29,35 @@ function db(): PDO {
         id INTEGER PRIMARY KEY AUTOINCREMENT, merchant_id INTEGER, kind TEXT DEFAULT 'pay', ref TEXT DEFAULT '', base INTEGER, amount INTEGER,
         status TEXT DEFAULT 'pending', created INTEGER, expires INTEGER, paid_at INTEGER DEFAULT 0, src TEXT DEFAULT '', note TEXT DEFAULT '');
     CREATE INDEX IF NOT EXISTS inv_m ON invoices(merchant_id, status, amount);
-    CREATE TABLE IF NOT EXISTS seen(chat_id INTEGER, msg_id INTEGER, PRIMARY KEY(chat_id, msg_id));
+    CREATE TABLE IF NOT EXISTS seen2(uid INTEGER, chat_id INTEGER, msg_id INTEGER, PRIMARY KEY(uid, chat_id, msg_id));
+    CREATE TABLE IF NOT EXISTS ub_jobs(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, kind TEXT, data TEXT DEFAULT '', done INTEGER DEFAULT 0, created INTEGER);
+    CREATE TABLE IF NOT EXISTS ub_sessions(user_id INTEGER PRIMARY KEY, enc TEXT, phone TEXT, created INTEGER);
     CREATE TABLE IF NOT EXISTS outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, merchant_id INTEGER, invoice_id INTEGER, tries INTEGER DEFAULT 0, next_at INTEGER, done INTEGER DEFAULT 0);
     CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT);");
+    $have = array_column($pdo->query('PRAGMA table_info(users)')->fetchAll(), 'name');          // eski bazalarni yangilash
+    foreach (['plan' => "TEXT DEFAULT 'free'", 'plan_until' => 'INTEGER DEFAULT 0', 'premium' => 'INTEGER DEFAULT 0', 'ub_on' => 'INTEGER DEFAULT 0', 'ub_phone' => "TEXT DEFAULT ''"] as $c => $def)
+        if (!in_array($c, $have, true)) $pdo->exec("ALTER TABLE users ADD COLUMN $c $def");
     return $pdo;
 }
 function setting(string $k, string $d = ''): string { $s = db()->prepare('SELECT v FROM settings WHERE k=?'); $s->execute([$k]); $v = $s->fetchColumn(); return $v === false ? $d : (string)$v; }
 function set_setting(string $k, string $v): void { db()->prepare('INSERT OR REPLACE INTO settings(k,v) VALUES(?,?)')->execute([$k, $v]); }
 function admin_id(): int { return (int)(cfg()['admin'] ?? 0); }
-function price(): int { return (int)setting('price', '10000'); }          // oylik obuna narxi, so'm
-function trial_days(): int { return 7; }
+/** Tariflar: kunlik tasdiqlanadigan tushum limiti (so'm; 0 = cheksiz) va oylik narx. */
+function plans(): array {
+    return ['free' => ['name' => 'Tekin', 'limit' => (int)setting('limit_free', '20000'), 'price' => 0],
+            'mid' => ['name' => 'Standart', 'limit' => (int)setting('limit_mid', '100000'), 'price' => (int)setting('price_mid', '10000')],
+            'unl' => ['name' => 'Ultra', 'limit' => 0, 'price' => (int)setting('price_unl', '25000')]];
+}
+function plan_of(array $u): string {
+    if ((int)$u['id'] === admin_id()) return 'unl';
+    return ($u['plan'] !== 'free' && isset(plans()[$u['plan']]) && now() < (int)$u['plan_until']) ? $u['plan'] : 'free';
+}
+function daily_limit(array $u): int { return plans()[plan_of($u)]['limit']; }
+/** Bugungi tasdiqlangan + hozir kutilayotgan summalar (limitga hisoblanadi). */
+function today_used(int $owner): int {
+    $s = db()->prepare("SELECT COALESCE(SUM(i.base),0) FROM invoices i JOIN kassas k ON k.id=i.merchant_id WHERE k.owner=? AND i.kind='pay' AND ((i.status='paid' AND i.paid_at>=?) OR (i.status='pending' AND i.expires>?))");
+    $s->execute([$owner, strtotime('today', now()), now()]); return (int)$s->fetchColumn();
+}
 const MAX_KASSAS = 5;
 
 function tg(string $m, array $p = []) {
@@ -81,13 +101,15 @@ function parse_payment(string $text): ?array {
 function user(int $id): ?array { $s = db()->prepare('SELECT * FROM users WHERE id=?'); $s->execute([$id]); return $s->fetch() ?: null; }
 function ensure_user(array $from): array {
     $id = (int)$from['id'];
-    if ($u = user($id)) return $u;
+    if ($u = user($id)) {
+        if (isset($from['is_premium']) && (int)!empty($from['is_premium']) !== (int)$u['premium']) { db()->prepare('UPDATE users SET premium=? WHERE id=?')->execute([(int)!empty($from['is_premium']), $id]); $u['premium'] = (int)!empty($from['is_premium']); }
+        return $u;
+    }
     $name = trim(($from['first_name'] ?? '') . ' ' . ($from['last_name'] ?? '')) ?: ($from['username'] ?? "user$id");
-    db()->prepare('INSERT INTO users(id,name,username,trial_until,created) VALUES(?,?,?,?,?)')->execute([$id, $name, $from['username'] ?? '', now() + trial_days() * 86400, now()]);
+    db()->prepare('INSERT INTO users(id,name,username,created,premium) VALUES(?,?,?,?,?)')->execute([$id, $name, $from['username'] ?? '', now(), !empty($from['is_premium']) ? 1 : 0]);
     return user($id);
 }
-function active_until(array $u): int { return max((int)$u['trial_until'], (int)$u['sub_until']); }
-function is_active(array $u): bool { return !$u['blocked'] && ((int)$u['id'] === admin_id() || now() < active_until($u)); }
+function is_active(array $u): bool { return !$u['blocked']; }
 function save_state(int $id, string $state, array $data = []): void { db()->prepare('UPDATE users SET state=?, sdata=? WHERE id=?')->execute([$state, json_encode($data), $id]); }
 function sdata(array $u): array { return json_decode((string)$u['sdata'], true) ?: []; }
 function valid_card(string $c): bool { return (bool)preg_match('/^\d{16}$/', preg_replace('/\D/', '', $c)); }
@@ -115,6 +137,8 @@ function create_invoice(int $kid, int $base, ?int $ttl = null, string $kind = 'p
     $k = kassa($kid); if (!$k) return 'kassa topilmadi';
     if ($base < 1000 || $base > 100000000) return 'summa 1 000 dan 100 000 000 so\'mgacha bo\'lishi kerak';
     if ($kind === 'pay' && ($base < (int)$k['min_amt'] || $base > (int)$k['max_amt'])) return 'summa limitdan tashqarida (' . uzs((int)$k['min_amt']) . ' - ' . uzs((int)$k['max_amt']) . ' so\'m)';
+    if ($kind === 'pay' && ($u = user((int)$k['owner'])) && ($lim = daily_limit($u)) > 0 && today_used((int)$k['owner']) + $base > $lim)
+        return 'kunlik limit (' . uzs($lim) . ' so\'m) oshdi. Tarifni oshiring';
     $ttl = max(60, min(3600, $ttl ?? (int)$k['wait_min'] * 60));
     $pdo = db();
     $pdo->exec('BEGIN IMMEDIATE');
@@ -149,11 +173,11 @@ function mark_paid(int $id, string $src): bool {
 function after_paid(array $inv): void {
     $k = kassa((int)$inv['merchant_id']); $owner = (int)$k['owner'];
     if ($inv['kind'] === 'sub') {                                            // obuna to'lovi: to'lagan foydalanuvchi muddatini uzaytiramiz
-        $pid = (int)$inv['note'];
-        if ($p = user($pid)) {
-            $from = max(now(), active_until($p));
-            db()->prepare('UPDATE users SET sub_until=?, rem=0 WHERE id=?')->execute([$from + 30 * 86400, $pid]);
-            say($pid, "✅ Obuna to'lovi qabul qilindi. Faol: <b>" . date('d.m.Y', $from + 30 * 86400) . "</b> gacha.");
+        [$pid, $plan] = array_pad(explode('|', (string)$inv['note']), 2, '');
+        if (($p = user((int)$pid)) && isset(plans()[$plan]) && $plan !== 'free') {
+            $from = ($p['plan'] === $plan && (int)$p['plan_until'] > now()) ? (int)$p['plan_until'] : now();
+            db()->prepare('UPDATE users SET plan=?, plan_until=?, rem=0 WHERE id=?')->execute([$plan, $from + 30 * 86400, (int)$pid]);
+            say((int)$pid, "✅ Tarif to'lovi qabul qilindi: <b>" . plans()[$plan]['name'] . "</b>, " . date('d.m.Y', $from + 30 * 86400) . " gacha.");
         }
         say($owner, "💳 Obuna to'lovi: #{$inv['id']} · " . uzs((int)$inv['amount']) . " so'm");
         return;

@@ -8,11 +8,10 @@ function reply_kb(int $uid): array {
     return ['keyboard' => $rows, 'resize_keyboard' => true, 'is_persistent' => true];
 }
 function status_line(array $u): string {
-    if ((int)$u['id'] === admin_id()) return '👑 Egasi (cheksiz)';
     if ($u['blocked']) return '⛔ Bloklangan';
-    $e = active_until($u);
-    if (now() >= $e) return "⏳ Muddat tugagan. Obuna to'lang.";
-    return ((int)$u['sub_until'] > now() ? '✅ Obuna' : '✅ Sinov') . ': ' . date('d.m.Y', $e) . ' gacha (' . max(1, (int)ceil(($e - now()) / 86400)) . ' kun)';
+    $pl = plan_of($u); $P = plans()[$pl];
+    $lim = $P['limit'] ? "kuniga " . uzs($P['limit']) . " so'm gacha" : 'cheksiz';
+    return "📦 Tarif: <b>{$P['name']}</b> ($lim)" . ($pl !== 'free' && (int)$u['id'] !== admin_id() ? ', ' . date('d.m.Y', (int)$u['plan_until']) . ' gacha' : '');
 }
 function back_kb(string $cb = 'ks', string $t = '⬅️ Orqaga'): array { return [[['text' => $t, 'callback_data' => $cb]]]; }
 
@@ -31,16 +30,17 @@ function show_kassas(array $u): void {
 function show_kassa(array $u, array $k): void {
     $s = kassa_stats((int)$k['id']);
     $f = fn($a) => uzs($a[1]) . " so'm ({$a[0]} ta to'lov)";
-    $biz = $u['biz_on'] ? '✅ Ulangan (Business)' : '❌ Ulanmagan';
+    $biz = ($u['biz_on'] || $u['ub_on']) ? '✅ Ulangan' : '❌ Ulanmagan';
+    $ubl = $u['ub_on'] ? '🟢 Jonli tinglamoqda (' . esc($u['ub_phone']) . ')' : ($u['biz_on'] ? '🟢 Business orqali' : '🔴 To\'xtatilgan (hisob yo\'q)');
     $t = "🏦 <b>Kassa: " . esc($k['name']) . "</b> (#{$k['id']})\n\n🔑 <b>Kassa KEY:</b>\n<code>{$k['api_key']}</code>\n" .
-        "💳 Karta: " . ($k['card'] ? '<code>' . card_fmt($k['card']) . '</code>' : '❌ Kiritilmagan') . "\n📱 Telegram: $biz\n" .
+        "💳 Karta: " . ($k['card'] ? '<code>' . card_fmt($k['card']) . '</code>' : '❌ Kiritilmagan') . "\n📱 Telegram: $biz\n🤖 Tinglovchi: $ubl\n" .
         "🔗 Webhook: " . ($k['webhook_url'] ? esc($k['webhook_url']) : '—') . "\n⚡️ Kassa holati: " . ($k['active'] ? '🟢 Faol' : '🔴 To\'xtatilgan') . "\n📅 Ochilgan: " . date('d.m.Y', (int)$k['created']) .
         "\n\n📊 <b>Moliyaviy ko'rsatkichlar:</b>\n• Bugun: " . $f($s['today']) . "\n• Oxirgi 7 kun: " . $f($s['week']) . "\n• Shu oy: " . $f($s['month']) . "\n• Jami tushum: " . $f($s['all']) .
         "\n• To'lov muvaffaqiyati: {$s['rate']}% (O'rtacha chek: " . uzs($s['avg']) . " so'm)\n• Oxirgi to'lov: " . ($s['last'] ? date('d.m.Y H:i', $s['last']) : 'mavjud emas') .
         "\n\n⚙️ <b>Sozlamalar va navbat:</b>\n• Kutish vaqti: {$k['wait_min']} daqiqa\n• Limitlar: " . uzs((int)$k['min_amt']) . ' - ' . uzs((int)$k['max_amt']) . " so'm\n• Hozir kutilmoqda: {$s['pending']} ta to'lov";
     $id = $k['id'];
     say((int)$u['id'], $t, [
-        [['text' => '📱 Telegram ulash', 'callback_data' => "kb:$id"], ['text' => '💳 Karta sozlash', 'callback_data' => "kc:$id"]],
+        [['text' => ($u['ub_on'] ? '🔌 Telegramni uzish' : '📱 Telegram ulash'), 'callback_data' => "kb:$id"], ['text' => '💳 Karta sozlash', 'callback_data' => "kc:$id"]],
         [['text' => $k['active'] ? '🛑 Kassani to\'xtatish' : '▶️ Kassani yoqish', 'callback_data' => "kt:$id"], ['text' => '💰 To\'lovlar', 'callback_data' => "kp:$id"]],
         [['text' => "⏱ Vaqt: {$k['wait_min']} daq", 'callback_data' => "kw:$id"], ['text' => '📏 Limitlar', 'callback_data' => "kl:$id"]],
         [['text' => '🧾 To\'lov yaratish', 'callback_data' => "ki:$id"], ['text' => '📥 Excel hisobot', 'callback_data' => "kx:$id"]],
@@ -48,11 +48,29 @@ function show_kassa(array $u, array $k): void {
         [['text' => '🔄 Kalitni yangilash', 'callback_data' => "kk:$id"], ['text' => '⬅️ Orqaga', 'callback_data' => 'ks']],
     ]);
 }
-function show_help(int $uid, ?array $k = null): void {
+function show_link(array $u, array $k): void {
+    $id = (int)$u['id']; $kid = (int)$k['id'];
+    if ($u['ub_on']) { say($id, "🟢 Telegram ulangan (" . esc($u['ub_phone']) . ")\nBot HUMO Card / CardXabar xabarlarini kuzatmoqda.", [[['text' => '🔌 Telegramni uzish', 'callback_data' => 'ubstop']], [['text' => '⬅️ Orqaga', 'callback_data' => "k:$kid"]]]); return; }
+    if ($u['biz_on']) { say($id, "🟢 Business orqali ulangan.\nUzish: Telegram → Sozlamalar → Business → Chatbots.", back_kb("k:$kid")); return; }
+    if ($u['premium']) {
+        say($id, "📱 <b>Telegram ulash (Premium)</b>\n\n<b>Eng xavfsiz yo'l, Business:</b>\n1) Telegram → Sozlamalar → Business → Chatbots\n2) Botni tanlang, faqat <b>HUMO Card</b> / <b>CardXabar</b> chatlariga ruxsat bering\nBot boshqa yozishmalaringizni o'qimaydi, hech qanday parol kerak emas.\n\nYoki telefon raqami orqali ulang (Userbot).",
+            [[['text' => '📞 Telefon orqali ulash', 'callback_data' => "ub:$kid"]], [['text' => '📲 SMS/bildirishnoma orqali', 'callback_data' => "sms:$kid"]], [['text' => '⬅️ Orqaga', 'callback_data' => "k:$kid"]]]);
+        return;
+    }
+    ub_consent($u, $k);
+}
+function ub_consent(array $u, array $k): void {
+    $kid = (int)$k['id'];
+    say((int)$u['id'], "📱 <b>Telegram ulash</b>\n\nBot sizning Telegram hisobingizga kirib, <b>faqat HUMO Card va CardXabar</b> botlaridan kelgan «To'ldirish ➕» xabarlarini o'qiydi. Boshqa yozishmalaringiz o'qilmaydi va saqlanmaydi.\n\n" .
+        "• Sessiya shifrlangan holda saqlanadi\n• Istalgan vaqt «🔌 Telegramni uzish» bilan o'chirasiz (Telegram → Qurilmalar ro'yxatidan ham o'chirsa bo'ladi)\n• Hisobingizda 2 bosqichli parol bo'lsa, so'raladi\n• Kod va parol xabarlari yuborilgach avtomatik o'chiriladi",
+        [[['text' => '✅ Roziman, davom etish', 'callback_data' => "ubgo:$kid"]], [['text' => '📲 SMS/bildirishnoma orqali', 'callback_data' => "sms:$kid"]], [['text' => '⬅️ Orqaga', 'callback_data' => "k:$kid"]]]);
+}
+function show_sms(int $uid, array $k): void {
     $base = rtrim((string)(cfg()['public'] ?? ''), '/');
-    say($uid, "📱 <b>Telegram ulash</b>\n\n<b>1) Premium bo'lsa (Business):</b>\nTelegram → Sozlamalar → Business → Chatbots → botni tanlang, faqat <b>HUMO Card</b> / <b>CardXabar</b> chatlariga ruxsat bering. Bot boshqa yozishmalaringizni o'qimaydi.\n\n" .
-        "<b>2) Premium bo'lmasa (SMS/bildirishnoma):</b>\nTelefon to'lov xabarini bizga o'zi yuboradi:\n• Android: MacroDroid/Tasker «Bildirishnoma keldi» → HTTP POST\n• iPhone: Buyruqlar → Avtomatlashtirish → «Xabar» → «URL tarkibini olish» (POST)\nManzil: <code>$base/api.php?a=notify</code>\nSarlavha <code>X-Api-Key: KASSA KEY</code>, tana <code>{\"text\":\"xabar matni\"}</code>\n\n" .
-        "<b>3)</b> Qo'lda: to'lov xabaridagi «✅ Qo'lda tasdiq» tugmasi.", back_kb($k ? 'k:' . $k['id'] : 'ks'));
+    say($uid, "📲 <b>SMS/bildirishnoma orqali</b>\nTelefon to'lov xabarini bizga o'zi yuboradi:\n• Android: MacroDroid/Tasker «Bildirishnoma keldi» → HTTP POST\n• iPhone: Buyruqlar → Avtomatlashtirish → «Xabar» → «URL tarkibini olish» (POST)\nManzil: <code>$base/api.php?a=notify</code>\nSarlavha <code>X-Api-Key: KASSA KEY</code>, tana <code>{\"text\":\"xabar matni\"}</code>\n\nYoki to'lov xabaridagi «✅ Qo'lda tasdiq» tugmasi.", back_kb('kb:' . $k['id']));
+}
+function ub_job(int $uid, string $kind, string $data = ''): void {
+    db()->prepare('INSERT INTO ub_jobs(user_id,kind,data,created) VALUES(?,?,?,?)')->execute([$uid, $kind, $data, now()]);
 }
 function show_api(array $u): void {
     $ks = kassas_of((int)$u['id']);
@@ -66,9 +84,11 @@ function show_api_doc(array $k): void {
         "<b>Holat:</b> <code>GET $base/api.php?a=status&amp;id=12</code>\n<b>Bekor:</b> <code>POST $base/api.php?a=cancel {\"id\":12}</code>\n\nTo'langanda kassa webhook URL ga POST <code>{event,id,order_id,amount,paid_at}</code> keladi, sarlavha <code>X-Signature</code> = HMAC-SHA256(tana, KALIT).", back_kb('k:' . $k['id']));
 }
 function show_cabinet(array $u): void {
-    $n = count(kassas_of((int)$u['id'])); $p = price();
-    say((int)$u['id'], "👤 <b>Kabinet</b>\n🆔 ID: <code>{$u['id']}</code>\nIsm: " . esc($u['name']) . "\nKassalar: <b>$n</b>\nBusiness: " . ($u['biz_on'] ? '✅' : '❌') . "\n\n" . status_line($u) . "\nObuna narxi: <b>" . uzs($p) . " so'm / 30 kun</b>",
-        [[['text' => "💳 Obunani to'lash (" . uzs($p) . ')', 'callback_data' => 'subpay']]]);
+    $n = count(kassas_of((int)$u['id'])); $P = plans(); $used = today_used((int)$u['id']); $lim = daily_limit($u);
+    say((int)$u['id'], "👤 <b>Kabinet</b>\n🆔 ID: <code>{$u['id']}</code>\nIsm: " . esc($u['name']) . "\nKassalar: <b>$n</b>\nTelegram: " . (($u['ub_on'] || $u['biz_on']) ? '✅ ulangan' : '❌ ulanmagan') .
+        "\n\n" . status_line($u) . "\nBugun ishlatildi: <b>" . uzs($used) . "</b>" . ($lim ? ' / ' . uzs($lim) : '') . " so'm\n\n" .
+        "<b>Tariflar</b> (kunlik tushum limiti bo'yicha):\n• Tekin: kuniga " . uzs($P['free']['limit']) . " so'm gacha\n• Standart: kuniga " . uzs($P['mid']['limit']) . " so'm gacha, " . uzs($P['mid']['price']) . " so'm/oy\n• Ultra: cheksiz, " . uzs($P['unl']['price']) . " so'm/oy",
+        [[['text' => "⭐ Standart (" . uzs($P['mid']['price']) . ")", 'callback_data' => 'sp:mid'], ['text' => "🚀 Ultra (" . uzs($P['unl']['price']) . ")", 'callback_data' => 'sp:unl']]]);
 }
 function show_payments(array $k, int $uid): void {
     $s = db()->prepare("SELECT * FROM invoices WHERE merchant_id=? AND kind='pay' ORDER BY id DESC LIMIT 10"); $s->execute([$k['id']]);
@@ -85,7 +105,7 @@ function send_invoice(int $to, array $inv, array $k): void {
 }
 function need_active(array $u): bool {
     if (is_active($u)) return true;
-    say((int)$u['id'], "⏳ Sinov/obuna muddati tugagan. Davom etish uchun obuna to'lang.", [[['text' => '💳 Obuna', 'callback_data' => 'subpay']]]);
+    say((int)$u['id'], "⛔ Hisobingiz bloklangan. Murojaat bo'limiga yozing.");
     return false;
 }
 
@@ -93,11 +113,12 @@ function handle_message(array $msg): void {
     $from = $msg['from'] ?? []; if (empty($from['id']) || ($from['is_bot'] ?? false)) return;
     $text = trim((string)($msg['text'] ?? ''));
     $u = ensure_user($from); $id = (int)$u['id'];
-    if ($text === '/start' || $text === '/menu') { save_state($id, ''); show_welcome($u); return; }
+    if ($text === '/start' || $text === '/menu') { if (str_starts_with((string)$u['state'], 'ub')) ub_job($id, 'cancel'); save_state($id, ''); show_welcome($u); return; }
     if ($id === admin_id() && preg_match('~^/(stat|narx|ber|blok)\b\s*(\d+)?\s*(\d+)?~u', $text, $mm)) { admin_cmd($mm[1], (int)($mm[2] ?? 0), (int)($mm[3] ?? 0)); return; }
     // pastki menyu tugmalari
     $menu = [BTN_K => 'k', BTN_S => 's', BTN_A => 'a', BTN_C => 'c', BTN_M => 'm', BTN_ADM => 'adm'];
     if (isset($menu[$text])) {
+        if (str_starts_with((string)$u['state'], 'ub')) ub_job($id, 'cancel');
         save_state($id, '');
         switch ($menu[$text]) {
             case 'k': show_kassas($u); break;
@@ -116,6 +137,14 @@ function handle_message(array $msg): void {
             if ($text === '-' || $text === '') { say($id, 'Bekor qilindi.'); return; }
             say(admin_id(), "✉️ <b>Murojaat</b> · " . esc($u['name']) . " · <code>$id</code>\n\n" . esc(mb_substr($text, 0, 1500)), [[['text' => '↩️ Javob berish', 'callback_data' => "adm:dm:$id"]]]);
             say($id, "✅ Yuborildi. Javobni shu yerda olasiz."); return;
+        case 'ubphone':
+            $ph = preg_replace('/[^\d+]/', '', $text);
+            if (!preg_match('/^\+?\d{9,15}$/', $ph)) { say($id, "❌ Telefon raqami noto'g'ri.\n\n📱 Qaytadan kiriting (masalan +998901234567):"); return; }
+            if (!str_starts_with($ph, '+')) $ph = '+' . $ph;
+            ub_job($id, 'phone', $ph); say($id, "⏳ Telegram'dan kod so'ralmoqda..."); return;
+        case 'ubcode': case 'ubpass':
+            if (!empty($msg['message_id'])) tg('deleteMessage', ['chat_id' => $id, 'message_id' => $msg['message_id']]);   // kod/parol chatda qolmasin
+            ub_job($id, $u['state'] === 'ubcode' ? 'code' : 'pass', $text); say($id, "⏳ Tekshirilmoqda..."); return;
         case 'asearch': case 'aprice': case 'abc':
             if ($id !== admin_id()) { save_state($id, ''); return; }
             admin_input($u['state'], $text); return;
@@ -165,26 +194,32 @@ function handle_callback(array $cb): void {
         case 'ks': save_state($id, ''); show_kassas($u); return;
         case 'kn': if (!need_active($u)) return; if (count(kassas_of($id)) >= MAX_KASSAS) { say($id, "❌ Kassalar soni " . MAX_KASSAS . " tadan oshmasin."); return; }
             save_state($id, 'newk'); say($id, "🏦 <b>Kassa nomini kiriting:</b>\n\n📝 Masalan: <code>Asosiy Do'kon</code>"); return;
-        case 'subpay':
+        case 'ubstop': ub_job($id, 'stop'); say($id, "⏳ Telegram uzilmoqda..."); return;
+        case 'sp':
+            $plan = (string)($p[1] ?? ''); if (!isset(plans()[$plan]) || $plan === 'free') return;
             $own = kassas_of(admin_id())[0] ?? null;
-            if (!$own || !$own['card']) { say($id, "Obuna to'lovi hozircha sozlanmagan. Egasiga murojaat qiling."); return; }
-            $inv = create_invoice((int)$own['id'], price(), 600, 'sub', '', (string)$id);
+            if (!$own || !$own['card']) { say($id, "Tarif to'lovi hozircha sozlanmagan. Egasiga murojaat qiling."); return; }
+            $inv = create_invoice((int)$own['id'], plans()[$plan]['price'], 600, 'sub', '', $id . '|' . $plan);
             if (is_string($inv)) { say($id, "❌ $inv"); return; }
             send_invoice($id, $inv, $own); return;
         case 'ok': case 'x':
             $inv = invoice($x); if (!$inv) return;
-            $isSubPayer = $inv['kind'] === 'sub' && (int)$inv['note'] === $id;
+            $isSubPayer = $inv['kind'] === 'sub' && (int)explode('|', (string)$inv['note'])[0] === $id;
             if (invoice_owner($inv) !== $id && !$isSubPayer) return;
             if ($inv['kind'] === 'sub') { if ($a === 'x') cancel_invoice($x, invoice_owner($inv)); else say($id, "Obuna to'lovi faqat avtomatik tasdiqlanadi (to'lagandan keyin 1 daqiqa kuting)."); return; }
             if ($a === 'ok') say($id, mark_paid($x, 'manual') ? "✅ Qo'lda tasdiqlandi." : 'Bu hisob allaqachon yopilgan.');
             else say($id, cancel_invoice($x, $id) ? '✖️ Bekor qilindi.' : 'Bu hisob allaqachon yopilgan.');
             return;
     }
+    if ($a === 'sp') return;
     $k = own_kassa($x, $id); if (!$k) return;                                   // quyidagilar kassa egasiga tegishli
     $kid = (int)$k['id'];
     switch ($a) {
         case 'k': save_state($id, ''); show_kassa($u, $k); return;
-        case 'kb': show_help($id, $k); return;
+        case 'kb': show_link($u, $k); return;
+        case 'sms': show_sms($id, $k); return;
+        case 'ub': ub_consent($u, $k); return;
+        case 'ubgo': save_state($id, 'ubphone', ['k' => $kid]); say($id, "📱 <b>Telegram ulash uchun telefon raqamingizni kiriting:</b>\n\nMasalan: <code>+998901234567</code>"); return;
         case 'api': show_api_doc($k); return;
         case 'kp': show_payments($k, $id); return;
         case 'kc': save_state($id, 'kcard', ['k' => $kid]); say($id, "💳 Karta raqamini yuboring (16 raqam, Humo yoki Uzcard):"); return;
@@ -213,16 +248,16 @@ function admin_home(): void {
     $q = fn($s, $a = []) => (function() use ($s, $a) { $st = db()->prepare($s); $st->execute($a); return array_values($st->fetch()); })();
     $n = now(); $day = strtotime('today', $n);
     [$all] = $q('SELECT COUNT(*) FROM users'); [$ks] = $q('SELECT COUNT(*) FROM kassas');
-    [$act] = $q('SELECT COUNT(*) FROM users WHERE MAX(trial_until,sub_until)>? AND blocked=0', [$n]);
-    [$paidSub] = $q('SELECT COUNT(*) FROM users WHERE sub_until>?', [$n]); [$biz] = $q('SELECT COUNT(*) FROM users WHERE biz_on=1');
+    [$act] = $q('SELECT COUNT(*) FROM users WHERE blocked=0');
+    [$paidSub] = $q("SELECT COUNT(*) FROM users WHERE plan!='free' AND plan_until>?", [$n]); [$biz] = $q('SELECT COUNT(*) FROM users WHERE biz_on=1 OR ub_on=1');
     [$c1, $s1] = $q("SELECT COUNT(*), COALESCE(SUM(amount),0) FROM invoices WHERE kind='pay' AND status='paid' AND paid_at>=?", [$day]);
     [$c30, $s30] = $q("SELECT COUNT(*), COALESCE(SUM(amount),0) FROM invoices WHERE kind='pay' AND status='paid' AND paid_at>=?", [$n - 30 * 86400]);
     [$ic, $is] = $q("SELECT COUNT(*), COALESCE(SUM(amount),0) FROM invoices WHERE kind='sub' AND status='paid' AND paid_at>=?", [$n - 30 * 86400]);
-    say(admin_id(), "👑 <b>Admin panel</b>\n\nFoydalanuvchilar: <b>$all</b> · kassalar: <b>$ks</b>\nFaol: <b>$act</b> · obunali: <b>$paidSub</b> · Business: <b>$biz</b>\n\n" .
+    say(admin_id(), "👑 <b>Admin panel</b>\n\nFoydalanuvchilar: <b>$all</b> · kassalar: <b>$ks</b>\nFaol: <b>$act</b> · pullik tarif: <b>$paidSub</b> · Telegram ulangan: <b>$biz</b>\n\n" .
         "Bugun to'lovlar: <b>$c1</b> ta · " . uzs((int)$s1) . " so'm\n30 kun: <b>$c30</b> ta · " . uzs((int)$s30) . " so'm\n" .
-        "Obuna daromadi (30 kun): <b>$ic</b> ta · " . uzs((int)$is) . " so'm\nObuna narxi: <b>" . uzs(price()) . "</b> so'm",
+        "Obuna daromadi (30 kun): <b>$ic</b> ta · " . uzs((int)$is) . " so'm\nNarxlar: Standart <b>" . uzs(plans()['mid']['price']) . "</b> · Ultra <b>" . uzs(plans()['unl']['price']) . "</b> so'm",
         [[['text' => '👥 Foydalanuvchilar', 'callback_data' => 'adm:l:0'], ['text' => '🔎 ID bo\'yicha', 'callback_data' => 'adm:find']],
-         [['text' => '💲 Obuna narxi', 'callback_data' => 'adm:price'], ['text' => '📢 Hammaga xabar', 'callback_data' => 'adm:bc']]]);
+         [['text' => '💲 Narxlar', 'callback_data' => 'adm:price'], ['text' => '📢 Hammaga xabar', 'callback_data' => 'adm:bc']]]);
 }
 function admin_list(int $page): void {
     $per = 8; $st = db()->prepare('SELECT * FROM users ORDER BY created DESC LIMIT ? OFFSET ?'); $st->execute([$per + 1, $page * $per]);
@@ -245,7 +280,7 @@ function admin_user(int $id): void {
     foreach ($ks as $k) { $s = kassa_stats((int)$k['id']); $sum += $s['all'][1]; $cnt += $s['all'][0]; $names[] = esc($k['name']) . " (#{$k['id']})" . ($k['card'] ? ' 💳' : ''); }
     say(admin_id(), "👤 <b>" . esc($u['name']) . "</b>\n🆔 <code>$id</code>" . ($u['username'] ? ' · @' . esc($u['username']) : '') . "\nBusiness: " . ($u['biz_on'] ? '✅' : '❌') . "\n" . status_line($u) .
         "\nRo'yxatdan o'tgan: " . date('d.m.Y', (int)$u['created']) . "\nKassalar: " . ($names ? implode(', ', $names) : '—') . "\nQabul qilingan to'lovlar: <b>$cnt</b> ta · <b>" . uzs($sum) . "</b> so'm",
-        [[['text' => '+7 kun', 'callback_data' => "adm:g:$id:7"], ['text' => '+30 kun', 'callback_data' => "adm:g:$id:30"], ['text' => '+90 kun', 'callback_data' => "adm:g:$id:90"]],
+        [[['text' => 'Ultra +30 kun', 'callback_data' => "adm:g:$id:30"], ['text' => 'Ultra +90 kun', 'callback_data' => "adm:g:$id:90"]],
          [['text' => $u['blocked'] ? '✅ Blokdan chiqarish' : '⛔ Bloklash', 'callback_data' => 'adm:b:' . $id], ['text' => '✉️ Xabar', 'callback_data' => 'adm:dm:' . $id]],
          [['text' => '⬅️ Ro\'yxat', 'callback_data' => 'adm:l:0']]]);
 }
@@ -257,11 +292,11 @@ function admin_cb(string $d): void {
         case 'm': admin_user((int)($p[2] ?? 0)); return;
         case 'g':
             $id = (int)$p[2]; $days = (int)$p[3]; $u = user($id); if (!$u) return;
-            db()->prepare('UPDATE users SET sub_until=?, rem=0 WHERE id=?')->execute([max(now(), active_until($u)) + $days * 86400, $id]);
-            say($id, "🎁 Obunangiz $days kunga uzaytirildi."); admin_user($id); return;
+            db()->prepare("UPDATE users SET plan='unl', plan_until=?, rem=0 WHERE id=?")->execute([max(now(), $u['plan'] === 'unl' ? (int)$u['plan_until'] : 0) + $days * 86400, $id]);
+            say($id, "🎁 Sizga Ultra tarif $days kunga berildi."); admin_user($id); return;
         case 'b': db()->prepare('UPDATE users SET blocked=1-blocked WHERE id=?')->execute([(int)$p[2]]); admin_user((int)$p[2]); return;
         case 'find': save_state($me, 'asearch'); say($me, "Foydalanuvchi ID raqamini yuboring:"); return;
-        case 'price': save_state($me, 'aprice'); say($me, "Yangi obuna narxini yuboring (so'm, hozir " . uzs(price()) . "):"); return;
+        case 'price': save_state($me, 'aprice'); say($me, "Narxlarni yuboring: <code>standart ultra</code>\nHozir: " . plans()['mid']['price'] . ' ' . plans()['unl']['price'] . "\nMasalan: <code>10000 25000</code>"); return;
         case 'bc': save_state($me, 'abc'); say($me, "Hammaga yuboriladigan xabar matnini yuboring (bekor qilish: «-»):"); return;
         case 'dm': save_state($me, 'abc', ['to' => (int)$p[2]]); say($me, "Shu foydalanuvchiga xabar matnini yuboring (bekor: «-»):"); return;
     }
@@ -270,9 +305,8 @@ function admin_input(string $state, string $text): void {
     $me = admin_id();
     if ($state === 'asearch') { save_state($me, ''); admin_user((int)preg_replace('/\D/', '', $text)); return; }
     if ($state === 'aprice') {
-        $n = (int)preg_replace('/\D/', '', $text);
-        if ($n < 1000) { say($me, "❌ Kamida 1 000 so'm. Qayta yuboring:"); return; }
-        set_setting('price', (string)$n); save_state($me, ''); admin_home(); return;
+        if (!preg_match('/^\s*(\d+)\D+(\d+)\s*$/', $text, $m) || (int)$m[1] < 1000 || (int)$m[2] < 1000) { say($me, "❌ Format: <code>10000 25000</code>"); return; }
+        set_setting('price_mid', $m[1]); set_setting('price_unl', $m[2]); save_state($me, ''); admin_home(); return;
     }
     $to = (int)(sdata(user($me))['to'] ?? 0); save_state($me, '');
     if ($text === '-' || $text === '') { say($me, 'Bekor qilindi.'); return; }
@@ -283,10 +317,10 @@ function admin_input(string $state, string $text): void {
 function admin_cmd(string $c, int $a, int $b): void {
     $me = admin_id();
     if ($c === 'stat') admin_home();
-    elseif ($c === 'narx' && $a > 0) { set_setting('price', (string)$a); say($me, "Narx: " . uzs($a) . " so'm"); }
-    elseif ($c === 'ber' && $a && $b) { if ($u = user($a)) { db()->prepare('UPDATE users SET sub_until=? WHERE id=?')->execute([max(now(), active_until($u)) + $b * 86400, $a]); say($me, "OK: $a ga $b kun"); } }
+    elseif ($c === 'narx' && $a > 0 && $b > 0) { set_setting('price_mid', (string)$a); set_setting('price_unl', (string)$b); say($me, "Narxlar: " . uzs($a) . " / " . uzs($b)); }
+    elseif ($c === 'ber' && $a && $b) { if ($u = user($a)) { db()->prepare("UPDATE users SET plan='unl', plan_until=? WHERE id=?")->execute([max(now(), $u['plan'] === 'unl' ? (int)$u['plan_until'] : 0) + $b * 86400, $a]); say($me, "OK: $a ga Ultra $b kun"); } }
     elseif ($c === 'blok' && $a) { db()->prepare('UPDATE users SET blocked=1-blocked WHERE id=?')->execute([$a]); say($me, "Blok holati almashtirildi: $a"); }
-    else say($me, "/stat · /narx 10000 · /ber ID KUN · /blok ID");
+    else say($me, "/stat · /narx 10000 25000 · /ber ID KUN · /blok ID");
 }
 
 // ---------- Business ----------
@@ -313,11 +347,11 @@ function handle_business_message(array $m): void {
     if (empty($m['from']['is_bot']) || ($m['from']['id'] ?? 0) !== $chat) return;
     $allow = cfg()['bots'] ?? [];
     if ($allow && !in_array(strtolower((string)($m['from']['username'] ?? '')), array_map('strtolower', $allow), true)) return;
-    $ins = db()->prepare('INSERT OR IGNORE INTO seen(chat_id,msg_id) VALUES(?,?)'); $ins->execute([$chat, $mid]);
+    $ins = db()->prepare('INSERT OR IGNORE INTO seen2(uid,chat_id,msg_id) VALUES(?,?,?)'); $ins->execute([(int)$u['id'], $chat, $mid]);
     if ($ins->rowCount() < 1) return;
     $p = parse_payment((string)($m['text'] ?? $m['caption'] ?? ''));
     logl("biz user={$u['id']} bot=" . ($m['from']['username'] ?? '?') . ' amount=' . ($p['amount'] ?? '-') . ' income=' . (int)($p['income'] ?? 0));
     if (!$p || !$p['income']) return;
-    if (!is_active($u)) { say((int)$u['id'], "⏳ Obuna tugagan: tushum {$p['amount']} so'm tasdiqlanmadi. Obuna to'lang."); return; }
+    if (!is_active($u)) return;
     on_income((int)$u['id'], $p['amount']);
 }

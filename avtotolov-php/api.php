@@ -32,8 +32,8 @@ if ($a === 'notify') {          // Premium'siz ulash: telefon SMS/bildirishnoman
     $p = $text !== '' ? parse_payment($text) : (isset($in['amount']) ? ['amount' => (int)$in['amount'], 'income' => true] : null);
     if (!$p) out(['ok' => false, 'error' => 'summa topilmadi'], 400);
     if (!$p['income']) out(['ok' => true, 'result' => 'ignored']);
-    $ins = db()->prepare('INSERT OR IGNORE INTO seen(chat_id,msg_id) VALUES(?,?)');    // bir xil xabarning takroriy yuborilishidan himoya (10 daqiqa)
-    $ins->execute([-(int)$k['owner'], crc32($text . '|' . $p['amount']) ^ (int)floor(now() / 600)]);
+    $ins = db()->prepare('INSERT OR IGNORE INTO seen2(uid,chat_id,msg_id) VALUES(?,?,?)');    // bir xil xabarning takroriy yuborilishidan himoya (10 daqiqa)
+    $ins->execute([(int)$k['owner'], -1, crc32($text . '|' . $p['amount']) ^ (int)floor(now() / 600)]);
     if ($ins->rowCount() < 1) out(['ok' => true, 'result' => 'duplicate']);
     out(['ok' => true, 'result' => on_income((int)$k['owner'], (int)$p['amount'])]);
 }

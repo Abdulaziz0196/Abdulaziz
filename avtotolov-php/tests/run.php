@@ -14,13 +14,14 @@ t('parse expense', parse_payment('To\'lov ➖ 30 045,00 UZS')['income'] === fals
 t('parse none', parse_payment('Salom') === null);
 
 $u = ensure_user(['id' => 5, 'first_name' => 'Ali']);
-t('trial active', is_active($u));
+t('active by default', is_active($u) && plan_of($u) === 'free');
+db()->exec("UPDATE users SET plan='unl', plan_until=" . (now() + 86400 * 1000) . " WHERE id=5");
 $k = create_kassa(5, 'Dokon 1'); $k2 = create_kassa(5, 'Dokon 2');
 t('kassa created', is_array($k) && $k['id'] != $k2['id']);
 t('bad kassa name', is_string(create_kassa(5, 'a😀')) && is_string(create_kassa(5, 'x')));
 for ($i = 3; $i <= MAX_KASSAS; $i++) create_kassa(5, "K$i");
 t('kassa limit', is_string(create_kassa(5, 'Ortiqcha')));
-$GLOBALS['AT_NOW'] = now() + 8 * 86400; t('trial expired', !is_active(user(5)) && !kassa_usable($k)); unset($GLOBALS['AT_NOW']);
+db()->exec('UPDATE users SET blocked=1 WHERE id=5'); t('blocked user unusable', !is_active(user(5)) && !kassa_usable($k)); db()->exec('UPDATE users SET blocked=0 WHERE id=5');
 t('kassa pause', (db()->exec('UPDATE kassas SET active=0 WHERE id=' . $k2['id']) || true) && !kassa_usable(kassa($k2['id'])));
 db()->exec('UPDATE kassas SET active=1');
 
@@ -42,7 +43,7 @@ t('match paid', on_income(5, (int)$a['amount']) === 'paid' && invoice($a['id'])[
 t('other pending', invoice($b['id'])['status'] === 'pending');
 t('match 2nd kassa', on_income(5, (int)$b['amount']) === 'paid');
 t('no double pay', on_income(5, (int)$a['amount']) === 'unmatched');
-ensure_user(['id' => 6, 'first_name' => 'Vali']); $k6 = create_kassa(6, 'Vali kassa');
+ensure_user(['id' => 6, 'first_name' => 'Vali']); db()->exec("UPDATE users SET plan='unl', plan_until=" . (now() + 86400 * 1000) . ' WHERE id=6'); $k6 = create_kassa(6, 'Vali kassa');
 $c = create_invoice($k6['id'], 50000);
 t('owner isolation', on_income(5, (int)$c['amount']) === 'unmatched' && invoice($c['id'])['status'] === 'pending');
 t('cancel foreign', !cancel_invoice((int)$c['id'], 5) && cancel_invoice((int)$c['id'], 6));
@@ -58,10 +59,23 @@ $st = kassa_stats((int)$k['id']);
 t('stats', $st['all'][0] === 2 && $st['today'][0] === 2 && $st['avg'] > 0);
 t('csv', substr_count(kassa_csv((int)$k['id'], 0), "\n") >= 3 && str_contains(kassa_csv((int)$k['id'], 0), 'ORD1'));
 
-// obuna: admin kassasi orqali
+// tariflar va kunlik limit
+ensure_user(['id' => 9, 'first_name' => 'Free']); $k9 = create_kassa(9, 'Free kassa');
+t('free limit blocks', is_array(create_invoice($k9['id'], 15000)) && is_string(create_invoice($k9['id'], 6000)) && is_array(create_invoice($k9['id'], 5000)));
+t('free limit msg', str_contains((string)create_invoice($k9['id'], 5000), 'kunlik limit'));
+// obuna: admin kassasi orqali (Standart: 100 000 gacha)
 ensure_user(['id' => 1, 'first_name' => 'Boss']); $ak = create_kassa(1, 'Obuna');
-$GLOBALS['AT_NOW'] = now() + 8 * 86400;
-$s = create_invoice($ak['id'], price(), 600, 'sub', '', '5');
-on_income(1, (int)$s['amount']);
-t('sub extends', is_active(user(5)) && user(5)['sub_until'] > now());
+$s = create_invoice($ak['id'], plans()['mid']['price'], 600, 'sub', '', '9|mid'); on_income(1, (int)$s['amount']);
+t('plan mid active', plan_of(user(9)) === 'mid' && user(9)['plan_until'] > now() + 29 * 86400 && daily_limit(user(9)) === 100000);
+t('mid limit', is_array(create_invoice($k9['id'], 60000)) && is_string(create_invoice($k9['id'], 30000)));
+// bir tarifni qayta to'lasa muddat ustiga qo'shiladi; muddat tugasa tekin tarifga tushadi
+$before = user(9)['plan_until']; $s = create_invoice($ak['id'], plans()['mid']['price'], 600, 'sub', '', '9|mid'); on_income(1, (int)$s['amount']);
+t('plan extends', user(9)['plan_until'] === $before + 30 * 86400);
+$GLOBALS['AT_NOW'] = now() + 70 * 86400; t('plan expires to free', plan_of(user(9)) === 'free'); unset($GLOBALS['AT_NOW']);
+t('admin unlimited', plan_of(user(1)) === 'unl' && daily_limit(user(1)) === 0);
+$s = create_invoice($ak['id'], plans()['unl']['price'], 600, 'sub', '', '9|unl'); on_income(1, (int)$s['amount']);
+t('plan unl', plan_of(user(9)) === 'unl' && is_array(create_invoice($k9['id'], 5000000)));
+// dedup har foydalanuvchida alohida
+$q = db()->prepare('INSERT OR IGNORE INTO seen2(uid,chat_id,msg_id) VALUES(?,?,?)'); $q->execute([5, 555, 1]); $a1 = $q->rowCount(); $q->execute([6, 555, 1]); $a2 = $q->rowCount(); $q->execute([5, 555, 1]); $a3 = $q->rowCount();
+t('dedupe per user', $a1 === 1 && $a2 === 1 && $a3 === 0);
 echo $fail ? "$fail/$n FAILED\n" : "OK $n tests\n"; exit($fail ? 1 : 0);

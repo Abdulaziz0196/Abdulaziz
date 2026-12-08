@@ -7,7 +7,7 @@ DIR=/var/www/gegovpn/avtotolov
 RAW=https://raw.githubusercontent.com/abdulaziz0196/abdulaziz/$REV/avtotolov-php
 [ -f "$DIR/config.php" ] || { echo "Avval install.sh ishlatilgan bo'lishi kerak"; exit 1; }
 mkdir -p "$DIR/inc"
-for f in webhook.php api.php cron.php inc/lib.php inc/bot.php; do
+for f in webhook.php api.php cron.php internal.php inc/lib.php inc/bot.php; do
   curl -sfL "$RAW/$f" -o "$DIR/$f.new" && mv "$DIR/$f.new" "$DIR/$f" || { echo "Yuklab bo'lmadi: $f"; exit 1; }
   php -l "$DIR/$f" >/dev/null || { echo "Sintaksis xato: $f"; exit 1; }
 done

@@ -8,7 +8,7 @@ function texts(): string { return implode("\n", array_map(fn($s) => $s[1]['text'
 function msg($f, $t) { handle_message(['from' => $f, 'text' => $t]); }
 function cb($f, $d) { handle_callback(['id' => 'c', 'from' => $f, 'data' => $d]); }
 $U = ['id' => 77, 'first_name' => 'Ali'];
-msg($U, '/start'); t('welcome + reply kb', str_contains(texts(), 'AvtoTolov') && isset(end($GLOBALS['sent'])[1]['reply_markup']['keyboard']));
+msg($U, '/start'); db()->exec("UPDATE users SET plan='unl', plan_until=" . (now() + 86400 * 365) . " WHERE id=77"); t('welcome + reply kb', str_contains(texts(), 'AvtoTolov') && isset(end($GLOBALS['sent'])[1]['reply_markup']['keyboard']));
 msg($U, BTN_K); t('no kassa', str_contains(texts(), "hali kassa mavjud emas"));
 cb($U, 'kn'); msg($U, 'a😀'); t('bad name', str_contains(texts(), 'faqat harflar'));
 msg($U, 'Asosiy Dokon'); $k = kassas_of(77)[0] ?? null; t('kassa created', $k && $k['name'] === 'Asosiy Dokon' && str_contains(texts(), 'Kassa KEY'));
@@ -38,8 +38,29 @@ $A = ['id' => 1, 'first_name' => 'Boss']; $GLOBALS['sent'] = [];
 msg($A, '/start'); msg($A, BTN_ADM); t('admin home', str_contains(texts(), 'Admin panel'));
 msg($U, BTN_ADM); t('non-admin no panel', substr_count(texts(), 'Admin panel') === 1);
 cb($A, 'adm:l:0'); t('admin list', str_contains(texts(), 'Foydalanuvchilar'));
-cb($A, 'adm:g:77:30'); t('grant', user(77)['sub_until'] > now() + 29 * 86400);
+cb($A, 'adm:g:77:30'); t('grant', plan_of(user(77)) === 'unl' && user(77)['plan_until'] > now() + 29 * 86400);
 cb($A, 'adm:b:77'); t('block', user(77)['blocked'] == 1 && !is_active(user(77)));
 cb($A, 'adm:find'); msg($A, '77'); t('find', str_contains(texts(), 'Ali'));
-cb($A, 'adm:price'); msg($A, '12000'); t('price', price() === 12000);
+cb($A, 'adm:price'); msg($A, '12000 30000'); t('prices', plans()['mid']['price'] === 12000 && plans()['unl']['price'] === 30000);
+// tarif tanlash: obuna hisob-fakturasi admin kassasida
+$X = ['id' => 55, 'first_name' => 'Karim']; msg($X, '/start'); $ak = kassas_of(1)[0] ?? create_kassa(1, 'Obuna'); db()->exec("UPDATE kassas SET card='8600123412341234' WHERE id=" . $ak['id']);
+$GLOBALS['sent'] = []; cb($X, 'sp:mid'); $si = db()->query("SELECT * FROM invoices WHERE kind='sub' ORDER BY id DESC")->fetch();
+t('plan invoice', $si && $si['note'] === '55|mid' && $si['base'] == 12000 && str_contains(texts(), '8600 1234 1234 1234'));
+on_income(1, (int)$si['amount']); t('plan activated via income', plan_of(user(55)) === 'mid');
+// Telegram ulash: Premium'siz -> rozilik -> telefon -> job; Premium -> yo'riqnoma
+$N = ['id' => 66, 'first_name' => 'Nodir', 'is_premium' => false]; msg($N, '/start'); cb($N, 'kn'); msg($N, 'Mening kassam'); $kn = kassas_of(66)[0];
+$GLOBALS['sent'] = []; cb($N, 'kb:' . $kn['id']); t('consent shown', str_contains(texts(), 'Roziman') || str_contains(json_encode($GLOBALS['sent']), 'Roziman'));
+cb($N, 'ubgo:' . $kn['id']); t('asks phone', user(66)['state'] === 'ubphone');
+msg($N, '123'); t('bad phone', user(66)['state'] === 'ubphone' && !db()->query("SELECT 1 FROM ub_jobs WHERE kind='phone'")->fetch());
+msg($N, '+998 90 123 45 67'); $j = db()->query("SELECT * FROM ub_jobs WHERE kind='phone'")->fetch(); t('phone job', $j && $j['data'] === '+998901234567' && $j['user_id'] == 66);
+db()->exec("UPDATE users SET state='ubcode' WHERE id=66"); $GLOBALS['sent'] = []; handle_message(['from' => $N, 'message_id' => 42, 'text' => '1.2.3.4.5']);
+$cj = db()->query("SELECT * FROM ub_jobs WHERE kind='code'")->fetch(); t('code job + deleted', $cj && $cj['data'] === '1.2.3.4.5' && in_array('deleteMessage', array_column($GLOBALS['sent'], 0), true));
+msg($N, '/start'); t('cancel job on /start', (bool)db()->query("SELECT 1 FROM ub_jobs WHERE kind='cancel'")->fetch() && user(66)['state'] === '');
+db()->exec("UPDATE users SET ub_on=1, ub_phone='+9989***67' WHERE id=66"); $GLOBALS['sent'] = []; cb($N, 'kb:' . $kn['id']); t('connected view', str_contains(texts(), 'Telegram ulangan'));
+cb($N, 'ubstop'); t('stop job', (bool)db()->query("SELECT 1 FROM ub_jobs WHERE kind='stop'")->fetch());
+$P = ['id' => 67, 'first_name' => 'Prem', 'is_premium' => true]; msg($P, '/start'); cb($P, 'kn'); msg($P, 'Premium kassa'); $kp = kassas_of(67)[0];
+$GLOBALS['sent'] = []; cb($P, 'kb:' . $kp['id']); t('premium sees Business guide', str_contains(texts(), 'Business') && str_contains(texts(), 'Premium'));
+// kassa ichidagi limit
+cb($X, 'kn'); msg($X, 'Karim kassa'); $kx = kassas_of(55)[0]; db()->exec("UPDATE kassas SET card='9860123412341234' WHERE id=" . $kx['id']); db()->exec("UPDATE users SET plan='free' WHERE id=55");
+cb($X, 'ki:' . $kx['id']); $GLOBALS['sent'] = []; msg($X, '30000'); t('free limit message', str_contains(texts(), 'kunlik limit'));
 echo $fail ? "$fail FAILED\n" : "flow OK\n"; exit($fail ? 1 : 0);
