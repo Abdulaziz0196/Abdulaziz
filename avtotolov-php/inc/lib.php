@@ -1,6 +1,7 @@
 <?php
-// AvtoTolov — yadro: baza, Telegram, hisob-fakturalar, to'lovni moslash, webhooklar.
+// AvtoTolov — yadro: foydalanuvchilar, kassalar, hisob-fakturalar, to'lovni moslash, webhooklar.
 // Maxfiy ma'lumot yo'q: token/secret serverdagi config.php da.
+// Eslatma: invoices.merchant_id = KASSA ID.
 
 function cfg(): array {
     if (isset($GLOBALS['AT_CFG'])) return $GLOBALS['AT_CFG'];
@@ -16,10 +17,13 @@ function db(): PDO {
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
     $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
     $pdo->exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;');
-    $pdo->exec("CREATE TABLE IF NOT EXISTS merchants(
-        id INTEGER PRIMARY KEY, name TEXT, username TEXT, card TEXT DEFAULT '', api_key TEXT UNIQUE, webhook_url TEXT DEFAULT '',
-        trial_until INTEGER DEFAULT 0, sub_until INTEGER DEFAULT 0, biz_conn TEXT DEFAULT '', biz_on INTEGER DEFAULT 0,
-        created INTEGER, state TEXT DEFAULT '', sdata TEXT DEFAULT '', blocked INTEGER DEFAULT 0, rem INTEGER DEFAULT 0);
+    $pdo->exec("CREATE TABLE IF NOT EXISTS users(
+        id INTEGER PRIMARY KEY, name TEXT, username TEXT, trial_until INTEGER DEFAULT 0, sub_until INTEGER DEFAULT 0,
+        biz_conn TEXT DEFAULT '', biz_on INTEGER DEFAULT 0, created INTEGER, state TEXT DEFAULT '', sdata TEXT DEFAULT '', blocked INTEGER DEFAULT 0, rem INTEGER DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS kassas(
+        id INTEGER PRIMARY KEY AUTOINCREMENT, owner INTEGER, name TEXT, card TEXT DEFAULT '', api_key TEXT UNIQUE, webhook_url TEXT DEFAULT '',
+        wait_min INTEGER DEFAULT 5, min_amt INTEGER DEFAULT 1000, max_amt INTEGER DEFAULT 10000000, active INTEGER DEFAULT 1, created INTEGER);
+    CREATE INDEX IF NOT EXISTS kassa_o ON kassas(owner);
     CREATE TABLE IF NOT EXISTS invoices(
         id INTEGER PRIMARY KEY AUTOINCREMENT, merchant_id INTEGER, kind TEXT DEFAULT 'pay', ref TEXT DEFAULT '', base INTEGER, amount INTEGER,
         status TEXT DEFAULT 'pending', created INTEGER, expires INTEGER, paid_at INTEGER DEFAULT 0, src TEXT DEFAULT '', note TEXT DEFAULT '');
@@ -34,20 +38,28 @@ function set_setting(string $k, string $v): void { db()->prepare('INSERT OR REPL
 function admin_id(): int { return (int)(cfg()['admin'] ?? 0); }
 function price(): int { return (int)setting('price', '10000'); }          // oylik obuna narxi, so'm
 function trial_days(): int { return 7; }
+const MAX_KASSAS = 5;
 
 function tg(string $m, array $p = []) {
     if (defined('AT_TEST')) { $GLOBALS['sent'][] = [$m, $p]; return ['ok' => true, 'result' => ['message_id' => 1]]; }
     if (isset($p['reply_markup']) && is_array($p['reply_markup'])) $p['reply_markup'] = json_encode($p['reply_markup'], JSON_UNESCAPED_UNICODE);
     $ch = curl_init('https://api.telegram.org/bot' . cfg()['token'] . '/' . $m);
-    curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_POSTFIELDS => http_build_query($p)]);
+    curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_POSTFIELDS => $p]);
     $r = curl_exec($ch); curl_close($ch);
     return json_decode((string)$r, true);
 }
 function esc(string $s): string { return htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
-function say(int $to, string $t, array $kb = []): void {
+function say(int $to, string $t, array $kb = [], array $reply = []): void {
     $p = ['chat_id' => $to, 'text' => $t, 'parse_mode' => 'HTML', 'disable_web_page_preview' => 1];
     if ($kb) $p['reply_markup'] = ['inline_keyboard' => $kb];
+    elseif ($reply) $p['reply_markup'] = $reply;
     tg('sendMessage', $p);
+}
+function send_file(int $to, string $name, string $content, string $caption = ''): void {
+    if (defined('AT_TEST')) { $GLOBALS['sent'][] = ['sendDocument', ['chat_id' => $to, 'name' => $name, 'content' => $content]]; return; }
+    $tmp = tempnam(sys_get_temp_dir(), 'at'); file_put_contents($tmp, $content);
+    tg('sendDocument', ['chat_id' => $to, 'caption' => $caption, 'document' => new CURLFile($tmp, 'text/csv', $name)]);
+    @unlink($tmp);
 }
 function logl(string $s): void { $f = cfg()['log'] ?? ''; if ($f && !defined('AT_TEST')) @file_put_contents($f, date('c') . ' ' . $s . "\n", FILE_APPEND); }
 function uzs(int $n): string { return number_format($n, 0, '', ' '); }
@@ -65,115 +77,151 @@ function parse_payment(string $text): ?array {
     return ['amount' => $n, 'income' => (bool)$in];
 }
 
-// ---------- Kassalar ----------
-function merchant(int $id): ?array { $s = db()->prepare('SELECT * FROM merchants WHERE id=?'); $s->execute([$id]); return $s->fetch() ?: null; }
-function new_key(): string { return 'at_' . bin2hex(random_bytes(16)); }
-function merchant_by_key(string $k): ?array { if ($k === '') return null; $s = db()->prepare('SELECT * FROM merchants WHERE api_key=?'); $s->execute([$k]); return $s->fetch() ?: null; }
-function ensure_merchant(array $from): array {
+// ---------- Foydalanuvchilar ----------
+function user(int $id): ?array { $s = db()->prepare('SELECT * FROM users WHERE id=?'); $s->execute([$id]); return $s->fetch() ?: null; }
+function ensure_user(array $from): array {
     $id = (int)$from['id'];
-    if ($m = merchant($id)) return $m;
-    $name = trim(($from['first_name'] ?? '') . ' ' . ($from['last_name'] ?? '')) ?: ($from['username'] ?? "kassa$id");
-    db()->prepare('INSERT INTO merchants(id,name,username,api_key,trial_until,created) VALUES(?,?,?,?,?,?)')
-        ->execute([$id, $name, $from['username'] ?? '', new_key(), now() + trial_days() * 86400, now()]);
-    return merchant($id);
+    if ($u = user($id)) return $u;
+    $name = trim(($from['first_name'] ?? '') . ' ' . ($from['last_name'] ?? '')) ?: ($from['username'] ?? "user$id");
+    db()->prepare('INSERT INTO users(id,name,username,trial_until,created) VALUES(?,?,?,?,?)')->execute([$id, $name, $from['username'] ?? '', now() + trial_days() * 86400, now()]);
+    return user($id);
 }
-function active_until(array $m): int { return max((int)$m['trial_until'], (int)$m['sub_until']); }
-function is_active(array $m): bool { return !$m['blocked'] && ((int)$m['id'] === admin_id() || now() < active_until($m)); }
-function save_state(int $id, string $state, array $data = []): void { db()->prepare('UPDATE merchants SET state=?, sdata=? WHERE id=?')->execute([$state, json_encode($data), $id]); }
+function active_until(array $u): int { return max((int)$u['trial_until'], (int)$u['sub_until']); }
+function is_active(array $u): bool { return !$u['blocked'] && ((int)$u['id'] === admin_id() || now() < active_until($u)); }
+function save_state(int $id, string $state, array $data = []): void { db()->prepare('UPDATE users SET state=?, sdata=? WHERE id=?')->execute([$state, json_encode($data), $id]); }
+function sdata(array $u): array { return json_decode((string)$u['sdata'], true) ?: []; }
 function valid_card(string $c): bool { return (bool)preg_match('/^\d{16}$/', preg_replace('/\D/', '', $c)); }
 function card_fmt(string $c): string { $d = preg_replace('/\D/', '', $c); return trim(chunk_split($d, 4, ' ')); }
 
+// ---------- Kassalar ----------
+function new_key(): string { return bin2hex(random_bytes(16)); }
+function kassa(int $id): ?array { $s = db()->prepare('SELECT * FROM kassas WHERE id=?'); $s->execute([$id]); return $s->fetch() ?: null; }
+function kassas_of(int $owner): array { $s = db()->prepare('SELECT * FROM kassas WHERE owner=? ORDER BY id'); $s->execute([$owner]); return $s->fetchAll(); }
+function kassa_by_key(string $k): ?array { if ($k === '') return null; $s = db()->prepare('SELECT * FROM kassas WHERE api_key=?'); $s->execute([$k]); return $s->fetch() ?: null; }
+function valid_kassa_name(string $n): bool { return (bool)preg_match('/^[\p{L}\p{N} .\-_]{2,40}$/u', $n); }
+/** Yangi kassa yaratadi yoki xato matnini qaytaradi. */
+function create_kassa(int $owner, string $name) {
+    if (count(kassas_of($owner)) >= MAX_KASSAS) return 'Kassalar soni ' . MAX_KASSAS . ' tadan oshmasin';
+    if (!valid_kassa_name($name)) return 'Nomda faqat harflar va raqamlar bo\'lishi mumkin (2-40 belgi)';
+    db()->prepare('INSERT INTO kassas(owner,name,api_key,created) VALUES(?,?,?,?)')->execute([$owner, $name, new_key(), now()]);
+    return kassa((int)db()->lastInsertId());
+}
+function own_kassa(int $kid, int $owner): ?array { $k = kassa($kid); return ($k && (int)$k['owner'] === $owner) ? $k : null; }
+function kassa_usable(array $k): bool { $u = user((int)$k['owner']); return $k['active'] && $u && is_active($u); }
+
 // ---------- Hisob-fakturalar ----------
-/** Noyob summali hisob-faktura yaratadi: base + 1..99 so'm (shu kassaning ochiq hisoblari bilan takrorlanmaydi). */
-function create_invoice(int $mid, int $base, int $ttl = 300, string $kind = 'pay', string $ref = '', string $note = '') {
+/** Noyob summali hisob-faktura: base + 1..99 so'm (egasining ochiq hisoblari bilan takrorlanmaydi). */
+function create_invoice(int $kid, int $base, ?int $ttl = null, string $kind = 'pay', string $ref = '', string $note = '') {
+    $k = kassa($kid); if (!$k) return 'kassa topilmadi';
     if ($base < 1000 || $base > 100000000) return 'summa 1 000 dan 100 000 000 so\'mgacha bo\'lishi kerak';
-    $ttl = max(60, min(3600, $ttl));
+    if ($kind === 'pay' && ($base < (int)$k['min_amt'] || $base > (int)$k['max_amt'])) return 'summa limitdan tashqarida (' . uzs((int)$k['min_amt']) . ' - ' . uzs((int)$k['max_amt']) . ' so\'m)';
+    $ttl = max(60, min(3600, $ttl ?? (int)$k['wait_min'] * 60));
     $pdo = db();
     $pdo->exec('BEGIN IMMEDIATE');
     try {
-        $s = $pdo->prepare("SELECT COUNT(*) FROM invoices WHERE merchant_id=? AND status='pending' AND expires>?"); $s->execute([$mid, now()]);
+        $s = $pdo->prepare("SELECT COUNT(*) FROM invoices i JOIN kassas k ON k.id=i.merchant_id WHERE k.owner=? AND i.status='pending' AND i.expires>?"); $s->execute([$k['owner'], now()]);
         if ((int)$s->fetchColumn() >= 200) { $pdo->exec('ROLLBACK'); return 'ochiq hisoblar juda ko\'p'; }
-        $s = $pdo->prepare("SELECT amount FROM invoices WHERE merchant_id=? AND status='pending' AND expires>? AND amount BETWEEN ? AND ?");
-        $s->execute([$mid, now(), $base + 1, $base + 99]);
+        $s = $pdo->prepare("SELECT i.amount FROM invoices i JOIN kassas k ON k.id=i.merchant_id WHERE k.owner=? AND i.status='pending' AND i.expires>? AND i.amount BETWEEN ? AND ?");
+        $s->execute([$k['owner'], now(), $base + 1, $base + 99]);
         $used = array_flip(array_column($s->fetchAll(), 'amount'));
         $free = array_values(array_filter(range(1, 99), fn($i) => !isset($used[$base + $i])));
         if (!$free) { $pdo->exec('ROLLBACK'); return 'band, 1 daqiqadan keyin urinib ko\'ring'; }
         $amount = $base + $free[random_int(0, count($free) - 1)];
         $pdo->prepare('INSERT INTO invoices(merchant_id,kind,ref,base,amount,created,expires,note) VALUES(?,?,?,?,?,?,?,?)')
-            ->execute([$mid, $kind, $ref, $base, $amount, now(), now() + $ttl, $note]);
+            ->execute([$kid, $kind, $ref, $base, $amount, now(), now() + $ttl, $note]);
         $id = (int)$pdo->lastInsertId();
         $pdo->exec('COMMIT');
     } catch (Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }
     return invoice($id);
 }
 function invoice(int $id): ?array { $s = db()->prepare('SELECT * FROM invoices WHERE id=?'); $s->execute([$id]); return $s->fetch() ?: null; }
-function cancel_invoice(int $id, int $mid): bool {
-    $s = db()->prepare("UPDATE invoices SET status='cancelled' WHERE id=? AND merchant_id=? AND status='pending'"); $s->execute([$id, $mid]); return $s->rowCount() > 0;
+function invoice_owner(array $inv): int { $k = kassa((int)$inv['merchant_id']); return (int)($k['owner'] ?? 0); }
+function cancel_invoice(int $id, int $owner): bool {
+    $inv = invoice($id); if (!$inv || invoice_owner($inv) !== $owner) return false;
+    $s = db()->prepare("UPDATE invoices SET status='cancelled' WHERE id=? AND status='pending'"); $s->execute([$id]); return $s->rowCount() > 0;
 }
 function mark_paid(int $id, string $src): bool {
     $s = db()->prepare("UPDATE invoices SET status='paid', paid_at=?, src=? WHERE id=? AND status IN ('pending','expired')"); $s->execute([now(), $src, $id]);
     if ($s->rowCount() < 1) return false;
-    $inv = invoice($id);
-    after_paid($inv);
+    after_paid(invoice($id));
     return true;
 }
 function after_paid(array $inv): void {
-    $mid = (int)$inv['merchant_id'];
-    if ($inv['kind'] === 'sub') {                                            // obuna to'lovi: to'lagan kassa muddatini uzaytiramiz
+    $k = kassa((int)$inv['merchant_id']); $owner = (int)$k['owner'];
+    if ($inv['kind'] === 'sub') {                                            // obuna to'lovi: to'lagan foydalanuvchi muddatini uzaytiramiz
         $pid = (int)$inv['note'];
-        if ($p = merchant($pid)) {
+        if ($p = user($pid)) {
             $from = max(now(), active_until($p));
-            db()->prepare('UPDATE merchants SET sub_until=?, rem=0 WHERE id=?')->execute([$from + 30 * 86400, $pid]);
+            db()->prepare('UPDATE users SET sub_until=?, rem=0 WHERE id=?')->execute([$from + 30 * 86400, $pid]);
             say($pid, "✅ Obuna to'lovi qabul qilindi. Faol: <b>" . date('d.m.Y', $from + 30 * 86400) . "</b> gacha.");
         }
-        say($mid, "💳 Obuna to'lovi: #{$inv['id']} · " . uzs((int)$inv['amount']) . " so'm");
+        say($owner, "💳 Obuna to'lovi: #{$inv['id']} · " . uzs((int)$inv['amount']) . " so'm");
         return;
     }
-    say($mid, "✅ <b>To'lov qabul qilindi</b> #{$inv['id']}\nSumma: <b>" . uzs((int)$inv['amount']) . " so'm</b>" . ($inv['ref'] !== '' ? "\nBuyurtma: " . esc($inv['ref']) : ''));
-    $m = merchant($mid);
-    if ($m && $m['webhook_url'] !== '') {
-        db()->prepare('INSERT INTO outbox(merchant_id,invoice_id,next_at) VALUES(?,?,?)')->execute([$mid, $inv['id'], now()]);
+    say($owner, "✅ <b>To'lov qabul qilindi</b> #{$inv['id']}\n🏦 Kassa: " . esc($k['name']) . "\nSumma: <b>" . uzs((int)$inv['amount']) . " so'm</b>" . ($inv['ref'] !== '' ? "\nBuyurtma: " . esc($inv['ref']) : ''));
+    if ($k['webhook_url'] !== '') {
+        db()->prepare('INSERT INTO outbox(merchant_id,invoice_id,next_at) VALUES(?,?,?)')->execute([$k['id'], $inv['id'], now()]);
         deliver_outbox();
     }
 }
 
-/** Telegram Business xabaridan kelgan tushumni mos hisob-fakturaga bog'laydi. */
-function on_income(int $mid, int $amount): string {
-    $s = db()->prepare("SELECT * FROM invoices WHERE merchant_id=? AND status='pending' AND expires>? AND amount=? ORDER BY id LIMIT 1");
-    $s->execute([$mid, now(), $amount]);
+/** Business/SMS orqali kelgan tushumni egasining mos hisob-fakturasiga bog'laydi. */
+function on_income(int $owner, int $amount): string {
+    $s = db()->prepare("SELECT i.* FROM invoices i JOIN kassas k ON k.id=i.merchant_id WHERE k.owner=? AND i.status='pending' AND i.expires>? AND i.amount=? ORDER BY i.id LIMIT 1");
+    $s->execute([$owner, now(), $amount]);
     if ($inv = $s->fetch()) { mark_paid((int)$inv['id'], 'auto'); return 'paid'; }
-    // muddati o'tib ketgan, lekin 1 soat ichida kelgan to'lov: qo'lda tasdiq so'raymiz
-    $s = db()->prepare("SELECT * FROM invoices WHERE merchant_id=? AND status='expired' AND expires>? AND amount=? ORDER BY id DESC LIMIT 1");
-    $s->execute([$mid, now() - 3600, $amount]);
+    $s = db()->prepare("SELECT i.* FROM invoices i JOIN kassas k ON k.id=i.merchant_id WHERE k.owner=? AND i.status='expired' AND i.expires>? AND i.amount=? ORDER BY i.id DESC LIMIT 1");
+    $s->execute([$owner, now() - 3600, $amount]);
     if ($inv = $s->fetch()) {
-        say($mid, "⚠️ Muddati o'tgan hisobga to'lov keldi: #{$inv['id']} · <b>" . uzs($amount) . " so'm</b>. Tasdiqlaysizmi?", [[['text' => '✅ Tasdiqlash', 'callback_data' => 'ok:' . $inv['id']]]]);
+        say($owner, "⚠️ Muddati o'tgan hisobga to'lov keldi: #{$inv['id']} · <b>" . uzs($amount) . " so'm</b>. Tasdiqlaysizmi?", [[['text' => '✅ Tasdiqlash', 'callback_data' => 'ok:' . $inv['id']]]]);
         return 'late';
     }
-    say($mid, "💰 Karta tushumi: <b>" . uzs($amount) . " so'm</b> (hech qaysi hisobga mos kelmadi)");
+    say($owner, "💰 Karta tushumi: <b>" . uzs($amount) . " so'm</b> (hech qaysi hisobga mos kelmadi)");
     return 'unmatched';
 }
 
-// ---------- Mijoz saytiga webhook ----------
-function webhook_payload(array $inv, array $m): array {
+// ---------- Kassa saytiga webhook ----------
+function webhook_payload(array $inv): array {
     return ['event' => 'paid', 'id' => (int)$inv['id'], 'order_id' => $inv['ref'], 'amount' => (int)$inv['amount'], 'base' => (int)$inv['base'], 'paid_at' => (int)$inv['paid_at'], 'src' => $inv['src']];
 }
 function deliver_outbox(): void {
     $s = db()->prepare('SELECT * FROM outbox WHERE done=0 AND next_at<=? ORDER BY id LIMIT 20'); $s->execute([now()]);
     foreach ($s->fetchAll() as $o) {
-        $m = merchant((int)$o['merchant_id']); $inv = invoice((int)$o['invoice_id']);
+        $k = kassa((int)$o['merchant_id']); $inv = invoice((int)$o['invoice_id']);
         $ok = false;
-        if ($m && $inv && $m['webhook_url'] !== '' && !defined('AT_TEST')) {
-            $body = json_encode(webhook_payload($inv, $m), JSON_UNESCAPED_UNICODE);
-            $ch = curl_init($m['webhook_url']);
+        if ($k && $inv && $k['webhook_url'] !== '' && !defined('AT_TEST')) {
+            $body = json_encode(webhook_payload($inv), JSON_UNESCAPED_UNICODE);
+            $ch = curl_init($k['webhook_url']);
             curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10, CURLOPT_POSTFIELDS => $body,
-                CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'X-Signature: ' . hash_hmac('sha256', $body, $m['api_key'])]]);
+                CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'X-Signature: ' . hash_hmac('sha256', $body, $k['api_key'])]]);
             curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
             $ok = $code >= 200 && $code < 300;
         } elseif (defined('AT_TEST')) { $ok = true; }
         $tries = (int)$o['tries'] + 1;
         $delay = [60, 300, 900, 3600, 10800][min($tries - 1, 4)];
-        $done = $ok || $tries >= 6 || !$m || $m['webhook_url'] === '' ? 1 : 0;
+        $done = $ok || $tries >= 6 || !$k || $k['webhook_url'] === '' ? 1 : 0;
         db()->prepare('UPDATE outbox SET tries=?, done=?, next_at=? WHERE id=?')->execute([$tries, $done, now() + $delay, $o['id']]);
     }
 }
 function expire_invoices(): int { $s = db()->prepare("UPDATE invoices SET status='expired' WHERE status='pending' AND expires<=?"); $s->execute([now()]); return $s->rowCount(); }
+
+// ---------- Hisobotlar ----------
+function kassa_stats(int $kid): array {
+    $q = function (string $extra, array $a = []) use ($kid) {
+        $s = db()->prepare("SELECT COUNT(*), COALESCE(SUM(amount),0) FROM invoices WHERE merchant_id=? AND kind='pay' AND status='paid' $extra"); $s->execute(array_merge([$kid], $a));
+        return array_map('intval', array_values($s->fetch()));
+    };
+    $day = strtotime('today', now()); $month = strtotime(date('Y-m-01', now()));
+    $all = $q(''); $t = db()->prepare("SELECT COUNT(*) FROM invoices WHERE merchant_id=? AND kind='pay' AND status IN ('paid','expired')"); $t->execute([$kid]);
+    $done = (int)$t->fetchColumn();
+    $l = db()->prepare("SELECT paid_at FROM invoices WHERE merchant_id=? AND kind='pay' AND status='paid' ORDER BY paid_at DESC LIMIT 1"); $l->execute([$kid]);
+    $p = db()->prepare("SELECT COUNT(*) FROM invoices WHERE merchant_id=? AND status='pending' AND expires>?"); $p->execute([$kid, now()]);
+    return ['today' => $q('AND paid_at>=?', [$day]), 'week' => $q('AND paid_at>=?', [now() - 7 * 86400]), 'month' => $q('AND paid_at>=?', [$month]), 'all' => $all,
+        'rate' => $done ? (int)round($all[0] * 100 / $done) : 100, 'avg' => $all[0] ? intdiv($all[1], $all[0]) : 0, 'last' => (int)$l->fetchColumn(), 'pending' => (int)$p->fetchColumn()];
+}
+function kassa_csv(int $kid, int $since): string {
+    $s = db()->prepare("SELECT * FROM invoices WHERE merchant_id=? AND kind='pay' AND created>=? ORDER BY id"); $s->execute([$kid, $since]);
+    $o = "\xEF\xBB\xBF" . "ID;Buyurtma;Summa;Asl summa;Holat;Yaratildi;To'landi;Manba\n";
+    foreach ($s->fetchAll() as $r) $o .= implode(';', [$r['id'], str_replace([';', "\n"], ' ', $r['ref']), $r['amount'], $r['base'], $r['status'], date('Y-m-d H:i:s', (int)$r['created']), $r['paid_at'] ? date('Y-m-d H:i:s', (int)$r['paid_at']) : '', $r['src']]) . "\n";
+    return $o;
+}

@@ -18,6 +18,11 @@ BASE=${CUR%/webhook.php}
 [ -n "$BASE" ] || { echo "Webhook manzili topilmadi"; exit 1; }
 php -r '$f=$argv[1]."/config.php"; $c=require $f; $c["db"]="/var/lib/avtotolov/app.db"; $c["public"]=$argv[2]; file_put_contents($f,"<?php\nreturn ".var_export($c,true).";\n");' "$DIR" "$BASE"
 mkdir -p /var/lib/avtotolov
+# eski (bitta kassali) sinov bazasi bo'lsa, chetga olamiz: yangi tuzilma kassalar bilan
+if [ -f /var/lib/avtotolov/app.db ] && php -r '$p=new PDO("sqlite:/var/lib/avtotolov/app.db"); exit($p->query("SELECT 1 FROM sqlite_master WHERE name=\"merchants\"")->fetch()?0:1);'; then
+  mv /var/lib/avtotolov/app.db /var/lib/avtotolov/app.db.old.$(date +%s); rm -f /var/lib/avtotolov/app.db-wal /var/lib/avtotolov/app.db-shm
+  echo "Eski baza saqlab qo'yildi (app.db.old.*)"
+fi
 chown -R www-data:www-data "$DIR" /var/lib/avtotolov; chmod 640 "$DIR/config.php"
 R=$(curl -s "https://api.telegram.org/bot$TOKEN/setWebhook" --data-urlencode "url=$BASE/webhook.php" --data-urlencode "secret_token=$SECRET" --data-urlencode 'allowed_updates=["message","callback_query","business_connection","business_message","edited_business_message"]')
 echo "$R" | grep -q '"ok":true' && echo "Webhook yangilandi ✅" || { echo "Webhook xato"; exit 1; }
