@@ -296,7 +296,7 @@ final class Core {
     }
 
     // ---- to'lovlar
-    // Avtomatik to'lov (Humo / Uzcard): har mijozga bir vaqtda bitta ochiq hisob; summa boshqalarnikiga to'g'ri kelmaydi (+1..99 so'm), 5 daqiqa amal qiladi
+    // Avtomatik to'lov (Humo / Uzcard): har mijozga bir vaqtda bitta ochiq hisob; summa aniq (boshqa ochiq hisob bilan to'qnashsagina +1..99 so'm), 5 daqiqa amal qiladi
     const AUTO_METHODS = ['humo', 'uzauto'];
     function pendingAuto(int $userId) {
         return $this->one("SELECT * FROM invoices WHERE user_id=? AND method IN ('humo','uzauto') AND status='pending' AND expires>? ORDER BY id DESC LIMIT 1", [$userId, $this->now()]);
@@ -309,7 +309,8 @@ final class Core {
         $this->q("UPDATE invoices SET status='expired' WHERE method IN ('humo','uzauto') AND status='pending' AND expires<=?", [$t]);
         $used = array_column($this->q("SELECT amount FROM invoices WHERE method=? AND status='pending' AND expires>?", [$method, $t])->fetchAll(), 'amount');
         for ($i = 0; $i < 200; $i++) {
-            $amount = $baseUzs + random_int(1, 99);
+            // avval aniq summa (qo'shimchasiz); band bo'lsa gina +1..99 so'm
+            $amount = $i === 0 ? $baseUzs : $baseUzs + random_int(1, 99);
             if (!in_array($amount, $used)) {
                 $this->q("INSERT INTO invoices(user_id,method,currency,amount,status,created,expires) VALUES(?,?,?,?,?,?,?)", [$userId, $method, 'UZS', $amount, 'pending', $t, $t + $ttlMin * 60]);
                 return $this->invoice((int)$this->db->lastInsertId());

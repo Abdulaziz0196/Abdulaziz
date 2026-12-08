@@ -93,7 +93,7 @@ t('Marzban xatosida pul qaytadi', function () {
 t('Humo: noyob summa, bir marta, muddat', function () {
     $c = mk($t); $c->ensureUser(1, 'a'); $c->ensureUser(2, 'b');
     $i1 = $c->createHumoInvoice(1, 30000); $i2 = $c->createHumoInvoice(2, 30000);
-    ok($i1['amount'] != $i2['amount']); ok($i1['amount'] > 30000 && $i1['amount'] < 30100);
+    eq($i1['amount'], 30000, 'aniq summa'); ok($i2['amount'] > 30000 && $i2['amount'] < 30100, 'band bo\'lsa +1..99');
     eq($c->matchHumo((int)$i1['amount'])['inv']['user_id'], 1); eq($c->user(1)['balance'], (int)floor($i1['amount'] * 100 / 150));
     eq($c->matchHumo((int)$i1['amount']), null); $t += 31 * 60; eq($c->matchHumo((int)$i2['amount']), null);
 });
@@ -128,7 +128,7 @@ t('avto-to\'lov: bitta ochiq hisob, 5 daqiqa, bekor qilish, Uzcard', function ()
     $c = mk($t); $c->ensureUser(1, 'a'); $c->ensureUser(2, 'b');
     $a = $c->createAutoInvoice(1, 'humo', 30000); $again = $c->createAutoInvoice(1, 'humo', 50000);
     eq($again['id'], $a['id']); ok(!empty($again['reused']), 'qayta ochilmaydi');
-    $b = $c->createAutoInvoice(2, 'humo', 30000); ok($b['amount'] != $a['amount'], 'summa boshqaniki bilan bir xil emas');
+    $b = $c->createAutoInvoice(2, 'humo', 30000); eq($a['amount'], 30000, 'aniq summa'); ok($b['amount'] != $a['amount'], 'summa boshqaniki bilan bir xil emas');
     ok($c->cancelInvoice((int)$a['id'], 2) === false, 'boshqaning hisobini bekor qilib bo\'lmaydi'); ok($c->cancelInvoice((int)$a['id'], 1));
     eq($c->matchHumo((int)$a['amount']), null, 'bekor qilingan hisob to\'lanmaydi');
     $u = $c->createAutoInvoice(1, 'uzauto', 40000); eq($c->matchHumo((int)$u['amount'], 'humo'), null, 'Humo Uzcard hisobiga tushmaydi');
