@@ -360,8 +360,18 @@ final class Core {
     function reject(int $id): bool { return $this->q("UPDATE invoices SET status='rejected' WHERE id=? AND status='pending'", [$id])->rowCount() > 0; }
     function matchHumo(int $amount, string $method = 'humo') {
         $method = $method === 'uzauto' ? 'uzauto' : 'humo';
+        $note = $method === 'uzauto' ? 'uzcard' : 'humo';
         $inv = $this->one("SELECT * FROM invoices WHERE method=? AND status='pending' AND amount=? AND expires>? ORDER BY id DESC LIMIT 1", [$method, $amount, $this->now()]);
-        return $inv ? $this->settle((int)$inv['id'], $method === 'uzauto' ? 'uzcard' : 'humo') : null;
+        if ($inv) return $this->settle((int)$inv['id'], $note);
+        // Chet eldan (masalan Rossiyadan) o'tkazmada summa kurs tufayli biroz farq qiladi: 2% gacha farqli YAGONA ochiq hisob bo'lsa,
+        // aslida tushgan summa bo'yicha hisoblanadi. Ikki va undan ko'p nomzod bo'lsa — avtomatik emas (chek orqali).
+        if ($amount < 1000) return null;
+        // aynan shu summali hisob yaqinda bo'lgan (to'langan/bekor qilingan/muddati o'tgan) — bu takror yoki kechikkan to'lov, boshqaga berilmaydi
+        if ($this->one("SELECT 1 x FROM invoices WHERE method=? AND amount=? AND created>?", [$method, $amount, $this->now() - 3600])) return null;
+        $c = $this->q("SELECT * FROM invoices WHERE method=? AND status='pending' AND expires>? AND ABS(amount-?) * 100 <= amount * 2", [$method, $this->now(), $amount])->fetchAll();
+        if (count($c) !== 1) return null;
+        $this->q("UPDATE invoices SET amount=? WHERE id=? AND status='pending'", [$amount, (int)$c[0]['id']]);
+        return $this->settle((int)$c[0]['id'], $note . '~' . $c[0]['amount']);
     }
 
     // ---- promokod

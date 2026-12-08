@@ -124,6 +124,17 @@ t('bepul kun: faqat tugagach, eslatma, bosish soni', function () {
     $c->bcClick(5, 1); $c->bcClick(5, 1); eq($c->bcClicks(5), 1);
     eq(count($c->monthly(2)), 2);
 });
+t('Humo: chet eldan 2% gacha farq — yagona hisob bo\'lsa tushadi', function () {
+    $c = mk($t); $c->ensureUser(1, 'a'); $c->ensureUser(2, 'b'); $c->ensureUser(3, 'c');
+    $a = $c->createAutoInvoice(1, 'humo', 20000);
+    eq($c->matchHumo(19000), null, '5% farq — yo\'q');
+    $r = $c->matchHumo(19700); ok($r !== null, '1.5% farq — tushdi'); eq((int)$r['inv']['user_id'], 1);
+    eq($c->user(1)['balance'], (int)floor(19700 * 100 / 150), 'aslida kelgan summa bo\'yicha');
+    $c->createAutoInvoice(2, 'humo', 30000); $c->createAutoInvoice(3, 'humo', 30200);
+    eq($c->matchHumo(29900), null, 'ikki nomzod — avtomatik emas');
+    ok($c->matchHumo(30200) !== null, 'aniq summa baribir ishlaydi');
+    eq($c->matchHumo(30200), null, 'takror to\'lov boshqa hisobga (30000) o\'tmaydi');
+});
 t('avto-to\'lov: bitta ochiq hisob, 5 daqiqa, bekor qilish, Uzcard', function () {
     $c = mk($t); $c->ensureUser(1, 'a'); $c->ensureUser(2, 'b');
     $a = $c->createAutoInvoice(1, 'humo', 30000); $again = $c->createAutoInvoice(1, 'humo', 50000);
