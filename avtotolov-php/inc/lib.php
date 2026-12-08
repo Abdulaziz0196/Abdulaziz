@@ -198,6 +198,12 @@ function is_gego_owner(int $owner): bool {
     if ($owner === admin_id()) return true;
     return in_array($owner, array_map('intval', array_filter(explode(',', setting('gego_owner')))), true);
 }
+/** Tarif to'lovlari tushadigan kassa: avval admin, keyin gego_owner kassalaridan kartasi bor birinchisi. */
+function billing_kassa(): ?array {
+    foreach (array_merge([admin_id()], array_map('intval', array_filter(explode(',', setting('gego_owner'))))) as $o)
+        foreach (kassas_of($o) as $k) if ($k['card'] !== '') return $k;
+    return null;
+}
 function forward_income(int $amount, string $card = 'humo'): ?bool {
     $url = setting('gego_url'); $sec = setting('gego_secret');
     if ($url === '' || $sec === '') return null;

@@ -97,7 +97,7 @@ function show_cabinet(array $u): void {
     $n = count(kassas_of((int)$u['id'])); $P = plans(); $used = today_used((int)$u['id']); $lim = daily_limit($u);
     say((int)$u['id'], "👤 <b>Kabinet</b>\n🆔 ID: <code>{$u['id']}</code>\nIsm: " . esc($u['name']) . "\nKassalar: <b>$n</b>\nTelegram: " . (($u['ub_on'] || $u['biz_on']) ? '✅ ulangan' : '❌ ulanmagan') .
         "\n\n" . status_line($u) . "\nBugun ishlatildi: <b>" . uzs($used) . "</b>" . ($lim ? ' / ' . uzs($lim) : '') . " so'm\n\n" .
-        "<b>Tariflar</b> (kunlik tushum limiti bo'yicha):\n• Tekin: kuniga " . uzs($P['free']['limit']) . " so'm gacha\n• Standart: kuniga " . uzs($P['mid']['limit']) . " so'm gacha, " . uzs($P['mid']['price']) . " so'm/oy\n• Ultra: cheksiz, " . uzs($P['unl']['price']) . " so'm/oy",
+        "<b>Tariflar</b> (kunlik tushum limiti bo'yicha):\n• Tekin (muddatsiz): kuniga " . uzs($P['free']['limit']) . " so'm gacha\n• Standart: kuniga " . uzs($P['mid']['limit']) . " so'm gacha, " . uzs($P['mid']['price']) . " so'm/oy\n• Ultra: cheksiz, " . uzs($P['unl']['price']) . " so'm/oy\n\nIstalgan tarifga, jumladan to'g'ridan-to'g'ri Ultra'ga o'tish mumkin. Tarif muddati tugasa — Tekin'ga qaytadi.",
         [[['text' => "⭐ Standart (" . uzs($P['mid']['price']) . ")", 'callback_data' => 'sp:mid'], ['text' => "🚀 Ultra (" . uzs($P['unl']['price']) . ")", 'callback_data' => 'sp:unl']]]);
 }
 function show_payments(array $k, int $uid): void {
@@ -208,8 +208,8 @@ function handle_callback(array $cb): void {
         case 'ubstop': ub_job($id, 'stop'); say($id, "⏳ Telegram uzilmoqda..."); return;
         case 'sp':
             $plan = (string)($p[1] ?? ''); if (!isset(plans()[$plan]) || $plan === 'free') return;
-            $own = kassas_of(admin_id())[0] ?? null;
-            if (!$own || !$own['card']) { say($id, "Tarif to'lovi hozircha sozlanmagan. Egasiga murojaat qiling."); return; }
+            $own = billing_kassa();
+            if (!$own) { say($id, "Tarif to'lovi hozircha sozlanmagan. Egasiga murojaat qiling."); return; }
             $inv = create_invoice((int)$own['id'], plans()[$plan]['price'], 600, 'sub', '', $id . '|' . $plan);
             if (is_string($inv)) { say($id, "❌ $inv"); return; }
             send_invoice($id, $inv, $own); return;
