@@ -146,11 +146,12 @@ function create_invoice(int $kid, int $base, ?int $ttl = null, string $kind = 'p
         $s = $pdo->prepare("SELECT COUNT(*) FROM invoices i JOIN kassas k ON k.id=i.merchant_id WHERE k.owner=? AND i.status='pending' AND i.expires>?"); $s->execute([$k['owner'], now()]);
         if ((int)$s->fetchColumn() >= 200) { $pdo->exec('ROLLBACK'); return 'ochiq hisoblar juda ko\'p'; }
         $s = $pdo->prepare("SELECT i.amount FROM invoices i JOIN kassas k ON k.id=i.merchant_id WHERE k.owner=? AND i.status='pending' AND i.expires>? AND i.amount BETWEEN ? AND ?");
-        $s->execute([$k['owner'], now(), $base + 1, $base + 99]);
+        $s->execute([$k['owner'], now(), $base, $base + 99]);
         $used = array_flip(array_column($s->fetchAll(), 'amount'));
         $free = array_values(array_filter(range(1, 99), fn($i) => !isset($used[$base + $i])));
         if (!$free) { $pdo->exec('ROLLBACK'); return 'band, 1 daqiqadan keyin urinib ko\'ring'; }
-        $amount = $base + $free[random_int(0, count($free) - 1)];
+        // aniq summa (qo'shimchasiz); band bo'lsa yoki obuna to'lovi bo'lsa +1..99 (GegoVPN aniq summalari bilan aralashmasin)
+        $amount = ($kind !== 'sub' && !isset($used[$base])) ? $base : $base + $free[random_int(0, count($free) - 1)];
         $pdo->prepare('INSERT INTO invoices(merchant_id,kind,ref,base,amount,created,expires,note) VALUES(?,?,?,?,?,?,?,?)')
             ->execute([$kid, $kind, $ref, $base, $amount, now(), now() + $ttl, $note]);
         $id = (int)$pdo->lastInsertId();

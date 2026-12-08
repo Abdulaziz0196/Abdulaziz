@@ -26,12 +26,14 @@ t('kassa pause', (db()->exec('UPDATE kassas SET active=0 WHERE id=' . $k2['id'])
 db()->exec('UPDATE kassas SET active=1');
 
 $i = create_invoice($k['id'], 30000);
-t('unique amount', is_array($i) && $i['amount'] > 30000 && $i['amount'] <= 30099);
+t('exact amount', is_array($i) && $i['amount'] === 30000);
+$i2x = create_invoice($k['id'], 30000); t('collision -> tail', is_array($i2x) && $i2x['amount'] > 30000 && $i2x['amount'] <= 30099);
+db()->exec("UPDATE invoices SET status='cancelled' WHERE id=" . (int)$i2x['id']);
 t('ttl default', $i['expires'] - $i['created'] === 300);
 // bir egasining ikki kassasi: summalar to'qnashmaydi (hammasi 99 ta joy bor)
 $seen = [$i['amount'] => 1];
 for ($j = 0; $j < 120; $j++) { $x = create_invoice($j % 2 ? $k['id'] : $k2['id'], 30000); if (is_array($x)) $seen[$x['amount']] = 1; }
-t('owner-wide unique', count($seen) === 99 && is_string(create_invoice($k['id'], 30000)));
+t('owner-wide unique', count($seen) === 100 && is_string(create_invoice($k['id'], 30000)));
 t('bad amount', is_string(create_invoice($k['id'], 10)));
 db()->exec("UPDATE invoices SET status='cancelled'");
 db()->exec('UPDATE kassas SET min_amt=5000, max_amt=100000 WHERE id=' . $k['id']);

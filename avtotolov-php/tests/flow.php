@@ -20,7 +20,7 @@ cb($U, 'kh:' . $k['id']); msg($U, 'http://bad'); t('hook rejects http', kassa($k
 msg($U, 'https://shop.test/hook'); t('hook saved', kassa($k['id'])['webhook_url'] === 'https://shop.test/hook');
 handle_business_connection(['id' => 'BC1', 'is_enabled' => true, 'user' => $U]); t('biz on', user(77)['biz_on'] == 1);
 cb($U, 'ki:' . $k['id']); $GLOBALS['sent'] = []; msg($U, '25000');
-$inv = db()->query('SELECT * FROM invoices')->fetch(); t('invoice made', $inv && $inv['amount'] > 25000 && str_contains(texts(), '9860 1234 5678 9012'));
+$inv = db()->query('SELECT * FROM invoices')->fetch(); t('invoice made', $inv && $inv['amount'] == 25000 && str_contains(texts(), '9860 1234 5678 9012'));
 $mk = fn($from, $text, $id) => ['business_connection_id' => 'BC1', 'chat' => ['id' => 555], 'message_id' => $id, 'from' => $from, 'text' => $text];
 $bot = ['id' => 555, 'is_bot' => true, 'username' => 'HUMOcardbot'];
 handle_business_message($mk(['id' => 555, 'is_bot' => false], "To'ldirish ➕ {$inv['amount']},00 UZS", 1)); t('human forgery ignored', invoice($inv['id'])['status'] === 'pending');
