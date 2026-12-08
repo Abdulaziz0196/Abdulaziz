@@ -27,5 +27,15 @@ if ($a === 'status') {
     if ($inv['status'] === 'pending' && $inv['expires'] <= now()) { expire_invoices(); $inv = invoice((int)$inv['id']); }
     out(['ok' => true] + inv_json($inv, $m));
 }
+if ($a === 'notify') {          // Premium'siz ulash: telefon SMS/bildirishnomani shu manzilga yuboradi (matn yoki summa)
+    $text = (string)($in['text'] ?? $in['message'] ?? '');
+    $p = $text !== '' ? parse_payment($text) : (isset($in['amount']) ? ['amount' => (int)$in['amount'], 'income' => true] : null);
+    if (!$p) out(['ok' => false, 'error' => 'summa topilmadi'], 400);
+    if (!$p['income']) out(['ok' => true, 'result' => 'ignored']);
+    $ins = db()->prepare('INSERT OR IGNORE INTO seen(chat_id,msg_id) VALUES(?,?)');    // bir xil xabarning takroriy yuborilishidan himoya (10 daqiqa)
+    $ins->execute([-(int)$m['id'], crc32($text . '|' . $p['amount']) ^ (int)floor(now() / 600)]);
+    if ($ins->rowCount() < 1) out(['ok' => true, 'result' => 'duplicate']);
+    out(['ok' => true, 'result' => on_income((int)$m['id'], (int)$p['amount'])]);
+}
 if ($a === 'cancel') { out(['ok' => cancel_invoice((int)($in['id'] ?? 0), (int)$m['id'])]); }
 out(['ok' => false, 'error' => 'noma\'lum amal'], 400);

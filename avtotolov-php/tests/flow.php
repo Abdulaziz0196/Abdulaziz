@@ -42,4 +42,8 @@ handle_callback(['id' => 'c', 'from' => $A, 'data' => 'adm:g:77:30']); t('grant'
 handle_callback(['id' => 'c', 'from' => $A, 'data' => 'adm:b:77']);    t('block', merchant(77)['blocked'] == 1 && !is_active(merchant(77)));
 handle_callback(['id' => 'c', 'from' => $A, 'data' => 'adm:find']); handle_message(['from' => $A, 'text' => '77']); t('find', str_contains(texts(), 'Ali'));
 handle_callback(['id' => 'c', 'from' => $A, 'data' => 'adm:price']); handle_message(['from' => $A, 'text' => '12000']); t('price', price() === 12000);
+// notify yo'li (API kodi bilan bir xil mantiq)
+db()->exec("UPDATE merchants SET blocked=0 WHERE id=77"); db()->exec("UPDATE merchants SET sub_until=".(now()+86400*30)." WHERE id=77");
+$n = create_invoice(77, 40000); $txt = "To'ldirish ➕ " . number_format($n['amount'], 0, '', ' ') . ",00 UZS";
+$pp = parse_payment($txt); t('notify parse', $pp && $pp['income'] && on_income(77, $pp['amount']) === 'paid');
 echo $fail ? "$fail FAILED\n" : "flow OK\n"; exit($fail ? 1 : 0);

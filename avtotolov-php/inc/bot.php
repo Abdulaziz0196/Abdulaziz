@@ -37,7 +37,7 @@ function show_api(array $m): void {
 }
 function show_help(array $m): void {
     say((int)$m['id'], "❓ <b>Ulash</b>\n\n<b>Premium bo'lsa (avtomatik):</b>\n1) Telegram → Sozlamalar → Business → Chatbots\n2) Botni tanlang va faqat <b>HUMO Card</b> / <b>CardXabar</b> chatlariga ruxsat bering\n3) 🏪 Kassa → karta raqamingizni kiriting\n\n" .
-        "Bot faqat o'sha chatlardagi «To'ldirish ➕» xabarlarini o'qiydi, boshqa yozishmalaringizni emas.\n\n<b>Premium bo'lmasa:</b> to'lov xabaridagi «✅ Qo'lda tasdiq» tugmasidan foydalaning.",
+        "Bot faqat o'sha chatlardagi «To'ldirish ➕» xabarlarini o'qiydi, boshqa yozishmalaringizni emas.\n\n<b>Premium bo'lmasa (SMS/bildirishnoma orqali):</b>\nTelefoningiz to'lov xabarini bizga o'zi yuboradi. 🔑 API bo'limidagi kalitdan foydalaning:\n• Android: MacroDroid/Tasker «Bildirishnoma keldi» (Telegram yoki SMS) → HTTP POST\n• iPhone: Buyruqlar (Shortcuts) → Avtomatlashtirish → «Xabar» (SMS) → «URL ttarkibini olish» (POST)\nManzil: <code>" . rtrim((string)(cfg()['public'] ?? ''), '/') . "/api.php?a=notify</code>\nSarlavha: <code>X-Api-Key: kalit</code>, tana: <code>{\"text\":\"xabar matni\"}</code>\n\nYoki «✅ Qo'lda tasdiq» tugmasi.",
         [[['text' => '⬅️ Menyu', 'callback_data' => 'menu']]]);
 }
 function show_list(array $m): void {
