@@ -31,4 +31,15 @@ t('key lookup', merchant_by_key(merchant(77)['api_key'])['id'] == 77);
 // admin buyruqlari faqat adminga
 handle_message(['from' => ['id' => 77, 'first_name' => 'Ali'], 'text' => '/narx 1']); t('non-admin cmd ignored', price() === 10000);
 handle_message(['from' => ['id' => 1, 'first_name' => 'Boss'], 'text' => '/narx 15000']); t('admin cmd', price() === 15000);
+// noma'lum business ulanish: Telegramdan so'rab ro'yxatga olish (testda tg() stub)
+// admin panel
+$A = ['id' => 1, 'first_name' => 'Boss'];
+$GLOBALS['sent'] = [];
+handle_callback(['id' => 'c', 'from' => $A, 'data' => 'adm']);         t('admin home', str_contains(texts(), 'Admin panel'));
+handle_callback(['id' => 'c', 'from' => $U, 'data' => 'adm']);         t('non-admin blocked', substr_count(texts(), 'Admin panel') === 1);
+handle_callback(['id' => 'c', 'from' => $A, 'data' => 'adm:l:0']);     t('admin list', str_contains(texts(), 'Kassalar'));
+handle_callback(['id' => 'c', 'from' => $A, 'data' => 'adm:g:77:30']); t('grant', merchant(77)['sub_until'] > now() + 29 * 86400);
+handle_callback(['id' => 'c', 'from' => $A, 'data' => 'adm:b:77']);    t('block', merchant(77)['blocked'] == 1 && !is_active(merchant(77)));
+handle_callback(['id' => 'c', 'from' => $A, 'data' => 'adm:find']); handle_message(['from' => $A, 'text' => '77']); t('find', str_contains(texts(), 'Ali'));
+handle_callback(['id' => 'c', 'from' => $A, 'data' => 'adm:price']); handle_message(['from' => $A, 'text' => '12000']); t('price', price() === 12000);
 echo $fail ? "$fail FAILED\n" : "flow OK\n"; exit($fail ? 1 : 0);
