@@ -135,7 +135,7 @@ async function speak(text,emo){
     }catch(e){log('NeuronAI: '+(e.code||'')+' '+(e.message||e))}
   }else log('mcp yo\'q');
   if(tts){try{await tts.speak(text,{language:'uz'});return 'Claude ovozi'}catch(e){log('Claude ovozi: '+(e.code||e.message))}}else log('tts yo\'q');
-  try{await browserSpeak(text);return 'brauzer ovozi'}catch(e){log(e.message)}
+  try{await Promise.race([browserSpeak(text),new Promise((_,j)=>setTimeout(()=>j(new Error('brauzer ovozi ishlamadi')),Math.max(4000,text.length*120)))]);return 'brauzer ovozi'}catch(e){try{speechSynthesis.cancel()}catch(_){}log(e.message)}
   return null;
 }
 
@@ -154,7 +154,7 @@ async function send(){
   robot.classList.add('talk');status('Gapiryapman...');
   const used=await speak(text,out.emotion);
   robot.classList.remove('talk');
-  status(used?('Ovoz: '+used):'Ovoz mavjud emas — faqat matn');
+  status(used?('Ovoz: '+used):'Ovoz chiqmadi: NeuronAI balansini to\'ldiring (pastdagi yozuvga qarang)');
   setTimeout(()=>setEmo('neutral'),1500);
   $('go').disabled=false;
 }
