@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Robot do'st</title>
+<meta name="theme-color" content="#0c0f14">
+<style>
+:root{--eye:#35e0f0;--bg:#0c0f14}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--bg);color:#e8edf3;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+body{display:flex;flex-direction:column;align-items:center;padding:16px 16px calc(16px + env(safe-area-inset-bottom));gap:12px}
+.robot{width:min(80vw,340px);aspect-ratio:1/1;border-radius:34px;background:#171c24;border:10px solid #cfd6de;box-shadow:0 0 40px rgba(53,224,240,.15) inset,0 10px 30px #0008;overflow:hidden}
+svg{width:100%;height:100%;display:block}
+.eye{fill:var(--eye);transition:all .35s ease;filter:drop-shadow(0 0 8px var(--eye));transform-box:fill-box;transform-origin:center}
+.mouth{fill:none;stroke:var(--eye);stroke-width:7;stroke-linecap:round;filter:drop-shadow(0 0 6px var(--eye));transform-box:fill-box;transform-origin:center}
+.blink .eye{transform:scaleY(.08)}
+.talk .mouth{animation:talk .22s infinite alternate}
+@keyframes talk{from{transform:scaleY(.5)}to{transform:scaleY(1.7)}}
+.listen .robot-ring{box-shadow:0 0 0 6px #ff5c7a55}
+#status{font-size:13px;opacity:.75;min-height:18px;text-align:center}
+#say{width:min(92vw,460px);background:#171c24;border-radius:14px;padding:12px 14px;min-height:48px;font-size:16px;line-height:1.4}
+#you{font-size:13px;opacity:.6;min-height:16px;text-align:center;max-width:92vw}
+.big{width:84px;height:84px;border-radius:50%;border:0;background:#35e0f0;color:#04181b;font-size:34px;cursor:pointer;box-shadow:0 6px 20px #0008}
+.big.on{background:#ff5c7a;color:#fff;animation:pulse 1s infinite}
+@keyframes pulse{50%{transform:scale(1.07)}}
+.big:disabled{opacity:.5}
+form{display:flex;gap:8px;width:min(92vw,460px)}
+input,select{min-width:0;padding:12px 14px;border-radius:12px;border:1px solid #2a3340;background:#11151b;color:inherit;font-size:16px}
+input{flex:1}
+button.send{border:0;border-radius:12px;padding:0 16px;background:#2a3340;color:#e8edf3;font-weight:600;font-size:15px;cursor:pointer}
+.row{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;width:min(92vw,460px);align-items:center}
+select{padding:6px 8px;font-size:14px}
+.hint{font-size:12px;opacity:.5;text-align:center;max-width:92vw}
+</style>
+</head>
+<body>
+<div class="robot" id="robot">
+<svg viewBox="0 0 200 200">
+  <rect class="eye" id="eL" x="45" y="60" width="38" height="46" rx="14"/>
+  <rect class="eye" id="eR" x="117" y="60" width="38" height="46" rx="14"/>
+  <path class="mouth" id="mouth" d="M85 138 Q100 144 115 138"/>
+</svg>
+</div>
+<div id="status">Mikrofonni bosing va gapiring</div>
+<div id="you"></div>
+<div id="say">Salom! Men sizning kichik robot do'stingizman 🤖</div>
+<button class="big" id="mic" aria-label="Gapirish">🎤</button>
+<form id="f">
+  <input id="inp" placeholder="Yoki shu yerga yozing..." autocomplete="off">
+  <button class="send">Yubor</button>
+</form>
+<div class="row">
+  <select id="voice">
+    <option value="voice_4ef06e6b-2229-4023-ad66-c2a7a2b736ff">Madina</option>
+    <option value="voice_2785aabd-21b5-4cc7-9845-2230186ef7d9">Safiya</option>
+    <option value="voice_7b350d91-4e56-4bc3-869c-8cd6ba646c3c">Gulya</option>
+    <option value="voice_5e592ada-eca8-42e3-98fa-469c1c8fc999">Botir</option>
+    <option value="voice_o4CgiZ5BBgy30YpCnmuHqbK5">Mirzaev</option>
+  </select>
+</div>
+<div class="hint">Miya va ovoz: VoiceLab AI. Mikrofon matnni o'zbekcha taniydi.</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const eL=$('eL'),eR=$('eR'),mouth=$('mouth'),robot=$('robot');
+const EMO={
+ neutral:{h:46,y:60,rx:14,c:'#35e0f0',m:'M85 138 Q100 144 115 138',rot:0},
+ happy:{h:30,y:70,rx:15,c:'#4dff9a',m:'M78 132 Q100 160 122 132',rot:0},
+ sad:{h:40,y:68,rx:14,c:'#6fa8ff',m:'M85 148 Q100 134 115 148',rot:12},
+ surprised:{h:58,y:54,rx:26,c:'#ffe45c',m:'M92 136 Q100 156 108 136 Q100 128 92 136',rot:0},
+ angry:{h:34,y:68,rx:6,c:'#ff5c5c',m:'M82 146 Q100 132 118 146',rot:-14},
+ love:{h:44,y:60,rx:22,c:'#ff7ac8',m:'M78 132 Q100 158 122 132',rot:0},
+ sleepy:{h:10,y:84,rx:5,c:'#9aa7ff',m:'M90 142 Q100 146 110 142',rot:0},
+ thinking:{h:40,y:56,rx:14,c:'#35e0f0',m:'M88 142 L112 140',rot:-6}
+};
+function setEmo(n){const e=EMO[n]||EMO.neutral;
+  document.documentElement.style.setProperty('--eye',e.c);
+  for(const [el,s] of [[eL,1],[eR,-1]]){el.setAttribute('height',e.h);el.setAttribute('y',e.y);el.setAttribute('rx',e.rx);el.style.transform='rotate('+(e.rot*s)+'deg)'}
+  mouth.setAttribute('d',e.m)}
+setInterval(()=>{if(Math.random()<.5){robot.classList.add('blink');setTimeout(()=>robot.classList.remove('blink'),140)}},2600);
+
+const status=t=>$('status').textContent=t;
+let hist=[],busy=false,code=localStorage.getItem('rc')||'';
+const player=new Audio();let unlocked=false;
+function unlock(){if(unlocked)return;unlocked=true;
+  try{player.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAABErAAABAAgAZGF0YQAAAAA=';player.play().catch(()=>{})}catch(e){}}
+
+async function api(path,body){
+  for(let t=0;t<2;t++){
+    const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','x-access-code':code},body:JSON.stringify(body)});
+    if(r.status===401){const c=prompt('Kirish kodini kiriting:');if(!c)throw new Error('Kirish kodi kerak');code=c;localStorage.setItem('rc',c);continue}
+    return r}
+  throw new Error('Kirish kodi noto\'g\'ri')}
+const errText=async r=>{try{return (await r.json()).error||('xato '+r.status)}catch(e){return 'xato '+r.status}};
+
+async function reply(q){
+  if(!q||busy)return;busy=true;$('mic').disabled=true;
+  $('you').textContent='Siz: '+q;setEmo('thinking');status('O\'ylayapman...');
+  hist.push({role:'user',content:q});
+  let out={emotion:'sad',text:'Kechirasiz, hozir o\'ylay olmadim.'};
+  try{const r=await api('/api/chat',{messages:hist});
+    if(r.ok)out=await r.json();else status('Miya xatosi: '+await errText(r))}catch(e){status(e.message)}
+  hist.push({role:'assistant',content:out.text});
+  $('say').textContent=out.text;setEmo(out.emotion);
+  try{
+    status('Ovoz tayyorlanyapti...');
+    const tag={happy:'[laughter] ',surprised:'[surprise-oh] ',sad:'[sigh] '}[out.emotion]||'';
+    const r=await api('/api/tts',{text:tag+out.text,voice_id:$('voice').value});
+    if(!r.ok)throw new Error('Ovoz xatosi: '+await errText(r));
+    const url=URL.createObjectURL(await r.blob());
+    robot.classList.add('talk');status('Gapiryapman...');
+    await new Promise((res,rej)=>{player.onended=res;player.onerror=()=>rej(new Error('Audio ijro etilmadi'));player.src=url;player.play().catch(rej)});
+    status('Mikrofonni bosing va gapiring');
+  }catch(e){status(e.message)}
+  robot.classList.remove('talk');setTimeout(()=>setEmo('neutral'),1200);
+  busy=false;$('mic').disabled=false}
+
+// ---- Mikrofon ----
+let rec=null,stream=null,chunks=[],ctx=null,raf=0;
+async function toggleMic(){
+  unlock();
+  if(rec){stopRec();return}
+  if(busy)return;
+  if(!navigator.mediaDevices||!window.MediaRecorder){status('Bu brauzer mikrofonni qo\'llamaydi. Yozib yuboring.');return}
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}
+  catch(e){status('Mikrofonga ruxsat berilmadi. Brauzer sozlamalarida ruxsat bering.');return}
+  const mt=['audio/webm;codecs=opus','audio/mp4','audio/webm','audio/ogg'].find(t=>MediaRecorder.isTypeSupported(t))||'';
+  rec=new MediaRecorder(stream,mt?{mimeType:mt}:undefined);chunks=[];
+  rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  rec.onstop=onRecDone;rec.start();
+  $('mic').classList.add('on');setEmo('surprised');status('Eshitayapman... gapiring');
+  // Jimlikni aniqlab o'zi to'xtaydi
+  try{ctx=new (window.AudioContext||window.webkitAudioContext)();const an=ctx.createAnalyser();an.fftSize=1024;
+    ctx.createMediaStreamSource(stream).connect(an);const buf=new Uint8Array(an.fftSize);
+    let spoke=false,last=performance.now(),t0=last;
+    const tick=()=>{if(!rec)return;an.getByteTimeDomainData(buf);let s=0;for(const v of buf)s+=Math.abs(v-128);const lvl=s/buf.length;const now=performance.now();
+      if(lvl>4){spoke=true;last=now}
+      if((spoke&&now-last>1400)||now-t0>15000||(!spoke&&now-t0>8000))stopRec();else raf=requestAnimationFrame(tick)};
+    tick()}catch(e){}}
+function stopRec(){cancelAnimationFrame(raf);if(rec&&rec.state!=='inactive')rec.stop()}
+async function onRecDone(){
+  const type=rec.mimeType||'audio/webm';rec=null;
+  $('mic').classList.remove('on');
+  stream.getTracks().forEach(t=>t.stop());if(ctx){ctx.close().catch(()=>{});ctx=null}
+  const blob=new Blob(chunks,{type});
+  if(blob.size<1500){setEmo('neutral');status('Ovoz eshitilmadi. Qayta urinib ko\'ring.');return}
+  busy=true;$('mic').disabled=true;setEmo('thinking');status('Tushunyapman...');
+  try{
+    const b64=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]);fr.onerror=rej;fr.readAsDataURL(blob)});
+    const r=await api('/api/stt',{audio_base64:b64,mime:type});
+    if(!r.ok)throw new Error('Tanish xatosi: '+await errText(r));
+    const {text}=await r.json();
+    busy=false;$('mic').disabled=false;
+    if(!text){setEmo('neutral');status('Gapingiz tushunilmadi. Qayta urinib ko\'ring.');return}
+    reply(text);
+  }catch(e){busy=false;$('mic').disabled=false;setEmo('sad');status(e.message)}}
+
+$('mic').onclick=toggleMic;
+$('f').onsubmit=e=>{e.preventDefault();unlock();const q=$('inp').value.trim();$('inp').value='';reply(q)};
+</script>
+</body>
+</html>
