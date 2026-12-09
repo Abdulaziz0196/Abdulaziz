@@ -52,7 +52,7 @@ select{background:#1d2430;color:#cfd6de;border:0;border-radius:10px;padding:6px 
   <button id="go">Yubor</button>
 </form>
 <div class="row">
-  <select id="voice"><option value="madina">Madina</option><option value="malika">Malika</option><option value="kamron">Kamron</option><option value="sardor">Sardor</option></select>
+  <select id="voice"><option value="voice_4ef06e6b-2229-4023-ad66-c2a7a2b736ff">Madina</option><option value="voice_2785aabd-21b5-4cc7-9845-2230186ef7d9">Safiya</option><option value="voice_7b350d91-4e56-4bc3-869c-8cd6ba646c3c">Gulya</option><option value="voice_5e592ada-eca8-42e3-98fa-469c1c8fc999">Botir</option><option value="voice_o4CgiZ5BBgy30YpCnmuHqbK5">Mirzaev</option><option value="voice_zo374tAF2HrmvlxboZuY-qlY">Abdulaziz (sizniki)</option></select>
   <button data-e="happy">😊</button><button data-e="sad">😢</button><button data-e="surprised">😮</button><button data-e="angry">😠</button><button data-e="love">😍</button><button data-e="sleepy">😴</button>
 </div>
 <script>
@@ -81,7 +81,7 @@ setInterval(()=>{if(Math.random()<.5){robot.classList.add('blink');setTimeout(()
 document.querySelectorAll('[data-e]').forEach(b=>b.onclick=e=>{e.preventDefault();setEmo(b.dataset.e)});
 
 const status=t=>$('status').textContent=t;
-let sample=null,tts=null,mcp=null,dict=null,hist=[];
+let convId=null,sample=null,tts=null,mcp=null,dict=null,hist=[];
 (async()=>{
   try{sample=await claude.use('sample')}catch(e){}
   try{tts=await claude.use('tts')}catch(e){}
@@ -103,7 +103,13 @@ function unlock(){ if(unlocked)return; unlocked=true;
   try{player.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAABErAAABAAgAZGF0YQAAAAA=';player.play().catch(()=>{})}catch(e){} }
 let dbg=[];const log=m=>{dbg.push(m);$('dbg').textContent=dbg.slice(-4).join(' | ')};
 function playSrc(src){return new Promise((res,rej)=>{player.onended=()=>res();player.onerror=()=>rej(new Error('audio xato'));player.src=src;player.play().catch(rej)})}
+function deepB64(o,d=0){
+  if(typeof o==='string'){ if(o.length>1000&&/^[A-Za-z0-9+/=\s]+$/.test(o.slice(0,200)))return o; if(o[0]==='{'||o[0]==='['){try{return deepB64(JSON.parse(o),d+1)}catch(e){}} return null}
+  if(o&&typeof o==='object'&&d<6){for(const k in o){const r=deepB64(o[k],d+1);if(r)return r}}
+  return null}
 function findAudio(r){
+  const dz=deepB64(r.payload)||deepB64(r.content);
+  if(dz)return 'data:audio/wav;base64,'+dz.replace(/\s/g,'');
   // content bloklaridan audio qidiramiz
   for(const c of (r.content||[])){
     if(c.type==='audio'&&c.data)return 'data:'+(c.mimeType||'audio/mpeg')+';base64,'+c.data;
@@ -124,15 +130,18 @@ async function speak(text,emo){
   if(mcp){
     try{
       const tag={happy:'[laughter] ',surprised:'[surprise-oh] ',sad:'[sigh] '}[emo]||'';
-      const r=await mcp.callTool('NeuronAI','text_to_speech',{text:tag+text,voice_id:v,language:'uz',format:'mp3',quality:'fast'});
+      const args={text:(tag+text).slice(0,500),language:'uz',voice_id:v,llm_model:'claude-sonnet-5-5',include_audio_base64:true};
+      if(convId)args.conversation_id=convId;
+      const r=await mcp.callTool('Voicelab.uz','text_to_speech',args);
+      try{const pp=r.payload;if(pp&&pp.conversation_id)convId=pp.conversation_id}catch(e){}
       const src=findAudio(r);
-      if(src){await playSrc(src);return 'NeuronAI'}
+      if(src){await playSrc(src);return 'VoiceLab'}
       const p=r.payload;const url=p&&(p.url||p.audio_url||p.link);
-      log('NeuronAI javobi: '+JSON.stringify(p||r.content||{}).slice(0,160));
+      log('VoiceLab javobi: '+JSON.stringify(p||r.content||{}).slice(0,160));
       if(typeof url==='string'&&url.startsWith('https://')){
-        try{const rr=await fetch(url);const bl=await rr.blob();await playSrc(URL.createObjectURL(bl));return 'NeuronAI'}catch(e){log('havola yuklanmadi')}
+        try{const rr=await fetch(url);const bl=await rr.blob();await playSrc(URL.createObjectURL(bl));return 'VoiceLab'}catch(e){log('havola yuklanmadi')}
       }
-    }catch(e){log('NeuronAI: '+(e.code||'')+' '+(e.message||e))}
+    }catch(e){log('VoiceLab: '+(e.code||'')+' '+(e.message||e))}
   }else log('mcp yo\'q');
   if(tts){try{await tts.speak(text,{language:'uz'});return 'Claude ovozi'}catch(e){log('Claude ovozi: '+(e.code||e.message))}}else log('tts yo\'q');
   try{await Promise.race([browserSpeak(text),new Promise((_,j)=>setTimeout(()=>j(new Error('brauzer ovozi ishlamadi')),Math.max(4000,text.length*120)))]);return 'brauzer ovozi'}catch(e){try{speechSynthesis.cancel()}catch(_){}log(e.message)}
@@ -154,7 +163,7 @@ async function send(){
   robot.classList.add('talk');status('Gapiryapman...');
   const used=await speak(text,out.emotion);
   robot.classList.remove('talk');
-  status(used?('Ovoz: '+used):'Ovoz chiqmadi: NeuronAI balansini to\'ldiring (pastdagi yozuvga qarang)');
+  status(used?('Ovoz: '+used):'Ovoz chiqmadi: pastdagi yozuvga qarang');
   setTimeout(()=>setEmo('neutral'),1500);
   $('go').disabled=false;
 }
