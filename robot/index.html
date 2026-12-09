@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robot do'st — gaplashadigan AI</title>
+<meta name="claude:search" content="Kichik desktop robot (EMO/Eilik kabi) animatsiyalangan yuzi bilan o'zbek tilida suhbatlashadigan sahifa. Yozasiz yoki mikrofon orqali gapirasiz, robot emotsiya bilan javob beradi: ko'zlari o'zgaradi va ovozda gapiradi. Qora fonda neon ko'zli robot yuzi.">
+<style>
+:root{--eye:#35e0f0;--bg:#0c0f14}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:#e8edf3;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+body{display:flex;flex-direction:column;align-items:center;padding:16px;gap:14px}
+.robot{width:min(86vw,360px);aspect-ratio:1/1;border-radius:34px;background:#171c24;border:10px solid #cfd6de;box-shadow:0 0 40px rgba(53,224,240,.15) inset,0 10px 30px #0008;position:relative;overflow:hidden}
+svg{width:100%;height:100%;display:block}
+.eye{fill:var(--eye);transition:all .35s ease;filter:drop-shadow(0 0 8px var(--eye))}
+.lid{fill:#171c24;transition:all .35s ease}
+.mouth{fill:none;stroke:var(--eye);stroke-width:7;stroke-linecap:round;transition:d .3s ease;filter:drop-shadow(0 0 6px var(--eye))}
+.blink .eye{transform:scaleY(.08)}
+.eye{transform-box:fill-box;transform-origin:center}
+.talk .mouth{animation:talk .22s infinite alternate}
+@keyframes talk{from{transform:scaleY(.5)}to{transform:scaleY(1.7)}}
+.mouth{transform-box:fill-box;transform-origin:center}
+#status{font-size:13px;opacity:.7;min-height:18px;text-align:center}
+#say{width:min(92vw,460px);background:#171c24;border-radius:14px;padding:12px 14px;min-height:48px;font-size:16px;line-height:1.4}
+form{display:flex;gap:8px;width:min(92vw,460px)}
+input{flex:1;min-width:0;padding:12px 14px;border-radius:12px;border:1px solid #2a3340;background:#11151b;color:inherit;font-size:16px}
+button{border:0;border-radius:12px;padding:0 16px;background:#35e0f0;color:#04181b;font-weight:600;font-size:15px;cursor:pointer}
+button.mic{background:#2a3340;color:#e8edf3}
+button.mic.on{background:#ff5c7a;color:#fff}
+button:disabled{opacity:.5}
+.row{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;width:min(92vw,460px)}
+.row button{background:#1d2430;color:#cfd6de;font-size:13px;padding:6px 10px;font-weight:500}
+select{background:#1d2430;color:#cfd6de;border:0;border-radius:10px;padding:6px 8px}
+</style>
+</head>
+<body>
+<div class="robot" id="robot">
+<svg viewBox="0 0 200 200" id="face">
+  <g id="eyes">
+    <rect class="eye" id="eL" x="45" y="60" width="38" height="46" rx="14"/>
+    <rect class="eye" id="eR" x="117" y="60" width="38" height="46" rx="14"/>
+  </g>
+  <path class="mouth" id="mouth" d="M85 138 Q100 144 115 138"/>
+</svg>
+</div>
+<div id="status">Salom deb yozing yoki mikrofonni bosing</div>
+<div id="say">Salom! Men sizning kichik robot do'stingizman 🤖</div>
+<form id="f">
+  <button type="button" class="mic" id="mic" hidden>🎤</button>
+  <input id="inp" placeholder="Nimadir deb yozing..." autocomplete="off">
+  <button id="go">Yubor</button>
+</form>
+<div class="row">
+  <select id="voice"><option value="madina">Madina</option><option value="malika">Malika</option><option value="kamron">Kamron</option><option value="sardor">Sardor</option></select>
+  <button data-e="happy">😊</button><button data-e="sad">😢</button><button data-e="surprised">😮</button><button data-e="angry">😠</button><button data-e="love">😍</button><button data-e="sleepy">😴</button>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const eL=$('eL'),eR=$('eR'),mouth=$('mouth'),robot=$('robot');
+const EMO={
+ neutral:{h:46,y:60,rx:14,c:'#35e0f0',m:'M85 138 Q100 144 115 138',rot:0},
+ happy:{h:30,y:70,rx:15,c:'#4dff9a',m:'M78 132 Q100 160 122 132',rot:0},
+ sad:{h:40,y:68,rx:14,c:'#6fa8ff',m:'M85 148 Q100 134 115 148',rot:12},
+ surprised:{h:58,y:54,rx:26,c:'#ffe45c',m:'M92 136 Q100 156 108 136 Q100 128 92 136',rot:0},
+ angry:{h:34,y:68,rx:6,c:'#ff5c5c',m:'M82 146 Q100 132 118 146',rot:-14},
+ love:{h:44,y:60,rx:22,c:'#ff7ac8',m:'M78 132 Q100 158 122 132',rot:0},
+ sleepy:{h:10,y:84,rx:5,c:'#9aa7ff',m:'M90 142 Q100 146 110 142',rot:0},
+ thinking:{h:40,y:56,rx:14,c:'#35e0f0',m:'M88 142 L112 140',rot:-6}
+};
+function setEmo(n){
+  const e=EMO[n]||EMO.neutral;
+  document.documentElement.style.setProperty('--eye',e.c);
+  for(const [el,s] of [[eL,1],[eR,-1]]){
+    el.setAttribute('height',e.h);el.setAttribute('y',e.y);el.setAttribute('rx',e.rx);
+    el.style.transform='rotate('+(e.rot*s)+'deg)';
+  }
+  mouth.setAttribute('d',e.m);
+}
+setInterval(()=>{if(Math.random()<.5){robot.classList.add('blink');setTimeout(()=>robot.classList.remove('blink'),140)}},2600);
+document.querySelectorAll('[data-e]').forEach(b=>b.onclick=e=>{e.preventDefault();setEmo(b.dataset.e)});
+
+const status=t=>$('status').textContent=t;
+let sample=null,tts=null,mcp=null,dict=null,hist=[];
+(async()=>{
+  try{sample=await claude.use('sample')}catch(e){}
+  try{tts=await claude.use('tts')}catch(e){}
+  try{mcp=await claude.use('mcp')}catch(e){}
+  try{dict=await claude.use('dictation')}catch(e){}
+  if(dict){$('mic').hidden=false;
+    dict.onPartial(({text})=>$('inp').value=text);
+    dict.onFinal(({text})=>{$('inp').value=text;send()});
+    dict.onState(({state})=>$('mic').classList.toggle('on',state==='listening'));
+  }
+  if(!sample)status('AI miya ulanmagan (sample mavjud emas)');
+})();
+$('mic').onclick=()=>{ if(dict) dict.start().catch(()=>{}) };
+
+const SYS=`Sen kichik, quvnoq desktop robotsan (EMO kabi). Foydalanuvchi bilan faqat o'zbek tilida (lotin) gaplash. Javobing juda qisqa: 1-2 gap, samimiy, ba'zan hazil. Faqat JSON qaytar: {"emotion":"neutral|happy|sad|surprised|angry|love|sleepy|thinking","text":"javob"}. Matnda emoji ishlatma.`;
+
+async function speak(text,emo){
+  const v=$('voice').value;
+  // 1) NeuronAI (o'zbekcha) — mcp orqali
+  if(mcp){
+    try{
+      const tag={happy:'[laughter] ',surprised:'[surprise-oh] ',sad:'[sigh] '}[emo]||'';
+      const r=await mcp.callTool('NeuronAI','text_to_speech',{text:tag+text,voice_id:v,language:'uz',format:'mp3',quality:'fast'});
+      const p=r&&r.payload;const s=JSON.stringify(p||{});
+      const b64=(p&&(p.audio_base64||p.audio))||null;
+      if(b64&&typeof b64==='string'&&!b64.startsWith('http')){
+        const a=new Audio('data:audio/mpeg;base64,'+b64);await a.play();await new Promise(r=>a.onended=r);return 'NeuronAI';
+      }
+    }catch(e){}
+  }
+  // 2) zaxira: Claude ovozi
+  if(tts){try{await tts.speak(text,{language:'uz'});return 'Claude ovozi'}catch(e){}}
+  return null;
+}
+
+async function send(){
+  const q=$('inp').value.trim();if(!q||!sample)return;
+  $('inp').value='';$('go').disabled=true;setEmo('thinking');status('O\'ylayapman...');
+  hist.push({role:'user',content:q});
+  let out={emotion:'neutral',text:''};
+  try{
+    const r=await sample.json([{role:'user',content:SYS+'\n\nSuhbat:\n'+hist.slice(-8).map(m=>m.role+': '+m.content).join('\n')}],{cache:false,modelTier:'quick'});
+    out=r;
+  }catch(e){out={emotion:'sad',text:'Kechirasiz, hozir o\'ylay olmadim.'}}
+  const text=String(out.text||'...').slice(0,400);
+  hist.push({role:'assistant',content:text});
+  $('say').textContent=text;setEmo(out.emotion);
+  robot.classList.add('talk');status('Gapiryapman...');
+  const used=await speak(text,out.emotion);
+  robot.classList.remove('talk');
+  status(used?('Ovoz: '+used):'Ovoz mavjud emas — faqat matn');
+  setTimeout(()=>setEmo('neutral'),1500);
+  $('go').disabled=false;
+}
+$('f').onsubmit=e=>{e.preventDefault();send()};
+</script>
+</body>
+</html>
