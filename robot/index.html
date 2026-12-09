@@ -43,12 +43,13 @@ select{background:#1d2430;color:#cfd6de;border:0;border-radius:10px;padding:6px 
   <path class="mouth" id="mouth" d="M85 138 Q100 144 115 138"/>
 </svg>
 </div>
+<div id="who" style="font-size:12px;opacity:.6;text-align:center">🧠 Miya: Claude (Anthropic) · 🔊 Ovoz: VoiceLab</div>
 <div id="status">Salom deb yozing yoki mikrofonni bosing</div>
 <div id="dbg" style="font-size:11px;opacity:.5;max-width:92vw;word-break:break-word"></div>
 <div id="say">Salom! Men sizning kichik robot do'stingizman 🤖</div>
 <form id="f">
   <button type="button" class="mic" id="mic" hidden>🎤</button>
-  <input id="inp" placeholder="Nimadir deb yozing..." autocomplete="off">
+  <input id="inp" lang="uz-UZ" placeholder="Yozing yoki klaviaturadagi 🎤 ni bosib gapiring..." autocomplete="off">
   <button id="go">Yubor</button>
 </form>
 <div class="row">
@@ -87,7 +88,7 @@ let convId=null,sample=null,tts=null,mcp=null,dict=null,hist=[];
   try{tts=await claude.use('tts')}catch(e){}
   try{mcp=await claude.use('mcp')}catch(e){}
   try{dict=await claude.use('dictation')}catch(e){}
-  if(dict){$('mic').hidden=false;
+  if(dict){$('mic').hidden=false;$('inp').placeholder='Yozing yoki 🎤 ni bosib gapiring...';
     dict.onPartial(({text})=>$('inp').value=text);
     dict.onFinal(({text})=>{$('inp').value=text;send()});
     dict.onState(({state})=>$('mic').classList.toggle('on',state==='listening'));
