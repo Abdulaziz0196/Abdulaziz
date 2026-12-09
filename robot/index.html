@@ -44,6 +44,7 @@ select{background:#1d2430;color:#cfd6de;border:0;border-radius:10px;padding:6px 
 </svg>
 </div>
 <div id="status">Salom deb yozing yoki mikrofonni bosing</div>
+<div id="dbg" style="font-size:11px;opacity:.5;max-width:92vw;word-break:break-word"></div>
 <div id="say">Salom! Men sizning kichik robot do'stingizman 🤖</div>
 <form id="f">
   <button type="button" class="mic" id="mic" hidden>🎤</button>
@@ -93,31 +94,53 @@ let sample=null,tts=null,mcp=null,dict=null,hist=[];
   }
   if(!sample)status('AI miya ulanmagan (sample mavjud emas)');
 })();
-$('mic').onclick=()=>{ if(dict) dict.start().catch(()=>{}) };
+$('mic').onclick=()=>{ unlock(); if(dict) dict.start().catch(()=>{}) };
 
 const SYS=`Sen kichik, quvnoq desktop robotsan (EMO kabi). Foydalanuvchi bilan faqat o'zbek tilida (lotin) gaplash. Javobing juda qisqa: 1-2 gap, samimiy, ba'zan hazil. Faqat JSON qaytar: {"emotion":"neutral|happy|sad|surprised|angry|love|sleepy|thinking","text":"javob"}. Matnda emoji ishlatma.`;
 
+const player=new Audio();let unlocked=false;
+function unlock(){ if(unlocked)return; unlocked=true;
+  try{player.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAABErAAABAAgAZGF0YQAAAAA=';player.play().catch(()=>{})}catch(e){} }
+let dbg=[];const log=m=>{dbg.push(m);$('dbg').textContent=dbg.slice(-4).join(' | ')};
+function playSrc(src){return new Promise((res,rej)=>{player.onended=()=>res();player.onerror=()=>rej(new Error('audio xato'));player.src=src;player.play().catch(rej)})}
+function findAudio(r){
+  // content bloklaridan audio qidiramiz
+  for(const c of (r.content||[])){
+    if(c.type==='audio'&&c.data)return 'data:'+(c.mimeType||'audio/mpeg')+';base64,'+c.data;
+    if(c.type==='resource'&&c.resource){const x=c.resource;if(x.blob)return 'data:'+(x.mimeType||'audio/mpeg')+';base64,'+x.blob}
+  }
+  const p=r.payload;
+  if(p&&typeof p==='object'){const b=p.audio_base64||p.audio_b64||p.data;if(typeof b==='string'&&b.length>200)return 'data:audio/mpeg;base64,'+b}
+  return null;
+}
+function browserSpeak(text){return new Promise((res,rej)=>{
+  if(!('speechSynthesis' in window))return rej(new Error('brauzer ovozi yo\'q'));
+  const u=new SpeechSynthesisUtterance(text);const vs=speechSynthesis.getVoices();
+  const v=vs.find(x=>/^uz/i.test(x.lang))||vs.find(x=>/^(tr|ru)/i.test(x.lang));
+  if(v){u.voice=v;u.lang=v.lang}else u.lang='uz-UZ';
+  u.onend=()=>res();u.onerror=e=>rej(new Error('brauzer ovozi: '+(e.error||'xato')));speechSynthesis.speak(u)})}
 async function speak(text,emo){
   const v=$('voice').value;
-  // 1) NeuronAI (o'zbekcha) — mcp orqali
   if(mcp){
     try{
       const tag={happy:'[laughter] ',surprised:'[surprise-oh] ',sad:'[sigh] '}[emo]||'';
       const r=await mcp.callTool('NeuronAI','text_to_speech',{text:tag+text,voice_id:v,language:'uz',format:'mp3',quality:'fast'});
-      const p=r&&r.payload;const s=JSON.stringify(p||{});
-      const b64=(p&&(p.audio_base64||p.audio))||null;
-      if(b64&&typeof b64==='string'&&!b64.startsWith('http')){
-        const a=new Audio('data:audio/mpeg;base64,'+b64);await a.play();await new Promise(r=>a.onended=r);return 'NeuronAI';
+      const src=findAudio(r);
+      if(src){await playSrc(src);return 'NeuronAI'}
+      const p=r.payload;const url=p&&(p.url||p.audio_url||p.link);
+      log('NeuronAI javobi: '+JSON.stringify(p||r.content||{}).slice(0,160));
+      if(typeof url==='string'&&url.startsWith('https://')){
+        try{const rr=await fetch(url);const bl=await rr.blob();await playSrc(URL.createObjectURL(bl));return 'NeuronAI'}catch(e){log('havola yuklanmadi')}
       }
-    }catch(e){}
-  }
-  // 2) zaxira: Claude ovozi
-  if(tts){try{await tts.speak(text,{language:'uz'});return 'Claude ovozi'}catch(e){}}
+    }catch(e){log('NeuronAI: '+(e.code||'')+' '+(e.message||e))}
+  }else log('mcp yo\'q');
+  if(tts){try{await tts.speak(text,{language:'uz'});return 'Claude ovozi'}catch(e){log('Claude ovozi: '+(e.code||e.message))}}else log('tts yo\'q');
+  try{await browserSpeak(text);return 'brauzer ovozi'}catch(e){log(e.message)}
   return null;
 }
 
 async function send(){
-  const q=$('inp').value.trim();if(!q||!sample)return;
+  unlock();const q=$('inp').value.trim();if(!q||!sample)return;
   $('inp').value='';$('go').disabled=true;setEmo('thinking');status('O\'ylayapman...');
   hist.push({role:'user',content:q});
   let out={emotion:'neutral',text:''};
