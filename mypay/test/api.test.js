@@ -44,7 +44,8 @@ test('link card, top up, transfer, no overdraft', async t => {
   const s = await setup(t);
   const a = await s.login('901111111'), b = await s.login('902222222');
   assert.equal((await s.call('POST', '/api/cards', { number: '8600 0000 0000 0001' }, a)).s, 400);   // fails Luhn
-  const good = await s.call('POST', '/api/cards', { number: validCard('860012345678901') }, a);
+  assert.equal((await s.call('POST', '/api/cards', { number: validCard('860012345678901'), expire: '01/20' }, a)).s, 400);   // expired
+  const good = await s.call('POST', '/api/cards', { number: validCard('860012345678901'), expire: '12/39' }, a);
   assert.equal(good.s, 200);
   const id = good.j.cardId;
   assert.equal((await s.call('POST', '/api/cards/confirm', { cardId: id, code: '999999' }, a)).s, 400);

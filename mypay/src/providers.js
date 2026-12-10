@@ -22,10 +22,15 @@ function smsProvider() {
 // and should receive card data in the browser directly, so card numbers never touch this server.
 const mock = {
   code: '123456',
-  linkCard({ number }) {
+  linkCard({ number, expire }) {
     const n = String(number).replace(/\D/g, '');
     if (!/^(8600|9860)\d{12}$/.test(n)) throw new Error('Faqat Uzcard (8600) yoki Humo (9860) kartalari qabul qilinadi');
     if (!luhnOk(n)) throw new Error('Karta raqami noto\'g\'ri');
+    if (expire !== undefined) {
+      const m = /^(\d{2})\/(\d{2})$/.exec(String(expire)), now = new Date();
+      if (!m || +m[1] < 1 || +m[1] > 12 || 2000 + +m[2] < now.getFullYear() || (2000 + +m[2] === now.getFullYear() && +m[1] < now.getMonth() + 1))
+        throw new Error("Amal qilish muddati noto'g'ri");
+    }
     return { token: 'mock_' + crypto.randomBytes(12).toString('hex'), last4: n.slice(-4),
              brand: n.startsWith('8600') ? 'Uzcard' : 'Humo', needsCode: true };
   },
