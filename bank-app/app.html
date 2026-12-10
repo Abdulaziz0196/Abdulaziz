@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#5b3df5"><link rel="icon" href="icon.svg"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>MyPay - Demo bank ilovasi</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+body{background:#e9edf5;display:flex;justify-content:center}
+#app{width:100%;max-width:420px;min-height:100vh;background:#f5f7fb;position:relative;padding-bottom:70px}
+.hdr{background:linear-gradient(135deg,#5b3df5,#2f80ed);color:#fff;padding:28px 20px 70px;border-radius:0 0 28px 28px}
+.hdr small{opacity:.8}.hdr h1{font-size:34px;margin-top:6px}
+.card{background:#fff;border-radius:18px;padding:16px;margin:0 16px 14px;box-shadow:0 2px 10px #0001}
+.up{margin-top:-48px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;text-align:center}
+.grid button{background:none;border:0;font-size:12px;color:#333;cursor:pointer}
+.grid span{display:flex;width:50px;height:50px;margin:0 auto 6px;background:#eef0ff;border-radius:16px;align-items:center;justify-content:center;font-size:24px}
+.bankcard{background:linear-gradient(135deg,#111,#444);color:#fff;border-radius:16px;padding:16px;margin:0 16px 14px}
+.bankcard b{display:block;font-size:18px;letter-spacing:2px;margin:14px 0 6px}
+h3{margin:16px 20px 10px;font-size:16px}
+.tx{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #eee;font-size:14px}
+.tx:last-child{border:0}.minus{color:#d33}.plus{color:#1a9d4a}
+nav{position:fixed;bottom:0;width:100%;max-width:420px;background:#fff;display:flex;border-top:1px solid #ddd}
+nav button{flex:1;padding:12px;border:0;background:none;font-size:12px;color:#666;cursor:pointer}
+nav button.on{color:#5b3df5;font-weight:600}
+input,select{width:100%;padding:13px;border:1px solid #ccd;border-radius:12px;font-size:16px;margin-bottom:10px}
+.btn{width:100%;padding:14px;border:0;border-radius:12px;background:#5b3df5;color:#fff;font-size:16px;cursor:pointer}
+.msg{margin:10px 16px;padding:12px;border-radius:12px;background:#fff3cd;font-size:14px}
+.demo{text-align:center;font-size:11px;color:#888;padding:10px}
+#login{padding:60px 24px;text-align:center}
+#login h1{color:#5b3df5;margin-bottom:6px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const $=s=>document.querySelector(s);
+const fmt=n=>n.toLocaleString('ru-RU').replace(/,/g,' ')+" so'm";
+let S=JSON.parse(localStorage.getItem('mypay')||'null')||{
+  pin:null,name:'Foydalanuvchi',balance:1500000,card:'8600 1234 5678 9012',
+  tx:[{t:'Hisob ochildi (demo bonus)',a:1500000,d:new Date().toISOString()}]};
+let page='home',msg='',auth=false;
+const save=()=>localStorage.setItem('mypay',JSON.stringify(S));
+function add(t,a){S.balance+=a;S.tx.unshift({t,a,d:new Date().toISOString()});save()}
+function render(){
+  if(!auth){
+    $('#app').innerHTML=`<div id=login><h1>MyPay</h1><p style="margin-bottom:30px;color:#666">Demo bank ilovasi</p>
+    <input id=pin type=password inputmode=numeric maxlength=4 placeholder="${S.pin?'4 xonali PIN kiriting':'Yangi 4 xonali PIN yarating'}">
+    <button class=btn onclick=login()>${S.pin?'Kirish':'PIN yaratish'}</button>
+    <p class=msg style="background:none">${msg}</p><div class=demo>Bu demo: haqiqiy pul ishlatilmaydi</div></div>`;return}
+  let body='';
+  if(page=='home') body=`
+    <div class=hdr><small>Salom, ${S.name}</small><h1>${fmt(S.balance)}</h1></div>
+    <div class="card up"><div class=grid>
+      <button onclick="go('send')"><span>💸</span>O'tkazma</button>
+      <button onclick="go('pay')"><span>📱</span>To'lovlar</button>
+      <button onclick="go('topup')"><span>➕</span>To'ldirish</button>
+      <button onclick="go('hist')"><span>🧾</span>Tarix</button></div></div>
+    <div class=bankcard><small>MyPay Virtual karta</small><b>${S.card}</b><small>${S.name}</small></div>
+    <h3>So'nggi amallar</h3><div class=card>${txs(S.tx.slice(0,4))}</div>`;
+  if(page=='send') body=`<h3>Kartaga o'tkazma</h3><div class=card>
+    <input id=cn placeholder="Karta raqami (16 xona)" inputmode=numeric>
+    <input id=am placeholder="Summa" type=number inputmode=numeric>
+    <button class=btn onclick=send()>Yuborish</button></div>`;
+  if(page=='pay') body=`<h3>Xizmatlar uchun to'lov</h3><div class=card>
+    <select id=sv><option>Mobil aloqa (Ucell)</option><option>Mobil aloqa (Beeline)</option><option>Mobil aloqa (UzMobile)</option><option>Internet</option><option>Elektr energiyasi</option><option>Gaz</option><option>Suv</option></select>
+    <input id=ac placeholder="Telefon / hisob raqami"><input id=am placeholder="Summa" type=number inputmode=numeric>
+    <button class=btn onclick=pay()>To'lash</button></div>`;
+  if(page=='topup') body=`<h3>Hisobni to'ldirish (demo)</h3><div class=card>
+    <input id=am placeholder="Summa" type=number inputmode=numeric>
+    <button class=btn onclick=topup()>To'ldirish</button></div>`;
+  if(page=='hist') body=`<h3>Barcha amallar</h3><div class=card>${txs(S.tx)}</div>`;
+  $('#app').innerHTML=body+(msg?`<div class=msg>${msg}</div>`:'')+`
+    <nav><button class="${page=='home'?'on':''}" onclick="go('home')">🏠 Asosiy</button>
+    <button class="${page=='send'?'on':''}" onclick="go('send')">💸 O'tkazma</button>
+    <button class="${page=='pay'?'on':''}" onclick="go('pay')">📱 To'lov</button>
+    <button onclick="auth=false;render()">🔒 Chiqish</button></nav>`;
+}
+const txs=l=>l.map(x=>`<div class=tx><span>${x.t}<br><small style=color:#999>${new Date(x.d).toLocaleString('uz')}</small></span><b class="${x.a<0?'minus':'plus'}">${x.a<0?'':'+'}${fmt(x.a)}</b></div>`).join('')||'Hali amal yo\'q';
+const go=p=>{page=p;msg='';render()};
+function login(){const v=$('#pin').value;
+  if(!/^\d{4}$/.test(v)){msg='PIN 4 ta raqam bo\'lishi kerak';return render()}
+  if(!S.pin){S.pin=v;save();auth=true;msg=''}else if(S.pin===v){auth=true;msg=''}else msg='PIN noto\'g\'ri';
+  render()}
+function amt(){const a=parseInt($('#am').value);if(!(a>0)){msg="Summani to'g'ri kiriting";render();return 0}
+  return a}
+function send(){const a=amt();if(!a)return;const c=$('#cn').value.replace(/\s/g,'');
+  if(!/^\d{16}$/.test(c)){msg='Karta raqami 16 ta raqam bo\'lishi kerak';return render()}
+  if(a>S.balance){msg='Mablag\' yetarli emas';return render()}
+  add('O\'tkazma → '+c.replace(/(\d{4})(\d{8})(\d{4})/,'$1 **** **** $3'),-a);msg='✅ O\'tkazma bajarildi';page='home';render()}
+function pay(){const a=amt();if(!a)return;if(!$('#ac').value.trim()){msg='Hisob raqamini kiriting';return render()}
+  if(a>S.balance){msg='Mablag\' yetarli emas';return render()}
+  add($('#sv').value+' ('+$('#ac').value+')',-a);msg='✅ To\'lov amalga oshirildi';page='home';render()}
+function topup(){const a=amt();if(!a)return;add("Hisob to'ldirildi (demo)",a);msg="✅ Hisob to'ldirildi";page='home';render()}
+render();
+</script>
+</body>
+</html>
