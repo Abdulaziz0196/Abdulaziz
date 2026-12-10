@@ -53,7 +53,7 @@ module.exports = function make(db, now = () => Date.now()) {
     const code = String(crypto.randomInt(100000, 1000000));
     run('INSERT OR REPLACE INTO otps(phone,code_hash,expires_at,attempts,sent_at) VALUES(?,?,?,0,?)', phone, sha(phone + code), t + cfg.otpTtlMs, t);
     smsProvider().send(phone, `MyPay tasdiqlash kodi: ${code}. Uni hech kimga bermang.`);
-    return { phone, devCode: cfg.production ? undefined : code };   // closed test: only TEST_PHONES reach this line
+    return { phone, devCode: (cfg.production || cfg.smsProvider !== 'console') ? undefined : code };   // closed test: only TEST_PHONES reach this line
   }
   function verifyAuth(phoneRaw, code) {
     const phone = phoneOf(phoneRaw), t = now();
