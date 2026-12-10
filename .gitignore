@@ -184,3 +184,7 @@ hunter-hosting/storage/cron.lock
 hunter-hosting/vendor/
 *.sql.gz
 *.bak
+
+# MyPay local database
+mypay/*.db
+mypay/*.db-*

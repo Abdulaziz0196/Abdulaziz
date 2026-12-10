@@ -1,0 +1,48 @@
+'use strict';
+const crypto = require('node:crypto');
+const cfg = require('./config');
+
+// ---- SMS --------------------------------------------------------------
+// Add a real adapter (Eskiz, PlayMobile ...) with a send(phone, text) method.
+const sms = {
+  console: { send(phone, text) { console.log(`[SMS -> +998${phone}] ${text}`); } },
+};
+function smsProvider() {
+  const p = sms[cfg.smsProvider];
+  if (!p) throw new Error(`SMS provider "${cfg.smsProvider}" is not configured`);
+  if (cfg.production && cfg.smsProvider === 'console') throw new Error('Set a real SMS provider for production');
+  return p;
+}
+
+// ---- Card gateway -------------------------------------------------------
+// Interface: linkCard({number, expire}) -> {token, last4, brand, needsCode}
+//            confirmCard(token, code)     -> true/false
+//            charge(token, amount)        -> {ok, ref}
+// A real adapter (Payme Subscribe API, Click, Uzcard/Humo processing) needs merchant credentials
+// and should receive card data in the browser directly, so card numbers never touch this server.
+const mock = {
+  code: '123456',
+  linkCard({ number }) {
+    const n = String(number).replace(/\D/g, '');
+    if (!/^(8600|9860)\d{12}$/.test(n)) throw new Error('Faqat Uzcard (8600) yoki Humo (9860) kartalari qabul qilinadi');
+    if (!luhnOk(n)) throw new Error('Karta raqami noto\'g\'ri');
+    return { token: 'mock_' + crypto.randomBytes(12).toString('hex'), last4: n.slice(-4),
+             brand: n.startsWith('8600') ? 'Uzcard' : 'Humo', needsCode: true };
+  },
+  confirmCard(_token, code) { return String(code) === this.code; },
+  charge(_token, amount) { return { ok: amount > 0, ref: 'mock_' + crypto.randomBytes(6).toString('hex') }; },
+};
+function luhnOk(n) {
+  let s = 0, d = false;
+  for (let i = n.length - 1; i >= 0; i--) { let x = +n[i]; if (d) { x *= 2; if (x > 9) x -= 9; } s += x; d = !d; }
+  return s % 10 === 0;
+}
+function gateway() {
+  if (cfg.gateway === 'mock') {
+    if (cfg.production) throw new Error('Mock gateway cannot run in production');
+    return mock;
+  }
+  throw new Error(`Gateway "${cfg.gateway}" is not implemented. See README, "Real payments".`);
+}
+
+module.exports = { smsProvider, gateway, luhnOk };

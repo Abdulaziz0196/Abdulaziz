@@ -1,0 +1,11 @@
+{
+  "name": "mypay",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MyPay: wallet, card linking and pay-later (10 days interest free). No npm dependencies.",
+  "engines": { "node": ">=22.5" },
+  "scripts": {
+    "start": "node --no-warnings src/server.js",
+    "test": "node --no-warnings --test test/bnpl.test.js test/api.test.js"
+  }
+}
