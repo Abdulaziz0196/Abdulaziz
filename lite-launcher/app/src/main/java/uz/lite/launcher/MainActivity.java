@@ -3,6 +3,7 @@ package uz.lite.launcher;
 import android.app.Activity;
 import android.app.ActivityOptions;
 import android.app.AlertDialog;
+import android.app.NotificationManager;
 import android.app.SearchManager;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
@@ -12,6 +13,10 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -74,6 +79,14 @@ public class MainActivity extends Activity {
     private final List<String> favorites = new ArrayList<>();
     private String category = Categories.ALL;
     private boolean tickRegistered;
+    private TextView gameBtn;
+    private final TextView[] prayerNames = new TextView[6];
+    private final TextView[] prayerTimes = new TextView[6];
+    private final View[] prayerCells = new View[6];
+    private final Runnable reloadApps = this::loadApps;
+
+    private static final String[] PUBG_PACKAGES = {"com.tencent.ig", "com.pubg.imobile", "com.pubg.krmobile",
+            "com.vng.pubgmobile", "com.rekoo.pubgm", "com.tencent.tmgp.pubgmhd"};
 
     private final BroadcastReceiver tickReceiver = new BroadcastReceiver() {
         @Override
@@ -86,7 +99,8 @@ public class MainActivity extends Activity {
     private final BroadcastReceiver packageReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            loadApps();
+            main.removeCallbacks(reloadApps);
+            main.postDelayed(reloadApps, 500);
         }
     };
 
@@ -126,6 +140,13 @@ public class MainActivity extends Activity {
         findViewById(R.id.drawerHint).setOnClickListener(v -> openDrawer(false));
         findViewById(R.id.settings).setOnClickListener(v -> showSettings());
         findViewById(R.id.prayerCard).setOnClickListener(v -> chooseCity());
+        gameBtn = findViewById(R.id.gameBtn);
+        gameBtn.setOnClickListener(v -> startGameMode());
+        gameBtn.setOnLongClickListener(v -> {
+            pickGame(false);
+            return true;
+        });
+        findViewById(R.id.boostBtn).setOnClickListener(v -> boost());
         clock.setOnClickListener(v -> startSafe(new Intent(AlarmClock.ACTION_SHOW_ALARMS), null));
         date.setOnClickListener(v -> startSafe(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN,
                 Intent.CATEGORY_APP_CALENDAR), null));
@@ -191,6 +212,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        endGameMode();
         updateClock();
         updatePrayers();
         if (!tickRegistered) {
@@ -253,6 +275,7 @@ public class MainActivity extends Activity {
             Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
             List<ResolveInfo> list = pm.queryIntentActivities(i, 0);
             List<AppInfo> apps = new ArrayList<>(list.size());
+            int iconPx = dp(54);
             for (ResolveInfo ri : list) {
                 String pkg = ri.activityInfo.packageName;
                 if (pkg.equals(getPackageName())) continue;
@@ -260,7 +283,7 @@ public class MainActivity extends Activity {
                 apps.add(new AppInfo(label != null ? label.toString() : pkg,
                         new ComponentName(pkg, ri.activityInfo.name),
                         Categories.classify(ri.activityInfo.applicationInfo, pkg),
-                        ri.loadIcon(pm)));
+                        prerender(ri.loadIcon(pm), iconPx)));
             }
             Collator c = Collator.getInstance(Locale.ROOT);
             Collections.sort(apps, (a, b) -> c.compare(a.label, b.label));
@@ -270,6 +293,7 @@ public class MainActivity extends Activity {
                 renderFavorites();
                 buildChips();
                 applyFilter();
+                updateGameButton();
             });
         });
     }
@@ -336,9 +360,13 @@ public class MainActivity extends Activity {
     private void launch(AppInfo app, View from) {
         Intent i = Intent.makeMainActivity(app.component);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-        Bundle opts = null;
-        if (from != null) {
+        Bundle opts;
+        if (fastMode()) {
+            opts = ActivityOptions.makeCustomAnimation(this, 0, 0).toBundle();
+        } else if (from != null) {
             opts = ActivityOptions.makeScaleUpAnimation(from, 0, 0, from.getWidth(), from.getHeight()).toBundle();
+        } else {
+            opts = null;
         }
         startSafe(i, opts);
     }
@@ -482,7 +510,11 @@ public class MainActivity extends Activity {
     // ---------------- Ilovalar oynasi ----------------
 
     private void openDrawer(boolean keyboard) {
-        if (drawer.getVisibility() != View.VISIBLE) {
+        if (drawer.getVisibility() != View.VISIBLE && fastMode()) {
+            drawer.setAlpha(1f);
+            drawer.setTranslationY(0);
+            drawer.setVisibility(View.VISIBLE);
+        } else if (drawer.getVisibility() != View.VISIBLE) {
             drawer.setAlpha(0f);
             drawer.setTranslationY(dp(40));
             drawer.setVisibility(View.VISIBLE);
@@ -508,7 +540,7 @@ public class MainActivity extends Activity {
             applyFilter();
         }
         appGrid.setSelection(0);
-        if (animate) {
+        if (animate && !fastMode()) {
             drawer.animate().alpha(0f).translationY(dp(40)).setDuration(140)
                     .withEndAction(() -> drawer.setVisibility(View.GONE)).start();
         } else {
@@ -568,14 +600,20 @@ public class MainActivity extends Activity {
         qibla.setText("🧭 Qibla " + PrayerTimes.qibla(c.lat, c.lon) + "°");
         nextPrayer.setText(nextName + "  " + nextTime + "  ·  " + leftText + " qoldi");
 
-        prayerRow.removeAllViews();
+        if (prayerRow.getChildCount() == 0) buildPrayerRow();
         for (int i = 0; i < t.length; i++) {
+            prayerTimes[i].setText(PrayerTimes.format(t[i]));
+            prayerCells[i].setSelected(i == next);
+        }
+    }
+
+    private void buildPrayerRow() {
+        for (int i = 0; i < 6; i++) {
             LinearLayout cell = new LinearLayout(this);
             cell.setOrientation(LinearLayout.VERTICAL);
             cell.setGravity(Gravity.CENTER_HORIZONTAL);
             cell.setBackgroundResource(R.drawable.prayer_cell_bg);
             cell.setPadding(0, dp(6), 0, dp(6));
-            cell.setSelected(i == next);
 
             TextView name = new TextView(this);
             name.setText(PrayerTimes.NAMES[i]);
@@ -583,13 +621,15 @@ public class MainActivity extends Activity {
             name.setTextColor(getColor(R.color.text_dim));
             name.setMaxLines(1);
             TextView time = new TextView(this);
-            time.setText(PrayerTimes.format(t[i]));
             time.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
             time.setTextColor(getColor(R.color.text));
             time.setTypeface(time.getTypeface(), android.graphics.Typeface.BOLD);
             cell.addView(name);
             cell.addView(time);
             prayerRow.addView(cell, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            prayerNames[i] = name;
+            prayerTimes[i] = time;
+            prayerCells[i] = cell;
         }
     }
 
@@ -598,6 +638,9 @@ public class MainActivity extends Activity {
     private void showSettings() {
         String[] items = {
                 "🕌  Namoz vaqti: shaharni tanlash",
+                "🎮  O'yin rejimi uchun o'yinni tanlash",
+                "⚡  Tez ochish (animatsiyasiz): " + (fastMode() ? "YOQILGAN" : "o'chirilgan"),
+                "🚀  Telefonni tezlashtirish maslahatlari",
                 "🖼  Fon rasmini o'zgartirish",
                 "🏠  Asosiy launcher qilib tanlash",
                 "⚙  Telefon sozlamalari",
@@ -609,10 +652,16 @@ public class MainActivity extends Activity {
                 .setItems(items, (d, which) -> {
                     switch (which) {
                         case 0: chooseCity(); break;
-                        case 1: startSafe(Intent.createChooser(new Intent(Intent.ACTION_SET_WALLPAPER), "Fon rasmi"), null); break;
-                        case 2: startSafe(new Intent(Settings.ACTION_HOME_SETTINGS), null); break;
-                        case 3: startSafe(new Intent(Settings.ACTION_SETTINGS), null); break;
-                        case 4: loadApps(); Toast.makeText(this, "Yangilandi", Toast.LENGTH_SHORT).show(); break;
+                        case 1: pickGame(false); break;
+                        case 2:
+                            prefs.edit().putBoolean("fast", !fastMode()).apply();
+                            Toast.makeText(this, fastMode() ? "Tez ochish yoqildi" : "Animatsiyalar yoqildi", Toast.LENGTH_SHORT).show();
+                            break;
+                        case 3: showSpeedTips(); break;
+                        case 4: startSafe(Intent.createChooser(new Intent(Intent.ACTION_SET_WALLPAPER), "Fon rasmi"), null); break;
+                        case 5: startSafe(new Intent(Settings.ACTION_HOME_SETTINGS), null); break;
+                        case 6: startSafe(new Intent(Settings.ACTION_SETTINGS), null); break;
+                        case 7: loadApps(); Toast.makeText(this, "Yangilandi", Toast.LENGTH_SHORT).show(); break;
                         default: showAbout(); break;
                     }
                 })
@@ -621,12 +670,13 @@ public class MainActivity extends Activity {
 
     private void showAbout() {
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Lite Launcher 1.0")
+                .setTitle("Lite Launcher " + versionName())
                 .setMessage("Yengil va tez bosh ekran.\n\n"
                         + "• Yuqoriga suring: barcha ilovalar\n"
                         + "• Pastga suring: bildirishnomalar\n"
                         + "• Ilovani bosib turing: bosh ekranga qo'shish, o'chirish\n"
-                        + "• Bo'sh joyni bosib turing: sozlamalar\n\n"
+                        + "• Bo'sh joyni bosib turing: sozlamalar\n"
+                        + "• 🎮 tugmasini bosib turing: o'yinni almashtirish\n\n"
                         + "Namoz vaqtlari internetsiz hisoblanadi: Bomdod va Xufton 15°, Asr Hanafiy. "
                         + "Rasmiy taqvimdan 1–3 daqiqa farq qilishi mumkin.")
                 .setPositiveButton("Yaxshi", null)
@@ -662,7 +712,200 @@ public class MainActivity extends Activity {
         return ri != null && ri.activityInfo != null && getPackageName().equals(ri.activityInfo.packageName);
     }
 
+    // ---------------- O'yin rejimi va tozalash ----------------
+
+    private AppInfo findApp(String pkg) {
+        if (pkg == null) return null;
+        for (AppInfo a : allApps) if (a.component.getPackageName().equals(pkg)) return a;
+        return null;
+    }
+
+    private AppInfo currentGame() {
+        AppInfo g = findApp(prefs.getString("game", null));
+        if (g != null) return g;
+        for (String p : PUBG_PACKAGES) {
+            g = findApp(p);
+            if (g != null) return g;
+        }
+        for (AppInfo a : allApps) if (Categories.GAMES.equals(a.category)) return a;
+        return null;
+    }
+
+    private void updateGameButton() {
+        AppInfo g = currentGame();
+        gameBtn.setText(g == null ? "🎮  O'yin rejimi" : "🎮  " + g.label);
+    }
+
+    private void pickGame(boolean startAfter) {
+        List<AppInfo> games = new ArrayList<>();
+        for (AppInfo a : allApps) if (Categories.GAMES.equals(a.category)) games.add(a);
+        for (AppInfo a : allApps) if (!games.contains(a)) games.add(a);
+        if (games.isEmpty()) return;
+        String[] labels = new String[games.size()];
+        for (int i = 0; i < labels.length; i++) {
+            AppInfo a = games.get(i);
+            labels[i] = (Categories.GAMES.equals(a.category) ? "🎮  " : "      ") + a.label;
+        }
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Qaysi o'yin?")
+                .setItems(labels, (d, which) -> {
+                    prefs.edit().putString("game", games.get(which).component.getPackageName()).apply();
+                    updateGameButton();
+                    if (startAfter) startGameMode();
+                })
+                .show();
+    }
+
+    private void startGameMode() {
+        AppInfo game = currentGame();
+        if (game == null) {
+            pickGame(true);
+            return;
+        }
+        gameBtn.setText("⏳  Tayyorlanmoqda…");
+        worker.execute(() -> {
+            Booster.Report r = Booster.run(this, game.component.getPackageName());
+            main.post(() -> {
+                updateGameButton();
+                showGameDialog(game, r);
+            });
+        });
+    }
+
+    private void showGameDialog(AppInfo game, Booster.Report r) {
+        boolean dnd = dndAllowed();
+        StringBuilder m = new StringBuilder();
+        m.append("✅  Fon ilovalari yopildi");
+        if (r.freedMem >= 10L * 1024 * 1024) m.append(": ").append(Booster.size(r.freedMem)).append(" bo'shadi");
+        m.append("\n      Bo'sh RAM: ").append(Booster.size(r.availMem)).append(" / ").append(Booster.size(r.totalMem));
+        m.append(r.powerSave ? "\n⚠️  Quvvat tejash YOQILGAN: o'yin sekinlashadi, o'chiring"
+                : "\n✅  Quvvat tejash o'chiq");
+        m.append(r.charging ? "\n⚠️  Zaryadlanmoqda: telefon qiziydi va qotishi mumkin"
+                : "\n✅  Zaryadga ulanmagan");
+        if (r.tempC > 0) {
+            m.append(r.tempC >= 40 ? "\n⚠️  Harorat " : "\n✅  Harorat ").append(Math.round(r.tempC)).append("°C");
+            if (r.tempC >= 40) m.append(": biroz soviting, qizigan telefon sekinlashadi");
+        }
+        if (r.freeStorage >= 0) {
+            boolean low = r.freeStorage < 5L * 1024 * 1024 * 1024;
+            m.append(low ? "\n⚠️  Xotirada " : "\n✅  Xotirada ").append(Booster.size(r.freeStorage)).append(" bo'sh");
+            if (low) m.append(": kamida 5 GB bo'lsin");
+        }
+        m.append(dnd ? "\n✅  Qo'ng'iroq va xabarlar o'yin paytida bloklanadi"
+                : "\n⚠️  Xabarlarni bloklash uchun ruxsat kerak");
+        m.append("\n\nMaslahat: PUBG'da Grafika = Smooth, Kadr tezligi = High.");
+
+        AlertDialog.Builder b = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("🎮  " + game.label)
+                .setMessage(m.toString())
+                .setPositiveButton("▶  O'ynash", (d, w) -> {
+                    enableGameDnd();
+                    launch(game, null);
+                })
+                .setNegativeButton("Bekor", null);
+        if (!dnd) {
+            b.setNeutralButton("Ruxsat berish", (d, w) ->
+                    startSafe(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS), null));
+        } else if (r.powerSave) {
+            b.setNeutralButton("Quvvat tejash", (d, w) ->
+                    startSafe(new Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS), null));
+        }
+        b.show();
+    }
+
+    private boolean dndAllowed() {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        return nm != null && nm.isNotificationPolicyAccessGranted();
+    }
+
+    private void enableGameDnd() {
+        if (!dndAllowed()) return;
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        try {
+            prefs.edit().putInt("dndPrev", nm.getCurrentInterruptionFilter()).putBoolean("gameActive", true).apply();
+            nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS);
+        } catch (Exception ignored) {
+            prefs.edit().putBoolean("gameActive", false).apply();
+        }
+    }
+
+    private void endGameMode() {
+        if (!prefs.getBoolean("gameActive", false)) return;
+        prefs.edit().putBoolean("gameActive", false).apply();
+        if (!dndAllowed()) return;
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        try {
+            int prev = prefs.getInt("dndPrev", NotificationManager.INTERRUPTION_FILTER_ALL);
+            if (prev == NotificationManager.INTERRUPTION_FILTER_UNKNOWN) prev = NotificationManager.INTERRUPTION_FILTER_ALL;
+            nm.setInterruptionFilter(prev);
+            Toast.makeText(this, "🎮 O'yin rejimi tugadi, xabarlar qayta yoqildi", Toast.LENGTH_SHORT).show();
+        } catch (Exception ignored) {
+            // Ruxsat olib qo'yilgan bo'lishi mumkin.
+        }
+    }
+
+    private void boost() {
+        Toast.makeText(this, "⚡ Tozalanmoqda…", Toast.LENGTH_SHORT).show();
+        worker.execute(() -> {
+            Booster.Report r = Booster.run(this, null);
+            main.post(() -> {
+                String text = r.freedMem >= 10L * 1024 * 1024
+                        ? "⚡ " + Booster.size(r.freedMem) + " bo'shadi. Bo'sh RAM: " + Booster.size(r.availMem)
+                        : "⚡ Toza. Bo'sh RAM: " + Booster.size(r.availMem) + " / " + Booster.size(r.totalMem);
+                Toast.makeText(this, text, Toast.LENGTH_LONG).show();
+            });
+        });
+    }
+
+    private void showSpeedTips() {
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("🚀 Tezlashtirish")
+                .setMessage("1. Animatsiyalarni qisqartiring (eng sezilarli farq):\n"
+                        + "Sozlamalar → Telefon haqida → Dastur ma'lumoti → \"Qurilma raqami\"ni 7 marta bosing. "
+                        + "Keyin Dasturchi sozlamalarida 3 ta \"animatsiya miqyosi\"ni 0.5x qiling.\n\n"
+                        + "2. Quvvat tejash rejimini o'chiring.\n\n"
+                        + "3. Xotirada kamida 5 GB bo'sh joy qoldiring.\n\n"
+                        + "4. Ishlatmaydigan ilovalarni o'chiring.\n\n"
+                        + "5. Haftada bir marta telefonni qayta yoqing.")
+                .setPositiveButton("Dasturchi sozlamalari", (d, w) -> {
+                    Intent dev = new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS);
+                    if (Settings.Global.getInt(getContentResolver(), Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 0) {
+                        dev = new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS);
+                        Toast.makeText(this, "\"Qurilma raqami\"ni 7 marta bosing", Toast.LENGTH_LONG).show();
+                    }
+                    startSafe(dev, null);
+                })
+                .setNegativeButton("Yopish", null)
+                .show();
+    }
+
     // ---------------- Yordamchilar ----------------
+
+    private boolean fastMode() {
+        return prefs.getBoolean("fast", true);
+    }
+
+    private String versionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** Ikonkani bir marta tayyor rasmga aylantiramiz: ro'yxat silliq aylanadi. */
+    private Drawable prerender(Drawable d, int px) {
+        if (d == null) return null;
+        try {
+            Bitmap b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(b);
+            d.setBounds(0, 0, px, px);
+            d.draw(c);
+            return new BitmapDrawable(getResources(), b);
+        } catch (Exception e) {
+            return d;
+        }
+    }
 
     @SuppressWarnings({"WrongConstant", "JavaReflectionMemberAccess"})
     private void expandNotifications() {
