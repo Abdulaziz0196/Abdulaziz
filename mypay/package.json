@@ -6,6 +6,6 @@
   "engines": { "node": ">=22.5" },
   "scripts": {
     "start": "node --no-warnings src/server.js",
-    "test": "node --no-warnings --test test/bnpl.test.js test/api.test.js"
+    "test": "node --no-warnings --test test/bnpl.test.js test/api.test.js test/click.test.js"
   }
 }

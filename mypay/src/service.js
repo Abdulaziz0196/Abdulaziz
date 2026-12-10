@@ -4,6 +4,7 @@ const cfg = require('./config');
 const { tx } = require('./db');
 const bnpl = require('./bnpl');
 const { smsProvider, gateway } = require('./providers');
+const makeClick = require('./click');
 
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 const bad = m => new HttpError(400, m);
@@ -45,12 +46,14 @@ module.exports = function make(db, now = () => Date.now()) {
   // ---- auth ----
   function startAuth(phoneRaw) {
     const phone = phoneOf(phoneRaw), t = now();
+    const closed = cfg.gateway !== 'mock' && cfg.smsProvider === 'console';   // real money but no SMS provider yet
+    if (closed && !cfg.testPhones.includes(phone)) throw bad("Hozircha yopiq test: faqat ruxsat berilgan raqamlar kira oladi");
     const prev = q('SELECT sent_at FROM otps WHERE phone=?', phone);
     if (prev && t - prev.sent_at < cfg.otpResendMs) throw new HttpError(429, "Kodni qayta yuborish uchun biroz kuting");
     const code = String(crypto.randomInt(100000, 1000000));
     run('INSERT OR REPLACE INTO otps(phone,code_hash,expires_at,attempts,sent_at) VALUES(?,?,?,0,?)', phone, sha(phone + code), t + cfg.otpTtlMs, t);
     smsProvider().send(phone, `MyPay tasdiqlash kodi: ${code}. Uni hech kimga bermang.`);
-    return { phone, devCode: cfg.production ? undefined : code };
+    return { phone, devCode: cfg.production ? undefined : code };   // closed test: only TEST_PHONES reach this line
   }
   function verifyAuth(phoneRaw, code) {
     const phone = phoneOf(phoneRaw), t = now();
@@ -176,7 +179,8 @@ module.exports = function make(db, now = () => Date.now()) {
     });
   }
 
-  return { startAuth, verifyAuth, userByToken, logout, setName, me, history, linkCard, confirmCard, removeCard,
+  const click = makeClick(db, entry, now);
+  return { click, startAuth, verifyAuth, userByToken, logout, setName, me, history, linkCard, confirmCard, removeCard,
            topup, transfer, pay, repay, balance };
 };
 module.exports.HttpError = HttpError;
