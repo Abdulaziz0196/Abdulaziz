@@ -14,3 +14,16 @@ services:
     envVars:
       - key: DEMO_MODE
         value: "1"
+      # Click (set these in the Render dashboard, never in git). Leave GATEWAY as mock until Click is ready.
+      - key: GATEWAY
+        value: mock
+      - key: CLICK_SERVICE_ID
+        sync: false
+      - key: CLICK_MERCHANT_ID
+        sync: false
+      - key: CLICK_SECRET_KEY
+        sync: false
+      - key: BASE_URL
+        sync: false
+      - key: TEST_PHONES
+        sync: false

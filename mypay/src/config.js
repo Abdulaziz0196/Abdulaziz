@@ -16,5 +16,9 @@ module.exports = {
   otpTtlMs: 5 * 60 * 1000, otpMaxAttempts: 5, otpResendMs: 60 * 1000,
   sessionTtlMs: 30 * 24 * 3600 * 1000,
   smsProvider: env.SMS_PROVIDER || 'console',      // console | (your provider adapter)
-  gateway: env.GATEWAY || 'mock',                  // mock | payme (not implemented yet)
+  gateway: env.GATEWAY || 'mock',                  // mock | click
+  // Click SHOP API (Prepare/Complete). Secrets come from environment variables only.
+  click: { serviceId: env.CLICK_SERVICE_ID || '', merchantId: env.CLICK_MERCHANT_ID || '', secretKey: env.CLICK_SECRET_KEY || '' },
+  baseUrl: (env.BASE_URL || '').replace(/\/$/, ''),  // public address of this site, used as Click return_url
+  testPhones: (env.TEST_PHONES || '').split(',').map(x => x.trim().replace(/^\+?998/, '')).filter(Boolean),
 };

@@ -29,6 +29,14 @@ npm test         # 9 tests: interest maths + full API flow
 
 Do not put real users' money through this before the rows above are done.
 
+## Click top-ups (SHOP API)
+Set `GATEWAY=click`, `CLICK_SERVICE_ID`, `CLICK_MERCHANT_ID`, `CLICK_SECRET_KEY`, `BASE_URL` (the public https address of this site).
+In merchant.click.uz create a **new** service (kassa) for MyPay and set
+`Prepare URL = BASE_URL/click/prepare`, `Complete URL = BASE_URL/click/complete`.
+Never reuse a kassa that another site or bot already uses: Click would send its payments here.
+The customer pays on my.click.uz, Click calls Prepare and Complete, the wallet is credited once after Complete.
+Until a real SMS provider is set, only numbers in `TEST_PHONES` (comma separated) can sign in when the gateway is `click`.
+
 ## Config (env vars)
 `PORT`, `DB_FILE`, `GRACE_DAYS` (10), `DAILY_RATE_BP` (30 = 0.30%/day), `MAX_INTEREST_PCT` (100),
 `DEFAULT_CREDIT_LIMIT` (1 000 000), `SMS_PROVIDER`, `GATEWAY`, `NODE_ENV`.

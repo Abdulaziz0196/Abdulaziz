@@ -30,6 +30,11 @@ function open(file) {
     interest_owed INTEGER NOT NULL, interest_total INTEGER NOT NULL,
     created_at INTEGER NOT NULL, due_at INTEGER NOT NULL, accrued_until INTEGER NOT NULL,
     status TEXT NOT NULL);
+  -- Click top-ups. merchant_trans_id in Click's requests is topups.id.
+  CREATE TABLE IF NOT EXISTS topups(
+    id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), amount INTEGER NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('created','prepared','paid','cancelled')),
+    click_trans_id TEXT, created_at INTEGER NOT NULL, paid_at INTEGER);
   -- Outgoing payments to operators and utilities. They stay 'queued' until a provider adapter settles them.
   CREATE TABLE IF NOT EXISTS payouts(
     id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),

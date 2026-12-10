@@ -42,7 +42,8 @@ function gateway() {
     if (cfg.production) throw new Error('Mock gateway cannot run in production');
     return mock;
   }
-  throw new Error(`Gateway "${cfg.gateway}" is not implemented. See README, "Real payments".`);
+  if (cfg.gateway === 'click') throw new Error("Karta ulash o'chirilgan: hisobni Click orqali to'ldiring");
+  throw new Error(`Gateway "${cfg.gateway}" is not implemented.`);
 }
 
 module.exports = { smsProvider, gateway, luhnOk };
