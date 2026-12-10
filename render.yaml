@@ -1,0 +1,16 @@
+# Render Blueprint: one click test site. Needs a paid instance for the persistent disk.
+services:
+  - type: web
+    name: mypay
+    runtime: docker
+    dockerContext: ./mypay
+    dockerfilePath: ./mypay/Dockerfile
+    plan: starter
+    healthCheckPath: /api/config
+    disk:
+      name: mypay-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: DEMO_MODE
+        value: "1"

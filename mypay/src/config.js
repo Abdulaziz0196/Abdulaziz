@@ -2,7 +2,8 @@
 // All money is stored as integer so'm. Change values here or with env vars.
 const env = process.env;
 module.exports = {
-  production: env.NODE_ENV === 'production',
+  demo: env.DEMO_MODE === '1',                       // public test site: mock gateway + codes shown on screen, fake money only
+  production: env.NODE_ENV === 'production' && env.DEMO_MODE !== '1',
   port: Number(env.PORT || 3000),
   dbFile: env.DB_FILE || 'mypay.db',
   // Pay later (nasiya)
