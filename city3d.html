@@ -42,6 +42,7 @@ button.sec{background:#3a3a3f}button:disabled{opacity:.5}
   <label>Radius: <span id="rv">400</span> m</label>
   <input id="r" type="range" min="100" max="900" step="50" value="400">
   <div id="map"></div>
+  <label style="text-transform:none;font-size:13px;color:#ccc"><input type="checkbox" id="sat" checked> Sun'iy yo'ldosh surati (yerga)</label>
   <div id="info"></div>
   <button id="go">Import 3D</button>
  </div>
@@ -77,13 +78,13 @@ function note(t){const m=$('msg');m.textContent=t;m.style.display='block';clearT
 
 // ---- 3D
 const host=$('three');
-const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;
 host.appendChild(renderer.domElement);
-const scene=new THREE.Scene();scene.background=new THREE.Color(0x1b1d22);scene.fog=new THREE.Fog(0x1b1d22,600,2200);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9db4c8);scene.fog=new THREE.Fog(0x9db4c8,900,3200);
 const cam=new THREE.PerspectiveCamera(50,1,1,5000);cam.position.set(380,330,380);
 const ctl=new THREE.OrbitControls(cam,renderer.domElement);ctl.enableDamping=true;ctl.maxPolarAngle=Math.PI/2.05;
 scene.add(new THREE.HemisphereLight(0xcfe0ff,0x303038,.9));
-const sun=new THREE.DirectionalLight(0xfff0d8,1.1);sun.position.set(300,500,150);scene.add(sun);
+const sun=new THREE.DirectionalLight(0xfff0d8,1.1);sun.position.set(300,500,150);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-900,right:900,top:900,bottom:-900,far:2000});scene.add(sun);
 let group=new THREE.Group();scene.add(group);
 function resize(){const w=host.clientWidth,h=host.clientHeight;renderer.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix()}
 addEventListener('resize',resize);resize();
@@ -93,17 +94,35 @@ let spin=true;ctl.addEventListener('start',()=>spin=false);
 function seeded(s){return()=>(s=(s*16807)%2147483647)/2147483647}
 function toLocal(lat,lon,c){return[(lon-c[1])*111320*Math.cos(c[0]*Math.PI/180),(lat-c[0])*110540]}
 function clearGroup(){scene.remove(group);group.traverse(o=>{o.geometry&&o.geometry.dispose()});group=new THREE.Group();scene.add(group)}
-const palette=[0x8d98a8,0xa9b1bd,0x7c8794,0xb9a99a,0x6f7b8c,0xc4c8cf];
+const palette=[0xd8d4cc,0xc9ccd2,0xb7beca,0xe3ddd0,0xa9b4c4,0xd0c4b4];
+const wallMats=palette.map(c=>new THREE.MeshLambertMaterial({color:c})),roofMat=new THREE.MeshLambertMaterial({color:0x6b717c});
+function addSatellite(c,R,ground){
+ const z=R>500?16:17,n=2**z,m=R*1.05;
+ const tx=lon=>(lon+180)/360*n,ty=lat=>(1-Math.log(Math.tan(lat*Math.PI/180)+1/Math.cos(lat*Math.PI/180))/Math.PI)/2*n;
+ const dLat=m/110540,dLon=m/(111320*Math.cos(c[0]*Math.PI/180));
+ const x0=Math.floor(tx(c[1]-dLon)),x1=Math.floor(tx(c[1]+dLon)),y0=Math.floor(ty(c[0]+dLat)),y1=Math.floor(ty(c[0]-dLat));
+ const cv=document.createElement('canvas');cv.width=(x1-x0+1)*256;cv.height=(y1-y0+1)*256;const cx=cv.getContext('2d');
+ const tile2lon=x=>x/n*360-180,tile2lat=y=>Math.atan(Math.sinh(Math.PI*(1-2*y/n)))*180/Math.PI;
+ const A=toLocal(tile2lat(y1+1),tile2lon(x0),c),Bm=toLocal(tile2lat(y0),tile2lon(x1+1),c);
+ let ok=0,left=(x1-x0+1)*(y1-y0+1);
+ const done=()=>{if(--left)return;if(!ok)return;const tex=new THREE.CanvasTexture(cv);tex.anisotropy=8;
+  const pl=new THREE.Mesh(new THREE.PlaneGeometry(Bm[0]-A[0],Bm[1]-A[1]).rotateX(-Math.PI/2),new THREE.MeshLambertMaterial({map:tex}));
+  pl.position.set((A[0]+Bm[0])/2,0,-(A[1]+Bm[1])/2);pl.receiveShadow=true;group.add(pl);group.remove(ground)};
+ for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){const im=new Image();im.crossOrigin='anonymous';
+  im.onload=()=>{cx.drawImage(im,(x-x0)*256,(y-y0)*256);ok++;done()};im.onerror=done;
+  im.src=`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`}
+}
 
 function buildScene(buildings,roads,R){
  clearGroup();
- const g=new THREE.Mesh(new THREE.CircleGeometry(R*1.05,64).rotateX(-Math.PI/2),new THREE.MeshLambertMaterial({color:0x2a2d33}));g.position.y=-.1;group.add(g);
+ const g=new THREE.Mesh(new THREE.CircleGeometry(R*1.05,64).rotateX(-Math.PI/2),new THREE.MeshLambertMaterial({color:0x3a3d44}));g.position.y=-.1;g.receiveShadow=true;group.add(g);
+ if($('sat').checked)addSatellite(center,R,g);
  const rnd=seeded(7);
  for(const b of buildings){
   const pts=b.pts;if(pts.length<3)continue;
   const sh=new THREE.Shape(pts.map(p=>new THREE.Vector2(p[0],p[1])));
   const geo=new THREE.ExtrudeGeometry(sh,{depth:b.h,bevelEnabled:false}).rotateX(-Math.PI/2);
-  const m=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({color:palette[Math.floor(rnd()*palette.length)]}));group.add(m);
+  const m=new THREE.Mesh(geo,[roofMat,wallMats[Math.floor(rnd()*wallMats.length)]]);m.castShadow=m.receiveShadow=true;group.add(m);
  }
  const mat=new THREE.LineBasicMaterial({color:0x5a6070});
  for(const r of roads){const v=r.map(p=>new THREE.Vector3(p[0],.3,-p[1]));group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(v),mat))}
