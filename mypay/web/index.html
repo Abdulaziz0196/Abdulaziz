@@ -86,6 +86,18 @@ h1,h2,h3{font-weight:800;letter-spacing:-.02em;text-wrap:balance}
 .svc{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:14px 4px;display:flex;flex-direction:column;align-items:center;gap:8px;font-weight:700;font-size:12px}
 .card-link{margin:0 16px 8px;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:14px;display:flex;align-items:center;gap:12px;width:calc(100% - 32px);text-align:left}
 .card-link>div{flex:1}.card-link b{display:block}
+/* bank cards */
+.cards{display:flex;gap:12px;overflow-x:auto;padding:2px 16px 8px;scroll-snap-type:x mandatory;scroll-padding-left:16px;scrollbar-width:none}.cards::-webkit-scrollbar{display:none}
+.pcard{flex:0 0 268px;scroll-snap-align:start;min-height:160px;border-radius:24px;padding:18px;color:#fff;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(135deg,#2a2d45,#4d5378)}
+.pcard:after{content:"";position:absolute;width:190px;height:190px;border-radius:50%;right:-60px;top:-70px;background:#ffffff1f}
+.pcard.uzcard{background:linear-gradient(135deg,#17236b,#3d63e0)}.pcard.humo{background:linear-gradient(135deg,#075c45,#2fb68a)}
+.pcard .t1{display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:15px;position:relative;z-index:1}
+.chip2{width:36px;height:27px;border-radius:7px;background:linear-gradient(135deg,#f6d77b,#c9a23a);position:relative;z-index:1}
+.pcard .cn{font-weight:700;font-size:17px;letter-spacing:.05em;position:relative;z-index:1;white-space:nowrap}
+.pcard .t3{display:flex;justify-content:space-between;font-size:12px;font-weight:600;opacity:.92;position:relative;z-index:1}
+.addcard{flex:0 0 140px;min-height:160px;border:2px dashed #C9CDE0;border-radius:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--ink2);font-weight:700;font-size:13px;scroll-snap-align:start}
+.preview{margin-bottom:16px}.preview .pcard{flex:none;width:100%}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 /* tab bar */
 nav{position:fixed;bottom:0;width:100%;max-width:440px;background:#ffffffee;backdrop-filter:blur(14px);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding:8px 8px max(10px,env(safe-area-inset-bottom));z-index:10}
 nav button{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:700;color:var(--ink2);padding:6px 0}
@@ -160,6 +172,12 @@ const hm=t=>{const d=new Date(t);return z(d.getHours())+':'+z(d.getMinutes())};
 const hist=list=>list.filter(x=>!(x.kind==='repay'&&x.account==='credit')).map(x=>{const k=KIND[x.kind]||['info','t-ink'];
   return `<div class="row"><div class="ic ${k[1]}">${ic(k[0])}</div><div><b>${esc(x.memo)}</b><span class="muted">${hm(x.created_at)}${x.account==='credit'?' · nasiya':''}</span></div><span class="a ${x.amount>0?'p':''}">${x.amount>0?'+':'−'}${num(Math.abs(x.amount))}</span></div>`}).join('')||`<div class="empty">Hali amallar yo'q</div>`;
 
+const brandOf=n=>/^8600/.test(n)?'uzcard':/^9860/.test(n)?'humo':'none';
+const BN={uzcard:'Uzcard',humo:'Humo',none:'Karta'};
+function pcard(o){return `<div class="pcard ${o.brand||'none'}"><div class="t1"><span>${BN[o.brand||'none']}</span><span class="chip2"></span></div><div class="cn">${o.num}</div><div class="t3"><span>${esc(o.name||'MyPay')}</span><span>${o.exp||'MM/YY'}</span></div></div>`}
+function cardsRow(){if(CFG.click)return '';
+  const list=M.cards.filter(c=>c.status==='active').map(c=>pcard({brand:String(c.brand).toLowerCase(),num:'•••• •••• •••• '+esc(c.last4),name:M.name?M.name.toUpperCase():'MYPAY',exp:'••/••'})).join('');
+  return `<div class="sec"><h3>Kartalarim</h3><button data-s="cards">Boshqarish</button></div><div class="cards">${list}<button class="addcard" data-s="cards"><span class="ic t-ink">${ic('plus')}</span>Karta qo'shish</button></div>`}
 function render(){
   const A=$('#app');
   if(!tok||!M){
@@ -193,6 +211,7 @@ function home(){
    <button class="act" data-s="later"><span class="ic t-brand">${ic('clock')}</span>Keyin to'la</button>
    <button class="act" data-t="hist"><span class="ic t-mint">${ic('hist')}</span>Tarix</button>
    <button class="act" data-t="me"><span class="ic t-sun">${ic('shield')}</span>Profil</button></div>
+  ${cardsRow()}
   <div class="later"><div class="ring"><svg width="76" height="76" viewBox="0 0 76 76"><circle cx="38" cy="38" r="30" fill="none" stroke="#E7E9F3" stroke-width="8"/><circle cx="38" cy="38" r="30" fill="none" stroke="#FF5A36" stroke-width="8" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-free)}"/></svg><b>${Math.round(free*100)}%</b></div>
    <div><h3>Keyin to'la</h3><p>${L.graceDays} kun ichida foizsiz, keyin kuniga ${L.dailyRatePct}%</p><div class="big">${sum(L.available)}</div></div></div>
   <div class="sec"><h3>Nasiyalar</h3></div>
@@ -235,7 +254,11 @@ function drawSheet(){
     :`<h2>Hamyonni to'ldirish</h2><div class="note">${ic('info')}<span>Avval karta ulang.</span></div><button class="btn" data-s="cards">Karta ulash</button>`}
   if(S.k==='cards')h=`<h2>Kartalarim</h2><div class="list" style="margin:0 0 14px">${M.cards.length?M.cards.map(c=>`<div class="row"><div class="ic t-lilac">${ic('card')}</div><div><b>${esc(c.brand)} •••• ${esc(c.last4)}</b><span class="muted">${c.status==='active'?'Faol':'Tasdiqlanmagan'}</span></div><button class="roundbtn" data-rm="${c.id}" aria-label="O'chirish">${ic('trash')}</button></div>`).join(''):`<div class="empty">Karta ulanmagan</div>`}</div>
     ${S.step==='code'?`<div class="note">${ic('info')}<span>Kartaga ulangan telefonga kod yuborildi.${S.hint?' Test kodi: '+S.hint:''}</span></div><label class="field"><span>Tasdiqlash kodi</span><div class="inp"><input id="cc" inputmode="numeric" maxlength="6"></div></label><p class="err" id="e"></p><button class="btn brand" id="do">Tasdiqlash</button>`
-    :`<label class="field"><span>Karta raqami (Uzcard yoki Humo)</span><div class="inp"><input id="cn" inputmode="numeric" maxlength="19" placeholder="8600 0000 0000 0000" autocomplete="off"></div></label><p class="err" id="e"></p><button class="btn brand" id="do">Karta ulash</button>`}`;
+    :`<div class="preview" id="pv">${pcard({num:'•••• •••• •••• ••••',name:M.name?M.name.toUpperCase():'MYPAY'})}</div>
+      <label class="field"><span>Karta raqami (Uzcard yoki Humo)</span><div class="inp"><input id="cn" inputmode="numeric" maxlength="19" placeholder="8600 0000 0000 0000" autocomplete="cc-number"></div></label>
+      <label class="field"><span>Amal qilish muddati</span><div class="inp"><input id="ex" inputmode="numeric" maxlength="5" placeholder="MM/YY" autocomplete="cc-exp"></div></label>
+      <div class="note">${ic('shield')}<span>Karta raqami MyPay'da saqlanmaydi. Faqat to'lov tizimi bergan token va oxirgi 4 raqam saqlanadi.</span></div>
+      <p class="err" id="e"></p><button class="btn brand" id="do">Karta ulash</button>`}`;
   if(S.k==='repay')h=`<h2>Nasiyani to'lash</h2><div class="note">${ic('info')}<span>Qarz: ${sum(S.o)}. Hamyon: ${sum(M.balance)}. To'lov avval foizga, keyin asosiy qarzga ketadi.</span></div>
     <label class="field"><span>Summa</span><div class="inp"><input id="am" inputmode="numeric" value="${num(Math.min(S.o,M.balance))||''}"><span class="muted">so'm</span></div></label><p class="err" id="e"></p><button class="btn brand" id="do">To'lash</button>`;
   const o=$('#veil');if(o)o.remove();
@@ -274,14 +297,20 @@ document.addEventListener('click',async ev=>{
     if(S.k==='repay')return act(()=>api('/repay',{loanId:S.id,amount:n('#am')}),"To'landi");
     if(S.k==='cards'){
       if(S.step==='code'){try{await api('/cards/confirm',{cardId:S.cid,code:$('#cc').value});await load();sheet={k:'cards'};drawSheet();toast('Karta ulandi')}catch(e){E(e.message)}return}
-      try{const r=await api('/cards',{number:$('#cn').value});await load();sheet={k:'cards',step:'code',cid:r.cardId,hint:'123456'};drawSheet()}catch(e){E(e.message)}}
+      const ex=$('#ex').value,mm=+ex.slice(0,2),yy=+ex.slice(3,5),nw=new Date();
+        if(!/^\d{2}\/\d{2}$/.test(ex)||mm<1||mm>12||2000+yy<nw.getFullYear()||(2000+yy===nw.getFullYear()&&mm<nw.getMonth()+1))return E("Amal qilish muddatini MM/YY ko'rinishida to'g'ri kiriting");
+      try{const r=await api('/cards',{number:$('#cn').value,expire:ex});await load();sheet={k:'cards',step:'code',cid:r.cardId,hint:'123456'};drawSheet()}catch(e){E(e.message)}}
   }
 });
 async function verify(){const code=[...document.querySelectorAll('.otp input')].map(i=>i.value).join('');
   try{const r=await api('/auth/verify',{phone,code});tok=r.token;try{localStorage.setItem('mypay_tok',tok)}catch(e){}step='phone';err='';tab='home';await load()}catch(e){err=e.message;render()}}
 document.addEventListener('input',ev=>{const i=ev.target;
   if(i.id==='am')i.value=i.value.replace(/\D/g,'').replace(/\B(?=(\d{3})+(?!\d))/g,' ');
-  if(i.id==='cn')i.value=i.value.replace(/\D/g,'').slice(0,16).replace(/(\d{4})(?=\d)/g,'$1 ');
+  if(i.id==='cn'||i.id==='ex'){
+    if(i.id==='cn')i.value=i.value.replace(/\D/g,'').slice(0,16).replace(/(\d{4})(?=\d)/g,'$1 ');
+    else{const d=i.value.replace(/\D/g,'').slice(0,4);i.value=d.length>2?d.slice(0,2)+'/'+d.slice(2):d}
+    const raw=($('#cn').value||'').replace(/\D/g,''),pad=(raw+'•'.repeat(16)).slice(0,16).replace(/(.{4})(?=.)/g,'$1 ');
+    $('#pv').innerHTML=pcard({brand:brandOf(raw),num:pad,name:M.name?M.name.toUpperCase():'MYPAY',exp:$('#ex').value});}
   if(i.id==='ph'||i.id==='tp')i.value=i.value.replace(/\D/g,'').slice(0,9).replace(/(\d{2})(\d{3})?(\d{2})?(\d{2})?/,(m,a,b,c,d)=>[a,b,c,d].filter(Boolean).join(' '));
   if(i.closest&&i.closest('.otp')){i.value=i.value.replace(/\D/g,'');const k=+i.dataset.i,ins=[...i.parentNode.children];
     if(i.value&&k<5)ins[k+1].focus();if(ins.every(x=>x.value))verify()}
