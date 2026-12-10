@@ -9,6 +9,8 @@ npm start        # http://localhost:3000
 npm test         # 9 tests: interest maths + full API flow
 ```
 
+> Ishga tushirish: [DEPLOY.md](DEPLOY.md) (o'zbekcha, 5 daqiqa)
+
 ## What is real here
 - Accounts: phone number + SMS code. Signing in with a new number creates the account (no separate registration).
 - Database (SQLite): users, sessions (hashed tokens), OTPs (hashed, 5 attempts, 5 min), ledger, loans, cards.
