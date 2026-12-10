@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<title>City 3D – xaritadan 3D shahar</title>
+<meta name="claude:search" content="Xaritada joy tanlab, OpenStreetMap ma'lumotlaridan binolar va yo'llarni 3D shahar sifatida ko'rsatadigan veb-demo. Radius tanlanadi, Import bosiladi, taymer necha soniyada yuklanganini ko'rsatadi. Blender uchun xarita-import add-onga o'xshaydi.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#1b1b1d;color:#e8e8ea;font:14px system-ui,sans-serif}
+#app{display:grid;grid-template-columns:340px 1fr;height:100%}
+#side{padding:14px;overflow:auto;background:#242427;border-right:1px solid #333}
+h1{font-size:16px;margin:0 0 2px}.sub{color:#999;font-size:12px;margin-bottom:12px}
+label{display:block;font-size:11px;color:#aaa;margin:10px 0 4px;text-transform:uppercase;letter-spacing:.04em}
+input[type=text],select{width:100%;padding:8px;border-radius:6px;border:1px solid #444;background:#1b1b1d;color:#eee}
+input[type=range]{width:100%}
+.row{display:flex;gap:6px}
+button{padding:9px 12px;border:0;border-radius:6px;background:#2f6fdc;color:#fff;font-weight:600;cursor:pointer}
+button.sec{background:#3a3a3f}button:disabled{opacity:.5}
+#go{width:100%;margin-top:14px;padding:12px}
+#map{height:300px;border-radius:8px;margin-top:10px}
+#info{margin-top:10px;font-size:12px;color:#aaa;line-height:1.6}
+#view{position:relative;min-width:0}
+#three{position:absolute;inset:0}
+#hud{position:absolute;left:18px;bottom:14px;font:600 44px ui-monospace,monospace;text-shadow:0 2px 8px #000;pointer-events:none}
+#hud small{font-size:15px;color:#ff9a4d;display:block;font-weight:500}
+#bar{position:absolute;left:0;top:0;height:3px;background:#2f6fdc;width:0;transition:width .15s}
+#msg{position:absolute;right:14px;top:12px;max-width:340px;background:#000a;padding:8px 12px;border-radius:6px;font-size:12px;display:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chips button{padding:5px 9px;font-size:12px;font-weight:500}
+@media(max-width:800px){#app{grid-template-columns:1fr;grid-template-rows:auto 60vh}#side{border-right:0}}
+</style>
+</head>
+<body>
+<div id="app">
+ <div id="side">
+  <h1>City 3D</h1><div class="sub">Xaritadan hudud tanlang, binolar 3D bo'lib chiqadi (OpenStreetMap).</div>
+  <label>Joy qidirish</label>
+  <div class="row"><input id="q" type="text" value="Minato Mirai, Yokohama"><button id="find" class="sec">Go</button></div>
+  <div class="chips" id="chips"></div>
+  <label>Radius: <span id="rv">400</span> m</label>
+  <input id="r" type="range" min="100" max="900" step="50" value="400">
+  <div id="map"></div>
+  <div id="info"></div>
+  <button id="go">Import 3D</button>
+ </div>
+ <div id="view">
+  <div id="three"></div><div id="bar"></div>
+  <div id="hud"><small id="hs">tayyor</small><span id="ht">0.0s</span></div>
+  <div id="msg"></div>
+ </div>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const PLACES={"Minato Mirai":[35.4545,139.6320],"Shibuya":[35.6595,139.7005],"Manhattan":[40.7580,-73.9855],"Toshkent":[41.3111,69.2797],"Parij":[48.8584,2.2945]};
+let center=[35.4545,139.6320];
+// ---- xarita
+const map=L.map('map').setView(center,15);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+const marker=L.marker(center,{draggable:true}).addTo(map);
+const circle=L.circle(center,{radius:400,color:'#2f6fdc'}).addTo(map);
+function setCenter(c,pan){center=c;marker.setLatLng(c);circle.setLatLng(c);if(pan)map.setView(c,15);upd()}
+function upd(){const R=+$('r').value;circle.setRadius(R);$('rv').textContent=R;
+ $('info').innerHTML=`Markaz: ${center[0].toFixed(5)}, ${center[1].toFixed(5)}<br>Maydon: ${(Math.PI*R*R/1e6).toFixed(2)} km²`}
+map.on('click',e=>setCenter([e.latlng.lat,e.latlng.lng]));
+marker.on('dragend',()=>{const p=marker.getLatLng();setCenter([p.lat,p.lng])});
+$('r').oninput=upd;
+for(const k in PLACES){const b=document.createElement('button');b.className='sec';b.textContent=k;b.onclick=()=>setCenter(PLACES[k],true);$('chips').appendChild(b)}
+$('find').onclick=async()=>{try{const j=await (await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+encodeURIComponent($('q').value))).json();
+ if(j[0])setCenter([+j[0].lat,+j[0].lon],true);else note('Joy topilmadi')}catch(e){note('Qidiruv ishlamadi (tarmoq)')}};
+upd();
+function note(t){const m=$('msg');m.textContent=t;m.style.display='block';clearTimeout(note.t);note.t=setTimeout(()=>m.style.display='none',6000)}
+
+// ---- 3D
+const host=$('three');
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+host.appendChild(renderer.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x1b1d22);scene.fog=new THREE.Fog(0x1b1d22,600,2200);
+const cam=new THREE.PerspectiveCamera(50,1,1,5000);cam.position.set(380,330,380);
+const ctl=new THREE.OrbitControls(cam,renderer.domElement);ctl.enableDamping=true;ctl.maxPolarAngle=Math.PI/2.05;
+scene.add(new THREE.HemisphereLight(0xcfe0ff,0x303038,.9));
+const sun=new THREE.DirectionalLight(0xfff0d8,1.1);sun.position.set(300,500,150);scene.add(sun);
+let group=new THREE.Group();scene.add(group);
+function resize(){const w=host.clientWidth,h=host.clientHeight;renderer.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+let spin=true;ctl.addEventListener('start',()=>spin=false);
+(function loop(){requestAnimationFrame(loop);if(spin){const a=.0016,x=cam.position.x,z=cam.position.z;cam.position.x=x*Math.cos(a)-z*Math.sin(a);cam.position.z=x*Math.sin(a)+z*Math.cos(a)}ctl.update();renderer.render(scene,cam)})();
+
+function seeded(s){return()=>(s=(s*16807)%2147483647)/2147483647}
+function toLocal(lat,lon,c){return[(lon-c[1])*111320*Math.cos(c[0]*Math.PI/180),(lat-c[0])*110540]}
+function clearGroup(){scene.remove(group);group.traverse(o=>{o.geometry&&o.geometry.dispose()});group=new THREE.Group();scene.add(group)}
+const palette=[0x8d98a8,0xa9b1bd,0x7c8794,0xb9a99a,0x6f7b8c,0xc4c8cf];
+
+function buildScene(buildings,roads,R){
+ clearGroup();
+ const g=new THREE.Mesh(new THREE.CircleGeometry(R*1.05,64).rotateX(-Math.PI/2),new THREE.MeshLambertMaterial({color:0x2a2d33}));g.position.y=-.1;group.add(g);
+ const rnd=seeded(7);
+ for(const b of buildings){
+  const pts=b.pts;if(pts.length<3)continue;
+  const sh=new THREE.Shape(pts.map(p=>new THREE.Vector2(p[0],p[1])));
+  const geo=new THREE.ExtrudeGeometry(sh,{depth:b.h,bevelEnabled:false}).rotateX(-Math.PI/2);
+  const m=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({color:palette[Math.floor(rnd()*palette.length)]}));group.add(m);
+ }
+ const mat=new THREE.LineBasicMaterial({color:0x5a6070});
+ for(const r of roads){const v=r.map(p=>new THREE.Vector3(p[0],.3,-p[1]));group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(v),mat))}
+ // z o'qi: shapeda y=shimol, rotateX(-90) -> z=-y, yo'llar ham shunga mos
+ cam.position.set(R*.9,R*.8,R*.9);ctl.target.set(0,0,0);spin=true;
+}
+
+function procedural(R){
+ const rnd=seeded(42),B=[],Rd=[],step=70;
+ for(let x=-R;x<R;x+=step)for(let y=-R;y<R;y+=step){
+  if(x*x+y*y>R*R)continue;
+  const w=40+rnd()*18,d=40+rnd()*18,cx=x+step/2,cy=y+step/2,dist=Math.hypot(cx,cy)/R;
+  B.push({pts:[[cx-w/2,cy-d/2],[cx+w/2,cy-d/2],[cx+w/2,cy+d/2],[cx-w/2,cy+d/2]],h:8+rnd()*rnd()*140*(1.2-dist)});
+ }
+ for(let x=-R;x<=R;x+=step)Rd.push([[x,-R],[x,R]]);for(let y=-R;y<=R;y+=step)Rd.push([[-R,y],[R,y]]);
+ return{B,Rd}
+}
+
+async function overpass(c,R){
+ const q=`[out:json][timeout:25];(way["building"](around:${R},${c[0]},${c[1]});way["highway"](around:${R},${c[0]},${c[1]}););out geom;`;
+ const urls=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+ let err;for(const u of urls){try{
+  const r=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+  if(!r.ok)throw new Error(r.status);return await r.json()}catch(e){err=e}}
+ throw err}
+
+let t0=0,timer=0;
+function startTimer(){t0=performance.now();clearInterval(timer);timer=setInterval(()=>$('ht').textContent=((performance.now()-t0)/1000).toFixed(1)+'s',50)}
+function stopTimer(){clearInterval(timer);const s=((performance.now()-t0)/1000).toFixed(1);$('ht').textContent=s+'s';return s}
+function prog(p,t){$('bar').style.width=p+'%';$('hs').textContent=t}
+
+$('go').onclick=async()=>{
+ const R=+$('r').value,c=center.slice();$('go').disabled=true;startTimer();prog(10,'OSM ma\'lumot so\'ralmoqda…');
+ let B=[],Rd=[],demo=false;
+ try{
+  const j=await overpass(c,R);prog(55,'Geometriya qurilmoqda…');
+  for(const e of j.elements){if(!e.geometry)continue;
+   const pts=e.geometry.map(p=>toLocal(p.lat,p.lon,c));
+   if(e.tags.building){let h=parseFloat(e.tags.height)||(parseFloat(e.tags['building:levels'])||0)*3.2;
+    if(!h)h=7+((e.id*9301+49297)%233280)/233280*20;
+    if(pts.length>3&&pts[0][0]===pts[pts.length-1][0])pts.pop();
+    B.push({pts,h})}
+   else Rd.push(pts)}
+  if(B.length>4000)B.length=4000;
+ }catch(e){demo=true;const p=procedural(R);B=p.B;Rd=p.Rd;note('OSM ma\'lumot olinmadi (tarmoq yopiq). Demo shahar ko\'rsatilmoqda.')}
+ prog(85,'Sahna yig\'ilmoqda…');await new Promise(r=>setTimeout(r,30));
+ buildScene(B,Rd,R);prog(100,'');
+ const s=stopTimer();$('hs').textContent=`${s} soniya · ${B.length} bino · ${Rd.length} yo'l${demo?' · demo':''}`;
+ $('go').disabled=false;setTimeout(()=>$('bar').style.width='0',600);
+};
+buildScene(procedural(400).B,procedural(400).Rd,400);$('hs').textContent='demo shahar — o\'z joyingizni tanlang';
+</script>
+</body>
+</html>
