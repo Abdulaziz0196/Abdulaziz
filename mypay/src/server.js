@@ -10,6 +10,7 @@ const { HttpError } = make;
 function createServer(db, svc = make(db)) {
   const page = path.join(__dirname, '..', 'web', 'index.html');
   const routes = {
+    'GET /api/config': { open: true, h: () => ({ demo: !cfg.production, gateway: cfg.gateway }) },
     'POST /api/auth/start': { open: true, h: (u, b) => svc.startAuth(b.phone) },
     'POST /api/auth/verify': { open: true, h: (u, b) => svc.verifyAuth(b.phone, b.code) },
     'POST /api/auth/logout': { h: (u, b, tok) => (svc.logout(tok), {}) },
@@ -57,6 +58,6 @@ function createServer(db, svc = make(db)) {
 
 if (require.main === module) {
   const db = open(cfg.dbFile);
-  createServer(db).listen(cfg.port, () => console.log(`MyPay: http://localhost:${cfg.port}  (${cfg.production ? 'production' : 'development, mock gateway'})`));
+  createServer(db).listen(cfg.port, () => console.log(`MyPay: http://localhost:${cfg.port}  (${cfg.production ? 'production' : 'test mode, mock gateway'})`));
 }
 module.exports = { createServer };

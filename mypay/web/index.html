@@ -14,6 +14,7 @@
 body{background:var(--bg);color:var(--ink);font:15px var(--body);display:flex;justify-content:center}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 button:focus-visible,input:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+#demo{position:fixed;top:0;left:0;right:0;background:var(--sun);text-align:center;font-weight:800;font-size:12px;padding:5px;z-index:20}
 #app{width:100%;max-width:430px;min-height:100%;padding:max(18px,env(safe-area-inset-top)) 16px 40px}
 h1,h2,h3,.num{font-family:var(--display);font-weight:700;text-wrap:balance}
 .muted{opacity:.62;font-size:13px}
@@ -65,7 +66,7 @@ h1,h2,h3,.num{font-family:var(--display);font-weight:700;text-wrap:balance}
 .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:14px 20px;border-radius:18px;font-weight:800;z-index:9;max-width:90%;text-align:center}
 </style>
 </head>
-<body><div id="app"></div>
+<body><div id="demo" hidden>TEST REJIMI: haqiqiy pul ishlatilmaydi</div><div id="app"></div>
 <script>
 const $=s=>document.querySelector(s), sum=n=>Math.round(n).toLocaleString('ru-RU')+" so'm";
 let tok=null; try{tok=localStorage.getItem('mypay_tok')}catch(e){}
@@ -184,6 +185,7 @@ document.addEventListener('input',ev=>{const i=ev.target;
   if(i.id==='cd'&&i.value.replace(/\D/g,'').length===6)$('#verify').click();
 });
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&sheet)closeSheet();if(ev.key==='Enter'){const b=$('#next')||$('#verify');if(b&&!sheet)b.click()}});
+fetch('/api/config').then(r=>r.json()).then(c=>{if(c.demo){$('#demo').hidden=false;document.body.style.paddingTop='26px'}}).catch(()=>{});
 if(tok)load().catch(()=>{render()});else render();
 </script>
 </body>
