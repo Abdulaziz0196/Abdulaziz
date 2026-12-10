@@ -6,7 +6,37 @@ const cfg = require('./config');
 // Add a real adapter (Eskiz, PlayMobile ...) with a send(phone, text) method.
 const sms = {
   console: { send(phone, text) { console.log(`[SMS -> +998${phone}] ${text}`); } },
+  eskiz: eskiz(),
 };
+
+// Eskiz (notify.eskiz.uz): login -> Bearer token (cached) -> send. Credentials only from env.
+function eskiz() {
+  const base = 'https://notify.eskiz.uz/api';
+  let token = null;
+  async function call(path, fields, auth) {
+    const body = new URLSearchParams(fields);
+    const headers = { 'content-type': 'application/x-www-form-urlencoded' };
+    if (auth) headers.authorization = 'Bearer ' + token;
+    const r = await fetch(base + path, { method: 'POST', headers, body, signal: AbortSignal.timeout(10000) });
+    return { status: r.status, json: await r.json().catch(() => ({})) };
+  }
+  async function login() {
+    const { email, password } = cfg.eskiz;
+    if (!email || !password) throw new Error('ESKIZ_EMAIL / ESKIZ_PASSWORD not set');
+    const r = await call('/auth/login', { email, password }, false);
+    token = r.json && r.json.data && r.json.data.token;
+    if (!token) throw new Error('Eskiz login failed (' + r.status + ')');
+  }
+  async function send(phone, text) {
+    try {
+      if (!token) await login();
+      let r = await call('/message/sms/send', { mobile_phone: '998' + phone, message: text, from: cfg.eskiz.from }, true);
+      if (r.status === 401) { await login(); r = await call('/message/sms/send', { mobile_phone: '998' + phone, message: text, from: cfg.eskiz.from }, true); }
+      if (r.status >= 300) console.error('Eskiz SMS rad etildi:', r.status, JSON.stringify(r.json).slice(0, 200));
+    } catch (e) { console.error('Eskiz SMS xato:', e.message); }
+  }
+  return { send };
+}
 function smsProvider() {
   const p = sms[cfg.smsProvider];
   if (!p) throw new Error(`SMS provider "${cfg.smsProvider}" is not configured`);

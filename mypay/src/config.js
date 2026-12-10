@@ -15,7 +15,8 @@ module.exports = {
   minTransfer: 1000, minPay: 500, maxTopup: 50000000,
   otpTtlMs: 5 * 60 * 1000, otpMaxAttempts: 5, otpResendMs: 60 * 1000,
   sessionTtlMs: 30 * 24 * 3600 * 1000,
-  smsProvider: env.SMS_PROVIDER || 'console',      // console | (your provider adapter)
+  eskiz: { email: env.ESKIZ_EMAIL || '', password: env.ESKIZ_PASSWORD || '', from: env.ESKIZ_FROM || '4546' },
+  smsProvider: env.SMS_PROVIDER || 'console',      // console | eskiz
   gateway: env.GATEWAY || 'mock',                  // mock | click
   // Click SHOP API (Prepare/Complete). Secrets come from environment variables only.
   click: { serviceId: env.CLICK_SERVICE_ID || '', merchantId: env.CLICK_MERCHANT_ID || '', secretKey: env.CLICK_SECRET_KEY || '' },
