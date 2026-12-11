@@ -18,6 +18,11 @@ function cfg(?string $k = null) {
     }
     return $k === null ? $c : ($c[$k] ?? null);
 }
+/** To'lov kartalari: admin paneldan saqlangan qiymat (settings.cards) config.php dan ustun */
+function pay_cfg(string $k): string {
+    $o = json_decode((string)core()->get('cards', '{}'), true);
+    return (string)(is_array($o) && isset($o[$k]) && $o[$k] !== '' ? $o[$k] : cfg($k));
+}
 function core(): Core {
     if (isset($GLOBALS['CORE'])) return $GLOBALS['CORE']; // testlar uchun
     static $core = null;
@@ -36,8 +41,24 @@ function public_url(): string {
     if ($u === '' || strpos($u, 'sizningdomen') !== false) $u = (string)core()->get('public_url', '');
     return rtrim($u, '/');
 }
-function webapp_url(): string { return public_url() ? public_url() . '/?v=' . substr(md5_file(__DIR__ . '/../index.html') ?: '0', 0, 8) : ''; }
-function admin_url(): string { return public_url() ? public_url() . '/admin.html' : ''; }
+function webapp_url(): string {
+    if (!public_url()) return '';
+    $v = substr(md5_file(__DIR__ . '/../index.html') ?: '0', 0, 8);
+    // boot_url: kichik go.html sahifasi — Rossiya yoki zaxira (Cloudflare) manzilidan qaysi biri ochilsa, o'shani tanlaydi
+    $boot = rtrim((string)cfg('boot_url'), '/');
+    if ($boot !== '' && alt_url()) return $boot . '/go.html?v=' . $v . '&a=' . rawurlencode(public_url()) . '&b=' . rawurlencode(alt_url());
+    return public_url() . '/?v=' . $v;
+}
+function admin_url(?string $base = null): string { $b = $base ?? public_url(); return $b ? $b . '/admin.html' : ''; }
+// Zaxira manzil (Cloudflare): boshqa VPN yoqilganda Rossiya manzili ochilmasa, shu orqali ochiladi
+function alt_url(): string {
+    $a = rtrim((string)(cfg('alt_url') ?: cfg('webhook_url')), '/');
+    return ($a !== '' && $a !== public_url()) ? $a : '';
+}
+function xabarchi_url(): string { $u = cfg('xabarchi_url'); return $u === null ? 'https://tashlanov.uz/xabarchi/' : (string)$u; } // '' = tugmani o'chirish
+function apk_url(): string { return (string)(cfg('apk_url') ?: 'https://github.com/Abdulaziz0196/Abdulaziz/releases/download/gegovpn-latest/GegoVPN-arm64.apk'); }
+function apk_mirror_url(): string { return public_url() ? public_url() . '/dl/GegoVPN.apk' : apk_url(); }
+function alt_webapp_url(): string { return alt_url() ? alt_url() . '/?v=' . substr(md5_file(__DIR__ . '/../index.html') ?: '0', 0, 8) : ''; }
 // Telegram webhook siri: tokendan olinadi (tashqaridan topib bo'lmaydi)
 function tg_secret(): string { return substr(hash('sha256', 'secret:' . cfg('bot_token')), 0, 48); }
 
@@ -113,3 +134,16 @@ function esc($s): string { return htmlspecialchars((string)$s, ENT_QUOTES | ENT_
 function rub(int $kop): string { return ($kop % 100 ? number_format($kop / 100, 2, '.', '') : (string)intdiv($kop, 100)) . ' ₽'; }
 function uzs($n): string { return number_format((float)round($n), 0, '', ' ') . " so'm"; }
 function dmy(int $ts): string { return date('d.m.Y', $ts); }
+
+/** Do'st sinov olgan/to'lagan va (kanal ulangan bo'lsa) kanalga a'zo bo'lgan bo'lsa — taklif qilganga bir martalik bonus. */
+function ref_join_check(int $id): void {
+    $c = core(); $u = $c->user($id);
+    if (!$u || !$u['ref_by'] || $u['ref_join_paid'] || !($u['trial_used'] || $u['paid_once'])) return;
+    $ch = trim((string)cfg('channel'));
+    if ($ch !== '') {
+        $r = tg('getChatMember', ['chat_id' => $ch, 'user_id' => $id]);
+        if (!in_array($r['result']['status'] ?? '', ['member', 'administrator', 'creator'], true)) return;
+    }
+    $to = $c->refJoinPay($id);
+    if ($to) { $ru = $c->user($to); tg('sendMessage', ['chat_id' => $to, 'parse_mode' => 'HTML', 'text' => L::t(user_lang($ru ?: []), 'ref_join', L::money(Price::kop(Price::$refJoin)))]); }
+}

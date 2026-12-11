@@ -1,0 +1,23 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache"><title>GegoVPN</title>
+<style>body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#07050E;color:#9990AE;font:15px system-ui}</style></head>
+<body><div id="m">GegoVPN…</div><script>
+// Kichik ishga tushirish sahifasi: qaysi manzil ochilsa (Rossiya yoki Cloudflare), Mini App'ni o'shandan ochadi.
+// ?a=asosiy&b=zaxira (faqat *.gegonet.uz). Telegram ma'lumotlari (#tgWebAppData) saqlanadi.
+(function () {
+  var q = new URLSearchParams(location.search), ok = /^https:\/\/([a-z0-9-]+\.)*gegonet\.uz$/;
+  var A = q.get('a') || 'https://ru.gegonet.uz', B = q.get('b') || 'https://s.gegonet.uz';
+  if (!ok.test(A)) A = 'https://ru.gegonet.uz'; if (!ok.test(B)) B = 'https://s.gegonet.uz';
+  var v = q.get('v') || '', page = q.get('p') === 'admin' ? '/admin.html' : '/';
+  var done = false, bOk = false, t0 = Date.now();
+  function go(base) { if (done) return; done = true; location.replace(base + page + (v ? '?v=' + encodeURIComponent(v) : '') + location.hash); }
+  function probe(base, cb) {
+    var c = window.AbortController ? new AbortController() : null;
+    fetch(base + '/ok.txt?t=' + Date.now(), { mode: 'no-cors', cache: 'no-store', signal: c && c.signal }).then(function () { cb(true); }, function () { cb(false); });
+    if (c) setTimeout(function () { c.abort(); }, 7000);
+  }
+  probe(A, function (r) { if (r) go(A); else if (bOk) go(B); });
+  probe(B, function (r) { if (!r) return; bOk = true; setTimeout(function () { go(B); }, Math.max(0, 1500 - (Date.now() - t0))); });
+  setTimeout(function () { go(bOk ? B : A); }, 8000);
+})();
+</script></body></html>

@@ -13,6 +13,7 @@ import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/features/connection/model/connection_status.dart';
 import 'package:hiddify/features/home/widget/gego_home_view.dart';
 import 'package:hiddify/features/home/widget/gego_sheets.dart';
+import 'package:hiddify/features/home/widget/gego_servers.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/profile/data/profile_data_providers.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
@@ -64,6 +65,22 @@ class HomePage extends HookConsumerWidget {
     final status = ref.watch(connectionNotifierProvider);
     final profile = ref.watch(activeProfileProvider).valueOrNull;
     final adding = ref.watch(addProfileNotifierProvider).isLoading;
+
+    // ulanmasdan ham: birinchi ishlaydigan serverning haqiqiy pingi (telefondan serverga)
+    final idle = useState<GegoServer?>(null);
+    final idlePing = useState<int?>(null);
+    useEffect(() {
+      var dead = false;
+      () async {
+        final l = await gegoLoadServers();
+        final x = l.where((e) => e.live && e.host.isNotEmpty).firstOrNull;
+        if (dead || x == null) return;
+        idle.value = x;
+        final p = await gegoTcpPing(x.host, x.port);
+        if (!dead) idlePing.value = p;
+      }();
+      return () => dead = true;
+    }, const []);
 
     final st = status.valueOrNull;
     final failed = status is AsyncError || (st is Disconnected && st.connectionFailure != null);
@@ -139,7 +156,10 @@ class HomePage extends HookConsumerWidget {
       serverName: serverName,
       adding: adding,
       onPower: busy && st is Disconnecting ? null : () => _toggle(context, ref, s, st),
-      onServer: () => showGegoSheet(context, GegoCountrySheet(s: s)),
+      onServer: () => showGegoSheet(context, connected ? GegoCountrySheet(s: s) : GegoServersSheet(s: s)),
+      idleFlag: idle.value?.flag ?? '',
+      idleName: idle.value?.name ?? '',
+      idlePing: idlePing.value,
       onSpeed: () => showGegoSheet(context, GegoSpeedSheet(s: s)),
       langFlag: gegoFlag(loc.flagCountryCode),
       onLang: () => showGegoSheet(context, GegoLangSheet(s: s)),

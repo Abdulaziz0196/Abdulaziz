@@ -8,4 +8,8 @@ foreach (core()->dueReminders() as $r) {
     tg('sendMessage', ['chat_id' => $r['user_id'], 'parse_mode' => 'HTML', 'reply_markup' => kb()->btn(L::t($lang, 'b_extend'), 'buy')->get(),
         'text' => L::t($lang, 'remind', dmy((int)$r['expire']))]);
 }
+foreach (core()->freeEnded() as $r) {
+    $lang = user_lang(core()->user((int)$r['user_id']) ?: []);
+    tg('sendMessage', ['chat_id' => $r['user_id'], 'parse_mode' => 'HTML', 'reply_markup' => kb()->btn(L::t($lang, 'b_free'), 'free')->row()->btn(L::t($lang, 'b_extend'), 'buy')->get(), 'text' => L::t($lang, 'free_end')]);
+}
 echo "ok\n";

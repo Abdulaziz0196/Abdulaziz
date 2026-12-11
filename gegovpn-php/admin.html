@@ -51,7 +51,7 @@ nav button .ic{width:21px;height:21px}nav button.on{color:#fff;background:rgba(1
 .tip{font-size:13px;color:var(--mut);min-height:20px}.tip b{color:var(--tx)}
 .fin{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}.fin div{background:var(--card);border:1px solid var(--ln);border-radius:16px;padding:12px}
 .fin span{font-size:11.5px;color:var(--mut)}.fin b{display:block;font-size:17px;margin-top:2px;letter-spacing:-.3px}
-.seg{display:flex;background:rgba(0,0,0,.25);border:1px solid var(--ln);border-radius:14px;padding:4px;margin-bottom:12px}.seg button{flex:1;background:none;padding:9px 4px;font-size:13px;color:var(--mut);border-radius:10px}.seg button.on{background:rgba(139,92,246,.25);color:#fff}
+.k.mg{text-align:left;display:block;width:100%;cursor:pointer;color:var(--tx)}.seg{display:flex;background:rgba(0,0,0,.25);border:1px solid var(--ln);border-radius:14px;padding:4px;margin-bottom:12px}.seg button{flex:1;background:none;padding:9px 4px;font-size:13px;color:var(--mut);border-radius:10px}.seg button.on{background:rgba(139,92,246,.25);color:#fff}
 .bub{max-width:84%;padding:9px 12px;border-radius:15px;margin:6px 0;font-size:14px;white-space:pre-wrap;word-wrap:break-word}.bub i{display:block;font-style:normal;font-size:11px;opacity:.6;margin-top:2px}
 .bub.in{background:rgba(255,255,255,.06);border:1px solid var(--ln);border-bottom-left-radius:5px}.bub.out{background:rgba(139,92,246,.25);margin-left:auto;border-bottom-right-radius:5px}
 .thr{max-height:52vh;overflow:auto;margin-bottom:10px}
@@ -74,7 +74,7 @@ const INIT = tg?.initData || (() => { try { return new URLSearchParams(location.
 const $ = (s) => document.querySelector(s), app = $('#app');
 const I = (n) => `<svg class="ic" viewBox="0 0 24 24">${ICONS[n]}</svg>`;
 const T = (n, c) => `<span class="t c${c}">${I(n)}</span>`;
-let SRV = null, PRC = null, tab = 'dash', ST = null, FIN = null, INV = [], US = [], PR = [], IB = [], q = '', more = 'price', TH = null, UMORE = true;
+let RS = 0, SRV = null, PRC = null, tab = 'dash', ST = null, FIN = null, INV = [], US = [], PR = [], IB = [], q = '', more = '', TH = null, UMORE = true;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => Number(n).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
 const dt = (ts) => new Date(ts * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -112,7 +112,7 @@ function dash() {
   <div class="kpi">${K('Mijozlar', fmt(ST.users), 'users', 1, 1)}${K('Faol obuna', fmt(ST.active), 'shield', 3, 1)}
   ${K('Bugun yangi', '+' + fmt(ST.today), 'sparkles', 4)}${K('24 soatda faol', fmt(ST.online), 'clock', 7)}
   ${K("To'laganlar", fmt(ST.paid), 'crown', 2)}${K('Sinov olgan', fmt(ST.trials), 'gift', 6)}
-  ${K('Botni bloklagan', fmt(ST.bot_blocked), 'x', 6)}${K('Siz bloklagan', fmt(ST.blocked), 'lock', 8)}</div>
+  ${K('Takliflar', fmt(ST.refs || 0) + ' <small class="mut">(' + fmt(ST.refs_paid || 0) + " to'lagan)</small>", 'send', 5)}${K('Botni bloklagan', fmt(ST.bot_blocked), 'x', 6)}${K('Siz bloklagan', fmt(ST.blocked), 'lock', 8)}</div>
   <div class="h" style="margin:4px 2px 10px">${T('coins', 3)} Kirim / chiqim · shu oy</div>
   <div class="fin"><div><span>Kirim</span><b style="color:#6EE7B7">+${fmt(m.in)} ₽</b></div><div><span>Chiqim</span><b style="color:#FDA4AF">−${fmt(m.out)} ₽</b></div><div><span>Foyda</span><b>${fmt(m.in - m.out)} ₽</b></div></div>
   ${FIN ? chart() : ''}
@@ -188,9 +188,18 @@ async function reply(id) {
   catch { toast("Yuborilmadi — mijoz botni o'chirgan bo'lishi mumkin"); }
 }
 // ---- Ko'proq: chegirma/bonus, promokod, xarajat, xabar, kurs
+const MORE = {
+  onl: ['Onlayn', 'users', 5, () => onlV()], srv: ['Server', 'shield', 3, () => srvV()],
+  price: ['Narxlar', 'coins', 4, () => priceV()], sale: ['Chegirma', 'badge', 2, () => saleV()], promo: ['Promokod', 'ticket', 5, () => promoV()], cards: ['Kartalar', 'card', 3, () => cardsV()],
+  rep: ['Hisobot', 'chart', 3, () => repV()], exp: ['Xarajat', 'wallet', 2, () => expV()], set: ['Kurs', 'settings', 5, () => setV()],
+  bc: ['Hammaga xabar', 'mega', 2, () => bcV()]
+};
+const MGROUPS = [['Mijozlar va server', ['onl', 'srv']], ['Savdo', ['price', 'sale', 'promo', 'cards']], ['Moliya', ['rep', 'exp', 'set']], ['Reklama', ['bc']]];
 function moreView() {
-  const seg = [['price', 'Narxlar'], ['sale', 'Chegirma'], ['promo', 'Promokod'], ['exp', 'Xarajat'], ['bc', 'Hammaga'], ['set', 'Kurs'], ['srv', 'Server']].map(([k, l]) => `<button class="${more === k ? 'on' : ''}" onclick="more='${k}';render()">${l}</button>`).join('');
-  return `<div class="seg">${seg}</div>` + { price: priceV, sale: saleV, promo: promoV, exp: expV, bc: bcV, set: setV, srv: srvV }[more]();
+  if (!more || !MORE[more]) {
+    return MGROUPS.map(([g, ks]) => `<div class="mut" style="margin:14px 4px 8px;font-weight:600">${g}</div><div class="kpi">` + ks.map((k) => `<button class="k mg" onclick="more='${k}';ONL=null;REP=null;render();scrollTo(0,0)">${T(MORE[k][1], MORE[k][2])}<div class="l" style="font-size:15px;color:var(--tx);margin-top:12px;font-weight:600">${MORE[k][0]}</div></button>`).join('') + '</div>').join('');
+  }
+  return `<button class="sec" style="margin-bottom:12px" onclick="more='';render()">${I('back')} Ko'proq</button><div class="h" style="margin:0 4px 12px;font-size:18px">${MORE[more][0]}</div>` + MORE[more][3]();
 }
 
 // ---- Server: trafik, baza, disk, xotira, sig'im
@@ -198,22 +207,42 @@ const gb = (n) => { n = Number(n) || 0; return n >= 1099511627776 ? (n / 1099511
 const meter = (p, c = 'var(--ok)') => `<div style="height:8px;border-radius:5px;background:rgba(255,255,255,.08);margin:6px 0 10px;overflow:hidden"><i style="display:block;height:100%;width:${Math.min(100, Math.max(1, p))}%;background:${p > 85 ? 'var(--bad)' : c}"></i></div>`;
 function srvV() {
   if (!SRV) { api('server').then((r) => { SRV = r; render(); }).catch(() => toast('Server ma\'lumoti yuklanmadi')); return '<p class="mut">Yuklanmoqda…</p>'; }
-  const S = SRV, v = S.vpn, dUsed = S.disk_total ? Math.round((1 - S.disk_free / S.disk_total) * 100) : 0, mUsed = S.mem.total ? Math.round((1 - S.mem.free / S.mem.total) * 100) : 0;
+  const S = SRV, v = S.vpn, dUsed = S.disk_total ? Math.round((1 - S.disk_free / S.disk_total) * 100) : 0, vm = v && v.mem_total ? { u: v.mem_used, t: v.mem_total } : { u: S.mem.total - S.mem.free, t: S.mem.total }, mUsed = vm.t ? Math.round((vm.u / vm.t) * 100) : 0;
   const mx = Math.max(1, ...S.top.map((x) => x.used));
-  return `<div class="kpi">${K('VPN: jami trafik', v ? gb(v.in + v.out) : '—', 'trending', 3, 1)}${K('Hozir onlayn', v ? v.online : '—', 'users', 5)}
+  return `<div class="kpi">${K('VPN: jami trafik', v ? gb(v.in + v.out) : '—', 'trending', 3, 1)}<div onclick="more='onl';ONL=null;tab='more';render()" style="cursor:pointer">${K('Hozir onlayn (bosing — kimlar)', v ? v.online : '—', 'users', 5)}</div>
     ${K('Yuklab olingan', v ? gb(v.out) : '—', 'download', 7)}${K('Yuklangan', v ? gb(v.in) : '—', 'send', 8)}</div>
   ${v ? '' : `<div class="card mut">VPN serveri (Marzban) javob bermadi. Trafik ma'lumoti yo'q.</div>`}
   <div class="card"><div class="h">${T('shield', 1)} Server resurslari</div>
-    <div class="mut">Disk: ${gb(S.disk_total - S.disk_free)} / ${gb(S.disk_total)} (${dUsed}%)</div>${meter(dUsed)}
-    <div class="mut">Xotira (RAM): ${gb(S.mem.total - S.mem.free)} / ${gb(S.mem.total)} (${mUsed}%)</div>${meter(mUsed, '#8B5CF6')}
-    ${v ? `<div class="mut">Protsessor: ${Math.round(v.cpu)}% · ${v.cores} yadro · yuklama ${S.load[0]}</div>${meter(v.cpu, '#60A5FA')}` : ''}</div>
+    <div class="mut">Disk (botning o'z serveri): ${gb(S.disk_total - S.disk_free)} / ${gb(S.disk_total)} (${dUsed}%)</div>${meter(dUsed)}
+    <div class="mut">Xotira (RAM, VPN serveri): ${gb(vm.u)} / ${gb(vm.t)} (${mUsed}%)</div>${meter(mUsed, '#8B5CF6')}
+    ${v ? `<div class="mut">Protsessor (VPN serveri): ${Math.round(v.cpu)}% · ${v.cores} yadro</div>${meter(v.cpu, '#60A5FA')}` : ''}</div>
   <div class="card"><div class="h">${T('coins', 4)} Baza va sig'im</div>
     <div class="mut">Baza hajmi: <b style="color:var(--tx)">${gb(S.db)}</b> · mijozlar: <b style="color:var(--tx)">${fmt(S.users)}</b> · bir mijoz ≈ ${gb(S.per_user)}</div>
     <p style="margin-top:8px">Bo'sh joyga taxminan <b>${fmt(S.room_users)}</b> mijoz sig'adi (faqat baza hisobida).</p>
     <p class="mut" style="margin-top:6px">Haqiqiy chegara — trafik va RAM: bitta oddiy VPS 100–300 ta bir vaqtda onlayn mijozga yetadi. Onlayn soni 150 dan oshsa, ikkinchi server qo'shing.</p></div>
   <div class="card"><div class="h">${T('chart', 2)} Eng ko'p trafik ishlatganlar</div>
     ${S.top.length ? S.top.map((x) => `<div style="margin-bottom:10px"><div class="row" style="justify-content:space-between"><span>${esc(x.name)}${x.id ? ` <span class="mut">#${x.id}</span>` : ''}</span><b>${gb(x.used)}${x.limit ? ' / ' + gb(x.limit) : ''}</b></div>${meter((x.used / mx) * 100, '#C026D3')}</div>`).join('') : '<p class="mut">Hozircha ma\'lumot yo\'q</p>'}</div>
+  ${dangerV()}
   <button class="sec w" onclick="SRV=null;render()">${I('refresh')} Yangilash</button>`;
+}
+function dangerV() {
+  return `<div class="card" style="border:1px solid #7f1d1d"><div class="h">⚠️ Xavfli zona: to'liq tozalash</div>
+    <p class="mut" style="margin-bottom:10px">Barcha mijozlar, balanslar, to'lovlar, xabarlar va xarajatlar o'chadi. Narxlar, kurslar va promokodlar qoladi. Faqat sinov tugab, ishga tushirishdan oldin foydalaning.</p>
+    ${RS ? `<input id="rc" inputmode="numeric" maxlength="6" placeholder="Telegramga kelgan 6 xonali kod" style="margin-bottom:8px">
+      <label class="row" style="margin-bottom:10px"><input id="rv" type="checkbox" style="width:auto"><span>VPN kalitlarini (Marzban) ham o'chirish</span></label>
+      <div class="row"><button class="nob" onclick="RS=0;render()">Bekor qilish</button><button style="flex:1" onclick="resetDo()">Tasdiqlash va tozalash</button></div>`
+    : `<button class="nob w" onclick="resetAsk()">Tozalashni boshlash</button>`}</div>`;
+}
+async function resetAsk() {
+  if (!confirm("Haqiqatan ham HAMMA ma'lumotni tozalamoqchimisiz? Telegramga kod yuboriladi.")) return;
+  try { const r = await api('reset_request'); if (!r.ok) return toast('Kod yuborilmadi'); RS = 1; toast('Kod Telegramga yuborildi'); render(); } catch { toast('Xato'); }
+}
+async function resetDo() {
+  const code = ($('#rc').value || '').trim(), vpn = $('#rv').checked;
+  if (code.length !== 6) return toast('6 xonali kodni kiriting');
+  if (!confirm("OXIRGI TASDIQ: bu amalni qaytarib bo'lmaydi. Davom etamizmi?")) return;
+  try { const r = await api('reset_do', { code, vpn }); RS = 0; SRV = null; ST = await api('stats'); ok(); toast("Tozalandi" + (vpn ? ` · VPN kalit: ${r.vpn_removed} o'chdi${r.vpn_failed ? ', ' + r.vpn_failed + ' xato' : ''}` : '')); render(); }
+  catch { toast("Kod noto'g'ri yoki muddati tugagan"); }
 }
 function priceV() {
   if (!PRC) { api('prices').then((r) => { PRC = r; render(); }).catch(() => toast('Yuklanmadi')); return '<p class="mut">Yuklanmoqda…</p>'; }
@@ -222,7 +251,7 @@ function priceV() {
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${F('pm1', '1 oy', p.m1)}${F('pm2', '2 oy (oyiga)', p.m2)}${F('pm3', '3 oy (oyiga)', p.m3)}${F('pex', "+1 qurilma (oyiga)", p.extra)}</div>
     <p class="mut" style="margin-top:8px">Narx 1 qurilma uchun, oyiga. Kamida 3 oylik arzonroq bo'lsin. O'zgarish bot, ilova va saytga darhol ta'sir qiladi.</p></div>
   <div class="card"><div class="h">${T('gift', 6)} Bepul sinov va referal</div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${F('ptd', 'Sinov (kun)', p.trial_days)}${F('ptm', 'Sinov limiti (MB)', p.trial_mb, 50)}${F('prf', "Referal bonusi (₽)", p.referral)}</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${F('ptd', 'Sinov (kun)', p.trial_days)}${F('ptm', 'Sinov limiti (MB)', p.trial_mb, 50)}${F('prf', "Do'st to'lasa (₽)", p.referral)}${F('prj', "Do'st qo'shilsa (₽)", p.ref_join)}</div>
     <p class="mut" style="margin-top:8px">Pullik tarifda trafik <b>cheksiz</b>. Faqat bepul sinovda MB limiti bor. Sinov ilova ichida beriladi: bitta IP dan 30 kunda 2 tadan ko'p emas.</p></div>
   <div class="card"><div class="h">${T('sparkles', 4)} Telegram Stars</div>
     <div class="row"><input id="psr" type="number" inputmode="decimal" step="0.1" value="${PRC.stars_rub}"><span class="mut" style="white-space:nowrap">₽ = 1 ⭐</span></div>
@@ -234,7 +263,7 @@ function priceV() {
 }
 async function savePrices() {
   const n = (id) => Number($('#' + id).value);
-  const body = { m1: n('pm1'), m2: n('pm2'), m3: n('pm3'), extra: n('pex'), trial_days: n('ptd'), trial_mb: n('ptm'), referral: n('prf'), stars_rub: n('psr') };
+  const body = { m1: n('pm1'), m2: n('pm2'), m3: n('pm3'), extra: n('pex'), trial_days: n('ptd'), trial_mb: n('ptm'), referral: n('prf'), ref_join: n('prj'), stars_rub: n('psr') };
   for (const k of Object.keys(PRC.rates)) body['rate_' + k] = n('rt_' + k);
   try { PRC = await api('prices', body); ok(); toast('Saqlandi'); ST = await api('stats'); render(); } catch { toast('Xato: qiymatlarni tekshiring'); }
 }
@@ -284,12 +313,33 @@ function delExp(id) { confirm_("O'chirilsinmi?", async () => { await api('expens
 function bcV() {
   const l = ST.bc_last;
   return `<div class="card"><div class="h">${T('mega', 2)} Hammaga xabar</div><textarea id="txt" placeholder="Masalan: 🔥 Bugun barcha tariflarga −20%!"></textarea>
+  <div class="row" style="margin-top:8px"><input id="bt" placeholder="Tugma matni (ixtiyoriy)"><input id="bu" placeholder="https://… havola"></div>
   <button class="w" style="margin-top:10px" onclick="broadcast()">${I('send')} Yuborish · ${fmt(ST.users - ST.blocked - ST.bot_blocked)} kishi</button>
-  <p class="mut" style="margin-top:8px">Xabar bot orqali fonda yuboriladi. Bloklanganlar va botni o'chirganlarga bormaydi.${l ? `<br>Oxirgisi: ${dt(l.ts)} · ✅ ${l.ok} · ❌ ${l.fail}` : ''}</p></div>`;
+  <p class="mut" style="margin-top:8px">Xabar bot orqali fonda yuboriladi. Bloklanganlar va botni o'chirganlarga bormaydi.${l ? `<br>Oxirgisi: ${dt(l.ts)} · ✅ yetdi ${l.ok} · 🚫 bloklagan ${l.blocked || 0} · ❌ xato ${l.fail}${l.btn ? ` · 👆 tugma bosdi ${l.clicks || 0}` : ''}<br>Telegram kim o'qiganini bermaydi — faqat shu ko'rsatkichlar bor.` : ''}</p></div>`;
 }
 async function broadcast() {
   const text = $('#txt').value.trim(); if (!text) return;
-  confirm_('Hammaga yuborilsinmi?', async () => { try { const r = await api('broadcast', { text }); ok(); toast(r.count + ' kishiga yuborilmoqda'); $('#txt').value = ''; } catch (e) { toast(e.status === 409 ? 'Oldingi xabar hali yuborilmoqda' : 'Xato'); } });
+  confirm_('Hammaga yuborilsinmi?', async () => { try { const r = await api('broadcast', { text, btn_text: $('#bt').value.trim(), btn_url: $('#bu').value.trim() }); ok(); toast(r.count + ' kishiga yuborilmoqda'); $('#txt').value = ''; } catch (e) { toast(e.status === 409 ? 'Oldingi xabar hali yuborilmoqda' : e.message === 'bad_url' ? 'Havola https:// bilan boshlansin' : 'Xato'); } });
+}
+let CARDS = null, ONL = null, REP = null;
+function repV() {
+  if (!REP) { api('monthly').then((r) => { REP = r; render(); }).catch(() => toast('Yuklanmadi')); return '<p class="mut">Yuklanmoqda…</p>'; }
+  return `<div class="card"><div class="h">${T('chart', 3)} Oylik hisobot</div>` + REP.map((m) => `<div style="padding:8px 0;border-bottom:1px solid rgba(255,255,255,.07)"><b>${m.month}</b><div class="mut">Daromad ${fmt(m.income)} ₽ · Xarajat ${fmt(m.expense)} ₽ · <b>Foyda ${fmt(m.income - m.expense)} ₽</b><br>Yangi mijoz ${m.new_users} · Sotuv ${m.sales} · Bepul kun ${m.free}</div></div>`).join('') + '</div>';
+}
+function cardsV() {
+  if (!CARDS) { api('cards').then((r) => { CARDS = r; render(); }).catch(() => toast('Yuklanmadi')); return '<p class="mut">Yuklanmoqda…</p>'; }
+  const F = (id, l) => `<div class="mut" style="margin:8px 0 4px">${l}</div><input id="cd_${id}" value="${esc(CARDS[id] || '')}">`;
+  return `<div class="card"><div class="h">${T('settings', 5)} To'lov kartalari</div>${F('humo_card', 'Humo karta')}${F('humo_owner', 'Humo egasi')}${F('uz_card', 'Uzcard karta')}${F('ru_card', 'Rossiya karta (Sber va b.)')}${F('ru_owner', 'Rossiya karta egasi')}
+  <button class="w" style="margin-top:12px" onclick="saveCards()">Saqlash</button><p class="mut" style="margin-top:8px">Mijozlar to'lov oynasida shu kartalarni ko'radi. Bo'sh qoldirilsa — config.php dagi qiymat ishlaydi.</p></div>`;
+}
+async function saveCards() {
+  const b = {}; for (const k of ['humo_card', 'humo_owner', 'uz_card', 'ru_card', 'ru_owner']) b[k] = $('#cd_' + k).value;
+  try { CARDS = await api('cards', b); ok(); toast('Saqlandi'); } catch { toast('Xato'); }
+}
+function onlV() {
+  if (!ONL) { api('online').then((r) => { ONL = r; render(); setTimeout(() => { ONL = null; }, 15000); }).catch(() => toast('Yuklanmadi')); return '<p class="mut">Yuklanmoqda…</p>'; }
+  const ago = (s) => (s < 60 ? 'hozir' : Math.round(s / 60) + ' daq oldin');
+  return `<div class="card"><div class="h">${T('users', 5)} Hozir onlayn: ${ONL.count}</div>` + (ONL.users.length ? ONL.users.map((u) => `<div class="row" style="justify-content:space-between;padding:6px 0"><span>${esc(u.name)}</span><span class="mut">${ago(u.ago)} · ${gb(u.used)}</span></div>`).join('') : '<div class="empty">Hech kim ulanmagan</div>') + `<button class="sec w" style="margin-top:10px" onclick="ONL=null;render()">${I('refresh')} Yangilash</button></div>`;
 }
 function setV() {
   return `<div class="card"><div class="h">${T('settings', 5)} Kurs: 1 ₽ = ? so'm</div><div class="row"><input id="rate" type="number" inputmode="decimal" value="${ST.rate}"><button onclick="setRate()">Saqlash</button></div>
@@ -313,7 +363,7 @@ function render() {
   badges(); if (!ST) return;
   app.innerHTML = { dash, pay, users, inbox, more: moreView }[tab]();
 }
-function go(t) { tg?.HapticFeedback?.impactOccurred('light'); tab = t; render(); scrollTo(0, 0); }
+function go(t) { tg?.HapticFeedback?.impactOccurred('light'); if (t === 'more') more = ''; tab = t; render(); scrollTo(0, 0); }
 async function load(t) {
   try { [ST, FIN, INV, US, PR, IB] = await Promise.all([api('stats'), api('finance'), api('invoices'), api('users', { q }), api('promos'), api('inbox')]); render(); if (t) toast('Yangilandi'); }
   catch (e) { app.innerHTML = `<div class="card empty">${e.status === 403 ? 'Siz admin emassiz' : 'Telegram ichida, bot orqali oching (/admin)'}</div>`; }

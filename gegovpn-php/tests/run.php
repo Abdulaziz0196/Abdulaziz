@@ -73,10 +73,17 @@ t('sotib olish, uzaytirish, qurilma kamaytirish', function () {
     $k = $c->keys(1)[0]; ok(preg_match('#^https://x\.ru/gego/s\\.php\\?[A-Za-z0-9]{7}$#', $k['sub_url']) === 1, 'qisqa havola');
     eq($c->keys(1)[0]['sub_url'], $k['sub_url'], 'kod barqaror'); eq($c->keyByCode(substr($k['sub_url'], -7)), $k['real_url']); eq($c->keyByCode('zzzzzzz'), null);
 });
-t('referal 10 ₽ faqat birinchi xaridda', function () {
+t('referal 30 ₽ faqat birinchi xaridda', function () {
     $c = mk(); $c->ensureUser(10, 'i'); $c->ensureUser(11, 'f', 10); $c->ensureUser(12, 's', 12);
     eq($c->user(12)['ref_by'], null); $c->credit(11, Price::kop(1000), 't');
-    eq($c->purchase(11, 1, 1)['bonusTo'], 10); eq($c->purchase(11, 1, 1)['bonusTo'], null); eq($c->user(10)['balance'], 1000);
+    eq($c->purchase(11, 1, 1)['bonusTo'], 10); eq($c->purchase(11, 1, 1)['bonusTo'], null); eq($c->user(10)['balance'], 3000);
+});
+t('referal: do\'st qo\'shilganda +5 ₽ (bir marta, 50 tagacha)', function () {
+    $c = mk(); $c->ensureUser(10, 'i'); $c->ensureUser(11, 'f', 10);
+    eq($c->refJoinPay(11), 10); eq($c->user(10)['balance'], 500); eq($c->refJoinPay(11), null, 'ikkinchi marta yo\'q'); eq($c->user(10)['balance'], 500);
+    $c->ensureUser(12, 'g'); eq($c->refJoinPay(12), null, 'taklifsiz');
+    for ($i = 100; $i < 160; $i++) { $c->ensureUser($i, 'u' . $i, 10); $c->refJoinPay($i); }
+    eq($c->user(10)['balance'], 500 + 49 * 500, 'jami 50 ta bilan cheklangan');
 });
 t('Marzban xatosida pul qaytadi', function () {
     $c = mk($t, $mz); $c->ensureUser(1, 'a'); $c->credit(1, 20000, 't'); $mz->down = true;
@@ -86,7 +93,7 @@ t('Marzban xatosida pul qaytadi', function () {
 t('Humo: noyob summa, bir marta, muddat', function () {
     $c = mk($t); $c->ensureUser(1, 'a'); $c->ensureUser(2, 'b');
     $i1 = $c->createHumoInvoice(1, 30000); $i2 = $c->createHumoInvoice(2, 30000);
-    ok($i1['amount'] != $i2['amount']); ok($i1['amount'] > 30000 && $i1['amount'] < 30100);
+    eq($i1['amount'], 30000, 'aniq summa'); ok($i2['amount'] > 30000 && $i2['amount'] < 30100, 'band bo\'lsa +1..99');
     eq($c->matchHumo((int)$i1['amount'])['inv']['user_id'], 1); eq($c->user(1)['balance'], (int)floor($i1['amount'] * 100 / 150));
     eq($c->matchHumo((int)$i1['amount']), null); $t += 31 * 60; eq($c->matchHumo((int)$i2['amount']), null);
 });
@@ -106,6 +113,39 @@ t('promokod', function () {
 t('eslatma bir marta', function () {
     $c = mk($t); $c->ensureUser(1, 'a'); $c->setPrices(['trial_days' => 3]); $c->startTrial(1);
     eq(count($c->dueReminders()), 0); $t += 2 * DAY + 3600; eq(count($c->dueReminders()), 1); eq(count($c->dueReminders()), 0);
+});
+t('bepul kun: faqat tugagach, eslatma, bosish soni', function () {
+    $c = mk($t); $c->ensureUser(1, 'a'); $c->setPrices(['trial_days' => 1]);
+    ok(!$c->freeAvailable(1), 'sinovsiz mumkin emas'); $c->startTrial(1);
+    ok(!$c->freeAvailable(1), 'faol obunada mumkin emas'); eq($c->claimFree(1)['ok'], false);
+    $t += 2 * DAY; ok($c->freeAvailable(1)); ok($c->claimFree(1)['ok']); ok(!$c->freeAvailable(1));
+    eq(count($c->dueReminders()), 0, 'bepul kunga eski eslatma yuborilmaydi');
+    $t += DAY + 60; eq(count($c->freeEnded()), 1); eq(count($c->freeEnded()), 0); ok($c->freeAvailable(1));
+    $c->bcClick(5, 1); $c->bcClick(5, 1); eq($c->bcClicks(5), 1);
+    eq(count($c->monthly(2)), 2);
+});
+t('Humo: chet eldan 2% gacha farq — yagona hisob bo\'lsa tushadi', function () {
+    $c = mk($t); $c->ensureUser(1, 'a'); $c->ensureUser(2, 'b'); $c->ensureUser(3, 'c');
+    $a = $c->createAutoInvoice(1, 'humo', 20000);
+    eq($c->matchHumo(19000), null, '5% farq — yo\'q');
+    $r = $c->matchHumo(19700); ok($r !== null, '1.5% farq — tushdi'); eq((int)$r['inv']['user_id'], 1);
+    eq($c->user(1)['balance'], (int)floor(19700 * 100 / 150), 'aslida kelgan summa bo\'yicha');
+    $c->createAutoInvoice(2, 'humo', 30000); $c->createAutoInvoice(3, 'humo', 30200);
+    eq($c->matchHumo(29900), null, 'ikki nomzod — avtomatik emas');
+    ok($c->matchHumo(30200) !== null, 'aniq summa baribir ishlaydi');
+    eq($c->matchHumo(30200), null, 'takror to\'lov boshqa hisobga (30000) o\'tmaydi');
+});
+t('avto-to\'lov: bitta ochiq hisob, 5 daqiqa, bekor qilish, Uzcard', function () {
+    $c = mk($t); $c->ensureUser(1, 'a'); $c->ensureUser(2, 'b');
+    $a = $c->createAutoInvoice(1, 'humo', 30000); $again = $c->createAutoInvoice(1, 'humo', 50000);
+    eq($again['id'], $a['id']); ok(!empty($again['reused']), 'qayta ochilmaydi');
+    $b = $c->createAutoInvoice(2, 'humo', 30000); eq($a['amount'], 30000, 'aniq summa'); ok($b['amount'] != $a['amount'], 'summa boshqaniki bilan bir xil emas');
+    ok($c->cancelInvoice((int)$a['id'], 2) === false, 'boshqaning hisobini bekor qilib bo\'lmaydi'); ok($c->cancelInvoice((int)$a['id'], 1));
+    eq($c->matchHumo((int)$a['amount']), null, 'bekor qilingan hisob to\'lanmaydi');
+    $u = $c->createAutoInvoice(1, 'uzauto', 40000); eq($c->matchHumo((int)$u['amount'], 'humo'), null, 'Humo Uzcard hisobiga tushmaydi');
+    ok($c->matchHumo((int)$u['amount'], 'uzauto') !== null);
+    $x = $c->createAutoInvoice(1, 'humo', 20000); $t += 6 * 60; eq($c->matchHumo((int)$x['amount']), null, '5 daqiqadan keyin tushmaydi');
+    ok(!empty($c->createAutoInvoice(1, 'humo', 20000)['id']) && empty($c->pendingAuto(2)['reused']), 'muddat tugagach yangisi ochiladi');
 });
 t('initData imzosi', function () {
     $tok = '123:ABC';
@@ -138,14 +178,16 @@ t('bot oqimi: start → banner, menyu, promokod, sinov, humo, xarid, referal', f
     $bot->handle($msg('/promo SALOM')); ok(strpos($last(), 'ishlatgansiz') !== false);
     $c->credit(5, -500, 't');
     $bot->handle($cb('trial')); ok(strpos($last(), 'ilova ichida') !== false, 'sinov ilovada yoqiladi'); ok(strpos(json_encode($calls[count($calls) - 2][1]['reply_markup']), 'web_app') !== false);
-    $c->startTrial(5, '9.9.9.9');
+    ok(strpos(json_encode($calls[count($calls) - 2][1]['reply_markup']), 'trial_go') !== false, 'botda yoqish tugmasi');
+    $bot->handle($cb('trial_go')); ok(strpos($last(), 'Qurilma') !== false || strpos($last(), 'faol') !== false || strpos($last(), 'sinov') !== false, 'sinov botda yoqildi: ' . mb_substr(strip_tags($last()), 0, 80));
+    ok((int)$c->user(5)['trial_used'] === 1, 'trial_used');
     $bot->handle($cb('trial')); ok(strpos($last(), 'faqat yangi') !== false);
     $bot->handle($cb('buy:c:1:1')); ok(strpos($last(), 'Yetmaydi') !== false);
     $bot->handle($cb('ta:humo:30000')); $inv = $c->db->query('SELECT * FROM invoices')->fetch(); $c->matchHumo((int)$inv['amount']);
     $bot->handle($cb('buy:ok:1:1'));
     ok(array_filter($calls, function ($x) { return strpos($x[1]['text'] ?? '', "To'lov qabul qilindi") !== false; }), 'xarid');
-    ok(array_filter($calls, function ($x) { return ($x[1]['chat_id'] ?? 0) === 7 && strpos($x[1]['text'] ?? '', '+10 ₽') !== false; }), 'referal xabari');
-    eq($c->user(7)['balance'], 1000);
+    ok(array_filter($calls, function ($x) { return ($x[1]['chat_id'] ?? 0) === 7 && strpos($x[1]['text'] ?? '', '+30 ₽') !== false; }), 'referal xabari');
+    eq($c->user(7)['balance'], 3000);
     $bot->handle($msg('/rate 160')); eq($c->rate(), 150.0);       // admin emas
     $bot->handle(['message' => ['message_id' => 3, 'chat' => ['id' => 5, 'type' => 'private'], 'from' => $from, 'photo' => [['file_id' => 'P']]]]);
     ok(strpos($last(), "kutilayotgan to'lov yo'q") !== false);
@@ -226,6 +268,15 @@ t("bot: til, valyuta, pastki menyu, Stars, admin /grant", function () {
 t('admin: server_info (Marzban javob bermasa ham ishlaydi)', function () {
     require_once __DIR__ . '/../api.php'; $c = mk(); $c->ensureUser(1, 'a');
     $r = server_info($c); ok(array_key_exists('vpn', $r) && $r['vpn'] === null, 'vpn null'); eq($r['users'], 1); ok($r['per_user'] >= 4096); ok(is_array($r['top']));
+});
+t('admin: to\'liq tozalash faqat to\'g\'ri kod bilan, 5 xato urinishdan keyin bloklanadi', function () {
+    $c = mk($t, $mz); $c->ensureUser(1, 'a'); $c->credit(1, 5000, 't'); $c->grant(1, 30, 1); $c->set('rate', 123);
+    $code = $c->resetRequest(); ok(strlen($code) === 6);
+    eq($c->resetConfirm('000000' === $code ? '111111' : '000000', true)['ok'], false); ok(count($mz->users) === 1, 'noto\'g\'ri kodda hech narsa o\'chmasin');
+    $r = $c->resetConfirm($code, true); ok($r['ok']); eq($r['vpn_removed'], 1); eq(count($mz->users), 0); eq($c->stats()['users'], 0); eq((float)$c->get('rate'), 123.0, 'sozlama qoladi');
+    eq($c->resetConfirm($code, true)['ok'], false, 'kod bir marta ishlaydi');
+    $c->ensureUser(2, 'b'); $code = $c->resetRequest(); $t += 301; eq($c->resetConfirm($code, false)['ok'], false, 'muddati tugagan'); eq($c->stats()['users'], 1);
+    $code = $c->resetRequest(); for ($i = 0; $i < 5; $i++) $c->resetConfirm('x' . $i, false); eq($c->resetConfirm($code, false)['ok'], false, '5 xatodan keyin kod bekor'); eq($c->stats()['users'], 1);
 });
 echo "\n$pass ta o'tdi, $fail ta xato\n";
 exit($fail ? 1 : 0);

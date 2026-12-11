@@ -70,6 +70,9 @@ class GegoTexts {
   String get fastest => _t('fastest');
   String get fastestTag => _t('fastestTag');
   String get language => _t('language');
+  String get soon => _t('soon');
+  String get blocked => _t('blocked');
+  String get serversHint => _t('serversHint');
   String get mbps => 'Mbit/s';
   String get dlgHint => 'vless://… / https://…';
 }
@@ -124,6 +127,9 @@ class GegoHomeView extends StatelessWidget {
     this.ping = 0,
     this.ip = '',
     this.countryCode = '',
+    this.idleFlag = '',
+    this.idleName = '',
+    this.idlePing,
   });
   final GegoTexts s;
   final String label;
@@ -153,6 +159,11 @@ class GegoHomeView extends StatelessWidget {
   final int ping;
   final String ip;
   final String countryCode;
+
+  /// Ulanmagan paytdagi server: bayroq, nom va haqiqiy ping (null - o'lchanmoqda, 0 - javob yo'q).
+  final String idleFlag;
+  final String idleName;
+  final int? idlePing;
 
   @override
   Widget build(BuildContext context) {
@@ -234,10 +245,10 @@ class GegoHomeView extends StatelessWidget {
                           if (hasKey)
                             _CountryCard(
                               s: s,
-                              flag: flag,
-                              name: country.isEmpty ? s.auto : country,
+                              flag: connected || idleFlag.isEmpty ? flag : idleFlag,
+                              name: connected || idleName.isEmpty ? (country.isEmpty ? s.auto : country) : idleName,
                               sub: connected ? (ip.isNotEmpty ? '${s.yourIp}: $ip' : s.hidden) : s.pickCountry,
-                              ping: connected ? ping : 0,
+                              ping: connected ? (ping > 0 ? ping : -1) : (idlePing ?? -1),
                               onTap: onServer,
                             )
                           else
@@ -545,13 +556,36 @@ class _CountryCard extends StatelessWidget {
                 ],
               ),
             ),
-            if (ping > 0) ...[GegoSignal(ms: ping), const SizedBox(width: 8)],
+            if (ping >= 0) ...[_PingPill(s: s, ms: ping), const SizedBox(width: 8)],
             const Icon(Icons.chevron_right_rounded, color: Colors.white70),
           ],
         ),
       ),
     ),
   );
+}
+
+/// Ping "tabletkasi": rangli nuqta + millisekund; 0 - javob yo'q.
+class _PingPill extends StatelessWidget {
+  const _PingPill({required this.s, required this.ms});
+  final GegoTexts s;
+  final int ms;
+  @override
+  Widget build(BuildContext context) {
+    final c = ms > 0 ? gegoPingColor(ms) : gegoRed;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(color: c.withValues(alpha: .14), borderRadius: BorderRadius.circular(99), border: Border.all(color: c.withValues(alpha: .4))),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(width: 7, height: 7, decoration: BoxDecoration(color: c, shape: BoxShape.circle, boxShadow: [BoxShadow(color: c.withValues(alpha: .7), blurRadius: 6)])),
+          const SizedBox(width: 6),
+          Text(ms > 0 ? '$ms ${s.ms}' : s.blocked, style: TextStyle(color: c, fontSize: 12.5, fontWeight: FontWeight.w700)),
+        ],
+      ),
+    );
+  }
 }
 
 /// 4 ta ustunli signal belgisi (ping bo'yicha).
