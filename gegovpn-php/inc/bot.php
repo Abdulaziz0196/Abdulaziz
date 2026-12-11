@@ -62,7 +62,7 @@ final class Bot {
           ->btn($this->t('b_countries'), 'countries')->btn($this->langBtn(), 'lang')->row()
           ->btn($this->t('b_help'), 'help');
         if (xabarchi_url()) $k->row()->url($this->t('b_xab'), xabarchi_url());
-        if (is_admin($u['id']) && admin_url()) { $k->row()->app($this->t('b_admin'), admin_url()); if (alt_url()) $k->app('🛠 VPN', admin_url(alt_url())); }
+        if (is_admin($u['id']) && admin_url()) { $k->row()->app(alt_url() ? "🛠 Admin (VPN'siz)" : $this->t('b_admin'), admin_url()); if (alt_url()) $k->app('🛠 Admin (VPN bilan)', admin_url(alt_url())); }
         return $k->get();
     }
     private function appKb() { $k = kb()->app($this->t('b_app'), webapp_url())->row(); if (alt_webapp_url()) $k->app($this->t('b_app2'), alt_webapp_url())->row(); return $k; }
@@ -195,7 +195,7 @@ final class Bot {
             case 'settings': $this->callback('set', $u); return;
             case 'admin':
                 if (!is_admin($id)) break;
-                $this->send("🛠 <b>Admin panel</b>\nStatistika · cheklar · mijozlar · promokodlar · xabar yuborish", (alt_url() ? kb()->app('🛠 Ochish', admin_url())->app('🛠 VPN bilan', admin_url(alt_url())) : kb()->app('🛠 Ochish', admin_url()))->get()); return;
+                $this->send("🛠 <b>Admin panel</b>\nStatistika · cheklar · mijozlar · promokodlar · xabar yuborish", (alt_url() ? kb()->app("🛠 VPN'siz ochish", admin_url())->app('🛠 VPN bilan ochish', admin_url(alt_url())) : kb()->app('🛠 Ochish', admin_url()))->get()); return;
             case 'stats':
                 if (!is_admin($id)) break; $s = $this->c->stats();
                 $this->send("👥 Foydalanuvchi: {$s['users']}\n🟢 Faol obuna: {$s['active']}\n💰 To'lagan: {$s['paid']}\n💳 Balanslar: " . rub($s['balance']) . "\n📈 Kurs: {$s['rate']}"); return;
