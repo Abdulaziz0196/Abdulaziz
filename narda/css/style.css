@@ -31,7 +31,8 @@ h2 { margin: 6px 0 10px; } h3 { margin: 20px 0 8px; color: var(--gold); font-siz
 .link { background: none; border: 0; color: var(--gold); font-size: 18px; cursor: pointer; float: right; }
 .row { display: flex; gap: 10px; } .row .btn { flex: 1; }
 .langs { display: flex; gap: 8px; justify-content: center; margin-top: 8px; }
-.lang { flex: 1; padding: 10px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: var(--text); font-size: 14px; cursor: pointer; }
+.langs { flex-wrap: wrap; }
+.lang { flex: 1; min-width: 0; white-space: nowrap; padding: 10px 6px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: var(--text); font-size: 14px; cursor: pointer; }
 .lang.on { background: var(--card); border-color: var(--gold); }
 
 .topbar { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px; gap: 8px; position: sticky; top: 0; z-index: 5;

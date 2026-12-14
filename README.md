@@ -14,4 +14,4 @@ Sayt: https://abdulaziz0196.github.io/Abdulaziz/terminal/ (iPhone: Safari → Ul
 Serverlarga ulanish, uzilmaydigan sessiyalar va o'rnatish: [server/README.md](server/README.md).
 
 ## Narda — [`narda/`](narda/README.md)
-Qisqa va uzun narda (PWA, o'zbekcha/English): kompyuterga qarshi, reyting, admin uchun darslar, maslahat va murabbiy. O'rnatish: `gegonet.uz/narda`.
+Qisqa va uzun narda (PWA, o'zbekcha/русский/English): kompyuterga qarshi, reyting, admin uchun darslar, maslahat va murabbiy. O'rnatish: `gegonet.uz/narda`.

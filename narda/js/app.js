@@ -11,7 +11,8 @@
     set(k, v) { try { localStorage.setItem('narda.' + k, JSON.stringify(v)); } catch (e) { /* to'la */ } },
     del(k) { try { localStorage.removeItem('narda.' + k); } catch (e) { /* */ } }
   };
-  const defaultLang = (navigator.language || '').toLowerCase().startsWith('uz') ? 'uz' : (navigator.language || '').toLowerCase().startsWith('en') ? 'en' : 'uz';
+  const navLang = (navigator.language || '').toLowerCase().slice(0, 2);
+  const defaultLang = ['uz', 'ru', 'en'].includes(navLang) ? navLang : 'uz';
   const S = Object.assign({ lang: defaultLang, autoRoll: false, vibrate: true, coach: true, hints: true, showProb: true, arrows: false }, store.get('settings', {}));
   const P = Object.assign({ name: '', rating: 0, games: 0, wins: 0, losses: 0, log: [] }, store.get('profile', {}));
   let isAdmin = store.get('adminOn', false) && !!store.get('pin', null);
@@ -163,9 +164,7 @@
             <button class="btn" id="logout">🚪 ${t('logout')}</button>`
           : `<button class="btn" id="adm">🔐 ${t('adminTitle')}</button>`}
           <h3>${t('rules')}</h3>
-          <div class="card small">${S.lang === 'uz'
-            ? 'Qisqa narda: toshlar qarama-qarshi yuradi, ochiq (yolg\'iz) toshni urish mumkin. Uzun narda: ikkala tomon bir yo\'nalishda, urish yo\'q, boshdan har yurishda 1 tosh. Ikkalasida ham maqsad — hamma toshni uyga olib kelib, birinchi bo\'lib chiqarish.'
-            : 'Short narda: checkers move in opposite directions, single checkers can be hit. Long narda: both move the same way, no hitting, one checker leaves the head per turn. In both, the goal is to bring all checkers home and bear them off first.'}</div>
+          <div class="card small">${t('rulesText')}</div>
           <h3>${t('install')}</h3>
           <div class="card small">${t('installHint')}</div>
           <button class="btn" id="inst" hidden>📲 ${t('install')}</button>
@@ -223,7 +222,8 @@
     return `<label class="toggle"><span>${label}</span><input type="checkbox" data-tg="${k}" ${S[k] ? 'checked' : ''}><i></i></label>`;
   }
   function langButtons() {
-    return ['uz', 'en'].map(l => `<button class="lang ${S.lang === l ? 'on' : ''}" data-lang="${l}">${l === 'uz' ? '🇺🇿 O\'zbekcha' : '🇬🇧 English'}</button>`).join('');
+    const names = { uz: '🇺🇿 O\'zbekcha', ru: '🇷🇺 Русский', en: '🇬🇧 English' };
+    return ['uz', 'ru', 'en'].map(l => `<button class="lang ${S.lang === l ? 'on' : ''}" data-lang="${l}">${names[l]}</button>`).join('');
   }
   function bindCommon() {
     app.querySelectorAll('[data-go]').forEach(el => el.onclick = () => show(el.dataset.go));

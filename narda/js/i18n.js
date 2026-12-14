@@ -46,7 +46,8 @@
       next: 'Keyingi', prev: 'Oldingi', install: 'Telefonga o\'rnatish',
       installHint: 'iPhone: Safari → Ulashish → «Bosh ekranga qo\'shish». Android: menyu → «Ilovani o\'rnatish».',
       rules: 'Qoidalar', surrender: 'Taslim bo\'lish', confirmSurrender: 'Taslim bo\'lasizmi? (reytingli bo\'lsa — mag\'lubiyat)',
-      lessonOf: 'Dars {a}/{b}', bar: 'BAR', off: 'CHIQDI'
+      lessonOf: 'Dars {a}/{b}', bar: 'BAR', off: 'CHIQDI',
+      rulesText: 'Qisqa narda: toshlar qarama-qarshi yuradi, ochiq (yolg\'iz) toshni urish mumkin. Uzun narda: ikkala tomon bir yo\'nalishda, urish yo\'q, boshdan har yurishda 1 tosh. Ikkalasida ham maqsad — hamma toshni uyga olib kelib, birinchi bo\'lib chiqarish.'
     },
     en: {
       appName: 'Narda', newGame: 'New game', resume: 'Resume', learn: 'Learn',
@@ -92,7 +93,55 @@
       next: 'Next', prev: 'Previous', install: 'Install on phone',
       installHint: 'iPhone: Safari → Share → «Add to Home Screen». Android: menu → «Install app».',
       rules: 'Rules', surrender: 'Resign', confirmSurrender: 'Resign? (counts as a loss if rated)',
-      lessonOf: 'Lesson {a}/{b}', bar: 'BAR', off: 'OFF'
+      lessonOf: 'Lesson {a}/{b}', bar: 'BAR', off: 'OFF',
+      rulesText: 'Short narda: checkers move in opposite directions, single checkers can be hit. Long narda: both move the same way, no hitting, one checker leaves the head per turn. In both, the goal is to bring all checkers home and bear them off first.'
+    },
+    ru: {
+      appName: 'Нарды', newGame: 'Новая игра', resume: 'Продолжить', learn: 'Обучение',
+      rating: 'Рейтинг', settings: 'Настройки', admin: 'Админ', back: 'Назад', start: 'Начать',
+      variant: 'Вид нард', vShort: 'Короткие нарды', vLong: 'Длинные нарды',
+      vShortD: 'Можно бить, шашки идут навстречу', vLongD: 'Бить нельзя, все с одной «головы»',
+      opponent: 'Соперник', cpu: 'Компьютер', twoP: '2 игрока (один телефон)',
+      easy: 'Легко', medium: 'Средне', hard: 'Сложно',
+      mode: 'Режим', rated: 'Рейтинговая', unrated: 'Без рейтинга',
+      ratedD: 'Набираете очки. Без подсказок и тренера.', unratedD: 'Без очков. Для админа — подсказки и тренер.',
+      roll: 'Бросить кости', done: 'Готово', undo: 'Отменить', hint: 'Подсказка', arrows: 'Стрелки',
+      you: 'Вы', white: 'Белые', black: 'Чёрные', cpuTurn: 'Компьютер думает…',
+      yourTurn: 'Ваш ход — бросьте кости', pickChecker: 'Выберите шашку (осталось ходов: {n})',
+      pickTarget: 'Куда? Нажмите на зелёное место', noMoves: 'Ходов нет — ход переходит',
+      finished: 'Ходы сделаны — нажмите «Готово»', turnOf: 'Ходят {p}',
+      opening: 'Кто начинает: вы {a}, соперник {b}', youStart: 'Вы начинаете!', cpuStarts: 'Соперник начинает',
+      win: 'Вы выиграли! 🎉', lose: 'Вы проиграли', wins: '{p} выиграли!',
+      mars: 'Марс (2 очка)', koks: 'Кокс (3 очка)', single: 'Обычная победа (1 очко)',
+      ratingChange: 'Рейтинг: {d}', again: 'Ещё раз', menu: 'Меню',
+      pips: 'Пипсы', winChance: 'Шанс победы',
+      ranks: ['Новичок', 'Любитель', 'Опытный', 'Мастер', 'Гроссмейстер'],
+      points: 'очк.', games: 'Игры', winsL: 'Победы', lossL: 'Поражения', resetRating: 'Обнулить рейтинг',
+      confirmReset: 'Удалить рейтинг и статистику?', name: 'Ваше имя', lang: 'Язык',
+      autoRoll: 'Бросать кости автоматически', sound: 'Вибрация',
+      adminTitle: 'Вход для админа', setPin: 'Придумайте PIN (минимум 4 цифры)', enterPin: 'Введите PIN',
+      wrongPin: 'Неверный PIN', enter: 'Войти', logout: 'Выйти', adminOn: 'Режим админа включён',
+      coach: 'Тренер (оценка каждого хода)', hints: 'Кнопка подсказки', showProb: 'Показывать шанс победы',
+      changePin: 'Сменить PIN', adminOnly: 'Этот раздел только для админа. Настройки → Админ.',
+      coachBest: 'Отлично! Это лучший ход. ✅', coachGood: 'Хороший ход 👍 (почти лучший)',
+      coachOk: 'Неплохо, но был ход лучше.', coachBad: 'Ошибка ❌',
+      coachBetter: 'Лучше: {m}', coachWhy: 'Почему: {r}',
+      hintTitle: 'Лучшие ходы', hintFor: 'Зелёные стрелки на доске — №1',
+      noHintRated: 'В рейтинговой игре подсказок нет', noHintNow: 'Сначала бросьте кости',
+      r_hit: 'бьёт шашку соперника (она начинает сначала)', r_safer: 'ваши одиночные шашки меньше под ударом',
+      r_home: 'строит новый пункт (2+ шашки) в доме', r_prime: 'строит стену — соперник не пройдёт',
+      r_points: 'занимает больше пунктов', r_anchor: 'делает якорь в доме соперника',
+      r_block: 'строит более длинный блок', r_blocking: 'сильнее перекрывает путь соперника',
+      r_spread: 'расставляет шашки шире, занимает больше мест', r_nostack: 'не складывает шашки в одну кучу',
+      r_off: 'выбрасывает больше шашек', r_race: 'выходит вперёд в гонке', r_position: 'позиция в целом лучше',
+      d_hit: 'вы побили!', d_home: 'вы построили пункт', d_prime: 'вы построили стену', d_safe: 'все шашки в безопасности',
+      d_block: 'вы построили блок', d_off: 'вы выбросили шашку',
+      resumeQ: 'Есть незаконченная игра', lessons: 'Уроки', practice: 'Тренировка с тренером',
+      next: 'Далее', prev: 'Назад', install: 'Установить на телефон',
+      installHint: 'iPhone: Safari → Поделиться → «На экран Домой». Android: меню → «Установить приложение».',
+      rules: 'Правила', surrender: 'Сдаться', confirmSurrender: 'Сдаться? (в рейтинговой — поражение)',
+      lessonOf: 'Урок {a}/{b}', bar: 'БАР', off: 'ВЫШЛИ',
+      rulesText: 'Короткие нарды: шашки идут навстречу, одиночную шашку можно побить. Длинные нарды: оба игрока ходят в одну сторону, бить нельзя, с головы — одна шашка за ход. В обоих цель — привести все шашки домой и первым выбросить их.'
     }
   };
 
@@ -107,7 +156,9 @@
       en: ['Board and goal',
         'The board has 24 triangles (points). Each side has 15 checkers. <b>You are White</b>, at the bottom.<br><br>' +
         '<b>Goal:</b> bring all 15 checkers into your <b>home</b> (bottom-right quarter, points 1–6), then <b>bear them off</b>. First to bear off all checkers wins.<br><br>' +
-        'The <b>arrows</b> show your path: from top-right (24) to the left, down, then right into home (1). Black moves the opposite way.']
+        'The <b>arrows</b> show your path: from top-right (24) to the left, down, then right into home (1). Black moves the opposite way.'],
+      ru: ['Доска и цель',
+        'На доске 24 треугольника (пункта). У каждого 15 шашек. <b>Вы — белые</b>, внизу.<br><br><b>Цель:</b> привести все 15 шашек в свой <b>дом</b> (нижняя правая четверть, пункты 1–6), а затем <b>выбросить</b> их с доски. Кто первым выбросит все — побеждает.<br><br><b>Стрелки</b> на доске показывают ваш путь: из верхнего правого угла (24) влево, вниз, затем вправо — домой (1). Чёрные идут в обратную сторону.']
     },
     {
       v: 'short', arrows: [[0, 13, 8], [0, 8, 5]],
@@ -120,7 +171,9 @@
         'You roll two dice. Each die is one move: move a checker that many points forward.<br><br>' +
         'E.g. <b>5 and 3</b>: move one checker 13→8 (5) then 8→5 (3) — or move two different checkers.<br><br>' +
         '<b>Doubles</b> (e.g. 4–4) means you move 4 times!<br>' +
-        'You cannot land on a point with <b>2 or more</b> opponent checkers. The app shows legal spots in green.']
+        'You cannot land on a point with <b>2 or more</b> opponent checkers. The app shows legal spots in green.'],
+      ru: ['Кости и ходы',
+        'Бросаются две кости. Каждая кость — один ход: передвиньте шашку на столько пунктов вперёд.<br><br>Например, выпало <b>5 и 3</b>: одну шашку 13→8 (5), затем 8→5 (3) — или две разные шашки.<br><br><b>Дубль</b> (например 4–4) — ходите 4 раза!<br>Нельзя вставать на пункт, где <b>2 и больше</b> шашек соперника. Приложение показывает возможные места зелёным.']
     },
     {
       v: 'short', setup: 'blot', arrows: [[0, 13, 9]],
@@ -131,7 +184,9 @@
       en: ['Hitting (short narda only)',
         'A single checker is a <b>"blot"</b>. Land on an opponent blot and you <b>hit</b> it: it goes to the <b>BAR</b> and must start over.<br><br>' +
         'A player with a checker on the bar must bring it back in before any other move.<br><br>' +
-        '<b>Rule of thumb:</b> keep your checkers in <b>pairs</b> (2+) — they cannot be hit.']
+        '<b>Rule of thumb:</b> keep your checkers in <b>pairs</b> (2+) — they cannot be hit.'],
+      ru: ['Бить (только короткие нарды)',
+        'Одиночная шашка — <b>«открытая»</b>. Если встать на открытую шашку соперника, вы её <b>бьёте</b>: она уходит на <b>БАР</b> (в середину) и начинает путь заново.<br><br>Игрок с шашкой на баре сначала обязан ввести её обратно, другие ходы запрещены.<br><br><b>Правило:</b> держите шашки <b>парами</b> (2+) — их нельзя побить.']
     },
     {
       v: 'short', setup: 'bearoff', arrows: [[0, 6, 0], [0, 4, 0]],
@@ -142,7 +197,9 @@
       en: ['Bearing off',
         'You may bear off only when all 15 checkers are home (1–6).<br><br>' +
         'A 6 bears off from point 6, a 4 from point 4, etc. If the die is higher than your farthest checker, you bear off the farthest one.<br><br>' +
-        '<b>Gammon</b>: opponent has borne off nothing — 2 points. <b>Backgammon</b>: they still have a checker in your home or on the bar — 3 points.']
+        '<b>Gammon</b>: opponent has borne off nothing — 2 points. <b>Backgammon</b>: they still have a checker in your home or on the bar — 3 points.'],
+      ru: ['Сбор в дом и выброс',
+        'Выбрасывать можно только когда все 15 шашек в доме (1–6).<br><br>Кость 6 выбрасывает шашку с пункта 6, кость 4 — с пункта 4 и т.д. Если кость больше, а дальше шашек нет — выбрасывается самая дальняя.<br><br><b>Марс</b>: соперник не выбросил ни одной шашки — 2 очка. <b>Кокс</b>: у соперника шашка ещё в вашем доме или на баре — 3 очка.']
     },
     {
       v: 'short', setup: 'prime',
@@ -159,7 +216,9 @@
         '<b>3. Avoid blots</b>, especially within 1–6 of opponent checkers.<br><br>' +
         '<b>4. Hitting is good</b> — the opponent loses time. Especially when your home is strong.<br><br>' +
         '<b>5. Race:</b> once the checkers have passed each other only speed matters. Lower «Pips» = ahead.<br><br>' +
-        'Good opening moves: <b>3-1</b>: 8/5 6/5 · <b>4-2</b>: 8/4 6/4 · <b>6-1</b>: 13/7 8/7 · <b>5-3</b>: 8/3 6/3']
+        'Good opening moves: <b>3-1</b>: 8/5 6/5 · <b>4-2</b>: 8/4 6/4 · <b>6-1</b>: 13/7 8/7 · <b>5-3</b>: 8/3 6/3'],
+      ru: ['Как выигрывать (стратегия)',
+        '<b>1. Стройте пункты в доме.</b> Каждая пара в доме мешает побитым шашкам вернуться. Самые ценные пункты: <b>5, 4 и 7 (бар-пункт)</b>.<br><br><b>2. Стройте стену (прайм).</b> 4–6 пунктов подряд — задние шашки соперника не пройдут.<br><br><b>3. Не оставляйте одиночных шашек</b>, особенно в 1–6 пунктах от шашек соперника.<br><br><b>4. Бить — хорошо</b>: соперник теряет время. Особенно если ваш дом сильный.<br><br><b>5. Гонка:</b> когда шашки разошлись, важна только скорость. У кого меньше «Пипсов» — тот впереди.<br><br>Хорошие первые ходы: <b>3-1</b>: 8/5 6/5 · <b>4-2</b>: 8/4 6/4 · <b>6-1</b>: 13/7 8/7 · <b>5-3</b>: 8/3 6/3']
     },
     {
       v: 'long', arrowsMode: 'path',
@@ -174,7 +233,9 @@
         '• <b>No hitting.</b> You cannot land on a point with even <b>one</b> opponent checker.<br>' +
         '• Only <b>1 checker</b> may leave the head per turn (2 on the first turn with 6-6, 4-4 or 3-3).<br>' +
         '• You may not build a block of <b>6 points in a row</b> unless an opponent checker is already past it.<br>' +
-        '• Your home is the bottom-right quarter (1–6). Bearing off is like short narda.']
+        '• Your home is the bottom-right quarter (1–6). Bearing off is like short narda.'],
+      ru: ['Длинные нарды: отличия',
+        'Все 15 шашек стоят на одном месте — на <b>«голове»</b> (у вас: верхний правый угол). Оба игрока ходят в <b>одну сторону</b> (против часовой стрелки).<br><br>• <b>Бить нельзя.</b> Нельзя вставать даже на <b>одну</b> шашку соперника.<br>• За ход с головы снимается <b>только 1</b> шашка (в первый ход при 6-6, 4-4, 3-3 — две).<br>• Нельзя строить блок из <b>6 пунктов подряд</b>, если впереди него нет ни одной шашки соперника.<br>• Ваш дом — нижняя правая четверть (1–6). Выброс как в коротких нардах.']
     },
     {
       v: 'long', setup: 'longmid',
@@ -187,7 +248,9 @@
         '<b>1. Leave the head quickly</b> — move one checker off the head every turn or you get stuck later.<br><br>' +
         '<b>2. Block the opponent\'s path.</b> Occupy points in front of their checkers (especially your points 13–18). 3–5 points in a row is a strong block.<br><br>' +
         '<b>3. Spread out</b> — do not pile 5–6 checkers on one point; hold more points.<br><br>' +
-        '<b>4. Race at the end</b> — bring checkers home fast and bear off. Lower pips = ahead.']
+        '<b>4. Race at the end</b> — bring checkers home fast and bear off. Lower pips = ahead.'],
+      ru: ['Длинные нарды: как выигрывать',
+        '<b>1. Быстро снимайте с головы</b> — каждый ход по шашке, иначе потом застрянете.<br><br><b>2. Перекрывайте путь соперника.</b> Занимайте пункты перед его шашками (особенно ваши 13–18). 3–5 пунктов подряд — сильный блок.<br><br><b>3. Расставляйтесь шире</b> — не ставьте по 5–6 шашек на один пункт.<br><br><b>4. В конце — гонка</b>: быстро ведите шашки домой и выбрасывайте. Меньше пипсов — вы впереди.']
     },
     {
       v: 'short', practice: true,
@@ -202,7 +265,9 @@
         '• <b>💡 Hint</b> — top 3 moves and a green arrow on the board.<br>' +
         '• After each move the <b>coach</b> grades it: great / good / mistake — and why.<br>' +
         '• The <b>Arrows</b> button shows the direction of movement.<br><br>' +
-        'Rated games have no hints — there you play on your own.']
+        'Rated games have no hints — there you play on your own.'],
+      ru: ['Теперь играйте!',
+        'Лучше всего учиться в игре. Нажмите <b>«Тренировка с тренером»</b>: начнётся игра без рейтинга против лёгкого компьютера.<br><br>• <b>💡 Подсказка</b> — 3 лучших хода и зелёная стрелка на доске.<br>• После каждого хода <b>тренер</b> ставит оценку: отлично / хорошо / ошибка — и объясняет почему.<br>• Кнопка <b>Стрелки</b> показывает направление хода.<br><br>В рейтинговой игре подсказок нет — там играете сами.']
     }
   ];
 

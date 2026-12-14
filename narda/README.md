@@ -1,4 +1,4 @@
-# Narda — PWA (o'zbekcha / English)
+# Narda — PWA (o'zbekcha / русский / English)
 
 Brauzerda ishlaydigan va telefonga ilova sifatida o'rnatiladigan narda (PWA). Server kodi kerak emas — oddiy statik fayllar.
 
