@@ -17,7 +17,7 @@
       pickTarget: 'Qayerga? Yashil joyni bosing', noMoves: 'Yurish yo\'q — navbat o\'tadi',
       finished: 'Yurish tugadi — «Tayyor»ni bosing', turnOf: '{p} navbati',
       opening: 'Kim boshlashini aniqlash: siz {a}, raqib {b}', youStart: 'Siz boshlaysiz!', cpuStarts: 'Raqib boshlaydi',
-      win: 'Siz yutdingiz! 🎉', lose: 'Siz yutqazdingiz', wins: '{p} yutdi!',
+      win: 'Siz yutdingiz!', lose: 'Siz yutqazdingiz', wins: '{p} yutdi!',
       mars: 'Mars (2 ochko)', koks: 'Koks (3 ochko)', single: 'Oddiy g\'alaba (1 ochko)',
       ratingChange: 'Reyting: {d}', again: 'Yana o\'ynash', menu: 'Menyu',
       pips: 'Masofa', winChance: 'Yutish ehtimoli',
@@ -29,8 +29,8 @@
       wrongPin: 'PIN noto\'g\'ri', enter: 'Kirish', logout: 'Chiqish', adminOn: 'Admin rejimi yoqilgan',
       coach: 'Murabbiy (har yurishdan keyin baho)', hints: 'Maslahat tugmasi', showProb: 'Yutish ehtimolini ko\'rsatish',
       changePin: 'PIN ni o\'zgartirish', adminOnly: 'Bu bo\'lim faqat admin uchun. Sozlamalar → Admin orqali kiring.',
-      coachBest: 'Zo\'r! Bu eng yaxshi yurish. ✅', coachGood: 'Yaxshi yurish 👍 (eng yaxshisiga juda yaqin)',
-      coachOk: 'Yomon emas, lekin yaxshiroq yurish bor edi.', coachBad: 'Xato yurish ❌',
+      coachBest: 'Zo\'r! Bu eng yaxshi yurish.', coachGood: 'Yaxshi yurish (eng yaxshisiga juda yaqin)',
+      coachOk: 'Yomon emas, lekin yaxshiroq yurish bor edi.', coachBad: 'Xato yurish',
       coachBetter: 'Yaxshiroq: {m}', coachWhy: 'Nega: {r}',
       hintTitle: 'Eng yaxshi yurishlar', hintFor: 'Doskada yashil strelka — 1-o\'rin',
       noHintRated: 'Reytingli o\'yinda maslahat yo\'q', noHintNow: 'Avval zarni tashlang',
@@ -49,7 +49,7 @@
       online: 'Online', onlineD: 'Do\'st bilan internet orqali', vsCpu: 'Kompyuter', vsCpuD: 'Reytingli yoki mashq', twoPD: 'Bitta telefonda',
       learnD: 'Darslar va murabbiy', createRoom: 'Xona yaratish', joinRoom: 'Qo\'shilish', roomCode: 'Xona kodi',
       orJoin: 'yoki do\'stingiz yuborgan kodni kiriting', waitingFriend: 'Do\'stingiz kutilmoqda…', shareLink: 'Havolani yuborish',
-      copyLink: 'Nusxa olish', copied: 'Nusxa olindi ✔', inviteText: 'Keling, narda o\'ynaymiz! Xona: {c}',
+      copyLink: 'Nusxa olish', copied: 'Nusxa olindi', inviteText: 'Keling, narda o\'ynaymiz! Xona: {c}',
       oppTurn: '{p} yurmoqda…', oppRoll: '{p} zar tashlayapti…', oppOffline: '{p} ulanmagan', netError: 'Server bilan aloqa yo\'q',
       roomNotFound: 'Xona topilmadi', roomFull: 'Xona to\'la', rematch: 'Qayta o\'ynash', rematchWait: 'Raqib javobi kutilmoqda…',
       opponentName: 'Raqib', autoArrows: 'Avto-strelka: eng yaxshi yurish doskada ko\'rinadi', leaveOnline: 'Online o\'yinga qaytish',
@@ -57,7 +57,7 @@
       openingOnline: 'Kim boshlaydi: {a} {x}, {b} {y}', exitConfirm: 'O\'yindan chiqasizmi? Keyin «Online o\'yinga qaytish» orqali qaytasiz.',
       signIn: 'Kirish', authSub: 'Hisobingiz bo\'lmasa — shu yerning o\'zida yaratiladi. Bor bo\'lsa — kirasiz.', loginL: 'Login (ismingiz)',
       passL: 'Parol', loginHint: '3–20 ta harf yoki raqam', passHint: 'Kamida 4 ta belgi', guest: 'Hozircha mehmon sifatida',
-      accCreated: 'Hisob yaratildi ✔ Xush kelibsiz, {n}!', welcome: 'Xush kelibsiz, {n}!', wrongPass: 'Parol noto\'g\'ri (bu login band)',
+      accCreated: 'Hisob yaratildi Xush kelibsiz, {n}!', welcome: 'Xush kelibsiz, {n}!', wrongPass: 'Parol noto\'g\'ri (bu login band)',
       badLogin: 'Login: 3–20 ta harf, raqam, _ yoki .', badPass: 'Parol kamida 4 ta belgi', account: 'Hisob', logoutAcc: 'Hisobdan chiqish',
       showPass: 'Ko\'rsatish', guestNote: 'Mehmon: reyting faqat shu telefonda saqlanadi',
       onRatedD: 'Ikkalangizning reytingingiz o\'zgaradi. Maslahat yo\'q.', onUnratedD: 'Mashq. Admin uchun strelka va murabbiy.',
@@ -80,7 +80,7 @@
       pickTarget: 'Where to? Tap a green spot', noMoves: 'No legal moves — turn passes',
       finished: 'Moves done — tap «Done»', turnOf: '{p} to move',
       opening: 'Opening roll: you {a}, opponent {b}', youStart: 'You start!', cpuStarts: 'Opponent starts',
-      win: 'You won! 🎉', lose: 'You lost', wins: '{p} wins!',
+      win: 'You won!', lose: 'You lost', wins: '{p} wins!',
       mars: 'Gammon (2 points)', koks: 'Backgammon (3 points)', single: 'Single win (1 point)',
       ratingChange: 'Rating: {d}', again: 'Play again', menu: 'Menu',
       pips: 'Pips', winChance: 'Win chance',
@@ -92,8 +92,8 @@
       wrongPin: 'Wrong PIN', enter: 'Enter', logout: 'Log out', adminOn: 'Admin mode is on',
       coach: 'Coach (grades every move)', hints: 'Hint button', showProb: 'Show win chance',
       changePin: 'Change PIN', adminOnly: 'This section is for admin only. Go to Settings → Admin.',
-      coachBest: 'Great! That is the best move. ✅', coachGood: 'Good move 👍 (very close to the best)',
-      coachOk: 'Not bad, but there was a better move.', coachBad: 'Mistake ❌',
+      coachBest: 'Great! That is the best move.', coachGood: 'Good move (very close to the best)',
+      coachOk: 'Not bad, but there was a better move.', coachBad: 'Mistake',
       coachBetter: 'Better: {m}', coachWhy: 'Why: {r}',
       hintTitle: 'Best moves', hintFor: 'Green arrows on the board — #1',
       noHintRated: 'No hints in rated games', noHintNow: 'Roll the dice first',
@@ -112,7 +112,7 @@
       online: 'Online', onlineD: 'Play a friend over the internet', vsCpu: 'Computer', vsCpuD: 'Rated or practice', twoPD: 'On one phone',
       learnD: 'Lessons and coach', createRoom: 'Create room', joinRoom: 'Join', roomCode: 'Room code',
       orJoin: 'or enter the code your friend sent', waitingFriend: 'Waiting for your friend…', shareLink: 'Send link',
-      copyLink: 'Copy', copied: 'Copied ✔', inviteText: 'Let\'s play narda! Room: {c}',
+      copyLink: 'Copy', copied: 'Copied', inviteText: 'Let\'s play narda! Room: {c}',
       oppTurn: '{p} is moving…', oppRoll: '{p} is rolling…', oppOffline: '{p} is offline', netError: 'No connection to server',
       roomNotFound: 'Room not found', roomFull: 'Room is full', rematch: 'Rematch', rematchWait: 'Waiting for opponent…',
       opponentName: 'Opponent', autoArrows: 'Auto-arrows: best move shown on the board', leaveOnline: 'Back to online game',
@@ -120,7 +120,7 @@
       openingOnline: 'Who starts: {a} {x}, {b} {y}', exitConfirm: 'Leave the game? You can come back via «Back to online game».',
       signIn: 'Sign in', authSub: 'No account? It is created right here. Have one? You sign in.', loginL: 'Login (your name)',
       passL: 'Password', loginHint: '3–20 letters or digits', passHint: 'At least 4 characters', guest: 'Continue as guest',
-      accCreated: 'Account created ✔ Welcome, {n}!', welcome: 'Welcome, {n}!', wrongPass: 'Wrong password (login is taken)',
+      accCreated: 'Account created Welcome, {n}!', welcome: 'Welcome, {n}!', wrongPass: 'Wrong password (login is taken)',
       badLogin: 'Login: 3–20 letters, digits, _ or .', badPass: 'Password: at least 4 characters', account: 'Account', logoutAcc: 'Sign out',
       showPass: 'Show', guestNote: 'Guest: rating is stored only on this phone',
       onRatedD: 'Both players\' ratings change. No hints.', onUnratedD: 'Practice. Arrows and coach for admin.',
@@ -143,7 +143,7 @@
       pickTarget: 'Куда? Нажмите на зелёное место', noMoves: 'Ходов нет — ход переходит',
       finished: 'Ходы сделаны — нажмите «Готово»', turnOf: 'Ходят {p}',
       opening: 'Кто начинает: вы {a}, соперник {b}', youStart: 'Вы начинаете!', cpuStarts: 'Соперник начинает',
-      win: 'Вы выиграли! 🎉', lose: 'Вы проиграли', wins: '{p} выиграли!',
+      win: 'Вы выиграли!', lose: 'Вы проиграли', wins: '{p} выиграли!',
       mars: 'Марс (2 очка)', koks: 'Кокс (3 очка)', single: 'Обычная победа (1 очко)',
       ratingChange: 'Рейтинг: {d}', again: 'Ещё раз', menu: 'Меню',
       pips: 'Пипсы', winChance: 'Шанс победы',
@@ -155,8 +155,8 @@
       wrongPin: 'Неверный PIN', enter: 'Войти', logout: 'Выйти', adminOn: 'Режим админа включён',
       coach: 'Тренер (оценка каждого хода)', hints: 'Кнопка подсказки', showProb: 'Показывать шанс победы',
       changePin: 'Сменить PIN', adminOnly: 'Этот раздел только для админа. Настройки → Админ.',
-      coachBest: 'Отлично! Это лучший ход. ✅', coachGood: 'Хороший ход 👍 (почти лучший)',
-      coachOk: 'Неплохо, но был ход лучше.', coachBad: 'Ошибка ❌',
+      coachBest: 'Отлично! Это лучший ход.', coachGood: 'Хороший ход (почти лучший)',
+      coachOk: 'Неплохо, но был ход лучше.', coachBad: 'Ошибка',
       coachBetter: 'Лучше: {m}', coachWhy: 'Почему: {r}',
       hintTitle: 'Лучшие ходы', hintFor: 'Зелёные стрелки на доске — №1',
       noHintRated: 'В рейтинговой игре подсказок нет', noHintNow: 'Сначала бросьте кости',
@@ -175,7 +175,7 @@
       online: 'Онлайн', onlineD: 'С другом через интернет', vsCpu: 'Компьютер', vsCpuD: 'Рейтинг или тренировка', twoPD: 'На одном телефоне',
       learnD: 'Уроки и тренер', createRoom: 'Создать комнату', joinRoom: 'Войти', roomCode: 'Код комнаты',
       orJoin: 'или введите код, который прислал друг', waitingFriend: 'Ждём друга…', shareLink: 'Отправить ссылку',
-      copyLink: 'Копировать', copied: 'Скопировано ✔', inviteText: 'Давай сыграем в нарды! Комната: {c}',
+      copyLink: 'Копировать', copied: 'Скопировано', inviteText: 'Давай сыграем в нарды! Комната: {c}',
       oppTurn: '{p} ходит…', oppRoll: '{p} бросает кости…', oppOffline: '{p} не в сети', netError: 'Нет связи с сервером',
       roomNotFound: 'Комната не найдена', roomFull: 'Комната занята', rematch: 'Реванш', rematchWait: 'Ждём ответа соперника…',
       opponentName: 'Соперник', autoArrows: 'Авто-стрелки: лучший ход на доске', leaveOnline: 'Вернуться в онлайн-игру',
@@ -183,7 +183,7 @@
       openingOnline: 'Кто начинает: {a} {x}, {b} {y}', exitConfirm: 'Выйти из игры? Вернуться можно через «Вернуться в онлайн-игру».',
       signIn: 'Войти', authSub: 'Если аккаунта нет — он создастся сразу. Если есть — вы войдёте.', loginL: 'Логин (ваше имя)',
       passL: 'Пароль', loginHint: '3–20 букв или цифр', passHint: 'Минимум 4 символа', guest: 'Пока как гость',
-      accCreated: 'Аккаунт создан ✔ Добро пожаловать, {n}!', welcome: 'Добро пожаловать, {n}!', wrongPass: 'Неверный пароль (логин занят)',
+      accCreated: 'Аккаунт создан Добро пожаловать, {n}!', welcome: 'Добро пожаловать, {n}!', wrongPass: 'Неверный пароль (логин занят)',
       badLogin: 'Логин: 3–20 букв, цифр, _ или .', badPass: 'Пароль минимум 4 символа', account: 'Аккаунт', logoutAcc: 'Выйти из аккаунта',
       showPass: 'Показать', guestNote: 'Гость: рейтинг хранится только на этом телефоне',
       onRatedD: 'Рейтинг обоих игроков меняется. Без подсказок.', onUnratedD: 'Тренировка. Для админа — стрелки и тренер.',
@@ -304,18 +304,18 @@
       v: 'short', practice: true,
       uz: ['Endi o\'ynab ko\'ring!',
         'Eng yaxshi o\'rganish — o\'ynash. <b>«Murabbiy bilan mashq»</b> tugmasini bosing: oson kompyuterga qarshi reytingsiz o\'yin boshlanadi.<br><br>' +
-        '• <b>💡 Maslahat</b> — eng yaxshi 3 ta yurish va doskada yashil strelka.<br>' +
+        '• <b> Maslahat</b> — eng yaxshi 3 ta yurish va doskada yashil strelka.<br>' +
         '• Har yurishdan keyin <b>murabbiy</b> baho beradi: zo\'r / yaxshi / xato — va nega.<br>' +
         '• <b>Strelka</b> tugmasi — yurish yo\'nalishini ko\'rsatadi.<br><br>' +
         'Reytingli o\'yinda maslahat yo\'q — u yerda o\'zingiz o\'ynaysiz.'],
       en: ['Now play!',
         'The best way to learn is to play. Tap <b>«Practice with coach»</b>: an unrated game against the easy computer starts.<br><br>' +
-        '• <b>💡 Hint</b> — top 3 moves and a green arrow on the board.<br>' +
+        '• <b> Hint</b> — top 3 moves and a green arrow on the board.<br>' +
         '• After each move the <b>coach</b> grades it: great / good / mistake — and why.<br>' +
         '• The <b>Arrows</b> button shows the direction of movement.<br><br>' +
         'Rated games have no hints — there you play on your own.'],
       ru: ['Теперь играйте!',
-        'Лучше всего учиться в игре. Нажмите <b>«Тренировка с тренером»</b>: начнётся игра без рейтинга против лёгкого компьютера.<br><br>• <b>💡 Подсказка</b> — 3 лучших хода и зелёная стрелка на доске.<br>• После каждого хода <b>тренер</b> ставит оценку: отлично / хорошо / ошибка — и объясняет почему.<br>• Кнопка <b>Стрелки</b> показывает направление хода.<br><br>В рейтинговой игре подсказок нет — там играете сами.']
+        'Лучше всего учиться в игре. Нажмите <b>«Тренировка с тренером»</b>: начнётся игра без рейтинга против лёгкого компьютера.<br><br>• <b> Подсказка</b> — 3 лучших хода и зелёная стрелка на доске.<br>• После каждого хода <b>тренер</b> ставит оценку: отлично / хорошо / ошибка — и объясняет почему.<br>• Кнопка <b>Стрелки</b> показывает направление хода.<br><br>В рейтинговой игре подсказок нет — там играете сами.']
     }
   ];
 

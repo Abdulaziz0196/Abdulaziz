@@ -1,13 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs><linearGradient id="w" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a5228"/><stop offset="1" stop-color="#3f220f"/></linearGradient></defs>
-  <rect width="512" height="512" rx="96" fill="url(#w)"/>
-  <rect x="56" y="56" width="400" height="400" rx="28" fill="#e9d3a6"/>
-  <path d="M56 56 L112 236 L168 56 Z M168 56 L224 236 L280 56 Z" fill="#8c3b22"/>
-  <path d="M280 56 L336 236 L392 56 Z" fill="#3d5a48"/>
-  <path d="M56 456 L112 276 L168 456 Z M280 456 L336 276 L392 456 Z" fill="#3d5a48"/>
-  <path d="M168 456 L224 276 L280 456 Z" fill="#8c3b22"/>
-  <g transform="rotate(-12 200 300)"><rect x="140" y="230" width="130" height="130" rx="26" fill="#fffaf0" stroke="#2b1a0e" stroke-width="8"/>
-    <circle cx="175" cy="265" r="12" fill="#2b1a0e"/><circle cx="235" cy="265" r="12" fill="#2b1a0e"/><circle cx="205" cy="295" r="12" fill="#2b1a0e"/><circle cx="175" cy="325" r="12" fill="#2b1a0e"/><circle cx="235" cy="325" r="12" fill="#2b1a0e"/></g>
-  <g transform="rotate(10 330 250)"><rect x="270" y="180" width="130" height="130" rx="26" fill="#fffaf0" stroke="#2b1a0e" stroke-width="8"/>
-    <circle cx="305" cy="212" r="12" fill="#2b1a0e"/><circle cx="365" cy="212" r="12" fill="#2b1a0e"/><circle cx="305" cy="245" r="12" fill="#2b1a0e"/><circle cx="365" cy="245" r="12" fill="#2b1a0e"/><circle cx="305" cy="278" r="12" fill="#2b1a0e"/><circle cx="365" cy="278" r="12" fill="#2b1a0e"/></g>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0ea5e9"/><stop offset=".5" stop-color="#2563eb"/><stop offset="1" stop-color="#312e81"/></linearGradient>
+    <radialGradient id="gl" cx="30%" cy="15%" r="70%"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="d" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dbeafe"/></linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <rect width="512" height="512" rx="112" fill="url(#gl)"/>
+  <g fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="14" stroke-linecap="round">
+    <path d="M256 40v432M69 148l374 216M69 364l374-216"/>
+    <path d="M216 70l40 40 40-40M216 442l40-40 40 40M86 200l55-15-15-55M426 312l-55 15 15 55M86 312l55 15-15 55M426 200l-55-15 15-55"/>
+  </g>
+  <g transform="rotate(-12 196 300)">
+    <rect x="124" y="228" width="144" height="144" rx="34" fill="#0b1a3a" opacity=".35" transform="translate(6 12)"/>
+    <rect x="124" y="228" width="144" height="144" rx="34" fill="url(#d)"/>
+    <g fill="#14274a"><circle cx="162" cy="266" r="13"/><circle cx="230" cy="266" r="13"/><circle cx="196" cy="300" r="13"/><circle cx="162" cy="334" r="13"/><circle cx="230" cy="334" r="13"/></g>
+  </g>
+  <g transform="rotate(10 330 232)">
+    <rect x="258" y="160" width="144" height="144" rx="34" fill="#0b1a3a" opacity=".35" transform="translate(6 12)"/>
+    <rect x="258" y="160" width="144" height="144" rx="34" fill="url(#d)"/>
+    <g fill="#14274a"><circle cx="296" cy="196" r="13"/><circle cx="364" cy="196" r="13"/><circle cx="296" cy="232" r="13"/><circle cx="364" cy="232" r="13"/><circle cx="296" cy="268" r="13"/><circle cx="364" cy="268" r="13"/></g>
+  </g>
+  <path d="M40 430c60-26 120-6 180-14s140-34 220-12c20 6 32 12 32 12v24c0 40-32 72-72 72H112c-40 0-72-32-72-72z" fill="#fff" opacity=".95"/>
 </svg>

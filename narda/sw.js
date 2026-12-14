@@ -1,6 +1,6 @@
 /* Narda service worker: oflayn ishlash. Yangi versiya chiqqanda VERSION ni o'zgartiring. */
-const VERSION = 'narda-v5';
-const FILES = ['./', 'index.html', 'css/style.css', 'js/engine.js', 'js/ai.js', 'js/i18n.js', 'js/app.js',
+const VERSION = 'narda-v6';
+const FILES = ['./', 'index.html', 'css/style.css', 'js/engine.js', 'js/ai.js', 'js/i18n.js', 'js/icons.js', 'js/app.js', 'js/snow.js',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {

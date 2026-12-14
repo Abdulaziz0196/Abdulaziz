@@ -4,6 +4,7 @@
   const N = window.Narda, AI = window.NardaAI, { T, LESSONS } = window.NardaI18n;
   const W = N.W, B = N.B;
   const $ = (sel, el) => (el || document).querySelector(sel);
+  const ic = window.NardaIcons.ic;
 
   // ---------- saqlash ----------
   const store = {
@@ -65,7 +66,7 @@
   // ---------- ekranlar ----------
   const app = $('#app');
   let screen = 'home';
-  function show(name, arg) { screen = name; window.scrollTo(0, 0); SCREENS[name](arg); }
+  function show(name, arg) { screen = name; document.body.dataset.screen = name; window.scrollTo(0, 0); SCREENS[name](arg); }
 
   function toast(msg, ms) {
     const el = $('#toast');
@@ -88,7 +89,7 @@
       app.innerHTML = `
         <div class="home">
           <div class="hero">
-            <div class="logo">${diceSvg(6, 46, true)} ${diceSvg(5, 46, true)}</div>
+            <div class="logo"><span class="flake">${ic('snow')}</span>${diceSvg(6, 46, true)} ${diceSvg(5, 46, true)}</div>
             <h1>${t('appName')}</h1>
           </div>
           <div class="card profile" data-go="stats">
@@ -97,16 +98,16 @@
               <div class="small gold">${rankName(P.rating)}</div></div>
             <div class="pscore"><div class="big">${P.rating}</div><div class="small muted"><span class="g">${P.wins}</span> / <span class="r">${P.losses}</span></div></div>
           </div>
-          ${onl ? `<button class="btn primary" data-act="ronline">🌐 ${t('leaveOnline')} · ${esc(onl.room)}</button>` : ''}
-          ${saved ? `<button class="btn ${onl ? '' : 'primary'}" data-act="resume">▶ ${t('resume')}</button>` : ''}
+          ${onl ? `<button class="btn primary" data-act="ronline">${ic('globe')} ${t('leaveOnline')} · ${esc(onl.room)}</button>` : ''}
+          ${saved ? `<button class="btn ${onl ? '' : 'primary'}" data-act="resume">${ic('play')} ${t('resume')}</button>` : ''}
           <div class="tiles">
-            <button class="tile t-online" data-go="online"><span class="ti">🌐</span><b>${t('online')}</b><small>${t('onlineD')}</small></button>
-            <button class="tile t-cpu" data-act="cpu"><span class="ti">🤖</span><b>${t('vsCpu')}</b><small>${t('vsCpuD')}</small></button>
-            <button class="tile t-learn" data-go="learn"><span class="ti">🎓</span><b>${t('learn')}${isAdmin ? '' : ' 🔒'}</b><small>${t('learnD')}</small></button>
+            <button class="tile t-online" data-go="online"><span class="ti">${ic('globe')}</span><b>${t('online')}</b><small>${t('onlineD')}</small></button>
+            <button class="tile t-cpu" data-act="cpu"><span class="ti">${ic('bot')}</span><b>${t('vsCpu')}</b><small>${t('vsCpuD')}</small></button>
+            <button class="tile t-learn" data-go="learn"><span class="ti">${ic(isAdmin ? 'cap' : 'lock')}</span><b>${t('learn')}</b><small>${t('learnD')}</small></button>
           </div>
           <div class="row">
-            <button class="btn" data-go="stats">🏆 ${t('rating')}</button>
-            <button class="btn" data-go="settings">⚙️ ${t('settings')}</button>
+            <button class="btn" data-go="stats">${ic('trophy')} ${t('rating')}</button>
+            <button class="btn" data-go="settings">${ic('sliders')} ${t('settings')}</button>
           </div>
           <div class="langs">${langButtons()}</div>
         </div>`;
@@ -119,23 +120,23 @@
     auth(next) {
       app.innerHTML = `
         <div class="home auth">
-          <div class="hero"><div class="logo">${diceSvg(6, 46, true)} ${diceSvg(5, 46, true)}</div><h1>${t('appName')}</h1></div>
+          <div class="hero"><div class="logo"><span class="flake">${ic('snow')}</span>${diceSvg(6, 46, true)} ${diceSvg(5, 46, true)}</div><h1>${t('appName')}</h1></div>
           <div class="card">
             <h2 class="center">${t('signIn')}</h2>
             <p class="small muted center">${t('authSub')}</p>
             <label class="field">${t('loginL')}<input id="lg" maxlength="20" autocomplete="username" autocapitalize="off" placeholder="${t('loginHint')}" value="${esc(ACCT ? ACCT.name : (P.name || ''))}"></label>
             <label class="field">${t('passL')}<div class="passrow"><input id="pw" type="password" maxlength="64" autocomplete="current-password" placeholder="${t('passHint')}">
-              <button class="eye" id="eye" type="button" aria-label="${t('showPass')}">👁</button></div></label>
+              <button class="eye" id="eye" type="button" aria-label="${t('showPass')}">${ic('eye')}</button></div></label>
             <div class="err" id="aerr"></div>
             <button class="btn primary" id="go">${t('signIn')}</button>
           </div>
-          <button class="link-btn" id="guest">${t('guest')} →</button>
+          <button class="link-btn" id="guest">${t('guest')} ${ic('right')}</button>
           <div class="langs">${langButtons()}</div>
         </div>`;
       bindCommon();
       const lg = $('#lg'), pw = $('#pw'), err = $('#aerr'), go = $('#go');
       (lg.value ? pw : lg).focus();
-      $('#eye').onclick = () => { pw.type = pw.type === 'password' ? 'text' : 'password'; };
+      $('#eye').onclick = () => { pw.type = pw.type === 'password' ? 'text' : 'password'; $('#eye').innerHTML = ic(pw.type === 'password' ? 'eye' : 'eyeOff'); };
       const submit = async () => {
         const login = lg.value.trim(), pass = pw.value;
         if (!/^[\p{L}\p{N}_.]{3,20}$/u.test(login)) { err.textContent = t('badLogin'); lg.focus(); return; }
@@ -163,14 +164,14 @@
       const c = Object.assign({ v: 'short', rated: false }, store.get('lastOnline', {}));
       if (!ACCT) c.rated = false;
       app.innerHTML = `
-        ${topbar('🌐 ' + t('online'))}
+        ${topbar(t('online'))}
         <div class="page">
           ${ACCT ? '' : `<label class="field">${t('name')}<input id="nm" maxlength="24" value="${esc(P.name)}" placeholder="${t('you')}"></label>`}
           <h3>${t('variant')}</h3>
           <div class="choices" data-k="v">${choice('short', t('vShort'), t('vShortD'), c.v)}${choice('long', t('vLong'), t('vLongD'), c.v)}</div>
           <h3>${t('mode')}</h3>
-          <div class="choices" data-k="rated">${choice('true', '🏆 ' + t('rated'), ACCT ? t('onRatedD') : '🔒 ' + t('needAccount'), String(c.rated))}${choice('false', '🎓 ' + t('unrated'), t('onUnratedD'), String(c.rated))}</div>
-          <button class="btn primary" id="create">＋ ${t('createRoom')}</button>
+          <div class="choices" data-k="rated">${choice('true', ic('trophy') + t('rated'), ACCT ? t('onRatedD') : t('needAccount'), String(c.rated))}${choice('false', ic('cap') + t('unrated'), t('onUnratedD'), String(c.rated))}</div>
+          <button class="btn primary" id="create">${ic('plus')} ${t('createRoom')}</button>
           <p class="muted small center">${t('orJoin')}</p>
           <div class="joinrow"><input id="code" maxlength="5" autocapitalize="characters" autocomplete="off" placeholder="${t('codeHint')}" value="${esc(code || '')}">
             <button class="btn" id="join">${t('joinRoom')}</button></div>
@@ -200,13 +201,13 @@
           <div class="choices" data-k="v">
             ${choice('short', t('vShort'), t('vShortD'), c.v)}${choice('long', t('vLong'), t('vLongD'), c.v)}
           </div>
-          <h3>🤖 ${t('cpu')}</h3>
+          <h3>${t('cpu')}</h3>
           <div class="choices row3" data-k="level">
             ${choice('easy', t('easy'), '', c.level)}${choice('medium', t('medium'), '', c.level)}${choice('hard', t('hard'), '', c.level)}
           </div>
           <h3>${t('mode')}</h3>
           <div class="choices" data-k="rated">
-            ${choice('true', '🏆 ' + t('rated'), t('ratedD'), String(c.rated))}${choice('false', '🎓 ' + t('unrated'), t('unratedD'), String(c.rated))}
+            ${choice('true', ic('trophy') + t('rated'), t('ratedD'), String(c.rated))}${choice('false', ic('cap') + t('unrated'), t('unratedD'), String(c.rated))}
           </div>
           <button class="btn primary" id="go">${t('start')}</button>
         </div>`;
@@ -237,7 +238,7 @@
             <div class="card center"><div class="big g">${P.wins}</div><div class="small muted">${t('winsL')}</div></div>
             <div class="card center"><div class="big r">${P.losses}</div><div class="small muted">${t('lossL')}</div></div>
           </div>
-          <div class="card">${log.length ? log.map(l => `<div class="logrow"><span>${l.win ? '✅' : '❌'} ${l.v === 'long' ? t('vLong') : t('vShort')} · ${l.level === 'online' ? '🌐 ' + esc(l.opp || '') : t(l.level)}</span><b class="${l.d >= 0 ? 'g' : 'r'}">${l.d >= 0 ? '+' : ''}${l.d}</b></div>`).join('') : `<div class="muted small center">—</div>`}</div>
+          <div class="card">${log.length ? log.map(l => `<div class="logrow"><span class="lr ${l.win ? 'g' : 'r'}">${ic(l.win ? 'check' : 'x')}</span><span>${l.v === 'long' ? t('vLong') : t('vShort')} · ${l.level === 'online' ? esc(l.opp || t('online')) : t(l.level)}</span><b class="${l.d >= 0 ? 'g' : 'r'}">${l.d >= 0 ? '+' : ''}${l.d}</b></div>`).join('') : `<div class="muted small center">—</div>`}</div>
           ${isAdmin ? `<button class="btn danger" id="reset">${t('resetRating')}</button>` : ''}
         </div>`;
       bindCommon();
@@ -251,23 +252,23 @@
         <div class="page">
           <h3>${t('account')}</h3>
           ${ACCT ? `<div class="card acct"><div class="avatar">${esc(ACCT.name.slice(0, 1).toUpperCase())}</div><b>${esc(ACCT.name)}</b></div>
-            <button class="btn" id="alo">🚪 ${t('logoutAcc')}</button>`
-          : `<div class="card small muted">${t('guestNote')}</div><button class="btn primary" id="ain">🔑 ${t('signIn')}</button>
+            <button class="btn" id="alo">${ic('logout')} ${t('logoutAcc')}</button>`
+          : `<div class="card small muted">${t('guestNote')}</div><button class="btn primary" id="ain">${ic('key')} ${t('signIn')}</button>
             <label class="field">${t('name')}<input id="nm" maxlength="24" value="${esc(P.name)}"></label>`}
           <div class="field">${t('lang')}<div class="langs">${langButtons()}</div></div>
-          ${toggle('autoRoll', t('autoRoll'))}${toggle('vibrate', t('sound'))}${toggle('arrows', '➜ ' + t('arrows'))}
+          ${toggle('autoRoll', t('autoRoll'), 'zap')}${toggle('vibrate', t('sound'), 'phone')}${toggle('arrows', t('arrows'), 'route')}
           <h3>${t('admin')}</h3>
           ${isAdmin ? `
-            <div class="card"><div class="gold">✔ ${t('adminOn')}</div></div>
-            ${toggle('autoArrows', '🟢 ' + t('autoArrows'))}${toggle('coach', t('coach'))}${toggle('hints', '💡 ' + t('hints'))}${toggle('showProb', t('showProb'))}
-            <button class="btn" id="chpin">🔑 ${t('changePin')}</button>
-            <button class="btn" id="logout">🚪 ${t('logout')}</button>`
-          : `<button class="btn" id="adm">🔐 ${t('adminTitle')}</button>`}
+            <div class="card admin-on">${ic('shield')}<span>${t('adminOn')}</span></div>
+            ${toggle('autoArrows', t('autoArrows'), 'target')}${toggle('coach', t('coach'), 'star')}${toggle('hints', t('hints'), 'bulb')}${toggle('showProb', t('showProb'), 'chart')}
+            <button class="btn" id="chpin">${ic('key')} ${t('changePin')}</button>
+            <button class="btn" id="logout">${ic('logout')} ${t('logout')}</button>`
+          : `<button class="btn" id="adm">${ic('shield')} ${t('adminTitle')}</button>`}
           <h3>${t('rules')}</h3>
           <div class="card small">${t('rulesText')}</div>
           <h3>${t('install')}</h3>
           <div class="card small">${t('installHint')}</div>
-          <button class="btn" id="inst" hidden>📲 ${t('install')}</button>
+          <button class="btn" id="inst" hidden>${ic('download')} ${t('install')}</button>
         </div>`;
       bindCommon();
       const nmI = $('#nm'); if (nmI) nmI.onchange = e => { P.name = e.target.value.trim(); saveP(); };
@@ -287,8 +288,8 @@
 
     learn(i) {
       if (!isAdmin) {
-        app.innerHTML = `${topbar(t('learn'))}<div class="page"><div class="card center">🔒<br>${t('adminOnly')}</div>
-          <button class="btn primary" id="adm">🔐 ${t('adminTitle')}</button></div>`;
+        app.innerHTML = `${topbar(t('learn'))}<div class="page"><div class="card center locked">${ic('lock')}<p>${t('adminOnly')}</p></div>
+          <button class="btn primary" id="adm">${ic('shield')} ${t('adminTitle')}</button></div>`;
         bindCommon();
         $('#adm').onclick = adminLogin;
         return;
@@ -303,8 +304,8 @@
           <div class="board-wrap">${lessonBoard(L)}</div>
           <div class="card text">${txt[1]}</div>
           <div class="row">
-            <button class="btn" id="prev" ${i === 0 ? 'disabled' : ''}>← ${t('prev')}</button>
-            ${i < LESSONS.length - 1 ? `<button class="btn primary" id="next">${t('next')} →</button>` : `<button class="btn primary" id="prac">🎓 ${t('practice')}</button>`}
+            <button class="btn" id="prev" ${i === 0 ? 'disabled' : ''}>${ic('left')} ${t('prev')}</button>
+            ${i < LESSONS.length - 1 ? `<button class="btn primary" id="next">${t('next')} ${ic('right')}</button>` : `<button class="btn primary" id="prac">${ic('cap')} ${t('practice')}</button>`}
           </div>
           <div class="dots">${LESSONS.map((_, k) => `<span class="${k === i ? 'on' : ''}" data-l="${k}"></span>`).join('')}</div>
         </div>`;
@@ -319,16 +320,16 @@
   };
 
   function topbar(title, extra) {
-    return `<div class="topbar"><button class="icon" data-go="home" aria-label="${t('back')}">←</button><div class="title">${title}</div>${extra || '<span class="icon"></span>'}</div>`;
+    return `<div class="topbar"><button class="icon" data-go="home" aria-label="${t('back')}">${ic('left')}</button><div class="title">${title}</div>${extra || '<span class="icon"></span>'}</div>`;
   }
   function choice(v, title, desc, cur) {
     return `<button class="choice ${String(v) === String(cur) ? 'on' : ''}" data-v="${v}"><b>${title}</b>${desc ? `<span>${desc}</span>` : ''}</button>`;
   }
-  function toggle(k, label) {
-    return `<label class="toggle"><span>${label}</span><input type="checkbox" data-tg="${k}" ${S[k] ? 'checked' : ''}><i></i></label>`;
+  function toggle(k, label, icon) {
+    return `<label class="toggle"><span class="tl">${icon ? ic(icon) : ''}<span>${label}</span></span><input type="checkbox" data-tg="${k}" ${S[k] ? 'checked' : ''}><i></i></label>`;
   }
   function langButtons() {
-    const names = { uz: '🇺🇿 O\'zbekcha', ru: '🇷🇺 Русский', en: '🇬🇧 English' };
+    const names = { uz: 'O\'zbekcha', ru: 'Русский', en: 'English' };
     return ['uz', 'ru', 'en'].map(l => `<button class="lang ${S.lang === l ? 'on' : ''}" data-lang="${l}">${names[l]}</button>`).join('');
   }
   function bindCommon() {
@@ -340,13 +341,13 @@
   function adminLogin() {
     const has = !!store.get('pin', null);
     if (!has) return setPin(false);
-    modal(`<h3>🔐 ${t('adminTitle')}</h3><p class="small muted">${t('enterPin')}</p>
+    modal(`<h3>${ic('shield')} ${t('adminTitle')}</h3><p class="small muted">${t('enterPin')}</p>
       <input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="12">
       <div class="err" id="perr"></div>
       <button class="btn primary" id="pok">${t('enter')}</button>`, m => {
       const inp = $('#pin', m); inp.focus();
       const go = async () => {
-        if (await hashPin(inp.value) === store.get('pin')) { isAdmin = true; store.set('adminOn', true); closeModal(); show(screen); toast('✔ ' + t('adminOn')); }
+        if (await hashPin(inp.value) === store.get('pin')) { isAdmin = true; store.set('adminOn', true); closeModal(); show(screen); toast(ic('shield') + ' ' + t('adminOn')); }
         else { $('#perr', m).textContent = t('wrongPin'); inp.value = ''; vib(80); }
       };
       $('#pok', m).onclick = go;
@@ -354,7 +355,7 @@
     });
   }
   function setPin(change) {
-    modal(`<h3>🔑 ${change ? t('changePin') : t('adminTitle')}</h3><p class="small muted">${t('setPin')}</p>
+    modal(`<h3>${ic('key')} ${change ? t('changePin') : t('adminTitle')}</h3><p class="small muted">${t('setPin')}</p>
       <input id="pin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="12">
       <div class="err" id="perr"></div>
       <button class="btn primary" id="pok">OK</button>`, m => {
@@ -362,7 +363,7 @@
       $('#pok', m).onclick = async () => {
         if (!/^\d{4,12}$/.test(inp.value)) { $('#perr', m).textContent = t('setPin'); return; }
         store.set('pin', await hashPin(inp.value)); isAdmin = true; store.set('adminOn', true);
-        closeModal(); show(screen); toast('✔ ' + t('adminOn'));
+        closeModal(); show(screen); toast(ic('shield') + ' ' + t('adminOn'));
       };
     });
   }
@@ -399,15 +400,16 @@
 
   function diceSvg(v, size, standalone, used) {
     const p = { 1: [[2, 2]], 2: [[1, 1], [3, 3]], 3: [[1, 1], [2, 2], [3, 3]], 4: [[1, 1], [3, 1], [1, 3], [3, 3]], 5: [[1, 1], [3, 1], [2, 2], [1, 3], [3, 3]], 6: [[1, 1], [3, 1], [1, 2], [3, 2], [1, 3], [3, 3]] }[v];
-    const inner = `<rect x="1" y="1" width="38" height="38" rx="8" fill="${used ? '#bfb5a3' : '#fffaf0'}" stroke="#6b4a2b" stroke-width="2"/>` +
-      p.map(([x, y]) => `<circle cx="${x * 10}" cy="${y * 10}" r="3.8" fill="${used ? '#8a7d68' : '#2b1a0e'}"/>`).join('');
+    const inner = (standalone ? '' : `<rect x="2" y="4" width="38" height="38" rx="8" fill="#0b1a3a" opacity=".28"/>`) +
+      `<rect x="1" y="1" width="38" height="38" rx="8" fill="${used ? '#b9c8dc' : '#ffffff'}" stroke="${used ? '#8aa0bf' : '#7fa1cf'}" stroke-width="1.6"/>` +
+      p.map(([x, y]) => `<circle cx="${x * 10}" cy="${y * 10}" r="3.8" fill="${used ? '#7b8ca6' : '#14274a'}"/>`).join('');
     return standalone ? `<svg width="${size}" height="${size}" viewBox="0 0 40 40">${inner}</svg>` : inner;
   }
 
   function checker(x, y, pl, extra) {
     const fill = pl === W ? 'url(#gw)' : 'url(#gb)';
-    return `<g ${extra || ''}><circle cx="${x}" cy="${y}" r="${R}" fill="${fill}" stroke="${pl === W ? '#9c8b70' : '#000'}" stroke-width="2"/>
-      <circle cx="${x}" cy="${y}" r="${R - 9}" fill="none" stroke="${pl === W ? '#c9b99c' : '#4a3a30'}" stroke-width="2"/></g>`;
+    return `<g ${extra || ''}><circle cx="${x}" cy="${y}" r="${R}" fill="${fill}" stroke="${pl === W ? '#9dbbe0' : '#050b18'}" stroke-width="2"/>
+      <circle cx="${x}" cy="${y}" r="${R - 9}" fill="none" stroke="${pl === W ? '#c7dcf3' : '#4b6aa3'}" stroke-width="2"/></g>`;
   }
 
   function pathArrows(v) {
@@ -415,9 +417,9 @@
     const mk = (id, col) => `<marker id="${id}" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${col}"/></marker>`;
     const wPath = `M860,325 L60,325 Q20,360 60,395 L870,395 L925,630`;
     const bPath = v === 'short' ? `M860,375 L60,375 Q20,360 60,345 L870,345 L925,90` : `M60,375 L860,375 Q900,360 860,345 L60,345`;
-    return `<defs>${mk('aw', '#ffd34d')}${mk('ab', '#ff5a4d')}</defs>
-      <path d="${wPath}" fill="none" stroke="#ffd34d" stroke-width="6" stroke-dasharray="18 10" marker-end="url(#aw)" opacity=".9"/>
-      <path d="${bPath}" fill="none" stroke="#ff5a4d" stroke-width="6" stroke-dasharray="18 10" marker-end="url(#ab)" opacity=".9"/>`;
+    return `<defs>${mk('aw', '#67e8f9')}${mk('ab', '#f472b6')}</defs>
+      <path d="${wPath}" fill="none" stroke="#22d3ee" stroke-width="6" stroke-dasharray="18 10" marker-end="url(#aw)" opacity=".9"/>
+      <path d="${bPath}" fill="none" stroke="#f472b6" stroke-width="6" stroke-dasharray="18 10" marker-end="url(#ab)" opacity=".9"/>`;
   }
 
   function moveArrow(from, to, color, w) {
@@ -468,19 +470,26 @@
     VIEWV = s.v;
     let h = `<svg class="board" viewBox="0 0 ${BW} ${BH}" xmlns="http://www.w3.org/2000/svg">
       <defs>
-        <radialGradient id="gw" cx="40%" cy="35%"><stop offset="0" stop-color="#fffdf6"/><stop offset="1" stop-color="#e2d6bf"/></radialGradient>
-        <radialGradient id="gb" cx="40%" cy="35%"><stop offset="0" stop-color="#5a4639"/><stop offset="1" stop-color="#140c08"/></radialGradient>
-        <linearGradient id="wood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7a4a26"/><stop offset="1" stop-color="#4f2c14"/></linearGradient>
+        <radialGradient id="gw" cx="38%" cy="32%"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d4e4f7"/></radialGradient>
+        <radialGradient id="gb" cx="38%" cy="32%"><stop offset="0" stop-color="#3c5688"/><stop offset="1" stop-color="#0a1426"/></radialGradient>
+        <linearGradient id="frame" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1e3d72"/><stop offset="1" stop-color="#0c1d3d"/></linearGradient>
+        <linearGradient id="field" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f9ff"/><stop offset=".5" stop-color="#e3eefb"/><stop offset="1" stop-color="#f4f9ff"/></linearGradient>
+        <linearGradient id="triA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b9be8"/><stop offset="1" stop-color="#9cc6f5"/></linearGradient>
+        <linearGradient id="triB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c3768"/><stop offset="1" stop-color="#3a5d96"/></linearGradient>
+        <linearGradient id="triA2" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#5b9be8"/><stop offset="1" stop-color="#9cc6f5"/></linearGradient>
+        <linearGradient id="triB2" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#1c3768"/><stop offset="1" stop-color="#3a5d96"/></linearGradient>
       </defs>
-      <rect x="0" y="0" width="${BW}" height="${BH}" rx="18" fill="url(#wood)"/>
-      <rect x="14" y="24" width="408" height="672" rx="6" fill="#e9d3a6"/>
-      <rect x="478" y="24" width="408" height="672" rx="6" fill="#e9d3a6"/>
-      <rect x="892" y="24" width="96" height="672" rx="8" fill="#3b2110" stroke="#2a170a"/>
-      <line x1="896" y1="360" x2="984" y2="360" stroke="#6b4a2b" stroke-width="2"/>`;
+      <rect x="0" y="0" width="${BW}" height="${BH}" rx="22" fill="url(#frame)"/>
+      <rect x="1.5" y="1.5" width="${BW - 3}" height="${BH - 3}" rx="21" fill="none" stroke="#8fc3ff" stroke-opacity=".35" stroke-width="3"/>
+      <path d="M22,4 C70,-2 110,12 170,6 S270,0 330,7 S430,12 470,5 S560,-1 620,6 S730,12 790,5 S900,0 978,6 L978,10 C900,16 830,9 760,14 S640,9 560,13 S440,8 360,13 S220,10 150,14 S60,9 22,12 Z" fill="#ffffff" opacity=".9"/>
+      <rect x="14" y="24" width="408" height="672" rx="8" fill="url(#field)"/>
+      <rect x="478" y="24" width="408" height="672" rx="8" fill="url(#field)"/>
+      <rect x="892" y="24" width="96" height="672" rx="10" fill="#0a1730" stroke="#2c4f86"/>
+      <line x1="900" y1="360" x2="980" y2="360" stroke="#2c4f86" stroke-width="2"/>`;
     for (let c = 0; c < 12; c++) {
       const x = colX(c), dark = c % 2 === 0;
-      h += `<path d="M${x},30 L${x + PW / 2},300 L${x + PW},30 z" fill="${dark ? '#8c3b22' : '#3d5a48'}"/>`;
-      h += `<path d="M${x},690 L${x + PW / 2},420 L${x + PW},690 z" fill="${dark ? '#3d5a48' : '#8c3b22'}"/>`;
+      h += `<path d="M${x + 2},30 L${x + PW / 2},300 L${x + PW - 2},30 z" fill="url(#${dark ? 'triA' : 'triB'})"/>`;
+      h += `<path d="M${x + 2},690 L${x + PW / 2},420 L${x + PW - 2},690 z" fill="url(#${dark ? 'triB2' : 'triA2'})"/>`;
     }
     // nuqta raqamlari (joriy o'yinchi nuqtai nazaridan)
     const viewPl = FLIP ? B : W;
@@ -523,7 +532,7 @@
       const off = s.pos[pl][0];
       for (let i = 0; i < off; i++) {
         const y = bottomPl(pl) ? 682 - i * 13 : 32 + i * 13;
-        h += `<rect x="904" y="${y - 4}" width="72" height="11" rx="4" fill="${pl === W ? '#efe4cf' : '#1f140d'}" stroke="${pl === W ? '#9c8b70' : '#000'}"/>`;
+        h += `<rect x="904" y="${y - 4}" width="72" height="11" rx="4" fill="${pl === W ? '#f4f9ff' : '#1b2c4d'}" stroke="${pl === W ? '#9dbbe0' : '#050b18'}"/>`;
       }
     }
     if (tg.includes(0)) h += `<rect x="896" y="${bottomPl(o.pl) ? 364 : 28}" width="88" height="328" rx="8" class="tgtTray"/>`;
@@ -743,7 +752,7 @@
     if (!best) { finishTurn(true); return; }
     const start = G.s;
     playSteps(pl, best.steps, () => {
-      G.lastArrows = stepsArrows(start, pl, best.steps, '#ff6b5a', 6);
+      G.lastArrows = stepsArrows(start, pl, best.steps, '#f472b6', 6);
       if (N.winner(G.s) >= 0) { setTimeout(() => gameOver(N.winner(G.s)), 400); return; }
       setTimeout(() => finishTurn(false), 200);
     });
@@ -786,7 +795,8 @@
       extra = `<div class="small">${t('coachBetter', { m: '<b class="mono">' + N.notation(best.steps) + '</b>' })}<br>${t('coachWhy', { r: rs.join('; ') })}</div>`;
       G.coachBest = { start: G.turnState, steps: best.steps, pl };
     }
-    G.coachMsg = { cls, html: `<b>${msg}</b>${extra}` };
+    const vIcon = { best: 'star', good: 'check', ok: 'info', bad: 'x' }[cls];
+    G.coachMsg = { cls, html: `<div class="ch">${ic(vIcon)}<b>${msg}</b></div>${extra}` };
   }
 
   function showHint() {
@@ -807,7 +817,7 @@
         ${i > 0 && why.length ? `<div class="small muted">#1: ${why.join('; ')}</div>` : ''}</div>
         ${S.showProb ? `<div class="pct">${pct}%</div>` : ''}</div>`;
     }).join('');
-    modal(`<h3>💡 ${t('hintTitle')}</h3><p class="small muted">${t('hintFor')}</p>${rows}<button class="btn primary" id="hok">OK</button>`,
+    modal(`<h3>${ic('bulb')} ${t('hintTitle')}</h3><p class="small muted">${t('hintFor')}</p>${rows}<button class="btn primary" id="hok">OK</button>`,
       m => { $('#hok', m).onclick = closeModal; });
   }
 
@@ -834,7 +844,7 @@
     vib([30, 60, 30]);
     const title = G.status;
     const kind = pts === 3 ? t('koks') : pts === 2 ? t('mars') : t('single');
-    setTimeout(() => modal(`<div class="center"><div class="bigemoji">${humanWon === false ? '😔' : '🏆'}</div>
+    setTimeout(() => modal(`<div class="center"><div class="bigicon ${humanWon === false ? 'lost' : 'won'}">${ic(humanWon === false ? 'frown' : 'trophy')}</div>
       <h2>${title}</h2><div class="muted">${kind}</div>
       ${isOnline() && G.rated && G.online.delta ? `<div class="big ${G.online.delta[me] >= 0 ? 'g' : 'r'}">${t('ratingChange', { d: (G.online.delta[me] >= 0 ? '+' : '') + G.online.delta[me] })}</div>` : ''}
       ${G.opp === 'cpu' && G.rated ? `<div class="big ${d >= 0 ? 'g' : 'r'}">${t('ratingChange', { d: (d >= 0 ? '+' : '') + d })}</div><div class="small">${P.rating} ${t('points')} · ${rankName(P.rating)}</div>` : ''}
@@ -907,7 +917,7 @@
       G.s = start; G.status = t('oppTurn', { p: nameOf(last.pl) });
       playSteps(last.pl, last.steps, () => {
         G.animating = false;
-        G.lastArrows = stepsArrows(start, last.pl, last.steps, '#ff6b5a', 6);
+        G.lastArrows = stepsArrows(start, last.pl, last.steps, '#f472b6', 6);
         syncServer(st);
       });
       return;
@@ -989,9 +999,9 @@
   function showInvite() {
     if ($('#invite')) return;
     const code = G.online.room;
-    modal(`<div id="invite" class="center"><h3>🌐 ${t('online')}</h3><div class="muted small">${t('roomCode')}</div>
+    modal(`<div id="invite" class="center"><div class="bigicon">${ic('globe')}</div><h3>${t('online')}</h3><div class="muted small">${t('roomCode')}</div>
       <div class="code">${code}</div><div class="spinner"></div><p class="muted">${t('waitingFriend')}</p>
-      <button class="btn primary" id="ish">📤 ${t('shareLink')}</button><button class="btn" id="icp">📋 ${t('copyLink')}</button>
+      <button class="btn primary" id="ish">${ic('share')} ${t('shareLink')}</button><button class="btn" id="icp">${ic('copy')} ${t('copyLink')}</button>
       <button class="btn" id="ix">${t('menu')}</button></div>`, m => {
       m.onclick = null;
       $('#ish', m).onclick = async () => {
@@ -1028,9 +1038,9 @@
   function renderGameScreen() {
     app.innerHTML = `<div class="game">
       <div class="topbar">
-        <button class="icon" id="gback">←</button>
+        <button class="icon" id="gback">${ic('left')}</button>
         <div class="title small" id="gtitle"></div>
-        <button class="icon" id="gmenu">⋯</button>
+        <button class="icon" id="gmenu">${ic('more')}</button>
       </div>
       <div class="infobar" id="info"></div>
       <div class="board-wrap" id="bw"></div>
@@ -1044,11 +1054,11 @@
       G = null; show('home');
     };
     $('#gmenu').onclick = () => {
-      modal(`<button class="btn" id="mA">➜ ${t('arrows')}: ${S.arrows ? 'ON' : 'OFF'}</button>
-        ${coachOn() ? `<button class="btn" id="mG">🟢 ${t('autoArrows')}: ${S.autoArrows ? 'ON' : 'OFF'}</button>
-        <button class="btn" id="mC">🎓 ${t('coach')}: ${S.coach ? 'ON' : 'OFF'}</button>` : ''}
-        ${isOnline() ? `<button class="btn" id="mI">📤 ${t('shareLink')} · ${G.online.room}</button>` : ''}
-        <button class="btn danger" id="mS">🏳 ${t('surrender')}</button>
+      modal(`<button class="btn menu-i" id="mA">${ic('route')} ${t('arrows')}<i class="sw ${S.arrows ? 'on' : ''}"></i></button>
+        ${coachOn() ? `<button class="btn menu-i" id="mG">${ic('target')} ${t('autoArrows')}<i class="sw ${S.autoArrows ? 'on' : ''}"></i></button>
+        <button class="btn menu-i" id="mC">${ic('star')} ${t('coach')}<i class="sw ${S.coach ? 'on' : ''}"></i></button>` : ''}
+        ${isOnline() ? `<button class="btn menu-i" id="mI">${ic('share')} ${t('shareLink')} · ${G.online.room}</button>` : ''}
+        <button class="btn danger menu-i" id="mS">${ic('flag')} ${t('surrender')}</button>
         <button class="btn" id="mX">${t('back')}</button>`, m => {
         $('#mA', m).onclick = () => { S.arrows = !S.arrows; saveS(); closeModal(); renderGame(); };
         const mg = $('#mG', m); if (mg) mg.onclick = () => { S.autoArrows = !S.autoArrows; saveS(); closeModal(); autoArrows(); renderGame(); };
@@ -1074,14 +1084,14 @@
     const me = myColor(), op = 1 - me;
     const first = G.opp === 'human' ? W : me, second = 1 - first;
     const dot = pl => isOnline() && pl !== me ? `<i class="dot ${G.online.alive && G.online.alive[pl] ? 'on' : ''}"></i>` : '';
-    let info = `<span class="pc ${first === W ? 'w' : 'b'}">● ${esc(nameOf(first))}: ${N.pip(G.s, first)}</span>
+    let info = `<span class="pc ${first === W ? 'w' : 'b'}"><i class="chip"></i>${esc(nameOf(first))}: ${N.pip(G.s, first)}</span>
       <span class="muted small">${t('pips')}</span>
-      <span class="pc ${second === W ? 'w' : 'b'}">${dot(second)}● ${esc(nameOf(second))}: ${N.pip(G.s, second)}</span>`;
+      <span class="pc ${second === W ? 'w' : 'b'}">${dot(second)}<i class="chip"></i>${esc(nameOf(second))}: ${N.pip(G.s, second)}</span>`;
     if (coachOn() && S.showProb && G.phase !== 'wait') {
       const p = Math.round(AI.winProb(AI.evaluate(G.s, me)) * 100);
       info += `<div class="prob"><div style="width:${p}%"></div><span>${t('winChance')}: ${p}%</span></div>`;
     }
-    if (isOnline() && G.online.alive && !G.online.alive[op] && G.phase !== 'wait') info += `<div class="small muted center" style="width:100%">⚪ ${t('oppOffline', { p: esc(nameOf(op)) })}</div>`;
+    if (isOnline() && G.online.alive && !G.online.alive[op] && G.phase !== 'wait') info += `<div class="small muted center offline">${ic('wifiOff')} ${t('oppOffline', { p: esc(nameOf(op)) })}</div>`;
     $('#info').innerHTML = info;
   }
 
@@ -1099,22 +1109,22 @@
       clickable: humanView
     });
     const lvl = G.opp === 'cpu' ? ' · ' + t(G.level) : '';
-    const mode = (isOnline() ? '🌐 ' + G.online.room + ' · ' : '') + (G.rated ? '🏆 ' + t('rated') : t('unrated'));
+    const mode = (isOnline() ? G.online.room + ' · ' : '') + (G.rated ? t('rated') : t('unrated'));
     $('#gtitle').innerHTML = `${G.v === 'long' ? t('vLong') : t('vShort')}${lvl} · ${mode}`;
     renderInfo();
     $('#status').textContent = G.status || '';
     const cEl = $('#coach');
     if (G.coachMsg && coachOn()) {
       cEl.hidden = false; cEl.className = 'coach ' + G.coachMsg.cls;
-      cEl.innerHTML = G.coachMsg.html + (G.coachBest ? `<button class="link" id="cshow">${G.showCoachBest ? '✕' : '👁'}</button>` : '');
+      cEl.innerHTML = G.coachMsg.html + (G.coachBest ? `<button class="link" id="cshow">${ic(G.showCoachBest ? 'x' : 'eye')}</button>` : '');
       const cs = $('#cshow'); if (cs) cs.onclick = () => { G.showCoachBest = !G.showCoachBest; renderGame(); };
     } else cEl.hidden = true;
     let ctl = '';
-    if (G.phase === 'roll' && isHumanTurn()) ctl += `<button class="btn primary big-btn" id="roll">🎲 ${t('roll')}</button>`;
+    if (G.phase === 'roll' && isHumanTurn()) ctl += `<button class="btn primary big-btn" id="roll">${ic('dice')} ${t('roll')}</button>`;
     if ((G.phase === 'move' || G.phase === 'confirm') && isHumanTurn()) {
-      ctl += `<button class="btn" id="undo" ${G.hist.length ? '' : 'disabled'}>↶ ${t('undo')}</button>`;
-      if (coachOn() && S.hints && G.phase === 'move') ctl += `<button class="btn hint" id="hint">💡 ${t('hint')}</button>`;
-      ctl += `<button class="btn primary" id="done" ${G.phase === 'confirm' ? '' : 'disabled'}>✓ ${t('done')}</button>`;
+      ctl += `<button class="btn" id="undo" ${G.hist.length ? '' : 'disabled'}>${ic('undo')}<span>${t('undo')}</span></button>`;
+      if (coachOn() && S.hints && G.phase === 'move') ctl += `<button class="btn hint" id="hint">${ic('bulb')}<span>${t('hint')}</span></button>`;
+      ctl += `<button class="btn primary" id="done" ${G.phase === 'confirm' ? '' : 'disabled'}>${ic('check')}<span>${t('done')}</span></button>`;
     }
     if (G.phase === 'over') ctl += `<button class="btn primary" id="again">${isOnline() ? t('rematch') : t('again')}</button>`;
     $('#ctl').innerHTML = ctl;
