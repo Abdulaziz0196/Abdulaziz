@@ -1,0 +1,39 @@
+# Narda — PWA (o'zbekcha / English)
+
+Brauzerda ishlaydigan va telefonga ilova sifatida o'rnatiladigan narda (PWA). Server kodi kerak emas — oddiy statik fayllar.
+
+## Nimalar bor
+- **Qisqa narda** (urish bor) va **Uzun narda** (urish yo'q, "bosh"dan bittadan, 6 lik blok qoidasi).
+- **Kompyuter raqib**: Oson / O'rtacha / Qiyin. Yoki **2 kishi** bitta telefonda.
+- **Reytingli** rejim: 0 balldan boshlanadi. G'alaba: oson +5, o'rta +10, qiyin +20 (mars ×2, koks ×3). Mag'lubiyat: oson −8, o'rta −5, qiyin −3. Darajalar: Yangi boshlovchi → Havaskor (100) → Tajribali (300) → Usta (600) → Grossmeyster (1000).
+- **Reytingsiz** rejim — admin uchun o'rgatuvchi vositalar:
+  - 💡 **Maslahat**: eng yaxshi 3 yurish, yutish ehtimoli va doskada yashil strelka.
+  - 🎓 **Murabbiy**: har yurishingizdan keyin baho (zo'r / yaxshi / xato), yaxshiroq yurish va *nega*.
+  - **Yutish ehtimoli** chizig'i.
+- **Darslar** (8 ta, faqat admin): doska, yurish yo'nalishi (strelka), urish, chiqarish, strategiya, uzun narda.
+- **Strelka** tugmasi (⋯ menyu) — toshlar qaysi tomonga yurishini doskada ko'rsatadi.
+- Reytingli o'yinda maslahat va murabbiy **yo'q**.
+- Oflayn ishlaydi, o'yin saqlanadi (keyin «Davom ettirish»).
+
+## Admin
+Sozlamalar → **Admin kirish** → birinchi marta PIN o'ylab topasiz (4–12 raqam). PIN shu telefonda (brauzerda) saqlanadi, shuning uchun admin faqat sizning qurilmangizda bo'ladi. Reyting faqat shu qurilmada saqlanadi.
+
+## VPS'ga o'rnatish (gegonet.uz/narda)
+VPS'da (root) bitta buyruq:
+```
+curl -fsSL https://raw.githubusercontent.com/Abdulaziz0196/Abdulaziz/main/narda/deploy.sh | REF=main bash
+```
+(PR merge qilinmagan bo'lsa `main` o'rniga branch nomini yozing.)
+
+Skript: fayllarni `/var/www/narda` ga qo'yadi, nginx'ga `/narda/` qo'shadi va tekshiradi. Natija:
+- `https://s.gegonet.uz:8443/narda/` — darhol ishlaydi (mavjud bot sayti orqali).
+- `https://gegonet.uz:8443/narda/`
+- `https://gegonet.uz/narda/` — VPS'da 443 port VPN (Reality) bilan band. Shuning uchun **Cloudflare** → gegonet.uz → **Rules → Origin Rules** → *Create rule*: `Hostname equals gegonet.uz` → **Destination port: 8443** → Deploy. SSL/TLS rejimi **Full** bo'lsin.
+
+Yangilash — shu buyruqni qayta ishga tushirish. Kod o'zgarganda `sw.js` dagi `VERSION` ni oshiring.
+
+## Telefonga o'rnatish
+iPhone: Safari → Ulashish → «Bosh ekranga qo'shish». Android (Chrome): menyu → «Ilovani o'rnatish».
+
+## Tekshiruv
+`node narda/tests/engine.test.js` — qoidalar va AI testlari.
