@@ -17,8 +17,8 @@
     { id: 'nest', name: 'Nest One', emoji: '🏢', x: 770, z: 70, rot: Math.PI, height: 210,
       stand: [722, 4],
       glow: { row: 0.19, col: 9.0, tint: [1.0, 0.82, 0.5], amt: 0.55 },
-      // asosiy sirt: moviy tusli aks ettiruvchi shisha; ikkinchi material: bronza detallar
-      mats: [{ color: [0.50, 0.62, 0.74], metal: 0.5, rough: 0.16, env: 1.4 }, { color: [0.82, 0.56, 0.29], metal: 0.65, rough: 0.32, env: 1.1 }] }
+      // GLB dagi asl materiallar: oq bino (Cube_2__0) va sabzi rangli detallar (sabizi_rang) — hech qanday qayta bo'yash yo'q
+      mats: [{ color: [1.0, 1.0, 1.0], metal: 0.0, rough: 0.6, env: 0.8 }, { color: [0.8157, 0.5608, 0.2941], metal: 0.0, rough: 0.6, env: 0.8 }] }
   ];
   SM3D.landmarks = LANDMARKS;
 
