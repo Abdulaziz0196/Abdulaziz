@@ -156,3 +156,4 @@ svg .rolling { animation: roll .65s cubic-bezier(.2,.8,.3,1); }
 .eye { position: absolute; right: 6px; top: 50%; transform: translateY(-38%); background: none; border: 0; font-size: 20px; cursor: pointer; color: var(--muted); }
 .link-btn { background: none; border: 0; color: var(--muted); font-size: 15px; padding: 12px; cursor: pointer; text-decoration: underline; }
 .acct { display: flex; align-items: center; gap: 12px; } .acct .avatar { width: 40px; height: 40px; font-size: 18px; }
+.tiles .t-online { grid-column: 1 / -1; min-height: 104px; }

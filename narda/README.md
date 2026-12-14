@@ -4,10 +4,12 @@ Brauzerda ishlaydigan va telefonga ilova sifatida o'rnatiladigan narda (PWA). Se
 
 ## Nimalar bor
 - 🔑 **Kirish = ro'yxatdan o'tish (bitta oyna)**: login va parol yozasiz. Hisob bo'lmasa — o'sha zahoti yaratiladi, bor bo'lsa — kirasiz (parol noto'g'ri bo'lsa aytadi). Reyting hisobga bog'lanadi — boshqa telefonda kirsangiz ham saqlanadi. «Mehmon sifatida» ham o'ynash mumkin.
-- 🌐 **Online**: «Xona yaratish» → havolani do'stingizga yuboring → u ochib «Qo'shilish»ni bosadi. Har kim o'z telefonida o'ynaydi, zarni server tashlaydi. Online o'yin reytingsiz. Mehmon o'z toshlarini pastda ko'radi.
+- 🌐 **Online**: «Xona yaratish» → havolani do'stingizga yuboring → u ochib «Qo'shilish»ni bosadi. Har kim o'z telefonida o'ynaydi, zarni server tashlaydi. Mehmon o'z toshlarini pastda ko'radi.
+  - **Reytingli online**: ikkala o'yinchi hisobga kirgan bo'lishi kerak; reytingni server hisoblaydi (g'olib +3…+20 × ochko, raqib reytingiga qarab), maslahat yo'q.
+  - **Reytingsiz online**: mashq — admin uchun strelka, murabbiy va maslahat.
 - 🟢 **Admin uchun avto-strelka**: navbatingiz kelganda eng yaxshi yurish doskada yashil strelka bilan ko'rinadi (online va kompyuterga qarshi reytingsiz o'yinda). Boshqalarda bu yo'q.
 - **Qisqa narda** (urish bor) va **Uzun narda** (urish yo'q, "bosh"dan bittadan, 6 lik blok qoidasi).
-- **Kompyuter raqib**: Oson / O'rtacha / Qiyin. Yoki **2 kishi** bitta telefonda.
+- **Kompyuter raqib**: Oson / O'rtacha / Qiyin.
 - **Reytingli** rejim: 0 balldan boshlanadi. G'alaba: oson +5, o'rta +10, qiyin +20 (mars ×2, koks ×3). Mag'lubiyat: oson −8, o'rta −5, qiyin −3. Darajalar: Yangi boshlovchi → Havaskor (100) → Tajribali (300) → Usta (600) → Grossmeyster (1000).
 - **Reytingsiz** rejim — admin uchun o'rgatuvchi vositalar:
   - 💡 **Maslahat**: eng yaxshi 3 yurish, yutish ehtimoli va doskada yashil strelka.

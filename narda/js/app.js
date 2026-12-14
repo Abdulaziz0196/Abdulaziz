@@ -41,7 +41,8 @@
   }
 
   // ---------- hisob (kirish = ro'yxatdan o'tish) ----------
-  const ERRS = { room_not_found: 'roomNotFound', room_full: 'roomFull', wrong_pass: 'wrongPass', bad_login: 'badLogin', bad_pass: 'badPass' };
+  const ERRS = { room_not_found: 'roomNotFound', room_full: 'roomFull', wrong_pass: 'wrongPass', bad_login: 'badLogin', bad_pass: 'badPass',
+    need_account: 'needAccount', same_account: 'sameAccount' };
   async function post(body) {
     let r, j;
     try { r = await fetch('api.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' }); j = await r.json(); }
@@ -101,7 +102,6 @@
           <div class="tiles">
             <button class="tile t-online" data-go="online"><span class="ti">🌐</span><b>${t('online')}</b><small>${t('onlineD')}</small></button>
             <button class="tile t-cpu" data-act="cpu"><span class="ti">🤖</span><b>${t('vsCpu')}</b><small>${t('vsCpuD')}</small></button>
-            <button class="tile t-two" data-act="two"><span class="ti">👥</span><b>${t('twoP')}</b><small>${t('twoPD')}</small></button>
             <button class="tile t-learn" data-go="learn"><span class="ti">🎓</span><b>${t('learn')}${isAdmin ? '' : ' 🔒'}</b><small>${t('learnD')}</small></button>
           </div>
           <div class="row">
@@ -113,8 +113,7 @@
       bindCommon();
       const r = $('[data-act="resume"]'); if (r) r.onclick = () => resumeGame();
       const ro = $('[data-act="ronline"]'); if (ro) ro.onclick = () => onlineJoin(onl.room, onl.token);
-      $('[data-act="cpu"]').onclick = () => show('setup', 'cpu');
-      $('[data-act="two"]').onclick = () => show('setup', 'human');
+      $('[data-act="cpu"]').onclick = () => show('setup');
     },
 
     auth(next) {
@@ -161,13 +160,16 @@
     },
 
     online(code) {
-      const c = store.get('lastOnline', { v: 'short' });
+      const c = Object.assign({ v: 'short', rated: false }, store.get('lastOnline', {}));
+      if (!ACCT) c.rated = false;
       app.innerHTML = `
         ${topbar('🌐 ' + t('online'))}
         <div class="page">
           ${ACCT ? '' : `<label class="field">${t('name')}<input id="nm" maxlength="24" value="${esc(P.name)}" placeholder="${t('you')}"></label>`}
           <h3>${t('variant')}</h3>
           <div class="choices" data-k="v">${choice('short', t('vShort'), t('vShortD'), c.v)}${choice('long', t('vLong'), t('vLongD'), c.v)}</div>
+          <h3>${t('mode')}</h3>
+          <div class="choices" data-k="rated">${choice('true', '🏆 ' + t('rated'), ACCT ? t('onRatedD') : '🔒 ' + t('needAccount'), String(c.rated))}${choice('false', '🎓 ' + t('unrated'), t('onUnratedD'), String(c.rated))}</div>
           <button class="btn primary" id="create">＋ ${t('createRoom')}</button>
           <p class="muted small center">${t('orJoin')}</p>
           <div class="joinrow"><input id="code" maxlength="5" autocapitalize="characters" autocomplete="off" placeholder="${t('codeHint')}" value="${esc(code || '')}">
@@ -176,19 +178,21 @@
         </div>`;
       bindCommon();
       const nm = $('#nm'); if (nm) nm.onchange = () => { P.name = nm.value.trim(); saveP(); };
-      $('[data-k="v"]').onclick = e => {
+      app.querySelectorAll('.choices').forEach(g => g.onclick = e => {
         const b = e.target.closest('.choice'); if (!b) return;
-        c.v = b.dataset.v; store.set('lastOnline', c);
-        app.querySelectorAll('[data-k="v"] .choice').forEach(x => x.classList.toggle('on', x === b));
-      };
+        const k = g.dataset.k;
+        if (k === 'rated' && b.dataset.v === 'true' && !ACCT) { toast(t('needAccount')); show('auth', code || undefined); return; }
+        c[k] = k === 'rated' ? b.dataset.v === 'true' : b.dataset.v; store.set('lastOnline', c);
+        g.querySelectorAll('.choice').forEach(x => x.classList.toggle('on', x === b));
+      });
       const save = () => { if (nm) { P.name = nm.value.trim(); saveP(); } };
-      $('#create').onclick = () => { save(); onlineCreate(c.v); };
+      $('#create').onclick = () => { save(); onlineCreate(c.v, c.rated); };
       $('#join').onclick = () => { save(); const k = $('#code').value.trim().toUpperCase(); if (k.length >= 4) onlineJoin(k); else toast(t('codeHint')); };
     },
 
     setup(opp) {
       const c = store.get('lastSetup', { v: 'short', opp: 'cpu', level: 'easy', rated: false });
-      if (opp) { c.opp = opp; if (opp === 'human') c.rated = false; }
+      c.opp = 'cpu';
       app.innerHTML = `
         ${topbar(t('newGame'))}
         <div class="page">
@@ -196,11 +200,8 @@
           <div class="choices" data-k="v">
             ${choice('short', t('vShort'), t('vShortD'), c.v)}${choice('long', t('vLong'), t('vLongD'), c.v)}
           </div>
-          <h3>${t('opponent')}</h3>
-          <div class="choices" data-k="opp">
-            ${choice('cpu', '🤖 ' + t('cpu'), '', c.opp)}${choice('human', '👥 ' + t('twoP'), '', c.opp)}
-          </div>
-          <div class="choices row3" data-k="level" ${c.opp === 'human' ? 'hidden' : ''}>
+          <h3>🤖 ${t('cpu')}</h3>
+          <div class="choices row3" data-k="level">
             ${choice('easy', t('easy'), '', c.level)}${choice('medium', t('medium'), '', c.level)}${choice('hard', t('hard'), '', c.level)}
           </div>
           <h3>${t('mode')}</h3>
@@ -217,14 +218,6 @@
           if (k === 'rated') v = v === 'true';
           c[k] = v;
           g.querySelectorAll('.choice').forEach(x => x.classList.toggle('on', x === b));
-          if (k === 'opp') {
-            $('[data-k="level"]').hidden = v === 'human';
-            if (v === 'human') { c.rated = false; app.querySelectorAll('[data-k="rated"] .choice').forEach(x => x.classList.toggle('on', x.dataset.v === 'false')); }
-          }
-          if (k === 'rated' && v && c.opp === 'human') {
-            c.opp = 'cpu'; $('[data-k="level"]').hidden = false;
-            app.querySelectorAll('[data-k="opp"] .choice').forEach(x => x.classList.toggle('on', x.dataset.v === 'cpu'));
-          }
         };
       });
       $('#go').onclick = () => { store.set('lastSetup', c); startGame(c); };
@@ -244,7 +237,7 @@
             <div class="card center"><div class="big g">${P.wins}</div><div class="small muted">${t('winsL')}</div></div>
             <div class="card center"><div class="big r">${P.losses}</div><div class="small muted">${t('lossL')}</div></div>
           </div>
-          <div class="card">${log.length ? log.map(l => `<div class="logrow"><span>${l.win ? '✅' : '❌'} ${l.v === 'long' ? t('vLong') : t('vShort')} · ${t(l.level)}</span><b class="${l.d >= 0 ? 'g' : 'r'}">${l.d >= 0 ? '+' : ''}${l.d}</b></div>`).join('') : `<div class="muted small center">—</div>`}</div>
+          <div class="card">${log.length ? log.map(l => `<div class="logrow"><span>${l.win ? '✅' : '❌'} ${l.v === 'long' ? t('vLong') : t('vShort')} · ${l.level === 'online' ? '🌐 ' + esc(l.opp || '') : t(l.level)}</span><b class="${l.d >= 0 ? 'g' : 'r'}">${l.d >= 0 ? '+' : ''}${l.d}</b></div>`).join('') : `<div class="muted small center">—</div>`}</div>
           ${isAdmin ? `<button class="btn danger" id="reset">${t('resetRating')}</button>` : ''}
         </div>`;
       bindCommon();
@@ -843,6 +836,7 @@
     const kind = pts === 3 ? t('koks') : pts === 2 ? t('mars') : t('single');
     setTimeout(() => modal(`<div class="center"><div class="bigemoji">${humanWon === false ? '😔' : '🏆'}</div>
       <h2>${title}</h2><div class="muted">${kind}</div>
+      ${isOnline() && G.rated && G.online.delta ? `<div class="big ${G.online.delta[me] >= 0 ? 'g' : 'r'}">${t('ratingChange', { d: (G.online.delta[me] >= 0 ? '+' : '') + G.online.delta[me] })}</div>` : ''}
       ${G.opp === 'cpu' && G.rated ? `<div class="big ${d >= 0 ? 'g' : 'r'}">${t('ratingChange', { d: (d >= 0 ? '+' : '') + d })}</div><div class="small">${P.rating} ${t('points')} · ${rankName(P.rating)}</div>` : ''}
       <div class="row"><button class="btn" id="om">${t('menu')}</button><button class="btn primary" id="oa">${isOnline() ? t('rematch') : t('again')}</button></div></div>`, m => {
       $('#om', m).onclick = () => { closeModal(); if (isOnline()) { store.del('online'); stopPoll(); } G = null; show('home'); };
@@ -873,13 +867,13 @@
     const r = await fetch('api.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' });
     let j = null;
     try { j = await r.json(); } catch (e) { throw new Error('netError'); }
-    if (j.error) throw new Error({ room_not_found: 'roomNotFound', room_full: 'roomFull' }[j.error] || 'netError');
+    if (j.error) throw new Error(ERRS[j.error] || 'netError');
     return j;
   }
 
   function enterOnline(res) {
     stopPoll();
-    G = newG({ v: res.state.v, opp: 'online', rated: false });
+    G = newG({ v: res.state.v, opp: 'online', rated: !!res.state.rated });
     G.online = { room: res.room, token: res.token, me: res.me, ver: 0, names: res.state.names, alive: res.state.online };
     G.phase = 'wait';
     FLIP = res.me === B;
@@ -925,7 +919,8 @@
     const me = G.online.me;
     G.s = st.s;
     if (st.phase === 'over') {
-      if (!G.over) gameOver(st.winner, st.pts);
+      G.online.delta = st.delta;
+      if (!G.over) { gameOver(st.winner, st.pts); if (st.rated) pullProfile(); }
       else { G.status = st.rematch[me] ? t('rematchWait') : G.status; renderGame(); }
       return;
     }
@@ -1015,21 +1010,19 @@
     else prompt('', s);
   }
 
-  async function onlineCreate(v) {
-    try { enterOnline(await api('create', { v, name: P.name, init: N.newGame(v), room: '', token: '' })); }
-    catch (e) { netErr(e); }
+  const acctBody = () => ACCT ? { login: ACCT.name, acct: ACCT.token } : {};
+  async function onlineCreate(v, rated) {
+    try { enterOnline(await post(Object.assign({ a: 'create', v, rated: !!rated, name: P.name, init: N.newGame(v) }, acctBody()))); }
+    catch (e) { netErr(e); if (e.message === 'needAccount') show('auth'); }
   }
   async function onlineJoin(code, token) {
     try {
-      const res = await (async () => {
-        const body = { a: 'join', room: code, token: token || '', name: P.name };
-        const r = await fetch('api.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' });
-        const j = await r.json();
-        if (j.error) throw new Error({ room_not_found: 'roomNotFound', room_full: 'roomFull' }[j.error] || 'netError');
-        return j;
-      })();
-      enterOnline(res);
-    } catch (e) { if (token && e.message === 'roomNotFound') store.del('online'); netErr(e); }
+      enterOnline(await post(Object.assign({ a: 'join', room: code, token: token || '', name: P.name }, acctBody())));
+    } catch (e) {
+      if (token && e.message === 'roomNotFound') store.del('online');
+      netErr(e);
+      if (e.message === 'needAccount') show('auth', code);
+    }
   }
 
   function renderGameScreen() {
@@ -1106,7 +1099,7 @@
       clickable: humanView
     });
     const lvl = G.opp === 'cpu' ? ' · ' + t(G.level) : '';
-    const mode = isOnline() ? '🌐 ' + t('online') + ' · ' + G.online.room : (G.rated ? '🏆 ' + t('rated') : t('unrated'));
+    const mode = (isOnline() ? '🌐 ' + G.online.room + ' · ' : '') + (G.rated ? '🏆 ' + t('rated') : t('unrated'));
     $('#gtitle').innerHTML = `${G.v === 'long' ? t('vLong') : t('vShort')}${lvl} · ${mode}`;
     renderInfo();
     $('#status').textContent = G.status || '';
