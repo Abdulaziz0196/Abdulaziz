@@ -81,7 +81,9 @@ server {
     include snippets/stickman-realip.conf;
 
     gzip on;
-    gzip_types text/css application/javascript application/json image/svg+xml application/manifest+json;
+    gzip_vary on;
+    gzip_comp_level 5;
+    gzip_types text/css text/javascript application/javascript application/json image/svg+xml application/manifest+json application/octet-stream model/gltf-binary;
     gzip_min_length 1024;
 
     # baza va maxfiy fayllar tashqariga ochilmasin
@@ -89,6 +91,8 @@ server {
     location ~ /\.(?!well-known) { return 404; }
 
     location = /sw.js { add_header Cache-Control "no-cache"; }
+    # 3D modellar (Burj, Nest One, mashinalar): kamdan-kam o'zgaradi — brauzer 7 kun saqlasin
+    location ^~ /models/ { expires 7d; }
     location = /index.html { add_header Cache-Control "no-cache"; }
 
     location ~ \.php\$ {

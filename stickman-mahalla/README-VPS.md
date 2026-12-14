@@ -22,3 +22,21 @@ curl -fsSL https://raw.githubusercontent.com/Abdulaziz0196/Abdulaziz/<BRANCH>/st
   (oldin faqat kamayardi va xira bo'lib qolardi). Sifat/FPS ko'rsatkichi: Sozlamalar → «FPS ko'rsatish».
 - Shahar 20 000 ga yaqin uchburchakli bo'laklarga bo'lingan: ekrandan tashqaridagi bo'laklar chizilmaydi (rasm o'zgarmaydi).
 - 100+ FPS da soya xaritasi har ikkinchi kadrda yangilanadi; kamera inertsiyasi FPS ga bog'liq emas.
+
+## Realistik mashinalar va Dubay/Toshkent minoralari (v3.0)
+
+- **Mashinalar** (`site/smcars.js` + `site/models/cars/*.bin`): Malibu (4 eshikli), Project One, AMG GT3 ×2 va Red Bull AMG.
+  Har biri ~60 ming uchburchakli, haqiqiy salon (o'rindiq, rul, panel), kapot ostidagi motor bo'limi, bagaj, ko'zgu, tutqich, chiroqlar,
+  tiniq oyna va soya/ko'zgudek bo'yoq. Yaqinda (≈30 m) to'liq detalli, uzoqda 2 bosqichli yengil model (LOD) ishlatiladi.
+- **Eshik, kapot, bagaj ochiladi**: mashinaga yaqinlashganda o'ng pastda 🧰 tugmasi chiqadi → panel: haydovchi eshigi, yo'lovchi eshigi,
+  (Malibu'da orqa eshiklar), kapot, bagaj, «Hammasini yopish». Mashinaga minganda/tushganda haydovchi eshigi o'zi ochilib-yopiladi,
+  tushganda o'yinchi haydovchi tomonida turadi. Har biri uchun tovush bor (eshik, kapot, bagaj, starter va motor).
+- **Motor tovushi** tezlikka qarab pog'onalab (1–5-uzatma) o'zgaradi; har mashinaning o'z tembri bor.
+- **Sifat sozlamasi**: «Past» da bir vaqtda 2 ta, «Ultra»da 7 ta to'liq detalli mashina chiziladi (telefon FPS ni saqlash uchun).
+- **Burj Xalifa** (Dubay) va **Nest One** (Toshkent): `site/sm3d.js` + `site/models/{burj,nest}_{0,1,2}.bin` (3 darajali LOD).
+  Shahar sharqida (x≈770–1000) turadi, o'yinda 🏙️ tugmasi bilan o'sha yerga uchib/teleport bo'lish mumkin. Modellar CC-BY — mualliflar
+  «Haqida» oynasida ko'rsatilgan.
+- Hamma `models/*.bin` fayllar nginx'da gzip + 7 kunlik kesh bilan beriladi (`deploy.sh` o'zi sozlaydi). Katta Burj modeli (≈10 MB)
+  faqat unga yaqinlashganda yuklanadi.
+- Modellarni qayta yasash (ixtiyoriy, serverda kerak emas): `python3 tools/build_cars.py malibu --outdir site/models/cars` (numpy, scipy,
+  scikit-image, meshoptimizer kerak); minoralar uchun `tools/build_landmarks.py`. Mashina tavsiflari: `tools/car_specs.py`.
