@@ -75,6 +75,56 @@ if ($a === 'create') {
   out(['room' => $code, 'token' => $tok, 'me' => 0, 'state' => pub($r, 0)]);
 }
 
+// ---------- hisoblar: kirish va ro'yxatdan o'tish bitta ----------
+function usersDo(string $dir, callable $fn) {
+  $h = fopen("$dir/users.json", 'c+');
+  flock($h, LOCK_EX);
+  $u = json_decode((string)stream_get_contents($h), true);
+  if (!is_array($u)) $u = [];
+  [$res, $save] = $fn($u);
+  if ($save) { ftruncate($h, 0); rewind($h); fwrite($h, json_encode($u, JSON_UNESCAPED_UNICODE)); fflush($h); }
+  flock($h, LOCK_UN); fclose($h);
+  return $res;
+}
+function cleanProfile($p): array {
+  $p = is_array($p) ? $p : [];
+  $n = fn($k) => max(0, (int)($p[$k] ?? 0));
+  $log = array_values(array_filter(is_array($p['log'] ?? null) ? $p['log'] : [], 'is_array'));
+  return ['rating' => $n('rating'), 'games' => $n('games'), 'wins' => $n('wins'), 'losses' => $n('losses'), 'log' => array_slice($log, -50)];
+}
+if ($a === 'auth') {
+  $login = trim((string)($in['login'] ?? ''));
+  $pass = (string)($in['pass'] ?? '');
+  if (!preg_match('/^[\p{L}\p{N}_.]{3,20}$/u', $login)) fail('bad_login');
+  if (mb_strlen($pass) < 4 || mb_strlen($pass) > 64) fail('bad_pass');
+  $key = mb_strtolower($login);
+  $local = isset($in['profile']) ? cleanProfile($in['profile']) : null;
+  $res = usersDo($DIR, function (array &$u) use ($key, $login, $pass, $local) {
+    $tok = bin2hex(random_bytes(16));
+    if (!isset($u[$key])) {
+      if (count($u) >= 20000) fail('full', 503);
+      $u[$key] = ['name' => $login, 'hash' => password_hash($pass, PASSWORD_DEFAULT), 'tokens' => [$tok], 'profile' => $local, 'created' => time()];
+      return [['token' => $tok, 'name' => $login, 'profile' => $local, 'created' => true], true];
+    }
+    if (!password_verify($pass, $u[$key]['hash'])) return [null, false];
+    $u[$key]['tokens'] = array_slice(array_merge([$tok], $u[$key]['tokens'] ?? []), 0, 8);
+    return [['token' => $tok, 'name' => $u[$key]['name'], 'profile' => $u[$key]['profile'], 'created' => false], true];
+  });
+  if (!$res) { usleep(500000); fail('wrong_pass', 403); }
+  out($res);
+}
+if ($a === 'profile') {
+  $key = mb_strtolower(trim((string)($in['login'] ?? '')));
+  $save = isset($in['profile']) ? cleanProfile($in['profile']) : null;
+  $res = usersDo($DIR, function (array &$u) use ($key, $token, $save) {
+    if (!isset($u[$key]) || !$token || !in_array($token, $u[$key]['tokens'] ?? [], true)) return [null, false];
+    if ($save) { $u[$key]['profile'] = $save; return [['profile' => $save], true]; }
+    return [['profile' => $u[$key]['profile']], false];
+  });
+  if (!$res) fail('bad_token', 403);
+  out($res);
+}
+
 if ($roomCode === '') fail('no_room');
 
 if ($a === 'join') {

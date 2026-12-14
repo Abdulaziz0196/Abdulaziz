@@ -3,6 +3,7 @@
 Brauzerda ishlaydigan va telefonga ilova sifatida o'rnatiladigan narda (PWA). Server kodi kerak emas — oddiy statik fayllar.
 
 ## Nimalar bor
+- 🔑 **Kirish = ro'yxatdan o'tish (bitta oyna)**: login va parol yozasiz. Hisob bo'lmasa — o'sha zahoti yaratiladi, bor bo'lsa — kirasiz (parol noto'g'ri bo'lsa aytadi). Reyting hisobga bog'lanadi — boshqa telefonda kirsangiz ham saqlanadi. «Mehmon sifatida» ham o'ynash mumkin.
 - 🌐 **Online**: «Xona yaratish» → havolani do'stingizga yuboring → u ochib «Qo'shilish»ni bosadi. Har kim o'z telefonida o'ynaydi, zarni server tashlaydi. Online o'yin reytingsiz. Mehmon o'z toshlarini pastda ko'radi.
 - 🟢 **Admin uchun avto-strelka**: navbatingiz kelganda eng yaxshi yurish doskada yashil strelka bilan ko'rinadi (online va kompyuterga qarshi reytingsiz o'yinda). Boshqalarda bu yo'q.
 - **Qisqa narda** (urish bor) va **Uzun narda** (urish yo'q, "bosh"dan bittadan, 6 lik blok qoidasi).

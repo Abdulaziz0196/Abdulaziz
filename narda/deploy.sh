@@ -35,6 +35,7 @@ rm -rf "$T"
 echo "3/4 nginx sozlamasi..."
 cat > /etc/nginx/snippets/narda.conf <<CONF
 location = /narda { return 301 /narda/; }
+location ^~ /narda/data/ { return 404; }
 location = /narda/api.php {
     include fastcgi_params;
     fastcgi_param SCRIPT_FILENAME $WEB/api.php;

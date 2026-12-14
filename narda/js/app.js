@@ -16,6 +16,7 @@
   const S = Object.assign({ lang: defaultLang, autoRoll: false, vibrate: true, coach: true, hints: true, showProb: true, arrows: false, autoArrows: true }, store.get('settings', {}));
   const P = Object.assign({ name: '', rating: 0, games: 0, wins: 0, losses: 0, log: [] }, store.get('profile', {}));
   let isAdmin = store.get('adminOn', false) && !!store.get('pin', null);
+  let ACCT = store.get('acct', null); // { name, token }
   const saveS = () => store.set('settings', S);
   const saveP = () => store.set('profile', P);
 
@@ -37,6 +38,27 @@
     let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
     for (let i = 0; i < data.length; i++) { const c = data.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
     return 'f' + ((h1 >>> 0).toString(16)) + ((h2 >>> 0).toString(16));
+  }
+
+  // ---------- hisob (kirish = ro'yxatdan o'tish) ----------
+  const ERRS = { room_not_found: 'roomNotFound', room_full: 'roomFull', wrong_pass: 'wrongPass', bad_login: 'badLogin', bad_pass: 'badPass' };
+  async function post(body) {
+    let r, j;
+    try { r = await fetch('api.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' }); j = await r.json(); }
+    catch (e) { throw new Error('netError'); }
+    if (j.error) throw new Error(ERRS[j.error] || 'netError');
+    return j;
+  }
+  const profileData = () => ({ rating: P.rating, games: P.games, wins: P.wins, losses: P.losses, log: P.log || [] });
+  function syncProfile() {
+    if (!ACCT) return;
+    post({ a: 'profile', login: ACCT.name, token: ACCT.token, profile: profileData() }).catch(() => { /* keyinroq */ });
+  }
+  function pullProfile() {
+    if (!ACCT) return;
+    post({ a: 'profile', login: ACCT.name, token: ACCT.token }).then(j => {
+      if (j.profile) { Object.assign(P, j.profile); saveP(); if (screen === 'home' || screen === 'stats') show(screen); }
+    }).catch(e => { if (e.message === 'netError') return; ACCT = null; store.del('acct'); });
   }
 
   // ---------- ekranlar ----------
@@ -95,12 +117,55 @@
       $('[data-act="two"]').onclick = () => show('setup', 'human');
     },
 
+    auth(next) {
+      app.innerHTML = `
+        <div class="home auth">
+          <div class="hero"><div class="logo">${diceSvg(6, 46, true)} ${diceSvg(5, 46, true)}</div><h1>${t('appName')}</h1></div>
+          <div class="card">
+            <h2 class="center">${t('signIn')}</h2>
+            <p class="small muted center">${t('authSub')}</p>
+            <label class="field">${t('loginL')}<input id="lg" maxlength="20" autocomplete="username" autocapitalize="off" placeholder="${t('loginHint')}" value="${esc(ACCT ? ACCT.name : (P.name || ''))}"></label>
+            <label class="field">${t('passL')}<div class="passrow"><input id="pw" type="password" maxlength="64" autocomplete="current-password" placeholder="${t('passHint')}">
+              <button class="eye" id="eye" type="button" aria-label="${t('showPass')}">👁</button></div></label>
+            <div class="err" id="aerr"></div>
+            <button class="btn primary" id="go">${t('signIn')}</button>
+          </div>
+          <button class="link-btn" id="guest">${t('guest')} →</button>
+          <div class="langs">${langButtons()}</div>
+        </div>`;
+      bindCommon();
+      const lg = $('#lg'), pw = $('#pw'), err = $('#aerr'), go = $('#go');
+      (lg.value ? pw : lg).focus();
+      $('#eye').onclick = () => { pw.type = pw.type === 'password' ? 'text' : 'password'; };
+      const submit = async () => {
+        const login = lg.value.trim(), pass = pw.value;
+        if (!/^[\p{L}\p{N}_.]{3,20}$/u.test(login)) { err.textContent = t('badLogin'); lg.focus(); return; }
+        if (pass.length < 4) { err.textContent = t('badPass'); pw.focus(); return; }
+        err.textContent = ''; go.disabled = true; go.textContent = '…';
+        try {
+          const j = await post({ a: 'auth', login, pass, profile: profileData() });
+          ACCT = { name: j.name, token: j.token }; store.set('acct', ACCT); store.del('guest');
+          P.name = j.name;
+          if (j.profile && !j.created) Object.assign(P, j.profile);
+          saveP();
+          toast(t(j.created ? 'accCreated' : 'welcome', { n: esc(j.name) }), 2600);
+          if (next) show('online', next); else show('home');
+        } catch (e) {
+          err.textContent = t(e.message); go.disabled = false; go.textContent = t('signIn');
+          if (e.message === 'wrongPass') { pw.value = ''; pw.focus(); vib(80); }
+        }
+      };
+      go.onclick = submit;
+      [lg, pw].forEach(i => i.onkeydown = e => { if (e.key === 'Enter') submit(); });
+      $('#guest').onclick = () => { store.set('guest', true); if (next) show('online', next); else show('home'); };
+    },
+
     online(code) {
       const c = store.get('lastOnline', { v: 'short' });
       app.innerHTML = `
         ${topbar('🌐 ' + t('online'))}
         <div class="page">
-          <label class="field">${t('name')}<input id="nm" maxlength="24" value="${esc(P.name)}" placeholder="${t('you')}"></label>
+          ${ACCT ? '' : `<label class="field">${t('name')}<input id="nm" maxlength="24" value="${esc(P.name)}" placeholder="${t('you')}"></label>`}
           <h3>${t('variant')}</h3>
           <div class="choices" data-k="v">${choice('short', t('vShort'), t('vShortD'), c.v)}${choice('long', t('vLong'), t('vLongD'), c.v)}</div>
           <button class="btn primary" id="create">＋ ${t('createRoom')}</button>
@@ -110,13 +175,13 @@
           <div class="card small muted">${t('onlineNote')}</div>
         </div>`;
       bindCommon();
-      const nm = $('#nm'); nm.onchange = () => { P.name = nm.value.trim(); saveP(); };
+      const nm = $('#nm'); if (nm) nm.onchange = () => { P.name = nm.value.trim(); saveP(); };
       $('[data-k="v"]').onclick = e => {
         const b = e.target.closest('.choice'); if (!b) return;
         c.v = b.dataset.v; store.set('lastOnline', c);
         app.querySelectorAll('[data-k="v"] .choice').forEach(x => x.classList.toggle('on', x === b));
       };
-      const save = () => { P.name = nm.value.trim(); saveP(); };
+      const save = () => { if (nm) { P.name = nm.value.trim(); saveP(); } };
       $('#create').onclick = () => { save(); onlineCreate(c.v); };
       $('#join').onclick = () => { save(); const k = $('#code').value.trim().toUpperCase(); if (k.length >= 4) onlineJoin(k); else toast(t('codeHint')); };
     },
@@ -184,14 +249,18 @@
         </div>`;
       bindCommon();
       const r = $('#reset');
-      if (r) r.onclick = () => { if (confirm(t('confirmReset'))) { Object.assign(P, { rating: 0, games: 0, wins: 0, losses: 0, log: [] }); saveP(); show('stats'); } };
+      if (r) r.onclick = () => { if (confirm(t('confirmReset'))) { Object.assign(P, { rating: 0, games: 0, wins: 0, losses: 0, log: [] }); saveP(); syncProfile(); show('stats'); } };
     },
 
     settings() {
       app.innerHTML = `
         ${topbar(t('settings'))}
         <div class="page">
-          <label class="field">${t('name')}<input id="nm" maxlength="24" value="${esc(P.name)}"></label>
+          <h3>${t('account')}</h3>
+          ${ACCT ? `<div class="card acct"><div class="avatar">${esc(ACCT.name.slice(0, 1).toUpperCase())}</div><b>${esc(ACCT.name)}</b></div>
+            <button class="btn" id="alo">🚪 ${t('logoutAcc')}</button>`
+          : `<div class="card small muted">${t('guestNote')}</div><button class="btn primary" id="ain">🔑 ${t('signIn')}</button>
+            <label class="field">${t('name')}<input id="nm" maxlength="24" value="${esc(P.name)}"></label>`}
           <div class="field">${t('lang')}<div class="langs">${langButtons()}</div></div>
           ${toggle('autoRoll', t('autoRoll'))}${toggle('vibrate', t('sound'))}${toggle('arrows', '➜ ' + t('arrows'))}
           <h3>${t('admin')}</h3>
@@ -208,7 +277,13 @@
           <button class="btn" id="inst" hidden>📲 ${t('install')}</button>
         </div>`;
       bindCommon();
-      $('#nm').onchange = e => { P.name = e.target.value.trim(); saveP(); };
+      const nmI = $('#nm'); if (nmI) nmI.onchange = e => { P.name = e.target.value.trim(); saveP(); };
+      const alo = $('#alo'); if (alo) alo.onclick = () => {
+        ACCT = null; store.del('acct');
+        Object.assign(P, { name: '', rating: 0, games: 0, wins: 0, losses: 0, log: [] }); saveP();
+        show('auth');
+      };
+      const ain = $('#ain'); if (ain) ain.onclick = () => show('auth');
       app.querySelectorAll('[data-tg]').forEach(el => el.onchange = () => { S[el.dataset.tg] = el.checked; saveS(); });
       const adm = $('#adm'); if (adm) adm.onclick = adminLogin;
       const lo = $('#logout'); if (lo) lo.onclick = () => { isAdmin = false; store.set('adminOn', false); show('settings'); };
@@ -390,7 +465,7 @@
     const fly = svg.lastElementChild;
     try {
       const an = fly.animate([{ transform: `translate(${from.x - to.x}px,${from.y - to.y}px)` }, { transform: 'translate(0px,0px)' }],
-        { duration: 300, easing: 'cubic-bezier(.3,.7,.3,1)' });
+        { duration: 240, easing: 'cubic-bezier(.3,.7,.3,1)' });
       an.onfinish = () => { fly.remove(); if (hidden) hidden.style.opacity = ''; };
     } catch (e) { fly.remove(); if (hidden) hidden.style.opacity = ''; }
   }
@@ -564,15 +639,15 @@
         if (!G) return;
         if (G.v === 'short') beginTurn(first, a, b);
         else nextTurn();
-      }, 1100);
-    }, 1300);
+      }, 650);
+    }, 900);
   }
 
   function nextTurn() {
     if (!G || G.over) return;
     G.phase = 'roll'; G.selected = null; G.hintArrows = ''; G.dice = [];
     const pl = G.s.turn;
-    if (!isHumanTurn()) { G.status = t('cpuTurn'); renderGame(); setTimeout(() => rollFor(pl), 600); return; }
+    if (!isHumanTurn()) { G.status = t('cpuTurn'); renderGame(); setTimeout(() => rollFor(pl), 300); return; }
     G.status = G.opp === 'human' ? t('turnOf', { p: nameOf(pl) }) + ' — ' + t('roll').toLowerCase() : t('yourTurn');
     renderGame();
     saveGame();
@@ -585,7 +660,7 @@
     G.dice = [{ v: a, used: false }, { v: b, used: false }];
     G.diceRoll = true; vib(25);
     renderGame();
-    setTimeout(() => { if (G) { G.diceRoll = false; beginTurn(pl, a, b); } }, 650);
+    setTimeout(() => { if (G) { G.diceRoll = false; beginTurn(pl, a, b); } }, 450);
   }
 
   function beginTurn(pl, a, b) {
@@ -596,12 +671,12 @@
     G.hist = []; G.played = []; G.selected = null; G.hintArrows = '';
     if (G.need === 0) {
       G.phase = 'pass'; G.status = (isHumanTurn() ? '' : nameOf(pl) + ': ') + t('noMoves'); renderGame();
-      setTimeout(() => finishTurn(true), 1500);
+      setTimeout(() => finishTurn(true), 1100);
       return;
     }
     if (!isHumanTurn()) {
       G.phase = 'cpu'; renderGame();
-      setTimeout(() => cpuPlay(pl), 350);
+      setTimeout(() => cpuPlay(pl), 150);
       return;
     }
     G.phase = 'move';
@@ -677,7 +752,7 @@
     playSteps(pl, best.steps, () => {
       G.lastArrows = stepsArrows(start, pl, best.steps, '#ff6b5a', 6);
       if (N.winner(G.s) >= 0) { setTimeout(() => gameOver(N.winner(G.s)), 400); return; }
-      setTimeout(() => finishTurn(false), 350);
+      setTimeout(() => finishTurn(false), 200);
     });
   }
 
@@ -692,9 +767,9 @@
       if (G.rem && G.rem.includes(st.die)) { G.rem = N.removeOne(G.rem, st.die); if (G.diceVals) markDiceUsed(); }
       renderGame();
       animateStep(before, pl, st);
-      setTimeout(next, 520);
+      setTimeout(next, 380);
     };
-    setTimeout(next, 250);
+    setTimeout(next, 120);
   }
 
   function coachReview(pl) {
@@ -758,7 +833,7 @@
       P.rating = Math.max(0, P.rating + d); d = P.rating - before;
       P.games++; if (humanWon) P.wins++; else P.losses++;
       P.log = (P.log || []).concat([{ v: G.v, level: G.level, win: humanWon, d, at: Date.now() }]).slice(-50);
-      saveP();
+      saveP(); syncProfile();
     }
     if (!isOnline()) store.del('game');
     G.status = G.opp === 'human' ? t('wins', { p: nameOf(w) }) : (humanWon ? t('win') : t('lose'));
@@ -865,7 +940,7 @@
       G.phase = 'opening'; G.diceRoll = true; vib(25);
       renderGame();
       G.animating = true;
-      setTimeout(() => { if (!G) return; G.diceRoll = false; G.animating = false; G.online.ver = -1; poll(); }, 1800);
+      setTimeout(() => { if (!G) return; G.diceRoll = false; G.animating = false; G.online.ver = -1; poll(); }, 1300);
       return;
     }
     if (st.turn === me) {
@@ -1094,11 +1169,12 @@
 
   // test uchun
   window.__narda = { get G() { return G; }, show, startGame, store };
-  const qRoom = new URLSearchParams(location.search).get('room');
-  if (qRoom) {
-    history.replaceState(null, '', location.pathname);
-    const onl = store.get('online', null);
-    if (onl && onl.room === qRoom.toUpperCase()) onlineJoin(onl.room, onl.token);
-    else show('online', qRoom.toUpperCase());
-  } else show('home');
+  const qRoom = (new URLSearchParams(location.search).get('room') || '').toUpperCase();
+  if (qRoom) history.replaceState(null, '', location.pathname);
+  const onl0 = store.get('online', null);
+  if (qRoom && onl0 && onl0.room === qRoom) onlineJoin(onl0.room, onl0.token);
+  else if (!ACCT && !store.get('guest', false)) show('auth', qRoom || undefined);
+  else if (qRoom) show('online', qRoom);
+  else show('home');
+  pullProfile();
 })();

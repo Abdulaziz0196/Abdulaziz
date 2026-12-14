@@ -55,6 +55,11 @@
       opponentName: 'Raqib', autoArrows: 'Avto-strelka: eng yaxshi yurish doskada ko\'rinadi', leaveOnline: 'Online o\'yinga qaytish',
       onlineNote: 'Online o\'yin reytingsiz. Admin bo\'lsangiz, strelka sizga yurishni ko\'rsatadi.', codeHint: 'Kod: 5 ta belgi',
       openingOnline: 'Kim boshlaydi: {a} {x}, {b} {y}', exitConfirm: 'O\'yindan chiqasizmi? Keyin «Online o\'yinga qaytish» orqali qaytasiz.',
+      signIn: 'Kirish', authSub: 'Hisobingiz bo\'lmasa — shu yerning o\'zida yaratiladi. Bor bo\'lsa — kirasiz.', loginL: 'Login (ismingiz)',
+      passL: 'Parol', loginHint: '3–20 ta harf yoki raqam', passHint: 'Kamida 4 ta belgi', guest: 'Hozircha mehmon sifatida',
+      accCreated: 'Hisob yaratildi ✔ Xush kelibsiz, {n}!', welcome: 'Xush kelibsiz, {n}!', wrongPass: 'Parol noto\'g\'ri (bu login band)',
+      badLogin: 'Login: 3–20 ta harf, raqam, _ yoki .', badPass: 'Parol kamida 4 ta belgi', account: 'Hisob', logoutAcc: 'Hisobdan chiqish',
+      showPass: 'Ko\'rsatish', guestNote: 'Mehmon: reyting faqat shu telefonda saqlanadi',
       lessonOf: 'Dars {a}/{b}', bar: 'BAR', off: 'CHIQDI',
       rulesText: 'Qisqa narda: toshlar qarama-qarshi yuradi, ochiq (yolg\'iz) toshni urish mumkin. Uzun narda: ikkala tomon bir yo\'nalishda, urish yo\'q, boshdan har yurishda 1 tosh. Ikkalasida ham maqsad — hamma toshni uyga olib kelib, birinchi bo\'lib chiqarish.'
     },
@@ -111,6 +116,11 @@
       opponentName: 'Opponent', autoArrows: 'Auto-arrows: best move shown on the board', leaveOnline: 'Back to online game',
       onlineNote: 'Online games are unrated. As admin, arrows show you the best move.', codeHint: 'Code: 5 characters',
       openingOnline: 'Who starts: {a} {x}, {b} {y}', exitConfirm: 'Leave the game? You can come back via «Back to online game».',
+      signIn: 'Sign in', authSub: 'No account? It is created right here. Have one? You sign in.', loginL: 'Login (your name)',
+      passL: 'Password', loginHint: '3–20 letters or digits', passHint: 'At least 4 characters', guest: 'Continue as guest',
+      accCreated: 'Account created ✔ Welcome, {n}!', welcome: 'Welcome, {n}!', wrongPass: 'Wrong password (login is taken)',
+      badLogin: 'Login: 3–20 letters, digits, _ or .', badPass: 'Password: at least 4 characters', account: 'Account', logoutAcc: 'Sign out',
+      showPass: 'Show', guestNote: 'Guest: rating is stored only on this phone',
       lessonOf: 'Lesson {a}/{b}', bar: 'BAR', off: 'OFF',
       rulesText: 'Short narda: checkers move in opposite directions, single checkers can be hit. Long narda: both move the same way, no hitting, one checker leaves the head per turn. In both, the goal is to bring all checkers home and bear them off first.'
     },
@@ -167,6 +177,11 @@
       opponentName: 'Соперник', autoArrows: 'Авто-стрелки: лучший ход на доске', leaveOnline: 'Вернуться в онлайн-игру',
       onlineNote: 'Онлайн-игра без рейтинга. Админу стрелки показывают лучший ход.', codeHint: 'Код: 5 символов',
       openingOnline: 'Кто начинает: {a} {x}, {b} {y}', exitConfirm: 'Выйти из игры? Вернуться можно через «Вернуться в онлайн-игру».',
+      signIn: 'Войти', authSub: 'Если аккаунта нет — он создастся сразу. Если есть — вы войдёте.', loginL: 'Логин (ваше имя)',
+      passL: 'Пароль', loginHint: '3–20 букв или цифр', passHint: 'Минимум 4 символа', guest: 'Пока как гость',
+      accCreated: 'Аккаунт создан ✔ Добро пожаловать, {n}!', welcome: 'Добро пожаловать, {n}!', wrongPass: 'Неверный пароль (логин занят)',
+      badLogin: 'Логин: 3–20 букв, цифр, _ или .', badPass: 'Пароль минимум 4 символа', account: 'Аккаунт', logoutAcc: 'Выйти из аккаунта',
+      showPass: 'Показать', guestNote: 'Гость: рейтинг хранится только на этом телефоне',
       lessonOf: 'Урок {a}/{b}', bar: 'БАР', off: 'ВЫШЛИ',
       rulesText: 'Короткие нарды: шашки идут навстречу, одиночную шашку можно побить. Длинные нарды: оба игрока ходят в одну сторону, бить нельзя, с головы — одна шашка за ход. В обоих цель — привести все шашки домой и первым выбросить их.'
     }

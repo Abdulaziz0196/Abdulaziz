@@ -150,3 +150,9 @@ svg .rolling { animation: roll .65s cubic-bezier(.2,.8,.3,1); }
 @keyframes roll { 0% { transform: rotate(-200deg) scale(.4); opacity: .2; } 70% { transform: rotate(15deg) scale(1.08); opacity: 1; } 100% { transform: rotate(0) scale(1); } }
 .status { font-size: 16px; }
 .controls .btn.big-btn { font-size: 18px; padding: 16px; }
+.auth .card { text-align: left; padding: 18px; }
+.auth h2 { margin: 0 0 4px; }
+.passrow { position: relative; } .passrow input { padding-right: 52px; }
+.eye { position: absolute; right: 6px; top: 50%; transform: translateY(-38%); background: none; border: 0; font-size: 20px; cursor: pointer; color: var(--muted); }
+.link-btn { background: none; border: 0; color: var(--muted); font-size: 15px; padding: 12px; cursor: pointer; text-decoration: underline; }
+.acct { display: flex; align-items: center; gap: 12px; } .acct .avatar { width: 40px; height: 40px; font-size: 18px; }
