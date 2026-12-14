@@ -16,8 +16,10 @@
   const defaultLang = ['uz', 'ru', 'en'].includes(navLang) ? navLang : 'uz';
   const S = Object.assign({ lang: defaultLang, autoRoll: false, vibrate: true, coach: true, hints: true, showProb: true, arrows: false, autoArrows: true }, store.get('settings', {}));
   const P = Object.assign({ name: '', rating: 0, games: 0, wins: 0, losses: 0, log: [] }, store.get('profile', {}));
-  let isAdmin = store.get('adminOn', false) && !!store.get('pin', null);
-  let ACCT = store.get('acct', null); // { name, token }
+  let ACCT = store.get('acct', null); // { name, token, admin }
+  // Admin faqat server tasdiqlagan hisob (abu_usrri) — PIN yo'q
+  let isAdmin = !!(ACCT && ACCT.admin);
+  store.del('pin'); store.del('adminOn');
   const saveS = () => store.set('settings', S);
   const saveP = () => store.set('profile', P);
 
@@ -29,17 +31,6 @@
   function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
   function rankName(r) { const th = [0, 100, 300, 600, 1000]; let i = 0; while (i + 1 < th.length && r >= th[i + 1]) i++; return t('ranks')[i]; }
   function vib(ms) { if (S.vibrate && navigator.vibrate) try { navigator.vibrate(ms); } catch (e) { /* */ } }
-
-  async function hashPin(pin) {
-    const data = 'narda-salt:' + pin;
-    if (window.crypto && crypto.subtle && window.isSecureContext) {
-      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(data));
-      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
-    }
-    let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
-    for (let i = 0; i < data.length; i++) { const c = data.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
-    return 'f' + ((h1 >>> 0).toString(16)) + ((h2 >>> 0).toString(16));
-  }
 
   // ---------- hisob (kirish = ro'yxatdan o'tish) ----------
   const ERRS = { room_not_found: 'roomNotFound', room_full: 'roomFull', wrong_pass: 'wrongPass', bad_login: 'badLogin', bad_pass: 'badPass',
@@ -59,8 +50,11 @@
   function pullProfile() {
     if (!ACCT) return;
     post({ a: 'profile', login: ACCT.name, token: ACCT.token }).then(j => {
-      if (j.profile) { Object.assign(P, j.profile); saveP(); if (screen === 'home' || screen === 'stats') show(screen); }
-    }).catch(e => { if (e.message === 'netError') return; ACCT = null; store.del('acct'); });
+      const was = isAdmin;
+      ACCT.admin = !!j.admin; isAdmin = ACCT.admin; store.set('acct', ACCT);
+      if (j.profile) { Object.assign(P, j.profile); saveP(); }
+      if (j.profile || was !== isAdmin) { if (['home', 'stats', 'settings'].includes(screen)) show(screen); }
+    }).catch(e => { if (e.message === 'netError') return; ACCT = null; isAdmin = false; store.del('acct'); });
   }
 
   // ---------- ekranlar ----------
@@ -100,10 +94,10 @@
           </div>
           ${onl ? `<button class="btn primary" data-act="ronline">${ic('globe')} ${t('leaveOnline')} · ${esc(onl.room)}</button>` : ''}
           ${saved ? `<button class="btn ${onl ? '' : 'primary'}" data-act="resume">${ic('play')} ${t('resume')}</button>` : ''}
-          <div class="tiles">
+          <div class="tiles ${isAdmin ? '' : 'no-learn'}">
             <button class="tile t-online" data-go="online"><span class="ti">${ic('globe')}</span><b>${t('online')}</b><small>${t('onlineD')}</small></button>
             <button class="tile t-cpu" data-act="cpu"><span class="ti">${ic('bot')}</span><b>${t('vsCpu')}</b><small>${t('vsCpuD')}</small></button>
-            <button class="tile t-learn" data-go="learn"><span class="ti">${ic(isAdmin ? 'cap' : 'lock')}</span><b>${t('learn')}</b><small>${t('learnD')}</small></button>
+            ${isAdmin ? `<button class="tile t-learn" data-go="learn"><span class="ti">${ic('cap')}</span><b>${t('learn')}</b><small>${t('learnD')}</small></button>` : ''}
           </div>
           <div class="row">
             <button class="btn" data-go="stats">${ic('trophy')} ${t('rating')}</button>
@@ -144,11 +138,11 @@
         err.textContent = ''; go.disabled = true; go.textContent = '…';
         try {
           const j = await post({ a: 'auth', login, pass, profile: profileData() });
-          ACCT = { name: j.name, token: j.token }; store.set('acct', ACCT); store.del('guest');
+          ACCT = { name: j.name, token: j.token, admin: !!j.admin }; isAdmin = ACCT.admin; store.set('acct', ACCT); store.del('guest');
           P.name = j.name;
           if (j.profile && !j.created) Object.assign(P, j.profile);
           saveP();
-          toast(t(j.created ? 'accCreated' : 'welcome', { n: esc(j.name) }), 2600);
+          toast((isAdmin ? ic('shield') + ' ' : '') + t(j.created ? 'accCreated' : 'welcome', { n: esc(j.name) }), 2600);
           if (next) show('online', next); else show('home');
         } catch (e) {
           err.textContent = t(e.message); go.disabled = false; go.textContent = t('signIn');
@@ -257,13 +251,9 @@
             <label class="field">${t('name')}<input id="nm" maxlength="24" value="${esc(P.name)}"></label>`}
           <div class="field">${t('lang')}<div class="langs">${langButtons()}</div></div>
           ${toggle('autoRoll', t('autoRoll'), 'zap')}${toggle('vibrate', t('sound'), 'phone')}${toggle('arrows', t('arrows'), 'route')}
-          <h3>${t('admin')}</h3>
-          ${isAdmin ? `
+          ${isAdmin ? `<h3>${t('admin')}</h3>
             <div class="card admin-on">${ic('shield')}<span>${t('adminOn')}</span></div>
-            ${toggle('autoArrows', t('autoArrows'), 'target')}${toggle('coach', t('coach'), 'star')}${toggle('hints', t('hints'), 'bulb')}${toggle('showProb', t('showProb'), 'chart')}
-            <button class="btn" id="chpin">${ic('key')} ${t('changePin')}</button>
-            <button class="btn" id="logout">${ic('logout')} ${t('logout')}</button>`
-          : `<button class="btn" id="adm">${ic('shield')} ${t('adminTitle')}</button>`}
+            ${toggle('autoArrows', t('autoArrows'), 'target')}${toggle('coach', t('coach'), 'star')}${toggle('hints', t('hints'), 'bulb')}${toggle('showProb', t('showProb'), 'chart')}` : ''}
           <h3>${t('rules')}</h3>
           <div class="card small">${t('rulesText')}</div>
           <h3>${t('install')}</h3>
@@ -273,15 +263,12 @@
       bindCommon();
       const nmI = $('#nm'); if (nmI) nmI.onchange = e => { P.name = e.target.value.trim(); saveP(); };
       const alo = $('#alo'); if (alo) alo.onclick = () => {
-        ACCT = null; store.del('acct');
+        ACCT = null; isAdmin = false; store.del('acct');
         Object.assign(P, { name: '', rating: 0, games: 0, wins: 0, losses: 0, log: [] }); saveP();
         show('auth');
       };
       const ain = $('#ain'); if (ain) ain.onclick = () => show('auth');
       app.querySelectorAll('[data-tg]').forEach(el => el.onchange = () => { S[el.dataset.tg] = el.checked; saveS(); });
-      const adm = $('#adm'); if (adm) adm.onclick = adminLogin;
-      const lo = $('#logout'); if (lo) lo.onclick = () => { isAdmin = false; store.set('adminOn', false); show('settings'); };
-      const cp = $('#chpin'); if (cp) cp.onclick = () => setPin(true);
       const inst = $('#inst');
       if (deferredInstall) { inst.hidden = false; inst.onclick = () => { deferredInstall.prompt(); deferredInstall = null; inst.hidden = true; }; }
     },
@@ -289,9 +276,9 @@
     learn(i) {
       if (!isAdmin) {
         app.innerHTML = `${topbar(t('learn'))}<div class="page"><div class="card center locked">${ic('lock')}<p>${t('adminOnly')}</p></div>
-          <button class="btn primary" id="adm">${ic('shield')} ${t('adminTitle')}</button></div>`;
+          ${ACCT ? '' : `<button class="btn primary" id="ain">${ic('key')} ${t('signIn')}</button>`}</div>`;
         bindCommon();
-        $('#adm').onclick = adminLogin;
+        const ain = $('#ain'); if (ain) ain.onclick = () => show('auth');
         return;
       }
       i = i || 0;
@@ -335,37 +322,6 @@
   function bindCommon() {
     app.querySelectorAll('[data-go]').forEach(el => el.onclick = () => show(el.dataset.go));
     app.querySelectorAll('[data-lang]').forEach(el => el.onclick = () => { S.lang = el.dataset.lang; saveS(); document.documentElement.lang = S.lang; show(screen); });
-  }
-
-  // ---------- admin ----------
-  function adminLogin() {
-    const has = !!store.get('pin', null);
-    if (!has) return setPin(false);
-    modal(`<h3>${ic('shield')} ${t('adminTitle')}</h3><p class="small muted">${t('enterPin')}</p>
-      <input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="12">
-      <div class="err" id="perr"></div>
-      <button class="btn primary" id="pok">${t('enter')}</button>`, m => {
-      const inp = $('#pin', m); inp.focus();
-      const go = async () => {
-        if (await hashPin(inp.value) === store.get('pin')) { isAdmin = true; store.set('adminOn', true); closeModal(); show(screen); toast(ic('shield') + ' ' + t('adminOn')); }
-        else { $('#perr', m).textContent = t('wrongPin'); inp.value = ''; vib(80); }
-      };
-      $('#pok', m).onclick = go;
-      inp.onkeydown = e => { if (e.key === 'Enter') go(); };
-    });
-  }
-  function setPin(change) {
-    modal(`<h3>${ic('key')} ${change ? t('changePin') : t('adminTitle')}</h3><p class="small muted">${t('setPin')}</p>
-      <input id="pin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="12">
-      <div class="err" id="perr"></div>
-      <button class="btn primary" id="pok">OK</button>`, m => {
-      const inp = $('#pin', m); inp.focus();
-      $('#pok', m).onclick = async () => {
-        if (!/^\d{4,12}$/.test(inp.value)) { $('#perr', m).textContent = t('setPin'); return; }
-        store.set('pin', await hashPin(inp.value)); isAdmin = true; store.set('adminOn', true);
-        closeModal(); show(screen); toast(ic('shield') + ' ' + t('adminOn'));
-      };
-    });
   }
 
   // ---------- doska (SVG) ----------

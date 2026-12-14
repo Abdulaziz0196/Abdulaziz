@@ -21,7 +21,7 @@ Brauzerda ishlaydigan va telefonga ilova sifatida o'rnatiladigan narda (PWA). Se
 - Oflayn ishlaydi, o'yin saqlanadi (keyin «Davom ettirish»).
 
 ## Admin
-Sozlamalar → **Admin kirish** → birinchi marta PIN o'ylab topasiz (4–12 raqam). PIN shu telefonda (brauzerda) saqlanadi, shuning uchun admin faqat sizning qurilmangizda bo'ladi. Reyting faqat shu qurilmada saqlanadi.
+Admin — faqat **`abu_usrri`** loginli hisob. Shu login bilan kirsangiz (yoki ro'yxatdan o'tsangiz) admin avtomatik yoqiladi: darslar, strelka, murabbiy, maslahat va yutish ehtimoli. Boshqa hisoblarda admin bo'limi umuman ko'rinmaydi. Adminlikni server tekshiradi (PIN yo'q). Boshqa loginni admin qilish: `deploy.sh` ni `ADMINS=login1,login2` bilan ishga tushiring.
 
 ## VPS'ga o'rnatish (gegonet.uz/narda)
 VPS'da (root) bitta buyruq:

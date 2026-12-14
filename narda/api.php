@@ -7,6 +7,9 @@ header('Cache-Control: no-store');
 
 $DIR = getenv('NARDA_DATA') ?: (is_dir('/var/lib/narda') ? '/var/lib/narda' : __DIR__ . '/data');
 if (!is_dir($DIR)) @mkdir($DIR, 0770, true);
+// Admin hisob(lar)i: faqat shu login(lar) bilan kirgan odam admin bo'ladi (vergul bilan bir nechta).
+$ADMINS = array_values(array_filter(array_map(fn($x) => mb_strtolower(trim($x)),
+  explode(',', (string)($_SERVER['NARDA_ADMINS'] ?? getenv('NARDA_ADMINS') ?: 'abu_usrri')))));
 
 function out(array $x, int $code = 200): void { http_response_code($code); echo json_encode($x, JSON_UNESCAPED_UNICODE); exit; }
 function fail(string $e, int $code = 400): void { out(['error' => $e], $code); }
@@ -134,16 +137,17 @@ if ($a === 'auth') {
   if (mb_strlen($pass) < 4 || mb_strlen($pass) > 64) fail('bad_pass');
   $key = mb_strtolower($login);
   $local = isset($in['profile']) ? cleanProfile($in['profile']) : null;
-  $res = usersDo($DIR, function (array &$u) use ($key, $login, $pass, $local) {
+  $res = usersDo($DIR, function (array &$u) use ($key, $login, $pass, $local, $ADMINS) {
+    $adm = in_array($key, $ADMINS, true);
     $tok = bin2hex(random_bytes(16));
     if (!isset($u[$key])) {
       if (count($u) >= 20000) fail('full', 503);
       $u[$key] = ['name' => $login, 'hash' => password_hash($pass, PASSWORD_DEFAULT), 'tokens' => [$tok], 'profile' => $local, 'created' => time()];
-      return [['token' => $tok, 'name' => $login, 'profile' => $local, 'created' => true], true];
+      return [['token' => $tok, 'name' => $login, 'profile' => $local, 'created' => true, 'admin' => $adm], true];
     }
     if (!password_verify($pass, $u[$key]['hash'])) return [null, false];
     $u[$key]['tokens'] = array_slice(array_merge([$tok], $u[$key]['tokens'] ?? []), 0, 8);
-    return [['token' => $tok, 'name' => $u[$key]['name'], 'profile' => $u[$key]['profile'], 'created' => false], true];
+    return [['token' => $tok, 'name' => $u[$key]['name'], 'profile' => $u[$key]['profile'], 'created' => false, 'admin' => $adm], true];
   });
   if (!$res) { usleep(500000); fail('wrong_pass', 403); }
   out($res);
@@ -151,10 +155,11 @@ if ($a === 'auth') {
 if ($a === 'profile') {
   $key = mb_strtolower(trim((string)($in['login'] ?? '')));
   $save = isset($in['profile']) ? cleanProfile($in['profile']) : null;
-  $res = usersDo($DIR, function (array &$u) use ($key, $token, $save) {
+  $adm = in_array($key, $ADMINS, true);
+  $res = usersDo($DIR, function (array &$u) use ($key, $token, $save, $adm) {
     if (!isset($u[$key]) || !$token || !in_array($token, $u[$key]['tokens'] ?? [], true)) return [null, false];
-    if ($save) { $u[$key]['profile'] = $save; return [['profile' => $save], true]; }
-    return [['profile' => $u[$key]['profile']], false];
+    if ($save) { $u[$key]['profile'] = $save; return [['profile' => $save, 'admin' => $adm], true]; }
+    return [['profile' => $u[$key]['profile'], 'admin' => $adm], false];
   });
   if (!$res) fail('bad_token', 403);
   out($res);

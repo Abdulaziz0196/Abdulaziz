@@ -8,6 +8,7 @@ REF=${REF:-main}
 WEB=/var/www/narda
 DOM=${DOM:-gegonet.uz}
 PORT=${PORT:-8443}
+ADMINS=${ADMINS:-abu_usrri}   # admin login(lar)i, vergul bilan
 CERT=/var/lib/marzban/certs/cf.crt; KEY=/var/lib/marzban/certs/cf.key
 
 echo "1/4 nginx va PHP..."
@@ -40,6 +41,7 @@ location = /narda/api.php {
     include fastcgi_params;
     fastcgi_param SCRIPT_FILENAME $WEB/api.php;
     fastcgi_param NARDA_DATA /var/lib/narda;
+    fastcgi_param NARDA_ADMINS "$ADMINS";
     fastcgi_pass unix:$SOCK;
 }
 location ^~ /narda/ {

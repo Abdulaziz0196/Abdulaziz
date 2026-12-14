@@ -156,6 +156,7 @@ input:focus { border-color: var(--ice2); box-shadow: 0 0 0 4px rgba(56, 189, 248
 .t-cpu { background: linear-gradient(135deg, #6366f1 0%, #7c3aed 60%, #4c1d95 100%); }
 .t-learn { background: linear-gradient(135deg, #10b981 0%, #0d9488 55%, #155e75 100%); }
 .tiles .t-online { grid-column: 1 / -1; min-height: 112px; }
+.tiles.no-learn .t-cpu { grid-column: 1 / -1; min-height: 104px; }
 .tiles .t-online::after { width: 96px; height: 96px; right: 14px; top: 8px; }
 
 /* o'yin */
