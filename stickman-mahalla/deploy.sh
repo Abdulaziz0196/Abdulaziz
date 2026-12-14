@@ -4,7 +4,7 @@
 # Ishga tushirish (VPS'da, root):
 #   curl -fsSL https://raw.githubusercontent.com/Abdulaziz0196/Abdulaziz/<BRANCH>/stickman-mahalla/deploy.sh | DOM=narda.gegonet.uz REF=<BRANCH> bash
 # Qayta ishga tushirish xavfsiz — yangilash uchun ham shu buyruq. Baza (data/) o'chmaydi.
-# Eski Narda (agar o'rnatilgan bo'lsa) o'chirilmaydi: u shu domenda /narda/ da qoladi.
+# Narda o'yini bu domenda endi ishlamaydi (uning fayllari va bazasi diskda qoladi, hech narsa o'chirilmaydi).
 set -eu
 REF=${REF:-main}
 DOM=${DOM:-narda.gegonet.uz}
@@ -62,12 +62,9 @@ else
   echo "# nginx'da realip moduli yo'q" > "$RIP"; echo "   OGOHLANTIRISH: realip moduli yo'q — hamma o'yinchi bitta IP bo'lib ko'rinadi"
 fi
 
-NARDA_INC=""
-[ -f "$NGX/snippets/narda.conf" ] && NARDA_INC="include snippets/narda.conf;   # eski Narda: /narda/ da qoladi"
-
 # shu domen uchun eski bloklarni chetga olamiz (to'qnashmasligi uchun); xato bo'lsa qaytariladi
 MOVED_OLD=0; MOVED_PKG=""
-if [ -f "$OLD" ] && grep -qE "server_name[^;]*[[:space:]]$DOM[[:space:];]" "$OLD"; then cp -a "$OLD" "$BAK"; rm -f "$OLD"; MOVED_OLD=1; echo "   eski Narda bloki chetga olindi (u /narda/ da ishlashda davom etadi)"; fi
+if [ -f "$OLD" ] && grep -qE "server_name[^;]*[[:space:]]$DOM[[:space:];]" "$OLD"; then cp -a "$OLD" "$BAK"; rm -f "$OLD"; MOVED_OLD=1; echo "   eski Narda bloki olib tashlandi (zaxira nusxa: $BAK)"; fi
 if [ -L "$PKGSITE" ] || [ -f "$PKGSITE" ]; then MOVED_PKG=$(readlink -f "$PKGSITE" 2>/dev/null || true); rm -f "$PKGSITE"; echo "   paketning eski port-80 sozlamasi o'chirildi (fayl sites-available'da turibdi)"; fi
 [ -f "$CERT" ] || { mkdir -p "$(dirname "$CERT")"; openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=$DOM" -keyout "$KEY" -out "$CERT" >/dev/null 2>&1; }
 
@@ -93,8 +90,6 @@ server {
 
     location = /sw.js { add_header Cache-Control "no-cache"; }
     location = /index.html { add_header Cache-Control "no-cache"; }
-
-    $NARDA_INC
 
     location ~ \.php\$ {
         include snippets/fastcgi-php.conf;
@@ -127,7 +122,6 @@ dcode=$(curl -sk -o /dev/null -w '%{http_code}' $R "https://$DOM:$PORT/data/" ||
 echo "   sayt:   HTTP $code            (200 = yaxshi)"
 echo "   server: $apic   ({\"ok\":1,...} = yaxshi)"
 echo "   baza yopiqligi: /data/ -> HTTP $dcode   (404 = yaxshi)"
-[ -n "$NARDA_INC" ] && echo "   eski Narda: HTTP $(curl -sk -o /dev/null -w '%{http_code}' $R "https://$DOM:$PORT/narda/" || true)   (/narda/)"
 echo
 echo "TAYYOR. Manzil:  https://$DOM/"
 echo "   (Cloudflare'da $DOM uchun Origin Rule: port -> $PORT bo'lishi kerak; SSL rejimi Full)"
@@ -135,3 +129,9 @@ echo
 echo "MUHIM: o'yinga HOZIROQ 'abu_oka' nik bilan ro'yxatdan o'ting — birinchi shu nik ADMIN bo'ladi."
 echo "   Eski saytdagi akkauntlar kerak bo'lsa: eski serverdagi data/sm_*.sqlite ni $WEB/data/ ga ko'chiring,"
 echo "   so'ng: chown -R www-data:www-data $WEB/data"
+if [ -d /var/www/narda ] || [ -d /var/lib/narda ]; then
+  echo
+  echo "Eslatma: eski Narda fayllari diskda qolgan (saytda ko'rinmaydi). Kerak bo'lmasa, o'zingiz o'chirishingiz mumkin:"
+  echo "   rm -rf /var/www/narda /etc/nginx/snippets/narda.conf      # dastur fayllari"
+  echo "   rm -rf /var/lib/narda                                    # Narda o'yinchilari bazasi (qaytarib bo'lmaydi!)"
+fi
