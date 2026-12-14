@@ -15,7 +15,12 @@ echo "1/4 nginx va PHP..."
 NEED=""
 command -v nginx >/dev/null || NEED="$NEED nginx"
 ls /run/php/php*-fpm.sock >/dev/null 2>&1 || NEED="$NEED php-fpm"
-if [ -n "$NEED" ]; then apt-get update -y >/dev/null 2>&1; apt-get install -y $NEED >/dev/null; fi
+dpkg -s php-mbstring >/dev/null 2>&1 || NEED="$NEED php-mbstring"   # api.php mb_* funksiyalarini ishlatadi
+if [ -n "$NEED" ]; then
+  apt-get update -y >/dev/null 2>&1 || true
+  DEBIAN_FRONTEND=noninteractive apt-get install -y $NEED >/dev/null
+  systemctl restart 'php*-fpm' 2>/dev/null || true; sleep 1
+fi
 SOCK=$(ls /run/php/php*-fpm.sock 2>/dev/null | head -1)
 [ -n "$SOCK" ] || { systemctl restart 'php*-fpm' 2>/dev/null || true; sleep 2; SOCK=$(ls /run/php/php*-fpm.sock | head -1); }
 echo "   php-fpm: $SOCK"
@@ -90,6 +95,7 @@ else
   rm -f /etc/nginx/conf.d/narda_site.conf; nginx -t && systemctl reload nginx; exit 1
 fi
 command -v ufw >/dev/null && ufw allow "$PORT"/tcp >/dev/null 2>&1 || true
+sleep 2   # nginx reload tugashini kutamiz
 code=$(curl -sk -o /dev/null -w '%{http_code}' --resolve "$DOM:$PORT:127.0.0.1" "https://$DOM:$PORT/narda/" || true)
 echo "   sayt ($DOM:$PORT/narda/): HTTP $code"
 apic=$(curl -sk --resolve "$DOM:$PORT:127.0.0.1" -X POST -d '{"a":"state","room":"X"}' "https://$DOM:$PORT/narda/api.php" || true)
