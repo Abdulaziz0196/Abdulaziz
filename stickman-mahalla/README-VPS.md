@@ -23,6 +23,18 @@ curl -fsSL https://raw.githubusercontent.com/Abdulaziz0196/Abdulaziz/<BRANCH>/st
 - Shahar 20 000 ga yaqin uchburchakli bo'laklarga bo'lingan: ekrandan tashqaridagi bo'laklar chizilmaydi (rasm o'zgarmaydi).
 - 100+ FPS da soya xaritasi har ikkinchi kadrda yangilanadi; kamera inertsiyasi FPS ga bog'liq emas.
 
+## Mashina modellari: «Asl» va «Yangi» (v3.1)
+
+Mashinalar ikki xil to'plamda keladi; o'yinda mashina yoniga borib 🧰 tugmasini bosing → panel pastidagi **🎨 Model** tugmasi almashtiradi
+(tanlov brauzerda `localStorage.sm_carv` da saqlanadi, sahifa qayta yuklanadi):
+
+- **Asl** (standart) — `v2.8` zipdagi mashinalar o'zgarmagan holda: Mercedes‑AMG GT3 ×2, Red Bull AMG, Project One, Malibu (panjara, yulduz,
+  liveriya, chiroqlar, g'ildirak disklari ranglari bilan). Ular `site/models/cars/asl/*.bin` da; `tools/orig_cars.py` zipdagi ma'lumotdan
+  (`tools/orig_cars_data.json`) yasaydi: materiallarga ajratadi (kuzov/plastik/chiroq/oyna), eshiklar, kapot va bagajni kesib ochiladigan qiladi,
+  uzoq masofa uchun LOD1/LOD2 yasaydi. Panel o'rinlari `tools/orig_specs.py` da. Eslatma: bu setkalar zipning o'zida ~7–9 ming uchburchakka
+  soddalashtirilgan edi, shuning uchun ularning shakli (g'ijim sirt) asl faylnikidan yaxshi bo'la olmaydi.
+- **Yangi** — qo'lda yasalgan silliq protsedura modellar (`site/models/cars/*.bin`, quyida): salon, kapot ostidagi motor, aylanuvchi g'ildirak.
+
 ## Realistik mashinalar va Dubay/Toshkent minoralari (v3.0)
 
 - **Mashinalar** (`site/smcars.js` + `site/models/cars/*.bin`): Malibu (4 eshikli), Project One, AMG GT3 ×2 va Red Bull AMG.

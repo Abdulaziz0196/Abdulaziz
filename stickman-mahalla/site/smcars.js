@@ -5,7 +5,12 @@
   'use strict';
   var SM = window.SMCARS = {};
   var T, C, U;
-  var BASE = 'models/cars/';
+  // model to'plami: 'asl' (zipdagi asl mashinalar, eshik/kapot/bagaj bilan) yoki 'yangi' (protsedura)
+  var VER = 'asl';
+  try { if (localStorage.getItem('sm_carv') === 'yangi') VER = 'yangi'; } catch (e) { }
+  SM.ver = VER;
+  SM.setVer = function (v) { try { localStorage.setItem('sm_carv', v === 'yangi' ? 'yangi' : 'asl'); } catch (e) { } location.reload(); };
+  var BASE = 'models/cars/' + (VER === 'asl' ? 'asl/' : '');
   var IDS = ['malibu', 'pone', 'gt3a', 'gt3b', 'rbr'];
   var NEAR_D = 30, LOD1_D = 95, MAXPOOL = 7;
   // grafika sifatiga qarab: [bir vaqtda to'liq detalli mashinalar soni, ularning masofasi]
@@ -17,7 +22,13 @@
   var SIDE = { doorFP: 1, doorRP: 1, doorFD: -1, doorRD: -1 };
   SM.DRIVER = 'doorFD';
   // build_cars.py chiqargan qiymatlar (sc: haydovchi shakli masshtabi, camY: kabina kamerasi balandligi)
-  SM.KINDS = [
+  SM.KINDS = VER === 'asl' ? [
+    { id: 'malibu', name: 'Malibu', sc: 0.533, by: 0.3, camY: 1.206, len: 2.3, pitch: 1 },
+    { id: 'pone', name: 'Project One', sc: 0.446, by: 0.3, camY: 1.058, len: 2.3, pitch: 1.3 },
+    { id: 'gt3a', name: 'AMG GT3', sc: 0.46, by: 0.3, camY: 1.082, len: 2.3, pitch: 1.12 },
+    { id: 'gt3b', name: 'AMG GT3 II', sc: 0.46, by: 0.3, camY: 1.082, len: 2.3, pitch: 1.14 },
+    { id: 'rbr', name: 'Red Bull AMG', sc: 0.464, by: 0.3, camY: 1.089, len: 2.3, pitch: 1.5 }
+  ] : [
     { id: 'malibu', name: 'Malibu', sc: 0.53, by: 0.3, camY: 1.201, len: 2.3, pitch: 1 },
     { id: 'pone', name: 'Project One', sc: 0.441, by: 0.3, camY: 1.049, len: 2.3, pitch: 1.3 },
     { id: 'gt3a', name: 'AMG GT3', sc: 0.5, by: 0.3, camY: 1.15, len: 2.3, pitch: 1.12 },
@@ -57,10 +68,14 @@
   }
   function mkMats() {
     var S = T.MeshStandardMaterial;
-    M.paint = envify(new S({ vertexColors: true, color: 0xffffff, metalness: 0.32, roughness: 0.30 }), 1.35);
-    M.trim = envify(new S({ vertexColors: true, color: 0xffffff, metalness: 0.15, roughness: 0.62 }), 0.35);
-    M.glass = envify(new S({ vertexColors: true, color: 0xffffff, metalness: 0.0, roughness: 0.04, transparent: true, opacity: 0.42, depthWrite: false }), 1.6);
-    M.lamp = envify(new S({ vertexColors: true, color: 0xffffff, metalness: 0.1, roughness: 0.12 }), 1.0, 1.7);
+    var A = VER === 'asl';
+    var DS = A ? { side: T.DoubleSide } : {};   // asl setkalarda yuzlar yo'nalishi bir xil emas
+    function mk(o, K, emis) { return envify(new S(Object.assign({ vertexColors: true, color: 0xffffff }, o, DS)), K, emis); }
+    // asl: zipdagi o'yindagi material (metalness .2, roughness .5) ga yaqin, faqat tiniqroq aks bilan
+    M.paint = A ? mk({ metalness: 0.2, roughness: 0.42 }, 0.7) : mk({ metalness: 0.32, roughness: 0.30 }, 1.35);
+    M.trim = A ? mk({ metalness: 0.2, roughness: 0.5 }, 0.3) : mk({ metalness: 0.15, roughness: 0.62 }, 0.35);
+    M.glass = A ? mk({ metalness: 0.3, roughness: 0.08, transparent: true, opacity: 0.38, depthWrite: false }, 1.4) : mk({ metalness: 0.0, roughness: 0.04, transparent: true, opacity: 0.42, depthWrite: false }, 1.6);
+    M.lamp = mk({ metalness: 0.1, roughness: 0.12 }, 1.0, 1.7);
     M.tire = envify(new S({ vertexColors: true, color: 0xffffff, metalness: 0.0, roughness: 0.92 }), 0.12);
     M.rim = envify(new S({ vertexColors: true, color: 0xffffff, metalness: 0.88, roughness: 0.26 }), 1.1);
   }
@@ -110,7 +125,7 @@
     var d = K[k];
     if (d.farReq) return;
     d.farReq = 1;
-    fetchBin(BASE + IDS[k] + '_far.bin').then(function (meta) {
+    fetchBin(BASE + IDS[k] + '_far.bin?v=2').then(function (meta) {
       d.meta = d.meta || meta;
       d.far = { 1: {}, 2: {} };
       meta.parts.forEach(function (p) {
@@ -124,7 +139,7 @@
     var d = K[k];
     if (d.nearReq) return;
     d.nearReq = 1;
-    fetchBin(BASE + IDS[k] + '_near.bin').then(function (meta) {
+    fetchBin(BASE + IDS[k] + '_near.bin?v=2').then(function (meta) {
       d.meta = meta;
       var n = { body: {}, wheel: {}, panels: {} };
       meta.parts.forEach(function (p) {
