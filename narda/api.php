@@ -1,0 +1,125 @@
+<?php
+/* Narda online: xonalar (JSON fayllarda). Zarlarni server tashlaydi.
+ * POST JSON: {a: create|join|state|roll|move|resign|rematch, room, token, ...} */
+declare(strict_types=1);
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+
+$DIR = getenv('NARDA_DATA') ?: (is_dir('/var/lib/narda') ? '/var/lib/narda' : __DIR__ . '/data');
+if (!is_dir($DIR)) @mkdir($DIR, 0770, true);
+
+function out(array $x, int $code = 200): void { http_response_code($code); echo json_encode($x, JSON_UNESCAPED_UNICODE); exit; }
+function fail(string $e, int $code = 400): void { out(['error' => $e], $code); }
+
+$in = json_decode((string)file_get_contents('php://input'), true);
+if (!is_array($in)) $in = $_GET;
+$a = (string)($in['a'] ?? '');
+$roomCode = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)($in['room'] ?? '')));
+$token = preg_replace('/[^a-f0-9]/', '', (string)($in['token'] ?? ''));
+$name = mb_substr(trim(strip_tags((string)($in['name'] ?? ''))), 0, 24);
+
+function d6(): int { return random_int(1, 6); }
+function opening(array &$r): void {
+  do { $x = d6(); $y = d6(); } while ($x === $y);
+  $r['opening'] = [$x, $y];          // [oq (xona egasi), qora (mehmon)]
+  $r['turn'] = $x > $y ? 0 : 1;
+  $r['s'] = $r['init'];
+  $r['s']['turn'] = $r['turn'];
+  $r['last'] = null; $r['winner'] = null; $r['pts'] = 0; $r['rematch'] = [false, false];
+  if ($r['v'] === 'short') { $r['phase'] = 'move'; $r['dice'] = [$x, $y]; }
+  else { $r['phase'] = 'roll'; $r['dice'] = []; }
+  $r['game'] = ($r['game'] ?? 0) + 1;
+  $r['ver']++;
+}
+function pub(array $r, int $me): array {
+  $now = time();
+  return ['room' => $r['code'], 'v' => $r['v'], 'ver' => $r['ver'], 'me' => $me, 'phase' => $r['phase'], 'turn' => $r['turn'],
+    's' => $r['s'], 'dice' => $r['dice'], 'opening' => $r['opening'], 'last' => $r['last'], 'winner' => $r['winner'], 'pts' => $r['pts'],
+    'names' => [$r['players'][0]['name'] ?? '', $r['players'][1]['name'] ?? ''],
+    'online' => array_map(fn($p) => $p && ($now - ($p['seen'] ?? 0)) < 20, $r['players']),
+    'rematch' => $r['rematch'], 'game' => $r['game'] ?? 0];
+}
+
+// xonani qulflab ochish
+function withRoom(string $dir, string $code, callable $fn) {
+  $f = "$dir/$code.json";
+  if (!is_file($f)) fail('room_not_found', 404);
+  $h = fopen($f, 'c+');
+  flock($h, LOCK_EX);
+  $r = json_decode((string)stream_get_contents($h), true);
+  if (!is_array($r)) { flock($h, LOCK_UN); fclose($h); fail('room_broken', 500); }
+  $res = $fn($r);
+  if ($res['save'] ?? false) { ftruncate($h, 0); rewind($h); fwrite($h, json_encode($r, JSON_UNESCAPED_UNICODE)); fflush($h); }
+  flock($h, LOCK_UN); fclose($h);
+  out($res['out']);
+}
+function meOf(array $r, string $token): int {
+  foreach ($r['players'] as $i => $p) if ($p && hash_equals($p['token'], $token)) return $i;
+  fail('bad_token', 403);
+  return -1;
+}
+
+if ($a === 'create') {
+  $v = ($in['v'] ?? '') === 'long' ? 'long' : 'short';
+  $init = $in['init'] ?? null;
+  if (!is_array($init) || !isset($init['pos'])) fail('bad_init');
+  // eski xonalarni tozalash (2 kun)
+  foreach (glob("$DIR/*.json") ?: [] as $old) if (filemtime($old) < time() - 172800) @unlink($old);
+  $alpha = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  do { $code = ''; for ($i = 0; $i < 5; $i++) $code .= $alpha[random_int(0, strlen($alpha) - 1)]; } while (is_file("$DIR/$code.json"));
+  $tok = bin2hex(random_bytes(16));
+  $r = ['code' => $code, 'v' => $v, 'created' => time(), 'ver' => 1, 'init' => $init, 's' => null,
+    'players' => [['token' => $tok, 'name' => $name, 'seen' => time()], null],
+    'phase' => 'wait', 'turn' => 0, 'dice' => [], 'opening' => null, 'last' => null, 'winner' => null, 'pts' => 0, 'rematch' => [false, false]];
+  if (file_put_contents("$DIR/$code.json", json_encode($r, JSON_UNESCAPED_UNICODE), LOCK_EX) === false) fail('storage', 500);
+  out(['room' => $code, 'token' => $tok, 'me' => 0, 'state' => pub($r, 0)]);
+}
+
+if ($roomCode === '') fail('no_room');
+
+if ($a === 'join') {
+  withRoom($DIR, $roomCode, function (array &$r) use ($token, $name) {
+    foreach ($r['players'] as $i => $p) if ($p && $token && hash_equals($p['token'], $token)) return ['out' => ['room' => $r['code'], 'token' => $token, 'me' => $i, 'state' => pub($r, $i)]];
+    if ($r['players'][1]) fail('room_full', 409);
+    $tok = bin2hex(random_bytes(16));
+    $r['players'][1] = ['token' => $tok, 'name' => $name, 'seen' => time()];
+    opening($r);
+    return ['save' => true, 'out' => ['room' => $r['code'], 'token' => $tok, 'me' => 1, 'state' => pub($r, 1)]];
+  });
+}
+
+withRoom($DIR, $roomCode, function (array &$r) use ($a, $token, $in) {
+  $me = meOf($r, $token);
+  $r['players'][$me]['seen'] = time();
+  switch ($a) {
+    case 'state':
+      return ['save' => true, 'out' => pub($r, $me)];
+    case 'roll':
+      if ($r['phase'] !== 'roll' || $r['turn'] !== $me) return ['out' => pub($r, $me)];
+      $r['dice'] = [d6(), d6()]; $r['phase'] = 'move'; $r['ver']++;
+      return ['save' => true, 'out' => pub($r, $me)];
+    case 'move':
+      if ($r['phase'] !== 'move' || $r['turn'] !== $me) fail('not_your_turn', 409);
+      $s = $in['s'] ?? null; $steps = $in['steps'] ?? [];
+      if (!is_array($s) || !isset($s['pos'][0], $s['pos'][1]) || !is_array($steps) || count($steps) > 4) fail('bad_move');
+      foreach ([0, 1] as $pl) { if (count($s['pos'][$pl]) !== 26 || array_sum($s['pos'][$pl]) !== 15) fail('bad_state'); }
+      $r['s'] = $s; $r['last'] = ['pl' => $me, 'steps' => $steps, 'dice' => $r['dice'], 'from' => $in['from'] ?? null];
+      if (($s['pos'][$me][0] ?? 0) === 15) {
+        $r['phase'] = 'over'; $r['winner'] = $me; $r['pts'] = max(1, min(3, (int)($in['pts'] ?? 1)));
+      } else {
+        $r['turn'] = 1 - $me; $r['phase'] = 'roll'; $r['dice'] = [];
+      }
+      $r['ver']++;
+      return ['save' => true, 'out' => pub($r, $me)];
+    case 'resign':
+      if ($r['phase'] === 'over' || $r['phase'] === 'wait') return ['out' => pub($r, $me)];
+      $r['phase'] = 'over'; $r['winner'] = 1 - $me; $r['pts'] = 1; $r['last'] = null; $r['ver']++;
+      return ['save' => true, 'out' => pub($r, $me)];
+    case 'rematch':
+      if ($r['phase'] !== 'over') return ['out' => pub($r, $me)];
+      $r['rematch'][$me] = true; $r['ver']++;
+      if ($r['rematch'][0] && $r['rematch'][1]) opening($r);
+      return ['save' => true, 'out' => pub($r, $me)];
+  }
+  fail('bad_action');
+});

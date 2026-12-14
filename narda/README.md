@@ -3,6 +3,8 @@
 Brauzerda ishlaydigan va telefonga ilova sifatida o'rnatiladigan narda (PWA). Server kodi kerak emas — oddiy statik fayllar.
 
 ## Nimalar bor
+- 🌐 **Online**: «Xona yaratish» → havolani do'stingizga yuboring → u ochib «Qo'shilish»ni bosadi. Har kim o'z telefonida o'ynaydi, zarni server tashlaydi. Online o'yin reytingsiz. Mehmon o'z toshlarini pastda ko'radi.
+- 🟢 **Admin uchun avto-strelka**: navbatingiz kelganda eng yaxshi yurish doskada yashil strelka bilan ko'rinadi (online va kompyuterga qarshi reytingsiz o'yinda). Boshqalarda bu yo'q.
 - **Qisqa narda** (urish bor) va **Uzun narda** (urish yo'q, "bosh"dan bittadan, 6 lik blok qoidasi).
 - **Kompyuter raqib**: Oson / O'rtacha / Qiyin. Yoki **2 kishi** bitta telefonda.
 - **Reytingli** rejim: 0 balldan boshlanadi. G'alaba: oson +5, o'rta +10, qiyin +20 (mars ×2, koks ×3). Mag'lubiyat: oson −8, o'rta −5, qiyin −3. Darajalar: Yangi boshlovchi → Havaskor (100) → Tajribali (300) → Usta (600) → Grossmeyster (1000).
@@ -25,7 +27,7 @@ curl -fsSL https://raw.githubusercontent.com/Abdulaziz0196/Abdulaziz/main/narda/
 ```
 (PR merge qilinmagan bo'lsa `main` o'rniga branch nomini yozing.)
 
-Skript: fayllarni `/var/www/narda` ga qo'yadi, nginx'ga `/narda/` qo'shadi va tekshiradi. Natija:
+Skript: fayllarni `/var/www/narda` ga qo'yadi, nginx'ga `/narda/` va online server (`/narda/api.php`, PHP) ni qo'shadi va tekshiradi. Online xonalar `/var/lib/narda` da saqlanadi (2 kundan keyin o'chadi). Natija:
 - `https://s.gegonet.uz:8443/narda/` — darhol ishlaydi (mavjud bot sayti orqali).
 - `https://gegonet.uz:8443/narda/`
 - `https://gegonet.uz/narda/` — VPS'da 443 port VPN (Reality) bilan band. Shuning uchun **Cloudflare** → gegonet.uz → **Rules → Origin Rules** → *Create rule*: `Hostname equals gegonet.uz` → **Destination port: 8443** → Deploy. SSL/TLS rejimi **Full** bo'lsin.

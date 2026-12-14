@@ -188,3 +188,4 @@ hunter-hosting/vendor/
 # MyPay local database
 mypay/*.db
 mypay/*.db-*
+narda/data/
