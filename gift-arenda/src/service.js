@@ -125,7 +125,7 @@ function make(db, tg, now = () => Date.now()) {
   }
 
   // ---- listings ----
-  const PUBLIC = `l.id, l.kind, l.delivery, l.title, l.description, l.collection, l.model, l.backdrop, l.symbol, l.color_center,
+  const PUBLIC = `l.id, l.kind, l.delivery, l.title, l.description, l.gift_name, l.collection, l.model, l.backdrop, l.symbol, l.color_center,
     l.color_edge, l.transfer_cost, l.price_per_day, l.deposit, l.min_days, l.max_days, l.status, l.rent_count, l.created_at,
     l.owner_id, u.first_name AS owner_name, u.username AS owner_username,
     (l.thumb_file_id IS NOT NULL) AS has_image, (l.sticker_file_id IS NOT NULL AND l.sticker_file_id NOT LIKE 'demo:%') AS has_sticker,
@@ -304,6 +304,7 @@ function make(db, tg, now = () => Date.now()) {
       run(`UPDATE listings SET status=CASE WHEN status='rented' THEN 'active' ELSE status END, updated_at=? WHERE id=?`, now(), r.listing_id);
       move(r.owner_id, r.price - r.fee, 'income', `rental:${id}`, `Ijara #${id} daromadi`);
       move(r.renter_id, r.deposit, 'deposit_back', `rental:${id}`, `Ijara #${id} garovi`);
+      refBonus(r);
     });
     const r = rental(id), l = listing(r.listing_id);
     notify(r.renter_id, `↩️ <b>${esc(l.title)}</b> ijarasi tugadi va egasiga qaytarildi.${r.deposit ? ` Garov ${r.deposit} ⭐ balansingizga qaytdi.` : ''} Rahmat!`);
@@ -340,6 +341,7 @@ function make(db, tg, now = () => Date.now()) {
       if (!ch.changes) return;
       run(`UPDATE listings SET status='lost', updated_at=? WHERE id=?`, now(), r.listing_id);
       move(r.owner_id, r.price - r.fee + r.deposit, 'compensation', `rental:${id}`, `Ijara #${id}: daromad + garov`);
+      refBonus(r);
     });
     const r = rental(id), l = listing(r.listing_id);
     notify(r.owner_id, `🚨 <b>${esc(l.title)}</b> muddatida qaytarilmadi. Balansingizga ${r.price - r.fee + r.deposit} ⭐ (daromad + garov) o'tkazildi. Administrator bog'lanadi.`);
@@ -428,21 +430,122 @@ function make(db, tg, now = () => Date.now()) {
 
   const history = userId => all('SELECT kind, amount, memo, created_at FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 100', userId);
 
-  function top() {
+  // Ratings for a period: 'week', 'month' or 'all'. `me` says where the caller stands among renters.
+  function top(period = 'all', userId = null) {
+    const since = period === 'week' ? now() - 7 * DAY : period === 'month' ? now() - 30 * DAY : 0;
+    const ok = `r.status IN ('active','returned','returning','overdue','lost') AND r.created_at>=${Number(since)}`;
+    const renters = all(`SELECT u.id, u.first_name, u.username, u.photo_url, COUNT(r.id) AS rentals, COALESCE(SUM(r.price),0) AS spent
+                    FROM rentals r JOIN users u ON u.id=r.renter_id WHERE ${ok} GROUP BY u.id ORDER BY spent DESC, rentals DESC LIMIT 50`);
+    let me = null;
+    if (userId) {
+      const i = renters.findIndex(x => x.id === userId);
+      const mine = i >= 0 ? renters[i].spent : 0, tenth = renters[9] ? renters[9].spent : 0;
+      me = { rank: i >= 0 ? i + 1 : null, spent: mine, need: i >= 0 && i < 10 ? 0 : Math.max(1, tenth - mine + 1) };
+    }
     return {
+      period, me,
+      renters: renters.slice(0, 20),
       owners: all(`SELECT u.id, u.first_name, u.username, u.photo_url, COUNT(r.id) AS rentals, COALESCE(SUM(r.price - r.fee),0) AS earned
-                   FROM rentals r JOIN users u ON u.id=r.owner_id WHERE r.status IN ('active','returned','returning','overdue')
-                   GROUP BY u.id ORDER BY earned DESC LIMIT 20`),
-      renters: all(`SELECT u.id, u.first_name, u.username, u.photo_url, COUNT(r.id) AS rentals, COALESCE(SUM(r.price),0) AS spent
-                    FROM rentals r JOIN users u ON u.id=r.renter_id WHERE r.status IN ('active','returned','returning','overdue')
-                    GROUP BY u.id ORDER BY spent DESC LIMIT 20`),
-      items: all(`SELECT ${PUBLIC} FROM listings l JOIN users u ON u.id=l.owner_id WHERE l.rent_count>0 AND l.status IN ('active','rented') ORDER BY l.rent_count DESC LIMIT 20`),
+                   FROM rentals r JOIN users u ON u.id=r.owner_id WHERE ${ok} GROUP BY u.id ORDER BY earned DESC LIMIT 20`),
+      items: all(`SELECT ${PUBLIC}, (SELECT COUNT(*) FROM rentals r WHERE r.listing_id=l.id AND ${ok}) AS period_count
+                  FROM listings l JOIN users u ON u.id=l.owner_id WHERE l.status IN ('active','rented') AND l.rent_count>0
+                  ORDER BY period_count DESC, l.rent_count DESC LIMIT 20`),
     };
+  }
+
+  // ---- referrals ----
+  // The inviter gets refPct% of the platform fee of every finished rental of the people they invited.
+  function refBonus(r) {
+    const u = user(r.renter_id);
+    const bonus = Math.floor(r.fee * cfg.refPct / 100);
+    if (u && u.ref_by && bonus > 0 && user(u.ref_by)) move(u.ref_by, bonus, 'referral', `rental:${r.id}`, `Referal bonusi: ${u.first_name || u.id}`);
+  }
+  function setRef(userId, refId) {
+    refId = Number(refId);
+    const u = user(userId);
+    if (!u || u.ref_by || !refId || refId === userId || !user(refId)) return false;
+    if (one('SELECT 1 FROM rentals WHERE renter_id=? LIMIT 1', userId)) return false; // only new users
+    run('UPDATE users SET ref_by=? WHERE id=? AND ref_by IS NULL', refId, userId);
+    return true;
+  }
+  function refInfo(userId) {
+    return {
+      pct: cfg.refPct, commission: cfg.commissionPct,
+      link: cfg.botUsername ? `https://t.me/${cfg.botUsername}?start=ref_${userId}` : null,
+      web: cfg.baseUrl ? `${cfg.baseUrl}/?ref=${userId}` : null,
+      invited: one('SELECT COUNT(*) AS n FROM users WHERE ref_by=?', userId).n,
+      earned: one(`SELECT COALESCE(SUM(amount),0) AS s FROM ledger WHERE user_id=? AND kind='referral'`, userId).s,
+    };
+  }
+
+  // ---- Telegram services: gifts and Premium, paid from the balance ----
+  const PREMIUM = [{ months: 3, stars: 1000 }, { months: 6, stars: 1500 }, { months: 12, stars: 2500 }];
+  const markup = n => Math.ceil(n * (100 + cfg.servicePct) / 100);
+  let catalog = null, catalogAt = 0;
+  async function giftCatalog() {
+    if (!catalog || now() - catalogAt > 10 * 60e3) {
+      const r = await tg.call('getAvailableGifts');
+      catalog = (r.gifts || []).map(g => ({ id: g.id, stars: g.star_count, price: markup(g.star_count),
+        sticker: g.sticker && g.sticker.file_id, thumb: g.sticker && g.sticker.thumbnail && g.sticker.thumbnail.file_id,
+        emoji: g.sticker && g.sticker.emoji, left: g.remaining_count ?? null, total: g.total_count ?? null }));
+      catalogAt = now();
+    }
+    return catalog;
+  }
+  async function services() {
+    let gifts = [];
+    try { gifts = (await giftCatalog()).map(({ sticker, thumb, ...g }) => g); } catch (e) { console.error('getAvailableGifts', e.message); }
+    return { gifts, premium: PREMIUM.map(p => ({ ...p, price: markup(p.stars) })), pct: cfg.servicePct };
+  }
+  const giftFile = id => catalog && catalog.find(g => g.id === id);
+  function findRecipient(userId, to) {
+    const name = String(to || '').trim().replace(/^@/, '');
+    if (!name) return user(userId);
+    const u = one('SELECT * FROM users WHERE lower(username)=lower(?)', name);
+    if (!u) throw bad(`@${name} hali botni ishga tushirmagan. U avval @${cfg.botUsername || 'bot'} ga /start yozsin.`);
+    return u;
+  }
+  async function buyService(userId, b) {
+    const target = findRecipient(userId, b.to);
+    const text = String(b.text || '').slice(0, 120) || undefined;
+    let kind, item, price, call;
+    if (b.kind === 'gift') {
+      const g = (await giftCatalog()).find(x => x.id === String(b.giftId));
+      if (!g) throw bad('Bu gift hozir mavjud emas');
+      kind = 'gift'; item = g.id; price = g.price;
+      call = () => tg.call('sendGift', { user_id: target.id, gift_id: g.id, ...(text ? { text } : {}) });
+    } else if (b.kind === 'premium') {
+      const p = PREMIUM.find(x => x.months === Number(b.months));
+      if (!p) throw bad('Muddatni tanlang: 3, 6 yoki 12 oy');
+      kind = 'premium'; item = `${p.months}m`; price = markup(p.stars);
+      call = () => tg.call('giftPremiumSubscription', { user_id: target.id, month_count: p.months, star_count: p.stars, ...(text ? { text } : {}) });
+    } else throw bad('Xizmat turi noto\'g\'ri');
+    const label = kind === 'gift' ? 'Telegram gift' : `Telegram Premium ${item.replace('m', ' oy')}`;
+    const who = target.id === userId ? '' : ` → ${target.username ? '@' + target.username : target.first_name}`;
+    const id = tx(db, () => {
+      const r = run(`INSERT INTO orders(user_id, target_id, kind, item, stars, status, created_at) VALUES(?,?,?,?,?, 'pending', ?)`, userId, target.id, kind, item, price, now());
+      const oid = Number(r.lastInsertRowid);
+      move(userId, -price, 'service', `order:${oid}`, `${label}${who}`);
+      return oid;
+    });
+    try { await call(); }
+    catch (e) {
+      tx(db, () => {
+        run(`UPDATE orders SET status='failed', error=? WHERE id=?`, String(e.message).slice(0, 300), id);
+        move(userId, price, 'refund', `order:${id}`, `${label} qaytarildi`);
+      });
+      notifyAdmins(`⚠️ Buyurtma #${id} (${label}) bajarilmadi: ${esc(e.message)}. Botning Stars balansini tekshiring.`);
+      throw bad(`Telegram rad etdi, pul qaytarildi: ${e.message}`);
+    }
+    run(`UPDATE orders SET status='done' WHERE id=?`, id);
+    if (target.id !== userId) notify(target.id, `🎁 Sizga <b>${esc(label)}</b> yuborildi!`);
+    return { id, price, balance: user(userId).balance };
   }
 
   function me(u) {
     const x = user(u.id);
     return { id: x.id, first_name: x.first_name, username: x.username, photo_url: x.photo_url, balance: x.balance,
+      active: one(`SELECT COUNT(*) AS n FROM rentals WHERE renter_id=? AND status IN ('active','delivering','awaiting_owner')`, x.id).n,
       admin: isAdmin(x.id), connection: connStatus(x.id),
       income: one(`SELECT COALESCE(SUM(amount),0) AS s FROM ledger WHERE user_id=? AND kind IN ('income','compensation')`, x.id).s };
   }
@@ -561,7 +664,8 @@ function make(db, tg, now = () => Date.now()) {
   return { upsertUser, user, me, isAdmin, saveConnection, connection, syncGifts, listings, listing, filters, myListings,
     saveListing, rent, extend, confirmManual, myRentals, rental, tick, reclaim, topupLink, checkPayload, paid, withdraw,
     history, top, admin, adminWithdrawal, adminCredit, adminResolve, notify, startLogin, approveLogin, checkLogin,
-    createSession, userByToken, logout, favorites, favoriteIds, toggleFavorite, publicStats, myStats };
+    createSession, userByToken, logout, favorites, favoriteIds, toggleFavorite, publicStats, myStats,
+    setRef, refInfo, services, buyService, giftFile, giftCatalog };
 }
 
 module.exports = make;

@@ -314,8 +314,139 @@ details p{color:var(--tx2);font-size:14px;padding:0 0 14px}
 #toast.err{background:var(--bad);color:#fff}
 #fx{position:fixed;inset:0;pointer-events:none;z-index:250}
 .demo{font-size:12px;text-align:center;padding:7px 12px;border-radius:12px;background:rgba(245,183,10,.12);color:var(--warn);margin-top:6px}
+/* ============ v3: header, banner, tiles, top, profile, services ============ */
+.hello{display:none;align-items:center;gap:10px;height:48px;padding:4px 16px 4px 4px;border-radius:24px;background:var(--card2);min-width:0;max-width:62vw}
+.hello .av{width:40px;height:40px}
+.hello small{display:block;font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--tx3)}
+.hello b{display:block;font-family:var(--disp);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15}
+.hello div{min-width:0}
+.authed .hello{display:flex}.authed .topbar>.logo{display:none}
+@media (min-width:900px){.authed .hello{display:none}}
+.banner{position:relative;margin-top:8px;border-radius:var(--r3);overflow:hidden}
+.slides{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.slides::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;scroll-snap-align:start;position:relative;min-height:156px;padding:22px 20px 34px;color:#fff;overflow:hidden;cursor:pointer;isolation:isolate}
+.slide h3{font-family:var(--disp);font-size:clamp(20px,5.6vw,30px);line-height:1.1;letter-spacing:-.02em;max-width:62%}
+.slide p{font-size:13.5px;opacity:.85;margin-top:8px;max-width:58%}
+.slide .big{position:absolute;right:14px;top:50%;transform:translateY(-55%);font-family:var(--disp);font-weight:800;font-size:clamp(56px,16vw,96px);line-height:1;z-index:-1;filter:drop-shadow(0 14px 30px rgba(0,0,0,.35));animation:fl 5s ease-in-out infinite}
+.slide .big.txt{font-size:clamp(34px,10vw,64px);padding:10px 14px;border-radius:22px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25)}
+.slide::after{content:"";position:absolute;inset:0;z-index:-2;background:radial-gradient(60% 90% at 90% 20%,rgba(255,255,255,.18),transparent 60%)}
+.dots{position:absolute;left:0;right:0;bottom:12px;display:flex;justify-content:center;gap:6px;pointer-events:none}
+.dots i{width:6px;height:6px;border-radius:3px;background:rgba(255,255,255,.45);transition:width .3s,background .3s}
+.dots i.on{width:22px;background:#fff}
+@media (min-width:900px){.slide{min-height:190px;padding:32px 36px 40px}}
+.cats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:14px}
+.cat{display:flex;flex-direction:column;align-items:center;gap:7px;font-size:12.5px;font-weight:600;color:var(--tx2);min-width:0}
+.cat i{width:100%;aspect-ratio:1;max-width:86px;border-radius:22px;background:var(--card2);display:grid;place-items:center;transition:.2s;border:1.5px solid transparent;position:relative}
+.cat i svg{width:30px;height:30px;stroke-width:1.7}
+.cat i em{position:absolute;top:5px;right:7px;font-style:normal;font-size:10px;color:var(--tx3);font-weight:700}
+.cat.on{color:var(--tx)}.cat.on i{background:var(--card);border-color:var(--acc);box-shadow:0 8px 24px rgba(124,92,255,.25)}
+.cat.on i svg{stroke:url(#gi)}
+.cat.off{opacity:.45}
+.cat span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+@media (min-width:900px){.cats{grid-template-columns:repeat(5,104px)}}
+.tools{display:flex;gap:8px;align-items:center;margin-top:14px}
+.tools .msearch{flex:1;margin:0}
+.ib{width:48px;height:48px;border-radius:16px;background:var(--card2);display:grid;place-items:center;flex:none}
+@media (min-width:900px){.tools{display:none}}
+.vt{display:none;width:40px;height:40px;border-radius:12px}
+@media (min-width:900px){.vt{display:grid}}
+.sect .r2{display:flex;align-items:center;gap:10px}
+@media (max-width:899px){.authed .tr>.av{display:none}}
+.badges{position:absolute;top:8px;left:8px;display:flex;gap:5px}
+.bdg{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(0,0,0,.45);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.bdg svg{width:15px;height:15px;stroke-width:2.4}
+.bdg.ok{background:#22c55e}.bdg.k{background:rgba(124,92,255,.85)}
+.ph .tag.new{position:absolute;left:8px;bottom:8px}
+.card .term{font-size:11.5px;color:var(--tx3);display:flex;align-items:center;gap:3px}
+.card .term svg{width:13px;height:13px}
+.grid.list{grid-template-columns:minmax(0,1fr)!important;gap:10px}
+.grid.list .card{flex-direction:row;align-items:stretch}
+.grid.list .ph{width:104px;flex:none;aspect-ratio:auto;min-height:104px}
+.grid.list .badges,.grid.list .tag.new{display:none}
+.grid.list .fav{top:2px;right:auto;left:2px}
+@media (min-width:900px){.grid.list{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+.bill{border:1.5px dashed var(--line2);border-radius:18px;padding:4px 16px;margin-top:14px}
+.bill .kv b{font-variant-numeric:tabular-nums}
+.bill .kv.bad,.bill .kv.bad b{color:var(--bad)}
+.bill .kv.tot b{font-family:var(--disp);font-size:17px}
+.links{display:flex;justify-content:center;flex-wrap:wrap;gap:4px 14px;margin-top:14px}
+.links button,.links a{color:var(--acc);font-weight:700;font-size:14px;min-height:40px;padding:0 4px;display:inline-flex;align-items:center;gap:6px}
+.links svg{width:16px;height:16px}
+.subt{color:var(--tx2);margin:-8px 0 14px;font-size:14px}
+.mebox{display:flex;gap:14px;align-items:center;border-radius:var(--r2);padding:14px;background:var(--card);border:1px solid var(--line);margin-bottom:14px}
+.mebox .e{width:46px;height:46px;border-radius:14px;background:var(--card2);display:grid;place-items:center;flex:none;font-size:22px}
+.mebox p{font-size:13.5px;color:var(--tx2)}.mebox b{color:var(--tx)}
+.pod{display:grid;grid-template-columns:1fr 1.12fr 1fr;gap:8px;align-items:end;margin:26px 0 14px}
+.pod>div{border-radius:22px;padding:16px 8px 14px;text-align:center;background:var(--card);border:1.5px solid var(--line);position:relative;min-width:0}
+.pod .p1{border-color:#f5b70a;background:linear-gradient(180deg,rgba(245,183,10,.16),var(--card) 70%);padding-top:22px}
+.pod .p2{border-color:#9ca3af55}.pod .p3{border-color:#d9770655}
+.pod .pa{width:64px;height:64px;margin:0 auto;position:relative}
+.pod .p1 .pa{width:78px;height:78px}
+.pod .pa .av{width:100%;height:100%;font-size:24px;border:3px solid #9ca3af}
+.pod .p1 .pa .av{border-color:#f5b70a}.pod .p3 .pa .av{border-color:#d97706}
+.pod .pa i{position:absolute;right:-4px;bottom:-4px;width:26px;height:26px;border-radius:50%;background:#9ca3af;color:#111;font-style:normal;font-weight:800;font-size:13px;display:grid;place-items:center;border:2px solid var(--card)}
+.pod .p1 .pa i{background:#f5b70a}.pod .p3 .pa i{background:#d97706}
+.pod .crown{position:absolute;top:-16px;left:50%;transform:translateX(-50%);font-size:22px}
+.pod b{display:block;font-weight:800;margin-top:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+.pod .v{font-family:var(--disp);font-size:18px;display:flex;align-items:center;justify-content:center;gap:4px;margin-top:2px}
+.pod .p1 .v{color:#f5b70a;font-size:21px}
+.pod small{color:var(--tx3);font-size:11.5px}
+.bar{height:5px;border-radius:5px;background:var(--card2);margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,#7c5cff,#4fb2ff)}
+.pcard{border-radius:var(--r3);padding:20px;background:radial-gradient(120% 70% at 50% 0%,rgba(124,92,255,.5),transparent 60%),var(--card);border:1px solid var(--line);position:relative;overflow:hidden}
+.pcard .who{display:flex;gap:16px;align-items:center}
+.pcard .bigav{width:84px;height:84px;border-radius:50%;padding:3px;background:var(--grad);flex:none}
+.pcard .bigav .av{width:100%;height:100%;font-size:30px;border:3px solid var(--card)}
+.pcard h2{font-family:var(--disp);font-size:22px;letter-spacing:-.02em;word-break:break-word}
+.pcard .un{display:inline-flex;align-items:center;gap:7px;margin-top:6px;padding:5px 12px;border-radius:20px;background:var(--card2);font-size:13.5px;color:var(--tx2)}
+.pcard .un i{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.pbal{display:flex;justify-content:space-between;align-items:center;gap:10px;border-radius:20px;padding:16px;margin-top:18px;background:rgba(124,92,255,.14);border:1px solid rgba(124,92,255,.3)}
+.pbal small{font-size:11.5px;font-weight:700;letter-spacing:.1em;color:var(--tx2)}
+.pbal b{display:flex;align-items:center;gap:6px;font-family:var(--disp);font-size:30px;font-variant-numeric:tabular-nums}
+.pbal b .star{width:24px;height:24px}
+.minis{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.mini{display:flex;gap:12px;align-items:center;padding:12px;border-radius:18px;background:var(--card2);text-align:left;min-width:0}
+.mini i{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;flex:none;background:rgba(34,197,94,.14);color:var(--ok)}
+.mini i.p{background:rgba(124,92,255,.16);color:var(--acc)}
+.mini b{display:block;font-family:var(--disp);font-size:17px;line-height:1.1}
+.mini small{color:var(--tx3);font-size:12px}
+.cap{font-size:12px;font-weight:700;letter-spacing:.14em;color:var(--tx3);text-transform:uppercase;margin:22px 2px 10px}
+.feats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.feat{position:relative;overflow:hidden;border-radius:22px;padding:16px;min-height:142px;text-align:left;color:var(--tx);border:1px solid var(--line);background:var(--card)}
+.feat::after{content:"";position:absolute;right:-30px;bottom:-40px;width:110px;height:110px;border-radius:50%;background:rgba(255,255,255,.06)}
+.feat i{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:rgba(255,255,255,.1)}
+.feat b{display:block;font-family:var(--disp);font-size:17px;margin-top:14px}
+.feat small{color:var(--tx2);font-size:12.5px;display:block;margin-top:3px}
+.feat.f1{background:linear-gradient(160deg,#2c1b63,#1a1235);color:#fff;border-color:#3b2a7a}
+.feat.f2{background:linear-gradient(160deg,#4a3410,#1f170b);color:#fff;border-color:#5c4316}
+.feat.f1 small,.feat.f2 small{color:rgba(255,255,255,.7)}
+.help{display:flex;gap:14px;align-items:center;padding:14px;border-radius:20px;background:var(--card);border:1px solid var(--line);width:100%;text-align:left}
+.help .av{width:46px;height:46px;background:rgba(79,178,255,.16);color:#4fb2ff}
+.help div{flex:1;min-width:0}.help small{color:var(--tx2);font-size:13px}
+.safe{display:flex;gap:12px;align-items:flex-start;padding:14px;border-radius:18px;margin-top:10px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.25);font-size:13.5px;color:var(--tx2)}
+.safe svg{color:var(--ok)}
+.gbanner{border-radius:var(--r3);padding:20px;color:#fff;position:relative;overflow:hidden;background:radial-gradient(80% 120% at 100% 0%,rgba(255,79,216,.45),transparent 60%),linear-gradient(140deg,#3a1f7a,#1d1440);margin-top:12px}
+.gbanner h3{font-family:var(--disp);font-size:24px;line-height:1.1;max-width:60%}
+.gbanner p{opacity:.78;font-size:13.5px;margin-top:8px;max-width:60%}
+.gbanner .art{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:64px;line-height:1;animation:fl 5s ease-in-out infinite}
+.gcat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+@media (min-width:640px){.gcat{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media (min-width:1100px){.gcat{grid-template-columns:repeat(7,minmax(0,1fr))}}
+.gi{border-radius:18px;background:var(--card);border:1px solid var(--line);padding:10px 8px;text-align:center;transition:transform .2s}
+.gi:active{transform:scale(.96)}
+.gi img{width:100%;aspect-ratio:1;object-fit:contain}
+.gi b{display:flex;align-items:center;justify-content:center;gap:4px;font-size:14px;margin-top:4px}
+.gi small{display:block;color:var(--tx3);font-size:10.5px}
+.prem{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.prm{border-radius:20px;padding:16px 10px;text-align:center;background:linear-gradient(160deg,rgba(124,92,255,.18),var(--card) 70%);border:1px solid rgba(124,92,255,.3)}
+.prm b{display:block;font-family:var(--disp);font-size:22px}
+.prm small{color:var(--tx3);font-size:12px}
+.prm span{display:flex;align-items:center;justify-content:center;gap:4px;font-weight:800;margin-top:8px}
+.reflink{display:flex;gap:8px;align-items:center;margin-top:12px}
+.reflink .code{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 html.lowfx .topbar,html.lowfx .tabbar{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--bg2)}
-html.lowfx .tag,html.lowfx .fav::before,html.lowfx .busyv{backdrop-filter:none;-webkit-backdrop-filter:none}
+html.lowfx .tag,html.lowfx .fav::before,html.lowfx .busyv,html.lowfx .bdg{backdrop-filter:none;-webkit-backdrop-filter:none}
 </style>
 </head>
 <body>
@@ -346,6 +477,11 @@ html.lowfx .tag,html.lowfx .fav::before,html.lowfx .busyv{backdrop-filter:none;-
   <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9z"/></symbol>
   <symbol id="i-out" viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></symbol>
   <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M11 18h2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-rows" viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="6" rx="2"/><rect x="4" y="13.5" width="16" height="6" rx="2"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 19.5c.8-3.3 3.4-5 6.5-5s5.7 1.7 6.5 5M16 5.2a3.5 3.5 0 010 6.6M18 14.8c1.8.6 3 2.2 3.5 4.7"/></symbol>
+  <symbol id="i-star2" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></symbol>
   <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></symbol>
 </defs></svg>
 
@@ -366,6 +502,7 @@ html.lowfx .tag,html.lowfx .fav::before,html.lowfx .busyv{backdrop-filter:none;-
   <div class="main">
     <header class="topbar" id="topbar">
       <a class="logo" href="#/"><i><svg class="ic"><use href="#i-gift"/></svg></i><div>Ijaraga<small>USER · NFT</small></div></a>
+      <a class="hello" id="hello" href="#/profile"></a>
       <label class="tsearch"><svg class="ic"><use href="#i-search"/></svg><input id="tq" type="search" autocomplete="off" enterkeyhint="search" aria-label="Qidiruv"></label>
       <div class="sp1"></div>
       <div class="tr" id="topRight"></div>
@@ -411,7 +548,19 @@ uz:{market:'Bozor',fav:'Saralangan',rentals:'Ijaralar',top:'Top',profile:'Profil
  faq:'Savol-javob',q1:'Gift qanday qaytadi?',a1:'Ijara tugashi bilan bot giftni sizning Business hisobingizdan egasiga o\'zi qaytaradi. Shuning uchun bot ulangan bo\'lishi kerak.',
  q2:'Garov nima uchun?',a2:'Garov ijara tugab, gift qaytgach to\'liq qaytariladi. Qaytmasa — egasiga kompensatsiya bo\'ladi.',
  q3:'Telegram ochilmasa-chi?',a3:'Sayt brauzerda to\'liq ishlaydi. Kirish uchun botga faqat bitta xabar kerak.',
- install:'Ilova sifatida o\'rnatish',installP:'Brauzer menyusidan «Bosh ekranga qo\'shish» ni tanlang — ilova kabi ochiladi.',demoBar:'Demo rejim — pul va giftlar soxta'},
+ install:'Ilova sifatida o\'rnatish',installP:'Brauzer menyusidan «Bosh ekranga qo\'shish» ni tanlang — ilova kabi ochiladi.',demoBar:'Demo rejim — pul va giftlar soxta',
+ ownersT:'Egalar',services:'Xizmatlar',servicesSub:'Telegram xizmatlari bir joyda',tgGifts:'Telegram giftlar',tgGiftsP:'Katalogdan tanlang va bir bosishda yuboring. To\'lov balansdan.',
+ premium:'Telegram Premium',premiumP:'O\'zingizga yoki do\'stingizga, bir necha daqiqada',months:'oy',buy:'Sotib olish',forMe:'O\'zimga',forFriend:'Do\'stimga',
+ recipient:'Do\'stingiz @username',recipientP:'Do\'stingiz avval botga /start yozgan bo\'lishi kerak.',message:'Tabrik matni (ixtiyoriy)',bought:'Yuborildi!',
+ ref:'Referal',refSub:'Do\'st taklif qiling — Stars oling',refP:'Do\'stingiz havolangiz orqali kirsa, uning har bir ijarasidan platforma komissiyasining {pct}% sizga tushadi.',
+ invited:'Taklif qilinganlar',earned:'Ishlangan',copy:'Nusxalash',features:'Imkoniyatlar',help:'Yordam',supportT:'Qo\'llab-quvvatlash',supportP:'Savol yoki muammo bo\'lsa yozing',
+ protect:'Har bir ijara garov bilan himoyalangan: gift qaytmasa, garov egasiga o\'tadi. Giftlar bot orqali avtomatik qaytariladi.',
+ week:'Haftalik',month:'Oylik',allTime:'Hammasi',topT:'Top reyting',topSub:'Eng ko\'p ijaraga olganlar va eng ko\'p ishlaganlar',
+ notRanked:'Siz hali reytingda yo\'qsiz',needTop:'Top 10 ga kirish uchun yana {n} ⭐ sarflang',yourRank:'Siz {r}-o\'rindasiz',rentN:'ta ijara',
+ hello:'SALOM,',rentLine:'Ijara',balanceYou:'Balansingiz',short:'Yetmaydi',topupFor:'Balansni {n} ⭐ ga to\'ldirish',viewTg:'Telegram\'da ko\'rish',copyLink:'Havolani nusxalash',
+ term:'Muddat',activeR:'faol ijara',seeMarket:'NFT\'larni ko\'rish',grid:'Katak',list:'Ro\'yxat',
+ bGiftT:'NFT giftlar ijarasi',bGiftD:'Avtomatik beriladi va qaytariladi',bUserT:'Chiroyli usernamelar',bUserD:'Kerakli kunga — Fragment orqali',
+ bNumT:'Anonim raqamlar',bNumD:'+888 raqamlar bir bosishda',bSrvT:'Telegram gift va Premium',bSrvD:'Balansdan bir bosishda yuboring',bRefT:'Do\'stlarni taklif qiling',bRefD:'Har ijaradan bonus oling'},
 ru:{market:'Маркет',fav:'Избранное',rentals:'Аренды',top:'Топ',profile:'Профиль',seller:'Мои лоты',admin:'Админ',
  search:'Подарок, @username, модель…',all:'Все',gift:'NFT подарки',username:'Юзернеймы',number:'Номера',other:'Другое',
  heroKick:'Автоматическая аренда',heroH:'Арендуйте NFT-подарки и юзернеймы <em>Telegram</em>',heroP:'Берите на нужный срок — по окончании всё вернётся автоматически. Сдавайте свои и зарабатывайте Stars.',
@@ -441,7 +590,19 @@ ru:{market:'Маркет',fav:'Избранное',rentals:'Аренды',top:'�
  faq:'Вопросы',q1:'Как возвращается подарок?',a1:'По окончании аренды бот сам вернёт подарок владельцу из вашего Business-аккаунта. Поэтому бот должен быть подключён.',
  q2:'Зачем залог?',a2:'Залог возвращается полностью после возврата подарка. Если не вернётся — уйдёт владельцу как компенсация.',
  q3:'А если Telegram не открывается?',a3:'Сайт полностью работает в браузере. Для входа нужно лишь одно сообщение боту.',
- install:'Установить как приложение',installP:'В меню браузера выберите «На экран Домой» — откроется как приложение.',demoBar:'Демо-режим — деньги и подарки ненастоящие'}};
+ install:'Установить как приложение',installP:'В меню браузера выберите «На экран Домой» — откроется как приложение.',demoBar:'Демо-режим — деньги и подарки ненастоящие',
+ ownersT:'Владельцы',services:'Сервисы',servicesSub:'Сервисы Telegram в одном месте',tgGifts:'Подарки Telegram',tgGiftsP:'Выберите в каталоге и отправьте в одно касание. Оплата с баланса.',
+ premium:'Telegram Premium',premiumP:'Себе или другу за пару минут',months:'мес.',buy:'Купить',forMe:'Себе',forFriend:'Другу',
+ recipient:'@username друга',recipientP:'Друг должен сначала написать боту /start.',message:'Текст поздравления (необязательно)',bought:'Отправлено!',
+ ref:'Рефералы',refSub:'Приглашайте друзей — получайте Stars',refP:'Если друг придёт по вашей ссылке, вы получите {pct}% комиссии платформы с каждой его аренды.',
+ invited:'Приглашено',earned:'Заработано',copy:'Копировать',features:'Возможности',help:'Помощь',supportT:'Поддержка',supportP:'Напишите, если есть вопрос',
+ protect:'Каждая аренда защищена залогом: если подарок не вернётся, залог уйдёт владельцу. Подарки возвращаются ботом автоматически.',
+ week:'Неделя',month:'Месяц',allTime:'Всё время',topT:'Топ рейтинг',topSub:'Кто больше всех арендует и зарабатывает',
+ notRanked:'Вас пока нет в рейтинге',needTop:'Потратьте ещё {n} ⭐, чтобы попасть в топ-10',yourRank:'Вы на {r}-м месте',rentN:'аренд',
+ hello:'ПРИВЕТ,',rentLine:'Аренда',balanceYou:'Ваш баланс',short:'Не хватает',topupFor:'Пополнить на {n} ⭐',viewTg:'Открыть в Telegram',copyLink:'Копировать ссылку',
+ term:'Срок',activeR:'активных аренд',seeMarket:'Смотреть NFT',grid:'Плитка',list:'Список',
+ bGiftT:'Аренда NFT подарков',bGiftD:'Выдаются и возвращаются автоматически',bUserT:'Красивые юзернеймы',bUserD:'На нужный срок — через Fragment',
+ bNumT:'Анонимные номера',bNumD:'Номера +888 в одно касание',bSrvT:'Подарки и Premium',bSrvD:'Отправляйте с баланса',bRefT:'Приглашайте друзей',bRefD:'Бонус с каждой аренды'}};
 let lang = localStorage.getItem('lang') || ((navigator.language || '').startsWith('ru') ? 'ru' : 'uz');
 const t = k => (L[lang] && L[lang][k]) || L.uz[k] || k;
 
@@ -547,7 +708,7 @@ function confetti() {
 }
 
 /* ================= router ================= */
-const ROUTES = { '': viewMarket, fav: viewFav, rentals: viewRentals, top: viewTop, profile: viewProfile, seller: viewSeller, admin: viewAdmin };
+const ROUTES = { '': viewMarket, services: viewServices, fav: viewFav, rentals: viewRentals, top: viewTop, profile: viewProfile, seller: viewSeller, admin: viewAdmin };
 const routeName = () => location.hash.replace(/^#\/?/, '').split('/')[0] || '';
 function go(r) {
   if (sheetOpen && !TG() && history.state && history.state.sheet) { closeSheet(true); history.replaceState(null, '', '#/' + r); return render(); }
@@ -566,10 +727,10 @@ addEventListener('popstate', () => { if (sheetOpen) closeSheet(true); });
 function tgBack() { if (sheetOpen) closeSheet(); else if (routeName()) go(''); }
 
 /* ================= chrome ================= */
-const NAV = [['', 'market', 'store'], ['fav', 'fav', 'heart'], ['rentals', 'rentals', 'clock'], ['top', 'top', 'trophy'], ['profile', 'profile', 'user']];
+const NAV = [['', 'market', 'store'], ['rentals', 'rentals', 'clock'], ['services', 'services', 'star2'], ['top', 'top', 'trophy'], ['profile', 'profile', 'user']];
 function paintNav(r) {
   $('#tabbar').innerHTML = NAV.map(([k, lbl, i]) => `<a href="#/${k}" class="${r === k ? 'on' : ''}">${ic(i)}${t(lbl)}</a>`).join('');
-  const extra = [['seller', 'seller', 'box'], ...(S.me && S.me.admin ? [['admin', 'admin', 'shield']] : [])];
+  const extra = [['fav', 'fav', 'heart'], ['seller', 'seller', 'box'], ...(S.me && S.me.admin ? [['admin', 'admin', 'shield']] : [])];
   $('#sideNav').innerHTML = [...NAV, ...extra].map(([k, lbl, i]) => `<a href="#/${k}" class="${r === k ? 'on' : ''}">${ic(i)}${t(lbl)}${k === 'fav' && S.favs.size ? `<span class="cnt">${S.favs.size}</span>` : ''}</a>`).join('');
 }
 function avatar(u) { return u.photo_url ? `<img src="${esc(u.photo_url)}" alt="" referrerpolicy="no-referrer">` : esc((u.first_name || '?')[0]); }
@@ -581,6 +742,8 @@ function paintChrome() {
   $('#sideBottom').innerHTML = m
     ? `<div class="scard"><small>${t('balance')}</small><b>${STAR}${m.balance}</b><div class="two"><button class="btn sm" onclick="openTopup()">${t('topup')}</button><a class="btn sm sec" href="#/seller">${t('seller')}</a></div></div>`
     : `<div class="scard"><small>${t('loginP')}</small><button class="btn w sm" style="margin-top:10px" onclick="openLogin()">${ic('tg')}${t('login')}</button></div>`;
+  $('#hello').innerHTML = m ? `<span class="av">${avatar(m)}</span><div><small>${t('hello')}</small><b>${esc(m.first_name)}</b></div>` : '';
+  document.documentElement.classList.toggle('authed', !!m);
   $('#tq').placeholder = t('search');
   paintNav(routeName());
 }
@@ -598,26 +761,48 @@ function heroHTML() {
   </section>
   <div class="how">${[1, 2, 3].map(i => `<div><span class="n">${i}</span><div><b>${t('h' + i + 't')}</b><small>${t('h' + i + 'd')}</small></div></div>`).join('')}</div>`;
 }
+const SLIDES = [
+  ['gift', 'bGiftT', 'bGiftD', 'linear-gradient(135deg,#2a1470,#6d28d9 55%,#db2777)', '🎁', "setKind('gift')"],
+  ['username', 'bUserT', 'bUserD', 'linear-gradient(135deg,#0f2a6b,#2563eb 55%,#06b6d4)', '@', "setKind('username')"],
+  ['number', 'bNumT', 'bNumD', 'linear-gradient(135deg,#0b1d4d,#1d4ed8 60%,#38bdf8)', '+888', "setKind('number')"],
+  ['services', 'bSrvT', 'bSrvD', 'linear-gradient(135deg,#4a1d0f,#c2410c 55%,#f59e0b)', '⭐', "go('services')"],
+  ['ref', 'bRefT', 'bRefD', 'linear-gradient(135deg,#0d3b2e,#059669 55%,#a3e635)', '🤝', 'openRef()'],
+];
+function bannerHTML() {
+  return `<div class="banner page"><div class="slides" id="slides">${SLIDES.map(s => `<div class="slide" style="background:${s[3]}" onclick="${s[5]}"><h3>${t(s[1])}</h3><p>${t(s[2])}</p><span class="big ${s[4].length > 2 ? 'txt' : ''}">${s[4]}</span></div>`).join('')}</div>
+    <div class="dots" id="dots">${SLIDES.map((s, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div></div>`;
+}
+function startBanner() {
+  const el = $('#slides'); if (!el) return;
+  let idx = 0, hold = 0;
+  el.addEventListener('scroll', () => { const i = Math.round(el.scrollLeft / el.clientWidth); if (i !== idx) { idx = i; $$('#dots i').forEach((d, k) => d.classList.toggle('on', k === i)); } }, { passive: true });
+  el.addEventListener('pointerdown', () => { hold = Date.now(); });
+  if (!reduced()) S.timers.push(setInterval(() => { if (Date.now() - hold < 8000 || document.hidden || !el.isConnected) return; el.scrollTo({ left: ((idx + 1) % SLIDES.length) * el.clientWidth, behavior: 'smooth' }); }, 4500));
+}
+const KINDS = [['', 'all', 'grid'], ['gift', 'gift', 'gift'], ['username', 'username', 'at'], ['number', 'number', 'hash'], ['other', 'other', 'dots']];
 function viewMarket() {
-  const cats = [['', 'all', 'grid'], ['gift', 'gift', 'gift'], ['username', 'username', 'at'], ['number', 'number', 'hash'], ['other', 'other', 'dots']].filter(c => !c[0] || S.kinds[c[0]] || S.kind === c[0]);
   const tot = Object.values(S.kinds).reduce((a, b) => a + b, 0);
   const sortL = { '': t('sortNew'), cheap: t('sortCheap'), expensive: t('sortExp'), popular: t('sortPop') }[S.sort];
   const giftF = !S.kind || S.kind === 'gift';
-  $('#view').innerHTML = `${heroHTML()}
+  S.view = S.view || localStorage.getItem('view') || 'grid';
+  $('#view').innerHTML = `${S.me ? bannerHTML() : heroHTML()}
   <div id="mk" style="scroll-margin-top:80px"></div>
-  <label class="msearch">${ic('search')}<input id="q" type="search" placeholder="${t('search')}" value="${esc(S.q)}" autocomplete="off" enterkeyhint="search" aria-label="Qidiruv"></label>
-  <div class="chips">${cats.map(c => `<button class="chip ${S.kind === c[0] ? 'on' : ''}" onclick="setKind('${c[0]}')">${ic(c[2])}${t(c[1])}<span class="n">${c[0] ? (S.kinds[c[0]] || 0) : tot}</span></button>`).join('')}</div>
+  <div class="cats">${KINDS.map(c => { const n = c[0] ? (S.kinds[c[0]] || 0) : tot; return `<button class="cat ${S.kind === c[0] ? 'on' : ''} ${n ? '' : 'off'}" onclick="setKind('${c[0]}')"><i>${ic(c[2])}<em>${n}</em></i><span>${t(c[1])}</span></button>`; }).join('')}</div>
+  <div class="tools"><label class="msearch">${ic('search')}<input id="q" type="search" placeholder="${t('search')}" value="${esc(S.q)}" autocomplete="off" enterkeyhint="search" aria-label="Qidiruv"></label>
+    <button class="ib" onclick="toggleView()" aria-label="${t(S.view === 'grid' ? 'list' : 'grid')}">${ic(S.view === 'grid' ? 'rows' : 'grid')}</button></div>
   <div class="chips">
     <button class="chip f ${S.sort ? 'on' : ''}" onclick="pickSort()">${ic('sort')}${sortL}</button>
-    ${giftF ? `<button class="chip f ${S.collection ? 'on' : ''}" onclick="pickFilter('collection')">${esc(S.collection || t('collection'))}</button><button class="chip f ${S.backdrop ? 'on' : ''}" onclick="pickFilter('backdrop')">${esc(S.backdrop || t('backdrop'))}</button>` : ''}
+    ${giftF ? `<button class="chip f ${S.collection ? 'on' : ''}" onclick="pickFilter('collection')">${esc(S.collection || t('collection'))} ⌄</button><button class="chip f ${S.backdrop ? 'on' : ''}" onclick="pickFilter('backdrop')">${esc(S.backdrop || t('backdrop'))} ⌄</button>` : ''}
     ${S.collection || S.backdrop || S.sort || S.q ? `<button class="chip" onclick="clearF()">${ic('x')}${t('clear')}</button>` : ''}
   </div>
-  <div class="sect"><h2>${S.kind ? t(S.kind) : t('market')}</h2><small id="cnt"></small></div>
-  <div class="grid" id="grid">${'<div class="skel"></div>'.repeat(6)}</div>`;
+  <div class="sect"><h2>${S.kind ? t(S.kind) : t('market')}</h2><span class="r2"><small id="cnt"></small><button class="ib vt" onclick="toggleView()" aria-label="${t(S.view === 'grid' ? 'list' : 'grid')}">${ic(S.view === 'grid' ? 'rows' : 'grid')}</button></span></div>
+  <div class="grid ${S.view === 'list' ? 'list' : ''}" id="grid">${'<div class="skel"></div>'.repeat(6)}</div>`;
   let deb;
   $('#q').oninput = e => { clearTimeout(deb); deb = setTimeout(() => { S.q = e.target.value.trim(); $('#tq').value = S.q; loadItems(); }, 280); };
+  startBanner();
   loadItems();
 }
+function toggleView() { S.view = S.view === 'grid' ? 'list' : 'grid'; localStorage.setItem('view', S.view); haptic(); viewMarket(); }
 function clearF() { S.collection = ''; S.backdrop = ''; S.sort = ''; S.q = ''; $('#tq').value = ''; viewMarket(); }
 $('#tq').oninput = (() => { let deb; return e => { clearTimeout(deb); deb = setTimeout(() => { S.q = e.target.value.trim(); if (routeName()) go(''); else { const q = $('#q'); if (q) q.value = S.q; loadItems(); } }, 280); }; })();
 function setKind(k) { haptic(); S.kind = k; if (k && k !== 'gift') { S.collection = ''; S.backdrop = ''; } if (routeName()) go(''); else viewMarket(); }
@@ -626,16 +811,18 @@ async function loadItems() {
   const p = new URLSearchParams({ kind: S.kind, q: S.q, sort: S.sort, collection: S.collection, backdrop: S.backdrop }), my = ++loadSeq;
   try { const arr = await api('/api/listings?' + p); if (my !== loadSeq) return; S.items = arr; paintGrid('#grid', arr); const c = $('#cnt'); if (c) c.textContent = arr.length ? `${arr.length} ${t('count')}` : ''; } catch (e) { fail(e); }
 }
+const KIND_IC = { gift: 'gift', username: 'at', number: 'hash', other: 'dots' };
 function cardHTML(l, i) {
   const busy = l.status === 'rented', fresh = Date.now() - l.created_at < 3 * 864e5;
   const sub = l.kind === 'gift' ? [l.model, l.backdrop].filter(Boolean).join(' · ') : t(l.kind);
   return `<article class="card ${busy ? 'busy' : ''}" style="animation-delay:${Math.min(i, 12) * 35}ms" onclick="openItem(${l.id})">
     <div class="ph"><img src="${img(l)}" loading="lazy" decoding="async" alt="${esc(l.title)}">
-      <div class="tags">${fresh && !busy ? `<span class="tag new">${t('isNew')}</span>` : ''}${l.delivery === 'auto' ? `<span class="tag auto"><i></i>${t('auto')}</span>` : ''}</div>
+      <div class="badges">${l.delivery === 'auto' ? `<span class="bdg ok" title="${t('autoD')}">${ic('check')}</span>` : ''}<span class="bdg k">${ic(KIND_IC[l.kind] || 'dots')}</span></div>
+      ${fresh && !busy ? `<span class="tag new">${t('isNew')}</span>` : ''}
       <button class="fav ${S.favs.has(l.id) ? 'on' : ''}" data-fav="${l.id}" onclick="event.stopPropagation();toggleFav(${l.id})" aria-label="${t('fav')}">${ic('heart')}</button>
       ${busy ? `<div class="busyv">${ic('clock')}${l.busy_until ? fmtDate(l.busy_until) : t('busy')}</div>` : ''}</div>
     <div class="bd"><div class="t">${esc(l.title)}</div><div class="s">${esc(sub) || '&nbsp;'}</div>
-      <div class="pr"><b>${STAR}${l.price_per_day}<em>${t('perDay')}</em></b><span class="go">${ic('arrow')}</span></div></div></article>`;
+      <div class="pr"><b>${STAR}${l.price_per_day}<em>${t('perDay')}</em></b><span class="term">${ic('clock')}${l.min_days}–${l.max_days}</span></div></div></article>`;
 }
 function paintGrid(sel, arr, emptyMsg) {
   const g = $(sel); if (!g) return;
@@ -678,6 +865,22 @@ async function playSticker(id, el) {
     el.innerHTML = ''; lottie.loadAnimation({ container: el, renderer: 'svg', loop: true, autoplay: true, animationData: json }); return true;
   } catch { return false; }
 }
+function tgUrl(l) {
+  if (l.kind === 'gift' && l.gift_name) return `https://t.me/nft/${encodeURIComponent(l.gift_name)}`;
+  if (l.kind === 'username') return `https://fragment.com/username/${encodeURIComponent(l.title.replace(/^@/, ''))}`;
+  if (l.kind === 'number') return `https://fragment.com/number/${l.title.replace(/\D/g, '')}`;
+  return null;
+}
+function openUrl(u) {
+  if (TG()) { if (/^https:\/\/t\.me\//.test(u)) TG().openTelegramLink(u); else TG().openLink(u); }
+  else window.open(u, '_blank', 'noopener');
+}
+async function copyText(s) {
+  try { await navigator.clipboard.writeText(s); }
+  catch { const ta = document.createElement('textarea'); ta.value = s; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  toast(t('copied'));
+}
+const itemLink = id => `${location.origin}/?item=${id}`;
 async function openItem(id) {
   haptic();
   let l; try { l = await api('/api/listing?id=' + id); } catch (e) { return fail(e); }
@@ -687,41 +890,54 @@ async function openItem(id) {
   const bg = l.has_sticker ? `background:radial-gradient(circle,${hex(l.color_center ?? 0x444444)},${hex(l.color_edge ?? 0x111111)})` : '';
   const quick = [1, 3, 7, 14, 30].filter(d => d >= l.min_days && d <= l.max_days);
   const owner = l.owner_username ? '@' + l.owner_username : l.owner_name;
+  const tu = tgUrl(l);
   openSheet(`<div class="itemg">
     <div><div class="stage" style="${bg}"><img src="${img(l)}" alt="">${l.has_sticker ? '<div class="lot" id="lot"></div>' : ''}</div></div>
     <div>
       <div class="ttl">${esc(l.title)}</div>
-      <div class="own">${ic('user')}${esc(owner)} · ${t(l.kind)}</div>
-      ${l.kind === 'gift' ? `<div class="attrs"><div><small>${t('model')}</small><b>${esc(l.model || '—')}</b></div><div><small>${t('backdrop')}</small><b>${esc(l.backdrop || '—')}</b></div><div><small>${t('symbol')}</small><b>${esc(l.symbol || '—')}</b></div></div>` : '<div style="height:12px"></div>'}
+      <div class="own">${ic('user')}${esc(owner)} · ${t(l.kind)}${l.delivery === 'auto' ? ` · <span style="color:var(--ok)">${t('autoD')}</span>` : ''}</div>
+      <div style="display:flex;align-items:baseline;gap:8px;margin-top:12px"><b style="font-family:var(--disp);font-size:34px;display:flex;align-items:center;gap:6px">${STAR.replace('star"', 'star" style="width:26px;height:26px"')}${l.price_per_day}</b><span style="color:var(--tx3)">${t('perDay')}</span></div>
+      <div style="color:var(--tx3);font-size:13.5px">${t('term')}: ${l.min_days}–${l.max_days} ${t('day')}${l.rent_count ? ` · ${l.rent_count} ${t('rentN')}` : ''}</div>
+      ${l.kind === 'gift' ? `<div class="attrs"><div><small>${t('model')}</small><b>${esc(l.model || '—')}</b></div><div><small>${t('backdrop')}</small><b>${esc(l.backdrop || '—')}</b></div><div><small>${t('symbol')}</small><b>${esc(l.symbol || '—')}</b></div></div>` : '<div style="height:10px"></div>'}
       ${l.description ? `<p style="color:var(--tx2);font-size:14px;margin-bottom:10px">${esc(l.description)}</p>` : ''}
-      <div class="box" style="padding:4px 14px">
-        <div class="kv">${t('price')}<b>${STAR}${l.price_per_day}</b></div>
-        <div class="kv">${t('depositBack')}<b>${STAR}${l.deposit}</b></div>
-        <div class="kv">${t('delivery')}<b>${l.delivery === 'auto' ? ic('bolt') + t('autoD') : t('manualD')}</b></div>
-        ${l.transfer_cost ? `<div class="kv">${t('fee')}<b>${STAR}${l.transfer_cost}</b></div>` : ''}
-        <div class="kv">${t('rentCount')}<b>${l.rent_count}</b></div>
-      </div>
-      <div class="two"><button class="btn sec sm ${S.favs.has(l.id) ? 'on' : ''}" data-fav="${l.id}" onclick="toggleFav(${l.id})">${ic('heart')}${t('fav')}</button><button class="btn sec sm" onclick="shareItem(${l.id})">${ic('share')}${t('share')}</button></div>
       ${own ? `<div class="note">${t('yourItem')}</div><button class="btn w sec" onclick="go('seller')">${t('seller')}</button>`
         : busy ? `<div class="note">${t('busyUntil')}${l.busy_until ? ' · ' + fmtDate(l.busy_until) : ''}</div>`
         : `<div class="days"><button onclick="chDays(-1)" aria-label="-1">−</button><div><b id="dd">${S.days}</b><small>${t('day')}</small></div><button onclick="chDays(1)" aria-label="+1">+</button></div>
           ${quick.length > 1 ? `<div class="quick">${quick.map(d => `<button data-d="${d}" class="${d === S.days ? 'on' : ''}" onclick="setDays(${d})">${d} ${t('day')}</button>`).join('')}</div>` : ''}
+          <div class="bill" id="bill"></div>
           ${needConn ? `<div class="note warn">${t('needConn')} <a href="#" onclick="openConnect();return false">${t('how')}</a></div>` : ''}
           ${l.kind !== 'gift' ? `<div class="note">${t('manualNote')}</div>` : ''}
-          <div class="total"><span>${t('total')} <small style="color:var(--tx3);font-weight:500">(${t('deposit').toLowerCase()} ${l.deposit})</small></span><b id="tot">${STAR}${l.price_per_day * S.days + l.deposit}</b></div>
-          <button class="btn w" id="rentBtn" onclick="doRent()">${t('rent')}</button>`}
+          <button class="btn w" id="rentBtn" style="margin-top:12px"></button>`}
+      <div class="links">
+        <button data-fav="${l.id}" class="${S.favs.has(l.id) ? 'on' : ''}" onclick="toggleFav(${l.id})">${ic('heart')}${t('fav')}</button>
+        <button onclick="copyText(itemLink(${l.id}))">${ic('link')}${t('copyLink')}</button>
+        <button onclick="shareItem(${l.id})">${ic('share')}${t('share')}</button>
+        ${tu ? `<button onclick="openUrl('${tu}')">${ic('tg')}${t('viewTg')}</button>` : ''}
+      </div>
     </div></div>`, true);
+  if (!own && !busy) updBill();
   if (l.has_sticker) playSticker(l.id, $('#lot')).then(ok => { const im = $('.stage img'); if (ok && im) im.style.display = 'none'; });
 }
 function setDays(d) { S.days = d; updDays(); }
 function chDays(d) { const l = S.item; S.days = Math.min(l.max_days, Math.max(l.min_days, S.days + d)); updDays(); }
-function updDays() { const l = S.item; haptic(); $('#dd').textContent = S.days; $('#tot').innerHTML = STAR + (l.price_per_day * S.days + l.deposit); $$('.quick button').forEach(b => b.classList.toggle('on', +b.dataset.d === S.days)); }
+function updDays() { haptic(); $('#dd').textContent = S.days; $$('.quick button').forEach(b => b.classList.toggle('on', +b.dataset.d === S.days)); updBill(); }
+function updBill() {
+  const l = S.item, rent = l.price_per_day * S.days, total = rent + l.deposit, bal = S.me ? S.me.balance : 0, short = Math.max(0, total - bal);
+  $('#bill').innerHTML = `<div class="kv">${t('rentLine')}: ${l.price_per_day} × ${S.days} ${t('day')}<b>${rent} ⭐</b></div>
+    ${l.deposit ? `<div class="kv">${t('depositBack')}<b>${l.deposit} ⭐</b></div>` : ''}
+    <div class="kv tot">${t('total')}<b>${STAR}${total}</b></div>
+    ${S.me ? `<div class="kv">${t('balanceYou')}<b>${bal} ⭐</b></div>${short ? `<div class="kv bad">${t('short')}<b>${short} ⭐</b></div>` : ''}` : ''}`;
+  const b = $('#rentBtn');
+  if (!S.me) { b.innerHTML = `${ic('tg')}${t('login')}`; b.onclick = openLogin; }
+  else if (short) { b.textContent = t('topupFor').replace('{n}', Math.max(short, S.cfg.minTopup || 1)); b.onclick = () => openTopup(Math.max(short, S.cfg.minTopup || 1)); }
+  else { b.textContent = `${t('rent')} · ${total} ⭐`; b.onclick = doRent; }
+}
 async function shareItem(id) {
   const web = `${location.origin}/?item=${id}`, tgl = S.cfg.bot ? `https://t.me/${S.cfg.bot}?start=item_${id}` : web;
   try {
     if (TG()) { TG().openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(tgl)}&text=${encodeURIComponent(S.item.title)}`); return; }
     if (navigator.share && matchMedia('(pointer:coarse)').matches) { await navigator.share({ title: S.item.title, url: web }); return; }
-    await navigator.clipboard.writeText(web); toast(t('copied'));
+    copyText(web);
   } catch {}
 }
 async function doRent() {
@@ -732,7 +948,7 @@ async function doRent() {
     if (r.status === 'active') confetti();
     toast(r.status === 'active' ? '🎉 ' + t('done') : '⏳ ' + t('waitOwner'));
     S.rtab = 'renting'; await refreshMe(); go('rentals');
-  } catch (e) { fail(e); b.disabled = false; b.textContent = t('rent'); if (/balans/i.test(e.message)) setTimeout(openTopup, 700); }
+  } catch (e) { fail(e); b.disabled = false; updBill(); }
 }
 
 /* ================= favorites ================= */
@@ -787,17 +1003,33 @@ async function confirmR(id, action) { try { await api('/api/rentals/confirm', { 
 async function demoExpire(id) { try { const r = await api('/api/demo/expire', { rentalId: id }); toast('↩️ ' + st(r.status)); await refreshMe(); viewRentals(); } catch (e) { fail(e); } }
 
 /* ================= top ================= */
-async function viewTop(which) {
-  S.ttab = which || S.ttab || 'items';
-  $('#view').innerHTML = `<div class="page"><div class="h1">${t('top')}</div>
-    <div class="seg"><button class="${S.ttab === 'items' ? 'on' : ''}" onclick="viewTop('items')">${t('popular')}</button><button class="${S.ttab === 'owners' ? 'on' : ''}" onclick="viewTop('owners')">${t('owners')}</button><button class="${S.ttab === 'renters' ? 'on' : ''}" onclick="viewTop('renters')">${t('renters')}</button></div>
-    <div id="tl"><div class="skel r"></div></div></div>`;
-  let d; try { d = await api('/api/top'); } catch (e) { return fail(e); }
-  const arr = d[S.ttab];
-  $('#tl').innerHTML = arr.length ? `<div class="cols">${arr.map((x, i) => S.ttab === 'items'
-    ? `<div class="row" style="cursor:pointer;animation-delay:${i * 30}ms" onclick="openItem(${x.id})"><div class="rank r${i + 1}">${i + 1}</div><div class="th"><img src="${img(x)}" alt=""></div><div class="mid"><b>${esc(x.title)}</b><small>${x.price_per_day} ⭐ ${t('perDay')}</small></div><span class="st active">${x.rent_count}×</span></div>`
-    : `<div class="row" style="animation-delay:${i * 30}ms"><div class="rank r${i + 1}">${i + 1}</div><div class="av">${avatar(x)}</div><div class="mid"><b>${esc(x.first_name)}</b><small>${x.username ? '@' + esc(x.username) + ' · ' : ''}${x.rentals} ${t('deals')}</small></div><b style="display:flex;align-items:center;gap:4px">${STAR}${S.ttab === 'owners' ? x.earned : x.spent}</b></div>`).join('')}</div>`
-    : `<div class="empty"><div class="e">🏆</div>${t('emptyTop')}</div>`;
+async function viewTop(per, tab) {
+  S.tper = per || S.tper || 'week'; S.ttab = tab || S.ttab || 'renters';
+  const P = [['week', 'week'], ['month', 'month'], ['all', 'allTime']], T = [['renters', 'renters'], ['owners', 'ownersT'], ['items', 'popular']];
+  $('#view').innerHTML = `<div class="page"><div class="h1">${t('topT')}</div><p class="subt">${t('topSub')}</p>
+    <div class="seg">${P.map(p => `<button class="${S.tper === p[0] ? 'on' : ''}" onclick="viewTop('${p[0]}')">${t(p[1])}</button>`).join('')}</div>
+    <div class="chips" style="margin-top:0">${T.map(x => `<button class="chip ${S.ttab === x[0] ? 'on' : ''}" onclick="viewTop(null,'${x[0]}')">${t(x[1])}</button>`).join('')}</div>
+    <div id="tl" style="margin-top:14px"><div class="skel r"></div></div></div>`;
+  let d; try { d = await api('/api/top?period=' + S.tper); } catch (e) { return fail(e); }
+  const el = $('#tl'); if (!el) return;
+  let html = '';
+  if (S.ttab === 'renters' && d.me) {
+    html += d.me.rank && d.me.rank <= 10
+      ? `<div class="mebox"><span class="e">🏆</span><p><b>${t('yourRank').replace('{r}', d.me.rank)}</b><br>${d.me.spent} ⭐</p></div>`
+      : `<div class="mebox"><span class="e">${ic('trophy')}</span><p><b>${t('notRanked')}</b><br>${t('needTop').replace('{n}', d.me.need)}</p></div>`;
+  }
+  if (S.ttab === 'items') {
+    const arr = d.items;
+    html += arr.length ? `<div class="cols">${arr.map((x, i) => `<div class="row" style="cursor:pointer;animation-delay:${i * 30}ms" onclick="openItem(${x.id})"><div class="rank r${i + 1}">${i + 1}</div><div class="th"><img src="${img(x)}" alt=""></div><div class="mid"><b>${esc(x.title)}</b><small>${x.price_per_day} ⭐${t('perDay')}</small></div><span class="st active">${x.period_count || x.rent_count}×</span></div>`).join('')}</div>` : `<div class="empty"><div class="e">🏆</div>${t('emptyTop')}</div>`;
+    el.innerHTML = html; return;
+  }
+  const arr = d[S.ttab], key = S.ttab === 'owners' ? 'earned' : 'spent';
+  if (!arr.length) { el.innerHTML = html + `<div class="empty"><div class="e">🏆</div>${t('emptyTop')}</div>`; return; }
+  const max = arr[0][key] || 1;
+  const pod = (x, n) => x ? `<div class="p${n}">${n === 1 ? '<span class="crown">👑</span>' : ''}<div class="pa"><div class="av">${avatar(x)}</div><i>${n}</i></div><b>${esc(x.first_name)}</b><div class="v">${STAR}${x[key]}</div><small>${x.rentals} ${t('rentN')}</small></div>` : '<div style="visibility:hidden"></div>';
+  html += `<div class="pod">${pod(arr[1], 2)}${pod(arr[0], 1)}${pod(arr[2], 3)}</div>`;
+  html += `<div class="cols">${arr.slice(3).map((x, i) => `<div class="row" style="animation-delay:${i * 30}ms"><div class="rank">${i + 4}</div><div class="av">${avatar(x)}</div><div class="mid"><b>${esc(x.first_name)}</b><div class="bar"><i style="width:${Math.max(4, x[key] / max * 100)}%"></i></div></div><div style="text-align:right"><b style="display:flex;align-items:center;gap:4px;justify-content:flex-end">${STAR}${x[key]}</b><small style="color:var(--tx3);font-size:12px">${x.rentals} ${t('rentN')}</small></div></div>`).join('')}</div>`;
+  el.innerHTML = html;
 }
 
 /* ================= profile ================= */
@@ -809,25 +1041,60 @@ async function viewProfile() {
   try { await refreshMe(); } catch (e) { return fail(e); }
   const m = S.me, c = m.connection;
   const chk = v => v ? '<b style="color:var(--ok)">✓</b>' : '<b style="color:var(--bad)">✕</b>';
-  $('#view').innerHTML = `<div class="page cols" style="margin-top:14px">
+  $('#view').innerHTML = `<div class="page cols" style="margin-top:12px">
    <div>
-    <div class="balc"><small>${t('balance').toUpperCase()}</small><div class="big">${STAR}<span id="bb">0</span></div>
-      <div class="two"><button class="btn" onclick="openTopup()">${t('topup')}</button><button class="btn" onclick="openWithdraw()">${t('withdraw')}</button></div></div>
-    <div class="three"><div><b>${m.income}</b><small>${t('income')} ⭐</small></div><div><b id="s1">–</b><small>${t('myRentals')}</small></div><div><b id="s2">–</b><small>${t('myListings')}</small></div></div>
+    <div class="pcard">
+      <div class="who"><div class="bigav"><div class="av">${avatar(m)}</div></div><div style="min-width:0"><h2>${esc(m.first_name)}</h2>${m.username ? `<span class="un"><i></i>@${esc(m.username)}</span>` : ''}</div></div>
+      <div class="pbal"><div><small>${t('balance').toUpperCase()}</small><b>${STAR}<span id="bb">0</span></b></div><button class="btn lime sm" onclick="openTopup()">${ic('plus')}${t('topup')}</button></div>
+      <div class="minis"><button class="mini" onclick="go('rentals')"><i>${ic('clock')}</i><div><b>${m.active || 0}</b><small>${t('activeR')}</small></div></button><button class="mini" onclick="go('')"><i class="p">${ic('grid')}</i><div><b>${t('market')}</b><small>${t('seeMarket')}</small></div></button></div>
+      <div class="three" style="margin-bottom:0"><div><b>${m.income}</b><small>${t('income')} ⭐</small></div><div><b id="s2">–</b><small>${t('myListings')}</small></div><button onclick="openWithdraw()" style="border-radius:14px;padding:12px 6px;background:var(--card2);text-align:center"><b style="display:block;font-family:var(--disp);font-size:18px">↗</b><small style="color:var(--tx3);font-size:11.5px">${t('withdraw')}</small></button></div>
+    </div>
+    <div class="cap">${t('features')}</div>
+    <div class="feats">
+      <button class="feat f1" onclick="openRef()"><i>${ic('users')}</i><b>${t('ref')}</b><small>${t('refSub')}</small></button>
+      <button class="feat f2" onclick="go('services')"><i>${ic('star2')}</i><b>${t('services')}</b><small>${t('bSrvT')}</small></button>
+      <button class="feat" onclick="go('fav')"><i>${ic('heart')}</i><b>${t('fav')}</b><small>${S.favs.size} ${t('count')}</small></button>
+      <button class="feat" onclick="go('seller')"><i>${ic('box')}</i><b>${t('seller')}</b><small>${t('addListing')}</small></button>
+    </div>
+    <div class="cap">${t('business')}</div>
     <div class="box"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b>${t('business')}</b><span class="st ${c.connected && c.canTransfer ? 'active' : 'lost'}" style="margin:0">${c.connected ? (c.canTransfer ? t('connected') : t('noRights')) : t('notConnected')}</span></div>
       <div class="kv" style="margin-top:4px">${t('viewG')}${chk(c.canView)}</div><div class="kv">${t('transferG')}${chk(c.canTransfer)}</div><div class="kv">${t('transferS')}${chk(c.canStars)}</div>
       <button class="btn w sec sm" style="margin-top:8px" onclick="openConnect()">${t('howConnect')}</button>
       ${S.cfg.demo && !c.connected ? `<button class="btn w sm" style="margin-top:8px" onclick="demoConnect()">Demo: ulash</button>` : ''}</div>
-    ${settingsHTML()}
+    <div class="cap">${t('help')}</div>
+    ${helpHTML()}
+    <div class="safe">${ic('shield')}<span>${t('protect')}</span></div>
+    <div style="height:12px"></div>${settingsHTML()}
    </div>
-   <div><div class="sect" style="margin-top:0"><h2>${t('history')}</h2></div><div id="hist"><div class="skel r"></div></div></div>
+   <div><div class="cap" style="margin-top:4px">${t('history')}</div><div id="hist"><div class="skel r"></div></div></div>
   </div>`;
   countTo($('#bb'), m.balance);
   try {
-    const [h, rr, ml] = await Promise.all([api('/api/history'), api('/api/rentals'), api('/api/my/listings')]);
-    $('#s1').textContent = rr.renting.length; $('#s2').textContent = ml.length;
+    const [h, ml] = await Promise.all([api('/api/history'), api('/api/my/listings')]);
+    if (!$('#hist')) return;
+    $('#s2').textContent = ml.length;
     $('#hist').innerHTML = h.length ? h.map((x, i) => `<div class="row" style="animation-delay:${Math.min(i, 15) * 25}ms"><div class="mid"><b>${esc(x.memo || x.kind)}</b><small>${fmtDate(x.created_at)}</small></div><b style="color:${x.amount > 0 ? 'var(--ok)' : 'var(--tx)'}">${x.amount > 0 ? '+' : ''}${x.amount} ⭐</b></div>`).join('') : `<div class="empty">${t('emptyHist')}</div>`;
   } catch (e) { fail(e); }
+}
+function helpHTML() {
+  const sup = S.cfg.support || S.cfg.bot;
+  return sup ? `<button class="help" onclick="openUrl('https://t.me/${esc(sup)}')"><div class="av">${esc(sup[0].toUpperCase())}</div><div><b>${t('supportT')}</b><br><small>${t('supportP')}</small></div>${ic('arrow')}</button>` : '';
+}
+async function openRef() {
+  if (!need()) return;
+  let r; try { r = await api('/api/ref'); } catch (e) { return fail(e); }
+  const link = (TG() ? r.link : r.web || r.link) || r.link || `${location.origin}/?ref=${S.me.id}`;
+  openSheet(`<div class="h1" style="margin-top:4px">🤝 ${t('ref')}</div><p class="subt" style="margin-top:-6px">${t('refP').replace('{pct}', r.pct)}</p>
+    <div class="three"><div><b>${r.invited}</b><small>${t('invited')}</small></div><div><b>${r.earned}</b><small>${t('earned')} ⭐</small></div><div><b>${r.pct}%</b><small>bonus</small></div></div>
+    <div class="reflink"><div class="code">${esc(link)}</div><button class="btn sm sec" onclick="copyText('${esc(link)}')">${t('copy')}</button></div>
+    ${r.link && r.web ? `<p style="color:var(--tx3);font-size:12.5px;margin-top:8px">${TG() ? 'Sayt' : 'Telegram'}: <span style="word-break:break-all">${esc(TG() ? r.web : r.link)}</span></p>` : ''}
+    <button class="btn w" style="margin-top:14px" onclick="shareRef('${esc(link)}')">${ic('share')}${t('share')}</button>`);
+}
+async function shareRef(link) {
+  const text = lang === 'ru' ? 'Арендуй NFT подарки и юзернеймы Telegram' : 'Telegram NFT gift va usernamelarni ijaraga ol';
+  if (TG()) return TG().openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`);
+  if (navigator.share) { try { await navigator.share({ title: 'Ijaraga', text, url: link }); } catch {} return; }
+  copyText(link);
 }
 function settingsHTML() {
   const th = document.documentElement.dataset.theme;
@@ -854,11 +1121,14 @@ function openConnect() {
     <div class="note warn">${t('a1')}</div><button class="btn w" onclick="closeSheet();refreshMe().then(render)">OK</button>`);
 }
 async function demoConnect() { try { await api('/api/demo/connect', {}); toast('✓'); viewProfile(); } catch (e) { fail(e); } }
-function openTopup() {
+function afterTopup() { const id = S.reopen; S.reopen = null; if (id) openItem(id); else if (routeName() === 'services' || routeName() === 'profile') render(); }
+function openTopup(amount) {
   if (!need()) return; haptic();
+  S.reopen = typeof amount === 'number' && sheetOpen && S.item && $('#bill') ? S.item.id : null;
+  const a0 = typeof amount === 'number' ? amount : 100;
   openSheet(`<div class="h1" style="margin-top:4px">${t('topup')}</div><p style="color:var(--tx2);margin:-6px 0 14px">${t('topupP')}</p>
-    <div class="amts">${[50, 100, 250, 500, 1000, 2500, 5000, 10000].map(a => `<button class="${a === 100 ? 'on' : ''}" onclick="pickAmt(this,${a})">${a}</button>`).join('')}</div>
-    <label class="l" for="ta">${t('orAmount')}</label><input id="ta" type="number" inputmode="numeric" value="100" min="${S.cfg.minTopup || 10}">
+    <div class="amts">${[50, 100, 250, 500, 1000, 2500, 5000, 10000].map(a => `<button class="${a === a0 ? 'on' : ''}" onclick="pickAmt(this,${a})">${a}</button>`).join('')}</div>
+    <label class="l" for="ta">${t('orAmount')}</label><input id="ta" type="number" inputmode="numeric" value="${a0}" min="${S.cfg.minTopup || 10}">
     <button class="btn w" id="payBtn" style="margin-top:14px" onclick="doTopup()">${STAR}${t('pay')}</button>`);
 }
 function pickAmt(b, a) { $$('.amts button').forEach(x => x.classList.toggle('on', x === b)); $('#ta').value = a; haptic(); }
@@ -866,13 +1136,13 @@ async function doTopup() {
   const n = Number($('#ta').value);
   try {
     const r = await api('/api/topup', { stars: n });
-    if (r.demoPaid) { confetti(); toast(`+${n} ⭐`); closeSheet(); return refreshMe(); }
-    if (TG() && TG().openInvoice) return TG().openInvoice(r.link, s => { if (s === 'paid') { confetti(); toast('✅'); closeSheet(); setTimeout(refreshMe, 1500); } else if (s === 'failed') toast('✕', true); });
+    if (r.demoPaid) { confetti(); toast(`+${n} ⭐`); closeSheet(); await refreshMe(); return afterTopup(); }
+    if (TG() && TG().openInvoice) return TG().openInvoice(r.link, s => { if (s === 'paid') { confetti(); toast('✅'); closeSheet(); setTimeout(() => refreshMe().then(afterTopup), 1500); } else if (s === 'failed') toast('✕', true); });
     // website: open the invoice in Telegram, wait for the balance to change
     location.href = r.link;
     $('#payBtn').outerHTML = `<div class="wait"><span class="spin"></span>${t('waiting')}</div><a class="btn w sec" href="${esc(r.link)}" target="_blank" rel="noopener">${ic('tg')}${t('pay')}</a>`;
     const b0 = S.me.balance; clearInterval(S.poll);
-    S.poll = setInterval(async () => { try { await refreshMe(); if (S.me.balance > b0) { clearInterval(S.poll); confetti(); toast(`+${S.me.balance - b0} ⭐`); closeSheet(); } } catch {} }, 4000);
+    S.poll = setInterval(async () => { try { await refreshMe(); if (S.me.balance > b0) { clearInterval(S.poll); confetti(); toast(`+${S.me.balance - b0} ⭐`); closeSheet(); afterTopup(); } } catch {} }, 4000);
   } catch (e) { fail(e); }
 }
 function openWithdraw() {
@@ -882,6 +1152,44 @@ function openWithdraw() {
     <button class="btn w" style="margin-top:14px" onclick="doWithdraw()">${t('send')}</button>`);
 }
 async function doWithdraw() { try { await api('/api/withdraw', { amount: Number($('#wa').value), details: $('#wd').value }); toast(t('sent')); closeSheet(); viewProfile(); } catch (e) { fail(e); } }
+
+/* ================= services ================= */
+async function viewServices() {
+  $('#view').innerHTML = `<div class="page"><div class="h1">${t('services')}</div><p class="subt">${t('servicesSub')}</p>
+    ${S.me ? `<div class="pbal" style="margin-top:0"><div><small>${t('balanceYou').toUpperCase()}</small><b>${STAR}${S.me.balance}</b></div><button class="btn lime sm" onclick="openTopup()">${t('topup')}</button></div>` : ''}
+    <div class="gbanner"><h3>${t('tgGifts')}</h3><p>${t('tgGiftsP')}</p><span class="art">🧸</span></div>
+    <div class="gcat" id="gcat">${'<div class="skel" style="aspect-ratio:.8"></div>'.repeat(6)}</div>
+    <div class="cap">${t('premium')}</div><p class="subt" style="margin-top:-6px">${t('premiumP')}</p>
+    <div class="prem" id="prem"></div>
+    <div class="safe">${ic('shield')}<span>${lang === 'ru' ? 'Подарки и Premium отправляет сам бот через официальный Telegram API. Если Telegram откажет — деньги сразу вернутся на баланс.' : 'Gift va Premium\'ni bot rasmiy Telegram API orqali o\'zi yuboradi. Telegram rad etsa — pul darhol balansga qaytadi.'}</span></div></div>`;
+  let d; try { d = await api('/api/services'); } catch (e) { return fail(e); }
+  S.srv = d;
+  if (!$('#gcat')) return;
+  $('#gcat').innerHTML = d.gifts.length ? d.gifts.map(g => `<button class="gi" onclick="openBuy('gift','${g.id}')"><img src="/gimg?id=${g.id}" alt="" loading="lazy"><b>${STAR}${g.price}</b>${g.left != null ? `<small>${g.left}/${g.total}</small>` : ''}</button>`).join('') : `<div class="empty" style="grid-column:1/-1">—</div>`;
+  $('#prem').innerHTML = d.premium.map(p => `<button class="prm" onclick="openBuy('premium',${p.months})"><b>${p.months}</b><small>${t('months')}</small><span>${STAR}${p.price}</span></button>`).join('');
+}
+function openBuy(kind, id) {
+  if (!need()) return; haptic();
+  const g = kind === 'gift' ? S.srv.gifts.find(x => x.id === id) : S.srv.premium.find(x => x.months === id);
+  S.buy = { kind, id, price: g.price, friend: false };
+  openSheet(`<div style="text-align:center">${kind === 'gift' ? `<img src="/gimg?id=${g.id}" alt="" style="width:120px;height:120px;margin:0 auto">` : '<div style="font-size:72px;line-height:1.2">⭐</div>'}
+      <div class="ttl" style="margin-top:6px">${kind === 'gift' ? t('tgGifts') : `${t('premium')} · ${g.months} ${t('months')}`}</div>
+      <div style="display:flex;justify-content:center;align-items:center;gap:6px;font-family:var(--disp);font-size:28px;margin-top:6px">${STAR}${g.price}</div></div>
+    <div class="seg" style="margin-top:16px"><button class="on" id="bMe" onclick="buyFor(false)">${t('forMe')}</button><button id="bFr" onclick="buyFor(true)">${t('forFriend')}</button></div>
+    <div id="frBox" class="hidden"><label class="l" for="bTo">${t('recipient')}</label><input id="bTo" placeholder="@username" autocapitalize="off" autocomplete="off" spellcheck="false"><p style="color:var(--tx3);font-size:12.5px;margin-top:6px">${t('recipientP')}</p></div>
+    <label class="l" for="bTx">${t('message')}</label><input id="bTx" maxlength="120">
+    <div class="bill"><div class="kv">${t('total')}<b>${g.price} ⭐</b></div><div class="kv">${t('balanceYou')}<b>${S.me.balance} ⭐</b></div>${S.me.balance < g.price ? `<div class="kv bad">${t('short')}<b>${g.price - S.me.balance} ⭐</b></div>` : ''}</div>
+    ${S.me.balance < g.price ? `<button class="btn w" style="margin-top:14px" onclick="openTopup(${Math.max(g.price - S.me.balance, S.cfg.minTopup || 1)})">${t('topupFor').replace('{n}', Math.max(g.price - S.me.balance, S.cfg.minTopup || 1))}</button>`
+      : `<button class="btn w" id="buyBtn" style="margin-top:14px" onclick="doBuy()">${t('buy')} · ${g.price} ⭐</button>`}`);
+}
+function buyFor(fr) { S.buy.friend = fr; $('#bMe').classList.toggle('on', !fr); $('#bFr').classList.toggle('on', fr); $('#frBox').classList.toggle('hidden', !fr); if (fr) $('#bTo').focus(); }
+async function doBuy() {
+  const b = $('#buyBtn'), h = b.innerHTML; b.disabled = true; b.innerHTML = '<span class="spin"></span>';
+  const body = { kind: S.buy.kind, text: $('#bTx').value, to: S.buy.friend ? $('#bTo').value : '' };
+  if (S.buy.kind === 'gift') body.giftId = S.buy.id; else body.months = S.buy.id;
+  try { await api('/api/services/buy', body); confetti(); toast('🎉 ' + t('bought')); await refreshMe(); closeSheet(); viewServices(); }
+  catch (e) { fail(e); b.disabled = false; b.innerHTML = h; }
+}
 
 /* ================= login (website) ================= */
 async function openLogin() {
@@ -982,6 +1290,8 @@ async function refreshMe() {
   catch (e) { if (e.status === 401) { S.me = null; } else throw e; }
   const prev = $('#balance') && Number($('#balance').dataset.v);
   paintChrome();
+  const ref = localStorage.getItem('ref');
+  if (S.me && ref) { localStorage.removeItem('ref'); if (+ref !== S.me.id) api('/api/ref', { ref: +ref }).catch(() => {}); }
   if (S.me && prev !== undefined && prev !== null && !Number.isNaN(prev)) { const el = $('#balance'); el.dataset.v = prev; countTo(el, S.me.balance); }
 }
 async function loadKinds() { try { const f = await api('/api/filters'); S.kinds = Object.fromEntries(f.kinds.map(k => [k.name, k.n])); } catch {} }
@@ -994,6 +1304,9 @@ async function boot() {
     if (!localStorage.getItem('lang') && lc) lang = lc.startsWith('ru') ? 'ru' : 'uz';
   }
   document.documentElement.lang = lang; applyTheme(); paintChrome();
+  const qs0 = new URLSearchParams(location.search), sp0 = TG() ? TG().initDataUnsafe.start_param || '' : '';
+  const ref0 = qs0.get('ref') || (/^ref_(\d+)$/.exec(sp0) || [])[1];
+  if (/^\d+$/.test(ref0 || '')) { localStorage.setItem('ref', ref0); if (qs0.has('ref')) history.replaceState(null, '', location.pathname + location.hash); }
   try {
     S.cfg = await api('/api/config');
     if (S.cfg.demo) { $('#demoBar').textContent = t('demoBar'); $('#demoBar').classList.remove('hidden'); }

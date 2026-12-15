@@ -63,7 +63,7 @@ function createApp({ db, tg, svc = make(db, tg) }) {
   }
   const admin = u => { if (!svc.isAdmin(u.id)) throw new HttpError(403, 'Faqat administrator'); };
   const routes = {
-    'GET /api/config': { open: true, h: () => ({ demo: cfg.demo, bot: cfg.botUsername || null, commission: cfg.commissionPct, minTopup: cfg.minTopup, minWithdraw: cfg.minWithdraw, graceHours: cfg.returnGraceMs / 3600e3 }) },
+    'GET /api/config': { open: true, h: () => ({ demo: cfg.demo, bot: cfg.botUsername || null, support: cfg.support || null, refPct: cfg.refPct, commission: cfg.commissionPct, minTopup: cfg.minTopup, minWithdraw: cfg.minWithdraw, graceHours: cfg.returnGraceMs / 3600e3 }) },
     'GET /api/me': { h: u => ({ ...svc.me(u), favorites: svc.favoriteIds(u.id) }) },
     'GET /api/stats': { open: true, h: () => svc.publicStats() },
     'POST /api/auth/start': { open: true, h: () => svc.startLogin() },
@@ -79,7 +79,11 @@ function createApp({ db, tg, svc = make(db, tg) }) {
     'GET /api/listings': { open: true, h: (u, b, q) => svc.listings(Object.fromEntries(q)) },
     'GET /api/listing': { open: true, h: (u, b, q) => svc.listing(Number(q.get('id'))) || (() => { throw new HttpError(404, 'Topilmadi'); })() },
     'GET /api/filters': { open: true, h: () => svc.filters() },
-    'GET /api/top': { open: true, h: () => svc.top() },
+    'GET /api/top': { open: true, h: (u, b, q) => svc.top(q.get('period') || 'all', u && u.id) },
+    'GET /api/ref': { h: u => svc.refInfo(u.id) },
+    'POST /api/ref': { h: (u, b) => ({ ok: svc.setRef(u.id, b.ref) }) },
+    'GET /api/services': { open: true, h: () => svc.services() },
+    'POST /api/services/buy': { h: (u, b) => svc.buyService(u.id, b) },
     'POST /api/rent': { h: (u, b) => svc.rent(u.id, b.listingId, b.days) },
     'POST /api/rentals/extend': { h: (u, b) => svc.extend(u.id, b.rentalId, b.days) },
     'POST /api/rentals/confirm': { h: (u, b) => svc.confirmManual(u.id, b.rentalId, b.action) },
@@ -135,6 +139,15 @@ function createApp({ db, tg, svc = make(db, tg) }) {
         const type = /\.tgs$/.test(f.path) ? 'application/octet-stream' : /\.webm$/.test(f.path) ? 'video/webm' : /\.png$/.test(f.path) ? 'image/png' : /\.jpe?g$/.test(f.path) ? 'image/jpeg' : 'image/webp';
         return send(200, f.data, type, { 'cache-control': 'public, max-age=86400', 'x-file-kind': path.extname(f.path).slice(1) });
       }
+      if (req.method === 'GET' && p === '/gimg') {
+        const g = svc.giftFile(String(url.searchParams.get('id')));
+        if (!g) return send(404, { error: 'Topilmadi' });
+        const fid = g.thumb || g.sticker;
+        if (!fid || fid.startsWith('demo:')) return send(200, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text x="50" y="66" font-size="56" text-anchor="middle">${g.emoji || '🎁'}</text></svg>`, 'image/svg+xml', { 'cache-control': 'public, max-age=3600' });
+        const f = await file(fid);
+        const type = /\.tgs$/.test(f.path) ? 'application/octet-stream' : /\.webm$/.test(f.path) ? 'video/webm' : /\.png$/.test(f.path) ? 'image/png' : 'image/webp';
+        return send(200, f.data, type, { 'cache-control': 'public, max-age=86400', 'x-file-kind': path.extname(f.path).slice(1) });
+      }
       let raw = '';
       for await (const c of req) { raw += c; if (raw.length > 100000) return send(413, { error: 'Juda katta' }); }
       if (req.method === 'POST' && cfg.webhookSecret && p === `/tg/${cfg.webhookSecret}`) {
@@ -171,7 +184,7 @@ if (require.main === module) {
     const svc = make(db, tg);
     if (cfg.demo) {
       // The fake Telegram lives in memory, so the demo starts from a clean database each run.
-      db.exec('DELETE FROM ledger; DELETE FROM rentals; DELETE FROM listings; DELETE FROM connections; DELETE FROM payments; DELETE FROM withdrawals; DELETE FROM users;');
+      db.exec('DELETE FROM favorites; DELETE FROM orders; DELETE FROM sessions; DELETE FROM login_codes; DELETE FROM ledger; DELETE FROM rentals; DELETE FROM listings; DELETE FROM connections; DELETE FROM payments; DELETE FROM withdrawals; DELETE FROM users;');
       await seedDemo(db, svc, tg);
     } else await makeBot(svc, tg).setup();
     createApp({ db, tg, svc }).listen(cfg.port, () => console.log(`Gift Arenda: http://localhost:${cfg.port} (${cfg.demo ? 'DEMO, Telegram yo\'q' : '@' + cfg.botUsername})`));

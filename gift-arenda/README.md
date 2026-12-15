@@ -53,6 +53,16 @@ Cloudflare esa mehmonlarni 443 dan 8443 ga o'tkazadi. Cloudflare'da bir marta:
 2. SSL/TLS → Overview → **Full**.
 3. Rules → **Origin Rules** → Create rule: *Hostname equals `nft.gegonet.uz`* → *Destination Port → Rewrite to `8443`* → Deploy.
 
+### Qo'shimcha imkoniyatlar
+- **Top reyting** — haftalik / oylik / umumiy; ijarachilar, egalar va mashhur e'lonlar; "Top 10 ga kirish uchun yana N ⭐".
+- **Referal** — `t.me/<bot>?start=ref_<id>` yoki `sayt/?ref=<id>`. Taklif qilgan odamga do'stining har bir
+  ijarasidan platforma komissiyasining `REF_PCT`% avtomatik tushadi.
+- **Xizmatlar** — Telegram giftlar (katalog) va Telegram Premium 3/6/12 oy, o'ziga yoki do'stiga, balansdan.
+  Bot ularni rasmiy `sendGift` / `giftPremiumSubscription` bilan **o'z Stars balansidan** yuboradi
+  (foydalanuvchilar to'ldirgan Stars botda yig'iladi). Telegram rad etsa pul darhol qaytadi, adminga xabar boradi.
+  Do'stga yuborish uchun do'st avval botga /start yozgan bo'lishi kerak.
+- E'lon oynasida narx hisob-kitobi (ijara × kun, garov, jami, balans, yetmaydi) va "Telegram'da ko'rish".
+
 ### Sayt (Telegram'siz)
 Xuddi shu manzil oddiy brauzerda ham to'liq ishlaydi — Telegram bloklangan joylarda (masalan, Rossiyada) ham.
 Kirish: "Telegram orqali kirish" → bot bir martalik kodni tasdiqlaydi → sayt o'zi kiradi (parolsiz).
@@ -72,6 +82,9 @@ uz/ru tillari, qorong'i/yorug' mavzu, saralanganlar, ulashish havolalari (`/?ite
 | `ADMIN_IDS` | Admin Telegram id'lari, vergul bilan |
 | `WEBHOOK_SECRET` | Qo'yilsa webhook, bo'lmasa long polling |
 | `COMMISSION_PCT` | Platforma ulushi, standart 10 |
+| `REF_PCT` | Referalga beriladigan ulush (platforma komissiyasidan), standart 20 |
+| `SERVICE_PCT` | Telegram gift va Premium ustama foizi, standart 10 |
+| `SUPPORT_USERNAME` | Yordam uchun Telegram username (bo'lmasa — bot) |
 | `RETURN_GRACE_HOURS` | Qaytmasa garov egasiga o'tishigacha soat, standart 24 |
 | `DB_FILE` | SQLite fayl yo'li |
 

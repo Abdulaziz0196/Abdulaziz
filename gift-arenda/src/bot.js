@@ -35,6 +35,8 @@ function makeBot(svc, tg) {
       const ok = svc.approveLogin(login[1], msg.from);
       return svc.notify(msg.chat.id, ok ? '✅ Saytga kirdingiz. Brauzerga qayting — sahifa o\'zi yangilanadi.' : '❌ Kirish havolasi eskirgan. Saytda "Telegram orqali kirish" ni qayta bosing.');
     }
+    const ref = /^\/start ref_(\d+)$/.exec(msg.text || '');
+    if (ref && svc.setRef(msg.from.id, Number(ref[1]))) svc.notify(Number(ref[1]), `🎉 Do'stingiz <b>${(msg.from.first_name || '').replace(/[<>&]/g, '')}</b> sizning havolangiz orqali qo'shildi. Uning har bir ijarasidan bonus olasiz.`);
     const item = /^\/start item_(\d+)$/.exec(msg.text || '');
     if (item) {
       const l = svc.listing(Number(item[1]));

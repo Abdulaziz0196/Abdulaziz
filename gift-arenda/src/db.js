@@ -57,11 +57,19 @@ function open(file) {
   CREATE TABLE IF NOT EXISTS favorites(
     user_id INTEGER NOT NULL REFERENCES users(id), listing_id INTEGER NOT NULL REFERENCES listings(id),
     created_at INTEGER NOT NULL, PRIMARY KEY(user_id, listing_id));
+  -- Telegram gifts and Premium bought from the balance (the bot pays with its own Stars).
+  CREATE TABLE IF NOT EXISTS orders(
+    id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), target_id INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('gift','premium')), item TEXT NOT NULL, stars INTEGER NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('pending','done','failed')), error TEXT, created_at INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS withdrawals(
     id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), amount INTEGER NOT NULL,
     details TEXT, status TEXT NOT NULL CHECK(status IN ('pending','paid','rejected')),
     created_at INTEGER NOT NULL, closed_at INTEGER);
   `);
+  // Columns added after the first release.
+  const cols = db.prepare('PRAGMA table_info(users)').all().map(c => c.name);
+  if (!cols.includes('ref_by')) db.exec('ALTER TABLE users ADD COLUMN ref_by INTEGER');
   return db;
 }
 

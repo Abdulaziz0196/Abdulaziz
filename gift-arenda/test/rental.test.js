@@ -209,3 +209,48 @@ test('favorites toggle and owner income stats', async () => {
   assert.equal(st.series.at(-1).amount, 45);
   assert.equal(svc.publicStats().rentals, 1);
 });
+
+test('referral: inviter gets a share of the platform fee; weekly top shows rank', async () => {
+  const { svc, tg, clock } = setup();
+  svc.upsertUser({ id: 5, first_name: 'Inviter' });
+  const bot = makeBot(svc, tg);
+  await bot.handle({ update_id: 1, message: { message_id: 1, chat: { id: 2, type: 'private' }, from: { id: 2, first_name: 'Renter' }, text: '/start ref_5' } });
+  assert.equal(svc.user(2).ref_by, 5);
+  assert.equal(svc.setRef(2, 9), false);                         // only once
+  const l = await listGift(svc);
+  credit(svc, 2, 300);
+  await svc.rent(2, l.id, 2);                                    // price 100, fee 10
+  clock.add(2 * DAY + 60e3); await svc.tick();
+  assert.equal(svc.user(5).balance, 2);                           // 20% of 10
+  assert.deepEqual([svc.refInfo(5).invited, svc.refInfo(5).earned], [1, 2]);
+  assert.equal(svc.setRef(2, 5), false);
+  const t = svc.top('week', 2);
+  assert.equal(t.renters[0].id, 2);
+  assert.deepEqual(t.me, { rank: 1, spent: 100, need: 0 });
+  assert.equal(svc.top('week', 5).me.need, 1);                 // top 10 still has room
+  clock.add(8 * DAY);
+  assert.equal(svc.top('week', 2).renters.length, 0);
+  assert.equal(svc.top('all', 2).renters.length, 1);
+});
+
+test('services: Telegram gift and Premium paid from balance, refund when Telegram refuses', async () => {
+  const { svc, tg } = setup();
+  svc.upsertUser({ id: 7, first_name: 'Friend', username: 'friend' });
+  const s = await svc.services();
+  const g = s.gifts[0];
+  assert.equal(g.price, Math.ceil(g.stars * 1.1));
+  credit(svc, 2, 2000);
+  await svc.buyService(2, { kind: 'gift', giftId: g.id, to: '@Friend', text: 'Tabriklayman' });
+  assert.ok(tg.sent.some(m => m.gift && m.gift.user_id === 7 && m.gift.gift_id === g.id));
+  assert.equal(svc.user(2).balance, 2000 - g.price);
+  await assert.rejects(svc.buyService(2, { kind: 'gift', giftId: g.id, to: 'nobody' }), /botni ishga tushirmagan/);
+  const b = svc.user(2).balance;
+  await svc.buyService(2, { kind: 'premium', months: 3 });
+  assert.ok(tg.sent.some(m => m.premium && m.premium.user_id === 2 && m.premium.star_count === 1000));
+  assert.equal(svc.user(2).balance, b - 1100);
+  await assert.rejects(svc.buyService(2, { kind: 'premium', months: 6 }), /Balans yetarli emas/);
+  const orig = tg.call; tg.call = async (m, p) => { if (m === 'sendGift') throw new Error('BALANCE_TOO_LOW'); return orig(m, p); };
+  const b2 = svc.user(2).balance;
+  await assert.rejects(svc.buyService(2, { kind: 'gift', giftId: g.id }), /pul qaytarildi/);
+  assert.equal(svc.user(2).balance, b2);
+});

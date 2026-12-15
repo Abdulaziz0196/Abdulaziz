@@ -23,4 +23,7 @@ module.exports = {
   initDataTtlS: 24 * 3600,
   loginCodeTtlMs: 10 * 60e3,
   sessionTtlMs: 60 * 24 * 3600e3,
+  refPct: Number(env.REF_PCT || 20),                     // share of the platform fee paid to whoever invited the renter
+  servicePct: Number(env.SERVICE_PCT || 10),             // markup on Telegram gifts and Premium bought through the bot
+  support: (env.SUPPORT_USERNAME || '').replace(/^@/, ''), // Telegram username for help requests
 };
