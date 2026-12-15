@@ -1,4 +1,4 @@
-# Gift Arenda — NFT gift, username va +888 raqam ijarasi (Telegram Mini App)
+# Ijaraga User NFT — NFT gift va username ijarasi (Telegram Mini App)
 
 Telegram bot + Mini App: foydalanuvchilar NFT giftlar, usernamelar va anonim raqamlarni ijaraga beradi va oladi.
 To'lov Telegram Stars ⭐ orqali. Giftlar **avtomatik beriladi** va muddat tugaganda **avtomatik qaytarib olinadi**.
