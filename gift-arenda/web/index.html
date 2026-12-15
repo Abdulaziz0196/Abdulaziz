@@ -18,7 +18,19 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <script>
 // Telegram's script is loaded without blocking the page: if telegram.org is unreachable (VPN, blocks) the site still opens.
-window.tgReady = new Promise(ok => { const x = document.createElement('script'); x.src = 'https://telegram.org/js/telegram-web-app.js'; x.async = true; x.onload = x.onerror = () => ok(); document.head.appendChild(x); setTimeout(ok, 2500); });
+// If telegram.org is blocked (no VPN), Telegram still passes the user data in the URL hash: use it so sign-in keeps working.
+function tgShim() {
+  if (window.Telegram && Telegram.WebApp) return;
+  const h = new URLSearchParams(location.hash.slice(1)), data = h.get('tgWebAppData');
+  if (!data) return;
+  const u = new URLSearchParams(data), noop = () => {}, user = (() => { try { return JSON.parse(u.get('user')); } catch { return null; } })();
+  let theme = {}; try { theme = JSON.parse(h.get('tgWebAppThemeParams') || '{}'); } catch {}
+  const open = url => { try { window.open(url, '_blank'); } catch { location.href = url; } };
+  window.Telegram = { WebApp: { initData: data, initDataUnsafe: { user, start_param: u.get('start_param') || '' }, themeParams: theme,
+    colorScheme: theme.bg_color && parseInt(theme.bg_color.slice(1), 16) > 0x808080 ? 'light' : 'dark', ready: noop, expand: noop, close: noop, onEvent: noop, setHeaderColor: noop, setBackgroundColor: noop,
+    BackButton: { onClick: noop, show: noop, hide: noop }, HapticFeedback: { impactOccurred: noop, notificationOccurred: noop }, openLink: open, openTelegramLink: open } };
+}
+window.tgReady = new Promise(ok => { const x = document.createElement('script'); x.src = 'https://telegram.org/js/telegram-web-app.js'; x.async = true; x.onload = () => ok(); x.onerror = () => { tgShim(); ok(); }; document.head.appendChild(x); setTimeout(ok, 2500); });
 </script>
 <style>
 /* ============ tokens ============ */
