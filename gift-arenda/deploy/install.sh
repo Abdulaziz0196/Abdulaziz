@@ -119,7 +119,7 @@ if [ ! -f "$ENVF" ]; then
   cat > "$ENVF" <<ENV
 BOT_TOKEN=$BT
 ADMIN_IDS=$AID
-BASE_URL=https://$DOM:$PORT
+BASE_URL=https://$DOM
 PORT=$APP_PORT
 DB_FILE=$DATA/gift-arenda.db
 COMMISSION_PCT=10
@@ -127,7 +127,7 @@ NODE_ENV=production
 ENV
   umask 022
 else
-  sed -i "s#^BASE_URL=.*#BASE_URL=https://$DOM:$PORT#; s#^PORT=.*#PORT=$APP_PORT#" "$ENVF"
+  sed -i "s#^BASE_URL=.*#BASE_URL=https://$DOM#; s#^PORT=.*#PORT=$APP_PORT#" "$ENVF"
   echo "   mavjud $ENVF saqlandi"
 fi
 chmod 600 "$ENVF"
@@ -210,14 +210,45 @@ chmod +x /etc/cron.daily/gift-arenda-backup
 echo "7/7 Tekshiruv..."
 L=$(curl -sk --max-time 8 -H "Host: $DOM" "https://127.0.0.1:$PORT/api/config" | head -c 120)
 echo "   nginx: $L"
-IP=$(getent hosts "$DOM" | awk '{print $1}' | head -1)
-[ -n "$IP" ] || echo "   ⚠️  $DOM DNS'da topilmadi: Cloudflare → DNS → A yozuv 'nft' → VPS IP, Proxied (to'q sariq bulut)."
-P=$(curl -s --max-time 12 "https://$DOM:$PORT/api/config" | head -c 120 || true)
+IP=$(getent ahostsv4 "$DOM" | awk '{print $1}' | head -1)
+MYIP=$(curl -s4 --max-time 6 https://api.ipify.org || true)
 BOT=$(echo "$L" | sed -n 's/.*"bot":"\([^"]*\)".*/\1/p')
-if echo "$P" | grep -q commission; then echo "✅ Tayyor: https://$DOM:$PORT"; else
-  echo "⚠️  Ichkarida ishlayapti, lekin internetdan hali ochilmadi. Cloudflare'da: DNS 'nft' Proxied, SSL/TLS = Full."; fi
+if [ -z "$IP" ]; then
+  echo "   ⚠️  $DOM DNS'da topilmadi: Cloudflare → DNS → A yozuv 'nft' → $MYIP, Proxied (to'q sariq bulut)."
+elif [ -n "$MYIP" ] && [ "$IP" = "$MYIP" ]; then
+  echo "   ⚠️  $DOM to'g'ridan-to'g'ri serverga qarayapti ($IP) — bulut KULRANG. 443-portda Xray turgani uchun"
+  echo "       sayt ochilmaydi. Cloudflare → DNS → 'nft' yozuvini Proxied (to'q sariq bulut) qiling."
+else
+  echo "   DNS: $DOM → $IP (Cloudflare orqali)"
+fi
+P=$(curl -s --max-time 12 "https://$DOM/api/config" | head -c 120 || true)
+if echo "$P" | grep -q commission; then
+  echo "✅ Tayyor: https://$DOM"
+else
+  P2=$(curl -s --max-time 12 "https://$DOM:$PORT/api/config" | head -c 120 || true)
+  echo
+  if echo "$P2" | grep -q commission; then
+    echo "⚠️  https://$DOM:$PORT ishlayapti, lekin portsiz https://$DOM hali yo'q."
+  else
+    echo "⚠️  Server ichida ishlayapti, lekin internetdan hali ochilmadi."
+  fi
+  cat <<HELP
+   Portsiz manzil uchun Cloudflare'da (bir marta, bepul):
+     1) DNS → A yozuv: nft → ${MYIP:-VPS IP}, Proxy status: Proxied (to'q sariq bulut)
+     2) SSL/TLS → Overview → Full
+     3) Rules → Origin Rules → Create rule
+          Rule name: nft-port
+          If: Hostname  equals  $DOM
+          Then: Destination Port → Rewrite to → $PORT
+        → Deploy
+   Shundan keyin 1–2 daqiqada https://$DOM ochiladi (443/Xray'ga tegilmaydi).
+   Tekshirish: curl -s https://$DOM/api/config
+HELP
+fi
 echo
 echo "Oxirgi qadam — @BotFather'da:"
-echo "  1) /mybots → @${BOT:-sizning_bot} → Bot Settings → Configure Mini App → URL: https://$DOM:$PORT"
+echo "  1) /mybots → @${BOT:-sizning_bot} → Bot Settings → Configure Mini App → URL: https://$DOM"
+echo "     (Menu Button ham bot o'zi https://$DOM ga sozlaydi)"
 echo "  2) Bot Settings → Business Mode → Turn on"
+echo "Sayt (Telegram'siz ham ishlaydi): https://$DOM — kirish bot orqali bir martalik kod bilan."
 echo "Loglar: journalctl -u gift-arenda -f    Sozlamalar: $ENVF    Baza: $DATA"

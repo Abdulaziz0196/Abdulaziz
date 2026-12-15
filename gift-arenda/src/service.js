@@ -1,5 +1,6 @@
 'use strict';
 // Business rules: listings, rentals, automatic gift delivery and return, balances.
+const crypto = require('node:crypto');
 const cfg = require('./config');
 const { tx } = require('./db');
 
@@ -446,6 +447,75 @@ function make(db, tg, now = () => Date.now()) {
       income: one(`SELECT COALESCE(SUM(amount),0) AS s FROM ledger WHERE user_id=? AND kind IN ('income','compensation')`, x.id).s };
   }
 
+  // ---- website login through the bot ----
+  const sha = x => crypto.createHash('sha256').update(String(x)).digest('hex');
+  function startLogin() {
+    const code = crypto.randomBytes(16).toString('hex');
+    run('DELETE FROM login_codes WHERE expires_at<?', now());
+    run('INSERT INTO login_codes(code_hash, user_id, expires_at) VALUES(?, NULL, ?)', sha(code), now() + cfg.loginCodeTtlMs);
+    return { code, link: cfg.botUsername ? `https://t.me/${cfg.botUsername}?start=login_${code}` : null, ttl: cfg.loginCodeTtlMs };
+  }
+  // Called by the bot when the user opens the login link. Returns false if the code is unknown or used.
+  function approveLogin(code, tgUser) {
+    if (!/^[0-9a-f]{32}$/.test(code)) return false;
+    upsertUser(tgUser);
+    return run('UPDATE login_codes SET user_id=? WHERE code_hash=? AND user_id IS NULL AND expires_at>?', tgUser.id, sha(code), now()).changes === 1;
+  }
+  function checkLogin(code) {
+    if (!/^[0-9a-f]{32}$/.test(String(code))) throw bad('Kod noto\'g\'ri');
+    const row = one('SELECT * FROM login_codes WHERE code_hash=?', sha(code));
+    if (!row || row.expires_at < now()) throw new HttpError(410, 'Kod eskirdi, qaytadan urinib ko\'ring');
+    if (!row.user_id) return { pending: true };
+    run('DELETE FROM login_codes WHERE code_hash=?', row.code_hash);
+    return { token: createSession(row.user_id) };
+  }
+  function createSession(userId) {
+    const token = crypto.randomBytes(32).toString('hex');
+    run('DELETE FROM sessions WHERE expires_at<?', now());
+    run('INSERT INTO sessions(token_hash, user_id, expires_at) VALUES(?,?,?)', sha(token), userId, now() + cfg.sessionTtlMs);
+    return token;
+  }
+  function userByToken(token) {
+    if (!token || !/^[0-9a-f]{64}$/.test(token)) return null;
+    const s = one('SELECT user_id FROM sessions WHERE token_hash=? AND expires_at>?', sha(token), now());
+    return s ? user(s.user_id) : null;
+  }
+  const logout = token => { if (token) run('DELETE FROM sessions WHERE token_hash=?', sha(token)); };
+
+  // ---- favorites and stats ----
+  const favorites = userId => all(`SELECT ${PUBLIC} FROM favorites f JOIN listings l ON l.id=f.listing_id JOIN users u ON u.id=l.owner_id
+    WHERE f.user_id=? AND l.status IN ('active','rented') ORDER BY f.created_at DESC`, userId);
+  const favoriteIds = userId => all('SELECT listing_id FROM favorites WHERE user_id=?', userId).map(r => r.listing_id);
+  function toggleFavorite(userId, listingId) {
+    const id = int(listingId, 'id', 1);
+    if (!one('SELECT 1 FROM listings WHERE id=?', id)) throw new HttpError(404, 'E\'lon topilmadi');
+    if (run('DELETE FROM favorites WHERE user_id=? AND listing_id=?', userId, id).changes) return { favorite: false };
+    run('INSERT INTO favorites(user_id, listing_id, created_at) VALUES(?,?,?)', userId, id, now());
+    return { favorite: true };
+  }
+  function publicStats() {
+    return {
+      listings: one(`SELECT COUNT(*) AS n FROM listings WHERE status IN ('active','rented')`).n,
+      rentals: one(`SELECT COUNT(*) AS n FROM rentals WHERE status IN ('active','returned','returning','overdue')`).n,
+      owners: one(`SELECT COUNT(DISTINCT owner_id) AS n FROM listings WHERE status IN ('active','rented')`).n,
+    };
+  }
+  // Owner income per day for the last 14 days (Tashkent days), for the chart in "My listings".
+  function myStats(userId) {
+    const from = now() - 14 * DAY, days = {};
+    for (const r of all(`SELECT amount, created_at FROM ledger WHERE user_id=? AND kind IN ('income','compensation') AND created_at>=?`, userId, from)) {
+      const d = new Date(r.created_at + 5 * 3600e3).toISOString().slice(0, 10);
+      days[d] = (days[d] || 0) + r.amount;
+    }
+    const series = [];
+    for (let i = 13; i >= 0; i--) { const d = new Date(now() - i * DAY + 5 * 3600e3).toISOString().slice(0, 10); series.push({ day: d, amount: days[d] || 0 }); }
+    return {
+      series,
+      active: one(`SELECT COUNT(*) AS n FROM rentals WHERE owner_id=? AND status IN ('active','delivering','awaiting_owner','returning')`, userId).n,
+      total: one(`SELECT COALESCE(SUM(amount),0) AS s FROM ledger WHERE user_id=? AND kind IN ('income','compensation')`, userId).s,
+    };
+  }
+
   // ---- admin ----
   function admin() {
     return {
@@ -490,7 +560,8 @@ function make(db, tg, now = () => Date.now()) {
 
   return { upsertUser, user, me, isAdmin, saveConnection, connection, syncGifts, listings, listing, filters, myListings,
     saveListing, rent, extend, confirmManual, myRentals, rental, tick, reclaim, topupLink, checkPayload, paid, withdraw,
-    history, top, admin, adminWithdrawal, adminCredit, adminResolve, notify };
+    history, top, admin, adminWithdrawal, adminCredit, adminResolve, notify, startLogin, approveLogin, checkLogin,
+    createSession, userByToken, logout, favorites, favoriteIds, toggleFavorite, publicStats, myStats };
 }
 
 module.exports = make;

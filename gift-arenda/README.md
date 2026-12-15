@@ -35,7 +35,7 @@ topshiriladi: pul ijara tugaguncha platformada ushlab turiladi.
 cd gift-arenda
 npm run demo        # http://localhost:3000
 ```
-Soxta Telegram ishlaydi: giftlar, ulanish va to'lovlar xotirada. "Ijaralar"da **⏭ Demo: hozir tugatish**
+Soxta Telegram ishlaydi: giftlar, ulanish va to'lovlar xotirada. "Kirish" → **Demo sifatida kirish**, so'ng "Ijaralar"da **⏭ Demo: tugatish**
 tugmasi avtomatik qaytarishni ko'rsatadi.
 
 ### VPS'ga o'rnatish (nft.gegonet.uz)
@@ -47,7 +47,18 @@ Skript avval faqat `nft.gegonet.uz` ga tegishli eski nginx sozlamalari, papka va
 (zaxira: `/root/nft-backup-<sana>/`), boshqa domenlar, Marzban, Xray va gegovpn'ga tegmaydi. So'ng Node 22,
 `gift-arenda` systemd xizmati, nginx (8443-port, Cloudflare orqali) va kundalik baza zaxirasini o'rnatadi.
 Birinchi marta bot tokeni va admin ID so'raladi. Qayta ishga tushirish — yangilash (baza va sozlamalar saqlanadi).
-Manzil: `https://nft.gegonet.uz:8443`. Cloudflare'da `nft` A yozuvi Proxied, SSL/TLS = Full bo'lishi kerak.
+Manzil: **`https://nft.gegonet.uz`** (portsiz). 443-portni Xray band qilgani uchun nginx 8443 da tinglaydi,
+Cloudflare esa mehmonlarni 443 dan 8443 ga o'tkazadi. Cloudflare'da bir marta:
+1. DNS → A yozuv `nft` → VPS IP, **Proxied** (to'q sariq bulut).
+2. SSL/TLS → Overview → **Full**.
+3. Rules → **Origin Rules** → Create rule: *Hostname equals `nft.gegonet.uz`* → *Destination Port → Rewrite to `8443`* → Deploy.
+
+### Sayt (Telegram'siz)
+Xuddi shu manzil oddiy brauzerda ham to'liq ishlaydi — Telegram bloklangan joylarda (masalan, Rossiyada) ham.
+Kirish: "Telegram orqali kirish" → bot bir martalik kodni tasdiqlaydi → sayt o'zi kiradi (parolsiz).
+Havola ochilmasa, botga `/start login_<kod>` yuboriladi. Telefon, planshet va kompyuterga moslashgan,
+uz/ru tillari, qorong'i/yorug' mavzu, saralanganlar, ulashish havolalari (`/?item=ID`) va
+"Bosh ekranga qo'shish" (PWA) bor.
 
 ### Haqiqiy bot
 1. @BotFather → `/newbot` → token oling. So'ng Bot Settings → Configure Mini App → URL = serveringiz manzili.

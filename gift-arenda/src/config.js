@@ -21,4 +21,6 @@ module.exports = {
   manualConfirmMs: 24 * 3600e3,                          // owner must hand over a username/number within this time
   tickMs: 20e3,
   initDataTtlS: 24 * 3600,
+  loginCodeTtlMs: 10 * 60e3,
+  sessionTtlMs: 60 * 24 * 3600e3,
 };

@@ -49,6 +49,14 @@ function open(file) {
   CREATE INDEX IF NOT EXISTS ledger_user ON ledger(user_id, id);
   CREATE TABLE IF NOT EXISTS payments(
     charge_id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, stars INTEGER NOT NULL, created_at INTEGER NOT NULL);
+  -- Website logins: the browser shows a one-time code, the user confirms it in the bot.
+  CREATE TABLE IF NOT EXISTS login_codes(
+    code_hash TEXT PRIMARY KEY, user_id INTEGER, expires_at INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS sessions(
+    token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), expires_at INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS favorites(
+    user_id INTEGER NOT NULL REFERENCES users(id), listing_id INTEGER NOT NULL REFERENCES listings(id),
+    created_at INTEGER NOT NULL, PRIMARY KEY(user_id, listing_id));
   CREATE TABLE IF NOT EXISTS withdrawals(
     id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), amount INTEGER NOT NULL,
     details TEXT, status TEXT NOT NULL CHECK(status IN ('pending','paid','rejected')),

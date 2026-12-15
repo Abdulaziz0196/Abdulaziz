@@ -1,757 +1,1014 @@
 <!DOCTYPE html>
-<html lang="uz">
+<html lang="uz" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#05050a">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0f">
+<meta name="description" content="Telegram NFT giftlar va usernamelarni ijaraga oling va bering. Avtomatik topshirish va qaytarish.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ijaraga">
+<meta property="og:title" content="Ijaraga User NFT">
+<meta property="og:description" content="NFT gift va username ijarasi — avtomatik, xavfsiz, Telegram Stars bilan">
 <title>Ijaraga User NFT</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Unbounded:wght@600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Unbounded:wght@500;700;800&display=swap" rel="stylesheet">
 <style>
-:root{
-  --bg:#05050a;--glass:rgba(255,255,255,.045);--glass2:rgba(255,255,255,.08);--stroke:rgba(255,255,255,.09);--stroke2:rgba(255,255,255,.16);
-  --text:#f4f4fb;--mute:rgba(235,235,255,.52);--v:#a855f7;--i:#6366f1;--c:#22d3ee;--p:#ec4899;--g:#34d399;--y:#fbbf24;--r:#fb7185;
-  --grad:linear-gradient(135deg,#a855f7 0%,#6366f1 50%,#22d3ee 100%);
-  --safe:env(safe-area-inset-bottom,0px);--ease:cubic-bezier(.2,.9,.25,1);--spring:cubic-bezier(.34,1.56,.64,1);
-  --head:"Unbounded","Inter",system-ui,sans-serif
-}
+/* ============ tokens ============ */
+:root{--acc:#7c5cff;--acc2:#ff4fd8;--lime:#c6f432;--ok:#22c55e;--warn:#f5b70a;--bad:#ff5a6e;
+  --grad:linear-gradient(120deg,#7c5cff,#b14dff 50%,#ff4fd8);--r1:12px;--r2:18px;--r3:26px;
+  --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--ease:cubic-bezier(.2,.8,.2,1);--spring:cubic-bezier(.3,1.4,.5,1);
+  --disp:"Unbounded","Inter",system-ui,sans-serif;--side:264px}
+[data-theme=dark]{--bg:#0a0a0f;--bg2:#101018;--card:#14141d;--card2:#1c1c28;--line:#262634;--line2:#33334a;--tx:#f5f5fa;--tx2:#a1a1b8;--tx3:#6c6c85;--shadow:0 20px 50px rgba(0,0,0,.5);--glass:rgba(12,12,18,.78)}
+[data-theme=light]{--bg:#f6f6fb;--bg2:#ffffff;--card:#ffffff;--card2:#f0f0f7;--line:#e6e6ef;--line2:#d6d6e4;--tx:#12121a;--tx2:#5c5c72;--tx3:#9a9ab0;--shadow:0 16px 40px rgba(30,30,60,.12);--glass:rgba(255,255,255,.82)}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-html,body{background:var(--bg);color:var(--text);font:15px/1.4 "Inter",-apple-system,BlinkMacSystemFont,system-ui,sans-serif;overscroll-behavior:none;-webkit-font-smoothing:antialiased}
-body{min-height:100vh;padding-bottom:calc(120px + var(--safe));overflow-x:hidden}
-button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
-input,textarea{font:inherit;color:var(--text);background:var(--glass);border:1px solid var(--stroke);border-radius:16px;padding:14px 16px;width:100%;outline:none;transition:.2s}
-input:focus,textarea:focus{border-color:rgba(168,85,247,.6);box-shadow:0 0 0 4px rgba(168,85,247,.15)}
-input::placeholder,textarea::placeholder{color:var(--mute)}
-svg{display:block}
+html{background:var(--bg);color:var(--tx);font:15px/1.45 "Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{min-height:100vh;min-height:100dvh;overscroll-behavior-y:none}
+html.lock,html.lock body{overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-action:manipulation}
+a{color:inherit;text-decoration:none;touch-action:manipulation}
+input,textarea{font:inherit;font-size:16px;color:var(--tx);background:var(--card2);border:1.5px solid transparent;border-radius:var(--r1);padding:13px 14px;width:100%;outline:none;transition:border-color .2s,background .2s;-webkit-appearance:none;appearance:none}
+input:focus,textarea:focus{border-color:var(--acc);background:var(--card)}
+input::placeholder,textarea::placeholder{color:var(--tx3)}
+input[type=search]::-webkit-search-cancel-button{display:none}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+svg{display:block;flex:none}
 .hidden{display:none!important}
-.wrap{padding:14px 16px 0;max-width:560px;margin:0 auto;position:relative;z-index:1}
+.ic{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 
-/* ===== ambient background ===== */
-.aurora{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
-.aurora i{position:absolute;border-radius:50%;filter:blur(70px);opacity:.55;animation:blob 22s ease-in-out infinite}
-.aurora i:nth-child(1){width:380px;height:380px;background:#7c3aed;top:-140px;left:-120px}
-.aurora i:nth-child(2){width:320px;height:320px;background:#2563eb;top:30%;right:-160px;animation-delay:-7s;opacity:.4}
-.aurora i:nth-child(3){width:300px;height:300px;background:#db2777;bottom:-120px;left:10%;animation-delay:-14s;opacity:.28}
-.aurora::after{content:"";position:absolute;inset:0;opacity:.08;mix-blend-mode:overlay;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
-@keyframes blob{0%,100%{transform:translate(0,0) scale(1)}33%{transform:translate(60px,40px) scale(1.15)}66%{transform:translate(-40px,70px) scale(.9)}}
-
-/* ===== splash ===== */
-#splash{position:fixed;inset:0;z-index:100;background:#030306;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:44px;transition:opacity .6s var(--ease),visibility .6s,filter .6s}
-#splash.out{opacity:0;visibility:hidden;filter:blur(20px)}
-.orbit{position:relative;width:250px;height:250px;display:grid;place-items:center}
-.orbit::before{content:"";position:absolute;inset:-30px;border-radius:50%;background:conic-gradient(from 0deg,transparent,#a855f7,#22d3ee,transparent 60%);filter:blur(36px);opacity:.55;animation:spin 4s linear infinite}
-.logo{width:200px;height:200px;border-radius:56px;position:relative;overflow:hidden;background:radial-gradient(circle at 30% 20%,#c4b5fd,#7c3aed 45%,#312e81);box-shadow:inset 0 2px 0 rgba(255,255,255,.4),0 30px 80px rgba(124,58,237,.5);animation:pop 1s var(--spring) both}
-.logo::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.35) 45%,transparent 60%);transform:translateX(-120%);animation:shine 2.4s 1s ease-in-out infinite}
-.logo svg{position:absolute;inset:0;margin:auto;width:132px;height:132px;filter:drop-shadow(0 12px 18px rgba(0,0,0,.35))}
-.box{animation:bounce 1.8s .9s ease-in-out infinite;transform-origin:66px 110px}
-.lid{animation:lid 1.8s .9s ease-in-out infinite;transform-origin:66px 56px}
-.spark{animation:spark 1.8s .9s ease-out infinite;transform-origin:66px 50px;opacity:0}
-.brand{font-family:var(--head);font-weight:800;font-size:30px;letter-spacing:.02em;background:linear-gradient(90deg,#fff,#c4b5fd,#67e8f9,#fff);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:pop 1s .2s var(--spring) both,flow 4s linear infinite}
-.brand small{display:block;text-align:center;font:600 11px "Inter";letter-spacing:.4em;color:var(--mute);-webkit-text-fill-color:var(--mute);margin-top:6px}
-.bar{width:140px;height:4px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden}
-.bar i{display:block;height:100%;width:40%;border-radius:4px;background:var(--grad);animation:load 1.1s ease-in-out infinite}
-@keyframes pop{from{transform:scale(.5) translateY(30px);opacity:0}to{transform:none;opacity:1}}
-@keyframes bounce{0%,100%{transform:none}30%{transform:translateY(4px) scale(1.07,.93)}55%{transform:translateY(-12px) scale(.96,1.04)}}
-@keyframes lid{0%,30%,100%{transform:none}55%{transform:translateY(-18px) rotate(-12deg)}75%{transform:translateY(-4px) rotate(4deg)}}
-@keyframes spark{0%,40%{opacity:0;transform:scale(.3)}60%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.6)}}
-@keyframes shine{to{transform:translateX(120%)}}
+/* ============ splash ============ */
+#splash{position:fixed;inset:0;z-index:200;background:#07070b;display:grid;place-items:center;transition:opacity .5s var(--ease),visibility .5s}
+#splash.out{opacity:0;visibility:hidden}
+.sp{display:flex;flex-direction:column;align-items:center;gap:26px}
+.mark{width:112px;height:112px;border-radius:34px;background:var(--grad);display:grid;place-items:center;position:relative;animation:in .9s var(--spring) both;box-shadow:0 24px 70px rgba(124,92,255,.55)}
+.mark::before{content:"";position:absolute;inset:-14px;border-radius:44px;border:2px solid rgba(124,92,255,.35);animation:pulse 1.8s ease-out infinite}
+.mark svg{width:56px;height:56px}
+.mark .lid{transform-origin:28px 22px;animation:lid 1.8s .6s ease-in-out infinite}
+.wm{font-family:var(--disp);font-weight:800;font-size:24px;letter-spacing:.01em;color:#fff;animation:in .9s .15s var(--spring) both;text-align:center}
+.wm span{display:block;font:600 11px "Inter";letter-spacing:.42em;color:#8b8ba3;margin-top:8px}
+.ld{display:flex;gap:7px}.ld i{width:8px;height:8px;border-radius:50%;background:#7c5cff;animation:dot 1s ease-in-out infinite}.ld i:nth-child(2){animation-delay:.15s;background:#b14dff}.ld i:nth-child(3){animation-delay:.3s;background:#ff4fd8}
+@keyframes in{from{opacity:0;transform:translateY(16px) scale(.85)}to{opacity:1;transform:none}}
+@keyframes pulse{0%{transform:scale(.9);opacity:1}100%{transform:scale(1.35);opacity:0}}
+@keyframes lid{0%,35%,100%{transform:none}55%{transform:translateY(-7px) rotate(-12deg)}75%{transform:translateY(-2px) rotate(4deg)}}
+@keyframes dot{0%,100%{transform:translateY(0);opacity:.5}50%{transform:translateY(-8px);opacity:1}}
+@keyframes up{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes sk{to{background-position:-200% 0}}
 @keyframes spin{to{transform:rotate(360deg)}}
-@keyframes flow{to{background-position:-300% 0}}
-@keyframes load{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
-@keyframes rise{from{opacity:0;transform:translateY(18px) scale(.98);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
-@keyframes shimmer{to{background-position:-200% 0}}
-@keyframes pulse{50%{opacity:.4}}
 
-/* ===== glass primitives ===== */
-.glass{background:var(--glass);border:1px solid var(--stroke);backdrop-filter:blur(24px) saturate(160%);-webkit-backdrop-filter:blur(24px) saturate(160%);box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
-.gborder{position:relative}
-.gborder::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:linear-gradient(135deg,rgba(168,85,247,.8),rgba(34,211,238,.5),rgba(255,255,255,.05));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+/* ============ shell ============ */
+.shell{display:flex;min-height:100vh;min-height:100dvh}
+.side{display:none}
+.main{flex:1;min-width:0;padding-bottom:calc(84px + var(--sb))}
+.topbar{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:10px;padding:calc(10px + var(--st)) 16px 10px;background:var(--glass);backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);border-bottom:1px solid transparent;transition:border-color .2s}
+.topbar.sc{border-bottom-color:var(--line)}
+.tg .topbar{padding-top:10px}
+.logo{display:flex;align-items:center;gap:10px;font-family:var(--disp);font-weight:800;font-size:16px;letter-spacing:-.01em;white-space:nowrap;min-width:0}
+.logo i{width:34px;height:34px;border-radius:11px;background:var(--grad);display:grid;place-items:center;flex:none}
+.logo i svg{width:19px;height:19px;stroke:#fff}
+.logo small{display:block;font:600 10px "Inter";color:var(--tx3);letter-spacing:.16em;margin-top:1px}
+.tsearch{display:none}
+.sp1{flex:1}
+.tr{display:flex;gap:8px;align-items:center}
+.bal{display:flex;align-items:center;gap:6px;height:40px;padding:0 4px 0 12px;border-radius:20px;background:var(--card2);font-weight:700;font-variant-numeric:tabular-nums;font-size:14px}
+.bal .add{width:32px;height:32px;border-radius:50%;background:var(--grad);display:grid;place-items:center;color:#fff}
+.bal .add svg{width:16px;height:16px;stroke-width:2.6}
+.av{width:40px;height:40px;border-radius:50%;background:var(--grad);display:grid;place-items:center;font-weight:800;color:#fff;overflow:hidden;flex:none}
+.av img{width:100%;height:100%;object-fit:cover}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 20px;border-radius:var(--r2);background:var(--grad);color:#fff;font-weight:700;font-size:15px;transition:transform .15s,opacity .2s,box-shadow .2s;box-shadow:0 10px 28px rgba(124,92,255,.32);white-space:nowrap}
+.btn:active{transform:scale(.97)}
+.btn:disabled{opacity:.5;pointer-events:none}
+.btn.w{width:100%}
+.btn.sec{background:var(--card2);color:var(--tx);box-shadow:none}
+.btn.out{background:transparent;color:var(--tx);border:1.5px solid var(--line2);box-shadow:none}
+.btn.sm{min-height:40px;padding:0 14px;font-size:13.5px;border-radius:12px}
+.btn.lime{background:var(--lime);color:#111;box-shadow:0 10px 28px rgba(198,244,50,.25)}
+.btn svg{width:18px;height:18px}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;justify-content:space-around;padding:6px 6px calc(6px + var(--sb));background:var(--glass);backdrop-filter:blur(20px) saturate(170%);-webkit-backdrop-filter:blur(20px) saturate(170%);border-top:1px solid var(--line)}
+.tabbar a{flex:1;max-width:96px;min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:10.5px;font-weight:600;color:var(--tx3);border-radius:14px;transition:color .2s;position:relative}
+.tabbar a svg{width:24px;height:24px;transition:transform .3s var(--spring)}
+.tabbar a.on{color:var(--tx)}
+.tabbar a.on svg{transform:translateY(-1px);stroke:url(#gi)}
+.tabbar a.on::after{content:"";position:absolute;top:-7px;width:22px;height:3px;border-radius:3px;background:var(--grad)}
+.wrap{padding:6px 16px 0;max-width:1240px;margin:0 auto}
+.page{animation:up .35s var(--ease) both}
 
-/* ===== header ===== */
-.top{display:flex;align-items:center;gap:12px}
-.me{flex:1;display:flex;align-items:center;gap:12px;min-width:0;cursor:pointer}
-.ring{width:50px;height:50px;border-radius:50%;padding:2px;background:conic-gradient(from var(--a,0deg),#a855f7,#22d3ee,#ec4899,#a855f7);animation:rot 6s linear infinite;flex:none}
-@property --a{syntax:'<angle>';inherits:false;initial-value:0deg}
-@keyframes rot{to{--a:360deg}}
-.ava{width:100%;height:100%;border-radius:50%;background:#14141f;display:grid;place-items:center;font-weight:800;font-size:19px;overflow:hidden;border:2px solid var(--bg)}
-.ava img{width:100%;height:100%;object-fit:cover}
-.me small{color:var(--mute);font-size:12px;font-weight:500}
-.me b{display:block;font-family:var(--head);font-size:17px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.01em}
-.bal{display:flex;align-items:center;gap:8px;border-radius:30px;padding:5px 5px 5px 14px;font-weight:800;font-size:16px;font-variant-numeric:tabular-nums}
-.star{width:18px;height:18px;flex:none}
-.plus{width:38px;height:38px;border-radius:50%;background:var(--grad);display:grid;place-items:center;box-shadow:0 6px 20px rgba(124,58,237,.5);transition:transform .2s var(--spring)}
-.plus:active{transform:scale(.88)}
-.plus svg{width:18px;height:18px;stroke:#fff}
-.demo{margin-top:12px;font-size:12px;color:#fde68a;background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.2);padding:8px 12px;border-radius:14px;text-align:center}
+/* ============ desktop ============ */
+@media (min-width:900px){
+  .side{display:flex;flex-direction:column;gap:6px;width:var(--side);flex:none;position:sticky;top:0;height:100vh;height:100dvh;padding:22px 16px;border-right:1px solid var(--line);background:var(--bg2)}
+  .side .logo{padding:4px 8px 22px}
+  .side nav a{display:flex;align-items:center;gap:12px;height:46px;padding:0 14px;border-radius:14px;font-weight:600;color:var(--tx2);transition:background .2s,color .2s}
+  .side nav a:hover{background:var(--card2);color:var(--tx)}
+  .side nav a.on{background:var(--card2);color:var(--tx)}
+  .side nav a.on svg{stroke:url(#gi)}
+  .side nav a .cnt{margin-left:auto;font-size:12px;color:var(--tx3)}
+  .side .sb{margin-top:auto;display:flex;flex-direction:column;gap:10px}
+  .scard{border-radius:var(--r2);padding:16px;background:var(--card);border:1px solid var(--line)}
+  .scard small{color:var(--tx3);font-size:12px;font-weight:600}
+  .scard b{display:flex;align-items:center;gap:6px;font-family:var(--disp);font-size:24px;margin:2px 0 10px}
+  .tabbar{display:none}
+  .main{padding-bottom:40px}
+  .topbar{padding:14px 28px}
+  .topbar .logo{display:none}
+  .tsearch{display:flex;flex:1;max-width:520px;align-items:center;gap:10px;height:44px;padding:0 14px;border-radius:14px;background:var(--card2)}
+  .tsearch input{background:none;border:0;padding:0;height:100%}
+  .tsearch svg{color:var(--tx3)}
+  .wrap{padding:10px 28px 0}
+  .msearch{display:none!important}
+}
 
-/* ===== hero carousel ===== */
-.hero{margin:18px -16px 0;perspective:1000px}
-.track{display:flex;gap:0;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:6px 0 10px}
-.track::-webkit-scrollbar{display:none}
-.slide{flex:0 0 84%;scroll-snap-align:center;height:184px;border-radius:30px;position:relative;overflow:hidden;padding:22px;display:flex;flex-direction:column;justify-content:flex-end;transform-style:preserve-3d;will-change:transform;transition:transform .1s linear;cursor:pointer;box-shadow:0 20px 50px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.25)}
-.slide:first-child{margin-left:8%}.slide:last-child{margin-right:8%}
-.slide .kick{position:absolute;top:18px;left:20px;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.22);padding:6px 10px;border-radius:20px;backdrop-filter:blur(10px)}
-.slide h2{font-family:var(--head);font-size:26px;line-height:1.05;font-weight:800;letter-spacing:-.02em;max-width:60%;position:relative;z-index:1}
-.slide p{margin-top:6px;font-size:13px;font-weight:500;max-width:58%;opacity:.85;position:relative;z-index:1}
-.slide .art{position:absolute;right:-10px;top:50%;width:150px;height:150px;transform:translateY(-50%) translateZ(40px);animation:float 5s ease-in-out infinite;filter:drop-shadow(0 18px 24px rgba(0,0,0,.35))}
-.slide::after{content:"";position:absolute;inset:0;background:radial-gradient(120% 80% at 100% 0%,rgba(255,255,255,.18),transparent 50%)}
-@keyframes float{50%{transform:translateY(calc(-50% - 10px)) translateZ(40px) rotate(-4deg)}}
-.dots{display:flex;gap:6px;justify-content:center}
-.dots i{width:6px;height:6px;border-radius:6px;background:rgba(255,255,255,.25);transition:.4s var(--ease)}
-.dots i.on{width:22px;background:#fff}
+/* ============ landing ============ */
+.hero{position:relative;overflow:hidden;border-radius:var(--r3);padding:28px 22px 24px;margin-top:6px;background:radial-gradient(120% 140% at 100% 0%,rgba(255,79,216,.35),transparent 50%),radial-gradient(120% 140% at 0% 100%,rgba(124,92,255,.45),transparent 55%),#0f0c1f;color:#fff;isolation:isolate}
+[data-theme=light] .hero{background:radial-gradient(120% 140% at 100% 0%,rgba(255,79,216,.45),transparent 50%),radial-gradient(120% 140% at 0% 100%,rgba(124,92,255,.6),transparent 55%),#1a1433}
+.hero .kick{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;padding:6px 10px;border-radius:20px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16)}
+.hero .kick i{width:6px;height:6px;border-radius:50%;background:var(--lime);box-shadow:0 0 10px var(--lime)}
+.hero h1{font-family:var(--disp);font-weight:800;font-size:clamp(25px,6.4vw,48px);line-height:1.1;letter-spacing:-.025em;margin:14px 0 10px;max-width:640px}
+.hero h1 em{font-style:normal;background:linear-gradient(90deg,#c6f432,#7cf2ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{color:rgba(255,255,255,.72);max-width:520px;font-size:15px}
+.hero .cta{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap}
+.hero .cta .btn.out{color:#fff;border-color:rgba(255,255,255,.25)}
+.hero .art{position:absolute;right:-50px;top:-30px;width:170px;height:170px;z-index:-1;opacity:.4}
+.hero .art .fl{animation:fl 5s ease-in-out infinite}
+@keyframes fl{50%{transform:translateY(-10px)}}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:22px;max-width:520px}
+.nums div{border-radius:14px;padding:10px 12px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1)}
+.nums b{display:block;font-family:var(--disp);font-size:20px}
+.nums small{font-size:11px;color:rgba(255,255,255,.6)}
+.how{display:grid;grid-template-columns:1fr;gap:10px;margin-top:12px}
+.how>div{display:flex;gap:12px;align-items:center;border-radius:var(--r2);padding:14px;background:var(--card);border:1px solid var(--line)}
+.how b{display:block;font-size:14px}.how small{color:var(--tx2);font-size:13px}
+.how .n{width:34px;height:34px;border-radius:11px;background:var(--grad);display:grid;place-items:center;font-family:var(--disp);font-weight:700;color:#fff;font-size:14px;flex:none}
+@media (min-width:700px){.how{grid-template-columns:repeat(3,1fr)}.hero{padding:44px 40px}.hero .art{width:320px;height:320px;right:20px;top:auto;bottom:-40px;opacity:.95}}
 
-/* ===== categories ===== */
-.cats{display:flex;gap:8px;margin:12px -16px -6px;overflow-x:auto;scrollbar-width:none;padding:6px 16px 12px}
-.cats::-webkit-scrollbar{display:none}
-.cat{flex:none;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;display:flex;align-items:center;gap:8px;padding:11px 16px 11px 12px;border-radius:30px;font-weight:600;font-size:14px;color:var(--mute);transition:.3s var(--ease)}
-.cat .ci{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.06)}
-.cat svg{width:16px;height:16px;stroke:currentColor}
-.cat .n{font-size:11px;opacity:.6;font-weight:700}
-.cat.on{color:#fff;background:linear-gradient(135deg,rgba(168,85,247,.35),rgba(99,102,241,.25));border-color:rgba(168,85,247,.55);box-shadow:0 8px 24px rgba(124,58,237,.25)}
-.cat.on .ci{background:var(--grad)}
-
-/* ===== tools ===== */
-.tools{display:flex;gap:8px;margin-top:14px}
-.search{flex:1;display:flex;align-items:center;gap:10px;border-radius:20px;padding:0 16px}
-.search input{background:none;border:0;padding:14px 0;box-shadow:none}
-.search svg{width:19px;height:19px;stroke:var(--mute);flex:none}
-.ib{width:50px;height:50px;border-radius:18px;display:grid;place-items:center;flex:none;transition:transform .2s var(--spring)}
-.ib:active{transform:scale(.9)}
-.ib svg{width:20px;height:20px;stroke:currentColor}
-.ib.on{background:var(--grad);border-color:transparent}
-.chips{display:flex;gap:8px;margin-top:10px;overflow-x:auto;scrollbar-width:none}
+/* ============ market ============ */
+.sect{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:22px 0 12px}
+.sect h2{font-family:var(--disp);font-size:20px;font-weight:700;letter-spacing:-.015em}
+.sect small{color:var(--tx3);font-size:13px;font-weight:600}
+.msearch{display:flex;align-items:center;gap:10px;height:48px;padding:0 14px;border-radius:var(--r2);background:var(--card2);margin-top:16px}
+.msearch input{background:none;border:0;padding:0;height:100%}
+.msearch svg{color:var(--tx3)}
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:12px -16px 0;padding:2px 16px 4px;-webkit-overflow-scrolling:touch}
 .chips::-webkit-scrollbar{display:none}
-.chip{flex:none;display:flex;align-items:center;gap:6px;border-radius:14px;padding:9px 14px;font-weight:600;font-size:13px;color:var(--mute)}
-.chip.on{color:#fff;border-color:rgba(168,85,247,.55);background:rgba(168,85,247,.16)}
-.chip svg{width:14px;height:14px;stroke:currentColor}
-.sec{display:flex;align-items:baseline;justify-content:space-between;margin:22px 2px 12px}
-.sec h3{font-family:var(--head);font-size:18px;font-weight:700;letter-spacing:-.01em}
-.sec small{color:var(--mute);font-size:12px}
+@media (min-width:900px){.chips{margin:12px 0 0;padding:2px 0 4px;flex-wrap:wrap}}
+.chip{flex:none;display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 14px;border-radius:20px;background:var(--card2);font-weight:600;font-size:13.5px;color:var(--tx2);border:1.5px solid transparent;transition:.2s}
+.chip svg{width:16px;height:16px}
+.chip .n{font-size:11px;color:var(--tx3)}
+.chip.on{background:var(--tx);color:var(--bg)}
+.chip.on .n{color:inherit;opacity:.6}
+.chip.f.on{background:rgba(124,92,255,.15);color:var(--tx);border-color:var(--acc)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:640px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (min-width:1100px){.grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}}
+@media (min-width:1450px){.grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.card{position:relative;border-radius:var(--r2);background:var(--card);border:1px solid var(--line);overflow:hidden;animation:up .4s var(--ease) both;cursor:pointer;transition:transform .25s var(--ease),box-shadow .25s,border-color .25s;display:flex;flex-direction:column}
+.card:active{transform:scale(.98)}
+@media (hover:hover){.card:hover{transform:translateY(-4px);box-shadow:var(--shadow);border-color:var(--line2)}.card:hover .ph img{transform:scale(1.05)}}
+.ph{position:relative;aspect-ratio:1;overflow:hidden;background:var(--card2)}
+.ph img{width:100%;height:100%;object-fit:cover;transition:transform .5s var(--ease)}
+.ph .tags{position:absolute;top:8px;left:8px;right:48px;display:flex;gap:5px;flex-wrap:wrap}
+.tag{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 7px;border-radius:11px;font-size:10.5px;font-weight:700;background:rgba(0,0,0,.5);color:#fff;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.tag.new{background:var(--lime);color:#111}
+.tag.auto i{width:6px;height:6px;border-radius:50%;background:var(--lime)}
+.fav{position:absolute;top:4px;right:4px;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#fff;transition:transform .25s var(--spring)}
+.fav::before{content:"";position:absolute;inset:4px;border-radius:50%;background:rgba(0,0,0,.42);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.fav svg{width:18px;height:18px;position:relative}
+.fav.on{color:#ff4f8b}.fav.on svg{fill:currentColor}
+.fav:active{transform:scale(.8)}
+.busyv{position:absolute;inset:auto 8px 8px 8px;height:28px;border-radius:10px;background:rgba(0,0,0,.62);color:#fff;font-size:11.5px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:5px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.busyv svg{width:14px;height:14px}
+.card .bd{padding:10px 12px 12px;display:flex;flex-direction:column;gap:2px;flex:1}
+.card .t{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .s{font-size:12px;color:var(--tx3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .pr{display:flex;align-items:center;justify-content:space-between;margin-top:auto;padding-top:8px}
+.card .pr b{display:flex;align-items:center;gap:4px;font-size:15px;font-variant-numeric:tabular-nums}
+.card .pr b em{font-style:normal;font-weight:500;font-size:11.5px;color:var(--tx3)}
+.card .pr .go{width:32px;height:32px;border-radius:10px;background:var(--card2);display:grid;place-items:center;transition:.2s}
+.card .pr .go svg{width:16px;height:16px}
+@media (hover:hover){.card:hover .go{background:var(--grad);color:#fff}}
+.card.busy .ph img{filter:saturate(.4) brightness(.75)}
+.star{width:16px;height:16px;flex:none}
+.skel{border-radius:var(--r2);aspect-ratio:.78;background:linear-gradient(90deg,var(--card) 0,var(--card2) 50%,var(--card) 100%);background-size:200% 100%;animation:sk 1.2s linear infinite}
+.skel.r{aspect-ratio:auto;height:84px}
+.empty{grid-column:1/-1;text-align:center;color:var(--tx2);padding:44px 20px}
+.empty .e{width:64px;height:64px;margin:0 auto 14px;border-radius:20px;background:var(--card2);display:grid;place-items:center;font-size:28px}
 
-/* ===== cards ===== */
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.grid.list{grid-template-columns:1fr}
-.card{border-radius:28px;overflow:hidden;position:relative;aspect-ratio:.74;animation:rise .55s var(--ease) both;transform-style:preserve-3d;transition:transform .35s var(--ease),box-shadow .35s;box-shadow:0 14px 36px rgba(0,0,0,.4);cursor:pointer;background:#111}
-.card:active{transform:scale(.97)}
-.card>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .6s var(--ease)}
-.card:hover>img{transform:scale(1.06)}
-.card .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.25) 0%,transparent 30%,transparent 48%,rgba(5,5,10,.92) 100%)}
-.card .glare{position:absolute;inset:0;background:radial-gradient(circle at var(--mx,50%) var(--my,0%),rgba(255,255,255,.22),transparent 45%);opacity:0;transition:opacity .3s;pointer-events:none}
-.card:hover .glare{opacity:1}
-.card .tl{position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:center}
-.pill{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;padding:6px 9px;border-radius:20px;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
-.pill.new{background:rgba(251,191,36,.9);color:#3b2a00;border-color:transparent}
-.pill.auto{color:#6ee7b7}
-.pill .dot{width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
-.card .bot{position:absolute;left:0;right:0;bottom:0;padding:12px}
-.card .bot b{display:block;font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.01em}
-.card .bot small{display:block;color:rgba(255,255,255,.6);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
-.price{margin-top:10px;display:flex;align-items:center;justify-content:space-between;border-radius:16px;padding:8px 8px 8px 12px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
-.price span{font-weight:800;font-size:14px;display:flex;align-items:center;gap:4px}
-.price em{font-style:normal;font-weight:500;font-size:11px;color:rgba(255,255,255,.6)}
-.go{width:30px;height:30px;border-radius:11px;background:var(--grad);display:grid;place-items:center}
-.go svg{width:14px;height:14px;stroke:#fff}
-.card.busy>img{filter:grayscale(.6) brightness(.6)}
-.card.busy .go{background:rgba(255,255,255,.15)}
-.grid.list .card{aspect-ratio:auto;height:120px}
-.grid.list .card>img{width:120px;right:auto}
-.grid.list .card .shade{background:linear-gradient(90deg,transparent 80px,rgba(12,12,20,.97) 120px)}
-.grid.list .card .bot{left:128px;top:0;display:flex;flex-direction:column;justify-content:center}
-.grid.list .card .tl{right:auto}
-.skel{border-radius:28px;aspect-ratio:.74;background:linear-gradient(90deg,rgba(255,255,255,.03) 0,rgba(255,255,255,.08) 50%,rgba(255,255,255,.03) 100%);background-size:200% 100%;animation:shimmer 1.3s linear infinite}
-.empty{grid-column:1/-1;text-align:center;color:var(--mute);padding:50px 20px}
-.empty .e{width:72px;height:72px;margin:0 auto 14px;border-radius:24px;display:grid;place-items:center;font-size:30px}
-
-/* ===== dock ===== */
-.dock{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + var(--safe));z-index:30;display:flex;align-items:center;gap:10px}
-.bar2{position:relative;display:flex;padding:6px;border-radius:30px;background:rgba(20,20,32,.55);border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);box-shadow:0 20px 50px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.12)}
-.blob{position:absolute;top:6px;left:6px;height:calc(100% - 12px);width:68px;border-radius:24px;background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.06));border:1px solid rgba(255,255,255,.14);transition:transform .5s var(--spring),opacity .3s;box-shadow:0 4px 16px rgba(168,85,247,.25)}
-.tab{position:relative;z-index:1;width:68px;height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:10.5px;font-weight:600;color:rgba(255,255,255,.5);transition:color .3s}
-.tab svg{width:22px;height:22px;stroke:currentColor;transition:transform .4s var(--spring)}
-.tab.on{color:#fff}.tab.on svg{transform:translateY(-1px) scale(1.08)}
-.fab{width:62px;height:62px;border-radius:24px;background:var(--grad);display:grid;place-items:center;box-shadow:0 14px 36px rgba(124,58,237,.55),inset 0 1px 0 rgba(255,255,255,.35);transition:transform .3s var(--spring)}
-.fab:active{transform:scale(.88) rotate(90deg)}
-.fab svg{width:24px;height:24px;stroke:#fff}
-
-/* ===== pages ===== */
-.page{animation:rise .5s var(--ease) both}
-.h1{font-family:var(--head);font-size:26px;font-weight:800;margin:20px 0 14px;letter-spacing:-.02em}
-.seg{position:relative;display:flex;border-radius:18px;padding:4px;margin-bottom:14px}
-.seg button{flex:1;position:relative;z-index:1;padding:10px;border-radius:14px;font-weight:600;font-size:14px;color:var(--mute);transition:.3s}
-.seg button.on{color:#fff;background:rgba(255,255,255,.1);box-shadow:inset 0 1px 0 rgba(255,255,255,.1)}
-.row{display:flex;gap:12px;align-items:center;border-radius:22px;padding:10px;margin-bottom:10px;animation:rise .45s var(--ease) both}
-.row .th{width:62px;height:62px;border-radius:18px;overflow:hidden;flex:none}
+/* ============ lists ============ */
+.h1{font-family:var(--disp);font-size:24px;font-weight:800;margin:14px 0 14px;letter-spacing:-.02em;padding-right:40px}
+.seg{display:flex;padding:4px;border-radius:14px;background:var(--card2);margin-bottom:14px}
+.seg button{flex:1;min-height:40px;border-radius:11px;font-weight:600;font-size:13.5px;color:var(--tx2);transition:.2s}
+.seg button.on{background:var(--card);color:var(--tx);box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.row{display:flex;gap:12px;align-items:center;padding:12px;border-radius:var(--r2);background:var(--card);border:1px solid var(--line);margin-bottom:10px;align-self:start;animation:up .35s var(--ease) both;flex-wrap:wrap}
+.row .th{width:56px;height:56px;border-radius:14px;overflow:hidden;flex:none;background:var(--card2)}
 .row .th img{width:100%;height:100%;object-fit:cover}
 .row .mid{flex:1;min-width:0}
 .row .mid b{display:block;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.row .mid small{color:var(--mute);font-size:12.5px}
-.st{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;padding:4px 9px;border-radius:10px;background:rgba(255,255,255,.08);margin-top:5px}
+.row .mid small{color:var(--tx3);font-size:12.5px}
+.row .act{display:flex;gap:8px;width:100%;flex-wrap:wrap}
+.row .act .btn{flex:1}
+.row>svg{color:var(--tx3)}
+.cols{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:900px){.cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;column-gap:20px;row-gap:0}}
+.st{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:8px;background:var(--card2);color:var(--tx2);margin-top:4px}
 .st::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
-.st.active{color:#6ee7b7;background:rgba(52,211,153,.12)}.st.active::before{animation:pulse 1.4s infinite}
-.st.overdue,.st.lost{color:#fda4af;background:rgba(251,113,133,.12)}
-.st.returned{color:#a5b4fc;background:rgba(99,102,241,.14)}
-.st.awaiting_owner,.st.returning,.st.delivering{color:#fcd34d;background:rgba(251,191,36,.12)}
-.prog{width:66px;height:66px;position:relative;flex:none}
-.prog svg{width:100%;height:100%;transform:rotate(-90deg)}
-.prog circle{fill:none;stroke-width:5}
-.prog .t{position:absolute;inset:0;display:grid;place-items:center;font-size:9.5px;font-weight:800;text-align:center;line-height:1.1;font-variant-numeric:tabular-nums}
-.box{border-radius:24px;padding:18px;margin-bottom:12px}
-.kv{display:flex;justify-content:space-between;align-items:center;padding:8px 0;color:var(--mute);font-size:14px}
-.kv b{color:#fff;font-weight:700;display:flex;align-items:center;gap:4px}
-.kv+.kv{border-top:1px solid rgba(255,255,255,.05)}
-.big{font-family:var(--head);font-size:44px;font-weight:800;letter-spacing:-.03em;display:flex;align-items:center;justify-content:center;gap:8px;font-variant-numeric:tabular-nums}
-.big .star{width:34px;height:34px}
-.btn{width:100%;padding:16px;border-radius:20px;background:var(--grad);font-weight:700;font-size:15px;margin-top:10px;box-shadow:0 12px 30px rgba(124,58,237,.35),inset 0 1px 0 rgba(255,255,255,.3);transition:transform .2s var(--spring),opacity .2s;position:relative;overflow:hidden}
-.btn:active{transform:scale(.97)}
-.btn::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.25) 50%,transparent 70%);transform:translateX(-100%);animation:shine 3s 1s ease-in-out infinite}
-.btn.ghost{background:rgba(255,255,255,.07);border:1px solid var(--stroke);box-shadow:none}.btn.ghost::after{display:none}
-.btn.sm{width:auto;padding:9px 14px;font-size:12.5px;border-radius:13px;margin:0}
-.btn:disabled{opacity:.5}
-.mini{display:flex;gap:8px;flex-wrap:wrap;width:100%;margin-top:4px}
+.st.active{color:var(--ok);background:rgba(34,197,94,.12)}
+.st.overdue,.st.lost{color:var(--bad);background:rgba(255,90,110,.12)}
+.st.returned{color:var(--acc);background:rgba(124,92,255,.12)}
+.st.awaiting_owner,.st.returning,.st.delivering,.st.draft{color:var(--warn);background:rgba(245,183,10,.12)}
+.ring{width:60px;height:60px;position:relative;flex:none}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:5}
+.ring span{position:absolute;inset:0;display:grid;place-items:center;font-size:9.5px;font-weight:800;font-variant-numeric:tabular-nums}
+.box{border-radius:var(--r2);padding:16px;background:var(--card);border:1px solid var(--line);margin-bottom:12px}
+.kv{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;font-size:14px;color:var(--tx2)}
+.kv+.kv{border-top:1px solid var(--line)}
+.kv b{color:var(--tx);display:flex;align-items:center;gap:4px;text-align:right}
+.kv b svg.ic{width:16px;height:16px}
+.note{border-radius:14px;padding:12px 14px;font-size:13.5px;margin:10px 0;background:rgba(124,92,255,.1);color:var(--tx);border:1px solid rgba(124,92,255,.25)}
+.note.warn{background:rgba(245,183,10,.1);border-color:rgba(245,183,10,.3)}
+.note a{color:var(--acc);font-weight:700}
+.rank{width:28px;text-align:center;font-family:var(--disp);font-weight:800;color:var(--tx3)}
+.rank.r1{color:#f5b70a}.rank.r2{color:#9ca3af}.rank.r3{color:#d97706}
+.balc{border-radius:var(--r3);padding:22px;color:#fff;background:radial-gradient(100% 120% at 100% 0%,rgba(255,79,216,.55),transparent 60%),linear-gradient(135deg,#5b3df5,#8b3dff);position:relative;overflow:hidden}
+.balc small{opacity:.75;font-weight:600;font-size:12px;letter-spacing:.08em}
+.balc .big{font-family:var(--disp);font-size:40px;font-weight:800;display:flex;align-items:center;gap:8px;margin:4px 0 16px;font-variant-numeric:tabular-nums}
+.balc .big .star{width:30px;height:30px}
+.balc .two .btn{background:rgba(255,255,255,.18);box-shadow:none}
+.balc .two .btn:first-child{background:#fff;color:#111}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.rank{width:30px;text-align:center;font-family:var(--head);font-weight:800;color:var(--mute)}
-.r1{color:#fcd34d;text-shadow:0 0 14px rgba(252,211,77,.6)}.r2{color:#e2e8f0}.r3{color:#fdba74}
-.note{border-radius:18px;padding:13px 15px;font-size:13.5px;margin:10px 0;background:rgba(168,85,247,.1);border:1px solid rgba(168,85,247,.25);color:#ddd6fe}
-.note.warn{background:rgba(251,191,36,.08);border-color:rgba(251,191,36,.25);color:#fde68a}
-.note a{color:#fff;font-weight:700}
-.steps{counter-reset:s;list-style:none}
-.steps li{counter-increment:s;position:relative;padding:8px 0 8px 40px;color:#e5e5f0;font-size:14px}
-.steps li::before{content:counter(s);position:absolute;left:0;top:6px;width:28px;height:28px;border-radius:10px;background:var(--grad);display:grid;place-items:center;font-size:12px;font-weight:800}
-label{display:block;color:var(--mute);font-size:12.5px;font-weight:600;margin:14px 0 7px}
-.statbar{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
-.statbar div{border-radius:18px;padding:12px;text-align:center}
-.statbar b{display:block;font-family:var(--head);font-size:17px}
-.statbar small{color:var(--mute);font-size:11px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.three div{border-radius:14px;padding:12px 6px;background:var(--card);border:1px solid var(--line);text-align:center}
+.three b{display:block;font-family:var(--disp);font-size:18px}
+.three small{color:var(--tx3);font-size:11.5px}
+.menu a,.menu button{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:0 4px;font-weight:600;text-align:left;border-bottom:1px solid var(--line)}
+.menu>:last-child{border-bottom:0}
+.menu svg{color:var(--tx3)}
+.menu .v{margin-left:auto;color:var(--tx3);font-weight:500;font-size:13px;display:flex;align-items:center}
+.chart{display:flex;align-items:flex-end;gap:4px;height:110px;margin-top:12px}
+.chart i{flex:1;border-radius:6px 6px 2px 2px;background:var(--grad);min-height:3px;opacity:.9;animation:grow .6s var(--ease) both;transform-origin:bottom}
+.chart i.z{background:var(--card2);opacity:1}
+.chartx{display:flex;justify-content:space-between;color:var(--tx3);font-size:11px;margin-top:6px}
+@keyframes grow{from{transform:scaleY(0)}}
+label.l{display:block;color:var(--tx2);font-size:12.5px;font-weight:600;margin:14px 0 6px}
+.steps{list-style:none;counter-reset:s}
+.steps li{counter-increment:s;position:relative;padding:8px 0 8px 40px;font-size:14px;min-height:40px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:6px;width:28px;height:28px;border-radius:9px;background:var(--grad);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:800}
+details{border-radius:14px;background:var(--card);border:1px solid var(--line);margin-bottom:8px;padding:0 14px}
+summary{list-style:none;cursor:pointer;padding:14px 0;font-weight:600;display:flex;justify-content:space-between;gap:10px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";color:var(--tx3);font-size:20px;line-height:1;transition:transform .2s}
+details[open] summary::after{transform:rotate(45deg)}
+details p{color:var(--tx2);font-size:14px;padding:0 0 14px}
 
-/* ===== sheet ===== */
-.dim{position:fixed;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);z-index:50;opacity:0;visibility:hidden;transition:.35s}
+/* ============ sheet / modal ============ */
+.dim{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.55);opacity:0;visibility:hidden;transition:.3s}
 .dim.on{opacity:1;visibility:visible}
-.sheet{position:fixed;left:0;right:0;bottom:0;z-index:51;max-width:600px;margin:0 auto;max-height:92vh;overflow-y:auto;border-radius:32px 32px 0 0;padding:10px 18px calc(26px + var(--safe));background:rgba(14,14,24,.9);border:1px solid rgba(255,255,255,.1);border-bottom:0;backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%);transform:translateY(105%);transition:transform .5s var(--spring);box-shadow:0 -30px 80px rgba(0,0,0,.6)}
-.sheet.on{transform:none}
-.grab{width:40px;height:5px;border-radius:5px;background:rgba(255,255,255,.2);margin:0 auto 14px}
-.stage{position:relative;aspect-ratio:1;max-width:290px;margin:4px auto 0}
-.stage .glow{position:absolute;inset:8%;border-radius:50%;filter:blur(50px);opacity:.75}
-.stage .pic{position:absolute;inset:0;border-radius:36px;overflow:hidden;box-shadow:0 30px 70px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.3);transform-style:preserve-3d;transition:transform .2s}
+.sheet{position:fixed;z-index:81;left:0;right:0;bottom:0;max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px - var(--st));overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--bg2);border-radius:26px 26px 0 0;padding:8px 18px calc(22px + var(--sb));transform:translateY(105%);transition:transform .42s var(--ease),visibility .42s;visibility:hidden;box-shadow:0 -20px 60px rgba(0,0,0,.4)}
+.sheet.on{transform:none;visibility:visible}
+.grab{width:38px;height:5px;border-radius:5px;background:var(--line2);margin:2px auto 10px}
+.x{position:absolute;top:10px;right:10px;width:40px;height:40px;border-radius:50%;background:var(--card2);display:grid;place-items:center;z-index:2}
+.x svg{width:16px;height:16px}
+@media (min-width:900px){
+  .sheet{left:50%;right:auto;bottom:auto;top:50%;width:min(540px,calc(100vw - 40px));max-height:min(88vh,860px);border-radius:26px;padding:26px;transform:translate(-50%,-46%) scale(.96);opacity:0;transition:transform .3s var(--ease),opacity .25s,visibility .25s}
+  .sheet.on{transform:translate(-50%,-50%);opacity:1}
+  .sheet.wide{width:min(920px,calc(100vw - 60px))}
+  .grab{display:none}
+  .itemg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:26px;align-items:start}
+  .itemg .ttl{margin-top:0}
+}
+.stage{position:relative;aspect-ratio:1;border-radius:24px;overflow:hidden;background:var(--card2)}
 .stage img,.stage .lot{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .stage .lot{inset:12%;width:76%;height:76%}
-.title{font-family:var(--head);font-size:23px;font-weight:800;text-align:center;margin-top:18px;letter-spacing:-.02em}
-.sub{text-align:center;color:var(--mute);font-size:13px;margin-top:4px}
-.attrs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0}
-.attrs div{border-radius:16px;padding:10px;text-align:center}
-.attrs small{display:block;color:var(--mute);font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.06em}
-.attrs b{font-size:13px}
-.days{display:flex;align-items:center;justify-content:space-between;border-radius:22px;padding:8px;margin:12px 0}
-.days button{width:50px;height:50px;border-radius:16px;background:rgba(255,255,255,.08);font-size:22px;transition:transform .2s var(--spring)}
-.days button:active{transform:scale(.85)}
-.days div{text-align:center}.days b{font-family:var(--head);font-size:28px;display:block}.days small{color:var(--mute);font-size:12px}
-.quick{display:flex;gap:6px;justify-content:center;margin-bottom:8px}
-.quick button{padding:7px 12px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid var(--stroke);font-size:12px;font-weight:600;color:var(--mute)}
-.quick button.on{color:#fff;border-color:rgba(168,85,247,.6);background:rgba(168,85,247,.18)}
-.amounts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-.amounts button{border-radius:16px;padding:13px 4px;font-weight:700;font-size:14px}
-.amounts button.on{border-color:rgba(168,85,247,.7);background:rgba(168,85,247,.2)}
-.opt{display:flex;justify-content:space-between;align-items:center;padding:15px 6px;border-bottom:1px solid rgba(255,255,255,.06);font-weight:600}
-.opt.on{color:#c4b5fd}
-#toast{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top,0px));transform:translate(-50%,-160%);z-index:200;padding:12px 18px;border-radius:18px;font-weight:600;font-size:14px;max-width:92vw;transition:transform .5s var(--spring);background:rgba(24,24,38,.85);border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:0 20px 50px rgba(0,0,0,.5)}
+@media (max-width:899px){.stage{max-width:300px;margin:0 auto}}
+.ttl{font-family:var(--disp);font-size:22px;font-weight:800;letter-spacing:-.02em;margin-top:14px;word-break:break-word}
+.own{display:flex;align-items:center;gap:8px;color:var(--tx2);font-size:13.5px;margin-top:6px}
+.own svg{width:16px;height:16px}
+.attrs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0}
+.attrs div{border-radius:12px;padding:9px 10px;background:var(--card2);min-width:0}
+.attrs small{display:block;color:var(--tx3);font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+.attrs b{font-size:13px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.days{display:flex;align-items:center;justify-content:space-between;padding:6px;border-radius:16px;background:var(--card2);margin-top:12px}
+.days button{width:48px;height:48px;border-radius:12px;background:var(--card);font-size:22px;font-weight:500}
+.days div{text-align:center}.days b{font-family:var(--disp);font-size:24px;display:block;line-height:1.1}.days small{color:var(--tx3);font-size:12px}
+.quick{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.quick button{min-height:36px;padding:0 12px;border-radius:10px;background:var(--card2);font-size:12.5px;font-weight:600;color:var(--tx2);border:1.5px solid transparent}
+.quick button.on{border-color:var(--acc);color:var(--tx)}
+.total{display:flex;justify-content:space-between;align-items:center;margin:14px 0 8px;font-weight:700}
+.total b{font-family:var(--disp);font-size:22px;display:flex;align-items:center;gap:6px}
+.total b .star{width:20px;height:20px}
+.amts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.amts button{min-height:48px;border-radius:12px;background:var(--card2);font-weight:700;border:1.5px solid transparent}
+.amts button.on{border-color:var(--acc);background:rgba(124,92,255,.12)}
+.opt{display:flex;justify-content:space-between;align-items:center;min-height:52px;padding:0 4px;border-bottom:1px solid var(--line);font-weight:600;width:100%;text-align:left}
+.opt.on{color:var(--acc)}
+.code{font-family:ui-monospace,Menlo,monospace;font-size:13px;padding:12px;border-radius:12px;background:var(--card2);word-break:break-all;-webkit-user-select:all;user-select:all}
+.spin{width:18px;height:18px;border-radius:50%;border:2.5px solid var(--line2);border-top-color:var(--acc);animation:spin .8s linear infinite;flex:none}
+.btn .spin{border-color:rgba(255,255,255,.35);border-top-color:#fff}
+.wait{display:flex;gap:10px;align-items:center;justify-content:center;margin:14px 0;color:var(--tx2)}
+#toast{position:fixed;left:50%;top:calc(14px + var(--st));z-index:300;transform:translate(-50%,-180%);max-width:min(92vw,440px);padding:12px 16px;border-radius:14px;background:var(--tx);color:var(--bg);font-weight:600;font-size:14px;box-shadow:var(--shadow);transition:transform .4s var(--spring);pointer-events:none}
 #toast.on{transform:translate(-50%,0)}
-#toast.err{border-color:rgba(251,113,133,.5)}
-#fx{position:fixed;inset:0;pointer-events:none;z-index:150}
+#toast.err{background:var(--bad);color:#fff}
+#fx{position:fixed;inset:0;pointer-events:none;z-index:250}
+.demo{font-size:12px;text-align:center;padding:7px 12px;border-radius:12px;background:rgba(245,183,10,.12);color:var(--warn);margin-top:6px}
+html.lowfx .topbar,html.lowfx .tabbar{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--bg2)}
+html.lowfx .tag,html.lowfx .fav::before,html.lowfx .busyv{backdrop-filter:none;-webkit-backdrop-filter:none}
 </style>
 </head>
 <body>
-<div class="aurora"><i></i><i></i><i></i></div>
-<div id="splash">
-  <div class="orbit"><div class="logo">
-    <svg viewBox="0 0 132 132">
-      <g class="spark" fill="#fff"><circle cx="30" cy="34" r="3"/><circle cx="104" cy="28" r="4"/><circle cx="66" cy="12" r="3"/><path d="M110 58l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/><path d="M20 58l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></g>
-      <g class="box"><rect x="28" y="64" width="76" height="56" rx="12" fill="#fde68a"/><rect x="28" y="64" width="76" height="56" rx="12" fill="url(#bs)"/><rect x="59" y="64" width="14" height="56" fill="#f472b6"/></g>
-      <g class="lid"><rect x="20" y="50" width="92" height="20" rx="9" fill="#fef3c7"/><rect x="59" y="50" width="14" height="20" fill="#f9a8d4"/>
-        <path d="M66 50c-6-14-26-20-28-8-2 9 16 9 28 8zM66 50c6-14 26-20 28-8 2 9-16 9-28 8z" fill="#ec4899"/></g>
-      <defs><linearGradient id="bs" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#b45309" stop-opacity=".25"/></linearGradient></defs>
-    </svg>
-  </div></div>
-  <div class="brand">IJARAGA<small>USER · NFT</small></div>
-  <div class="bar"><i></i></div>
-</div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="gi" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c5cff"/><stop offset="1" stop-color="#ff4fd8"/></linearGradient>
+  <linearGradient id="sg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd54a"/><stop offset="1" stop-color="#f59e0b"/></linearGradient>
+  <symbol id="i-star" viewBox="0 0 24 24"><path fill="url(#sg)" d="M12 2.5l2.9 6 6.6.8-4.9 4.6 1.3 6.5L12 17.2l-5.9 3.2 1.3-6.5L2.5 9.3l6.6-.8z"/></symbol>
+  <symbol id="i-gift" viewBox="0 0 24 24"><rect x="3.5" y="8" width="17" height="4" rx="1"/><path d="M5 12v8h14v-8M12 8v12M12 8c-2-4-6-4-6-1.5S10 8 12 8zm0 0c2-4 6-4 6-1.5S14 8 12 8z"/></symbol>
+  <symbol id="i-at" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M16 12v1.5a2.5 2.5 0 005 0V12a9 9 0 10-3.5 7.1"/></symbol>
+  <symbol id="i-hash" viewBox="0 0 24 24"><path d="M9 4L7 20M17 4l-2 16M4 9h16M3 15h16"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2"/></symbol>
+  <symbol id="i-store" viewBox="0 0 24 24"><path d="M3.5 9.5L5 4.5h14l1.5 5M3.5 9.5v10h17v-10M3.5 9.5c0 1.5 1.3 2.5 2.8 2.5s2.9-1 2.9-2.5c0 1.5 1.3 2.5 2.8 2.5s2.8-1 2.8-2.5c0 1.5 1.4 2.5 2.9 2.5s2.8-1 2.8-2.5"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0112 7.3a4.3 4.3 0 017.5 2.5C19.5 15.4 12 20 12 20z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M7 4h10v5a5 5 0 01-10 0zM7 6H4v2a3 3 0 003 3M17 6h3v2a3 3 0 01-3 3M12 14v4M8 20h8"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20c1-4 4-6 7.5-6s6.5 2 7.5 6"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></symbol>
+  <symbol id="i-sort" viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M10 17h4"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 13v6h14v-6"/></symbol>
+  <symbol id="i-tg" viewBox="0 0 24 24"><path d="M21 4L3 11l6 2 2 6 3-4 5 4z"/><path d="M9 13l8-6"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9z"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M11 18h2"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></symbol>
+</defs></svg>
+
+<div id="splash"><div class="sp">
+  <div class="mark"><svg viewBox="0 0 56 56" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><g class="lid"><rect x="9" y="17" width="38" height="9" rx="3"/><path d="M28 17c-3-7-11-8-11-3s8 3 11 3zm0 0c3-7 11-8 11-3s-8 3-11 3z"/></g><path d="M12 26v18h32V26M28 17v27"/></svg></div>
+  <div class="wm">IJARAGA<span>USER · NFT</span></div>
+  <div class="ld"><i></i><i></i><i></i></div>
+</div></div>
 <canvas id="fx"></canvas>
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 
-<div class="wrap">
-  <header class="top">
-    <div class="me" onclick="go('profile')"><div class="ring"><div class="ava" id="ava"></div></div><div style="min-width:0"><small id="greet">Salom 👋</small><b id="uname">…</b></div></div>
-    <div class="bal glass"><svg class="star" viewBox="0 0 24 24"><defs><linearGradient id="sg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fde68a"/><stop offset="1" stop-color="#f59e0b"/></linearGradient></defs><path fill="url(#sg)" d="M12 2.5l2.9 6 6.6.8-4.9 4.6 1.3 6.5L12 17.2l-5.9 3.2 1.3-6.5L2.5 9.3l6.6-.8z"/></svg><span id="balance">0</span><button class="plus" onclick="openTopup()" aria-label="To'ldirish"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
-  </header>
-  <div id="demoBar" class="demo hidden">Demo rejim — Telegram ulanmagan, pul va giftlar soxta</div>
-  <main id="view"></main>
-</div>
-
-<nav class="dock">
-  <div class="bar2"><span class="blob" id="blob"></span>
-    <button class="tab on" data-tab="market" onclick="go('market')"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M3.5 9.5L5 4.5h14l1.5 5M3.5 9.5v10h17v-10M3.5 9.5c0 1.5 1.3 2.5 2.8 2.5s2.9-1 2.9-2.5c0 1.5 1.3 2.5 2.8 2.5s2.8-1 2.8-2.5c0 1.5 1.4 2.5 2.9 2.5s2.8-1 2.8-2.5"/></svg>Bozor</button>
-    <button class="tab" data-tab="rentals" onclick="go('rentals')"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>Ijaralar</button>
-    <button class="tab" data-tab="top" onclick="go('top')"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M7 4h10v5a5 5 0 01-10 0zM7 6H4v2a3 3 0 003 3M17 6h3v2a3 3 0 01-3 3M12 14v4M8 20h8"/></svg>Top</button>
-    <button class="tab" data-tab="profile" onclick="go('profile')"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20c1-4 4-6 7.5-6s6.5 2 7.5 6"/></svg>Profil</button>
+<div class="shell">
+  <aside class="side">
+    <a class="logo" href="#/"><i><svg class="ic"><use href="#i-gift"/></svg></i><div>Ijaraga<small>USER · NFT</small></div></a>
+    <nav id="sideNav"></nav>
+    <div class="sb" id="sideBottom"></div>
+  </aside>
+  <div class="main">
+    <header class="topbar" id="topbar">
+      <a class="logo" href="#/"><i><svg class="ic"><use href="#i-gift"/></svg></i><div>Ijaraga<small>USER · NFT</small></div></a>
+      <label class="tsearch"><svg class="ic"><use href="#i-search"/></svg><input id="tq" type="search" autocomplete="off" enterkeyhint="search" aria-label="Qidiruv"></label>
+      <div class="sp1"></div>
+      <div class="tr" id="topRight"></div>
+    </header>
+    <div class="wrap"><div id="demoBar" class="demo hidden"></div><main id="view"></main></div>
   </div>
-  <button class="fab" onclick="go('seller')" aria-label="E'lonlarim"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
-</nav>
+</div>
+<nav class="tabbar" id="tabbar"></nav>
 
-<div class="dim" id="dim" onclick="closeSheet()"></div>
-<div class="sheet" id="sheet"><div class="grab" id="grab"></div><div id="sheetBody"></div></div>
+<div class="dim" id="dim"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="grab"></div><button class="x" onclick="closeSheet()" aria-label="Yopish"><svg class="ic"><use href="#i-x"/></svg></button><div id="sheetBody"></div></div>
 
 <script>
 'use strict';
-const TG = window.Telegram && Telegram.WebApp;
-const $ = s => document.querySelector(s);
-const $$ = s => [...document.querySelectorAll(s)];
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const haptic = t => { try { TG.HapticFeedback.impactOccurred(t || 'light'); } catch {} };
-const S = { cfg: {}, me: null, kind: '', q: '', sort: '', collection: '', backdrop: '', list: false, tab: 'market', items: [], timers: [], kinds: {} };
-const KIND = { gift: 'NFT Gift', username: 'Username', number: 'Raqam', other: 'Boshqa' };
-const STATUS = { delivering: 'Topshirilmoqda', awaiting_owner: 'Egasi kutilmoqda', active: 'Faol', returning: 'Qaytarilmoqda', overdue: 'Kechikmoqda', returned: 'Yakunlandi', cancelled: 'Bekor qilindi', lost: 'Qaytarilmadi' };
-const STAR = '<svg class="star" viewBox="0 0 24 24"><path fill="url(#sg)" d="M12 2.5l2.9 6 6.6.8-4.9 4.6 1.3 6.5L12 17.2l-5.9 3.2 1.3-6.5L2.5 9.3l6.6-.8z"/></svg>';
-const ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
-const I = {
-  all: '<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2"/></svg>',
-  gift: '<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linejoin="round"><rect x="3.5" y="8" width="17" height="4" rx="1"/><path d="M5 12v8h14v-8M12 8v12M12 8c-2-4-6-4-6-1.5S10 8 12 8zm0 0c2-4 6-4 6-1.5S14 8 12 8z"/></svg>',
-  username: '<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M16 12v1.5a2.5 2.5 0 005 0V12a9 9 0 10-3.5 7.1"/></svg>',
-  number: '<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><path d="M9 4L7 20M17 4l-2 16M4 9h16M3 15h16"/></svg>',
-  other: '<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/></svg>',
-};
+/* ================= i18n ================= */
+const L = {
+uz:{market:'Bozor',fav:'Saralangan',rentals:'Ijaralar',top:'Top',profile:'Profil',seller:'E\'lonlarim',admin:'Admin',
+ search:'Gift, @username, model…',all:'Hammasi',gift:'NFT Gift',username:'Username',number:'Raqam',other:'Boshqa',
+ heroKick:'Avtomatik ijara',heroH:'Telegram NFT gift va usernamelarni <em>ijaraga oling</em>',heroP:'Kerakli muddatga oling — vaqt tugasa avtomatik qaytadi. O\'zingiznikini ijaraga bering va Stars ishlang.',
+ browse:'Bozorni ko\'rish',login:'Telegram orqali kirish',items:'e\'lon',deals:'ijara',owners:'egalar',
+ h1t:'Tanlang',h1d:'Gift yoki username, kerakli kun',h2t:'To\'lang',h2d:'Telegram Stars ⭐ bilan, bir bosishda',h3t:'Foydalaning',h3d:'Muddat tugasa o\'zi qaytadi',
+ perDay:'/kun',busy:'Band',isNew:'Yangi',auto:'Auto',nothing:'Hech narsa topilmadi',count:'ta',sort:'Saralash',
+ sortNew:'Yangilari',sortCheap:'Arzonroq',sortExp:'Qimmatroq',sortPop:'Mashhur',collection:'Kolleksiya',backdrop:'Fon',clear:'Tozalash',
+ model:'Model',symbol:'Belgi',price:'Kunlik narx',deposit:'Garov',depositBack:'Garov · qaytariladi',delivery:'Topshirish',autoD:'Avtomatik',manualD:'Egasi orqali',fee:'Telegram o\'tkazish haqi',rentCount:'Ijaralar soni',
+ day:'kun',total:'Jami',rent:'Ijaraga olish',share:'Ulashish',copied:'Havola nusxalandi',yourItem:'Bu sizning e\'loningiz',busyUntil:'Hozir ijarada',
+ needConn:'Gift avtomatik kelishi va qaytishi uchun botni Telegram Business hisobingizga ulang.',how:'Qanday?',
+ manualNote:'Username egasi tomonidan Fragment orqali hisobingizga biriktiriladi. NFT egasida qoladi. 24 soatda berilmasa pul to\'liq qaytadi.',
+ done:'Tayyor! Hisobingizga o\'tkazildi',waitOwner:'To\'landi — egasi topshirishini kuting',
+ renting:'Olganlarim',lending:'Berganlarim',extend:'Uzaytirish',delivered:'Topshirdim',returned:'Qaytib oldim',demoEnd:'Demo: tugatish',
+ noRent:'Hali hech narsa ijaraga olmagansiz',noLend:'Hali hech narsa ijaraga bermagansiz',toMarket:'Bozorga o\'tish',addListing:'E\'lon qo\'shish',
+ popular:'Mashhur',renters:'Ijarachilar',emptyTop:'Reyting hali bo\'sh — birinchi bo\'ling!',
+ balance:'Balans',topup:'To\'ldirish',withdraw:'Yechish',income:'Daromad',myRentals:'Ijaralarim',myListings:'E\'lonlarim',
+ business:'Telegram Business',connected:'Ulangan',notConnected:'Ulanmagan',noRights:'Ruxsat yetmaydi',viewG:'Giftlarni ko\'rish',transferG:'Giftlarni o\'tkazish',transferS:'Yulduzlarni o\'tkazish',
+ howConnect:'Botni qanday ulash?',theme:'Mavzu',dark:'Qorong\'i',light:'Yorug\'',lang:'Til',logout:'Chiqish',history:'Tarix',emptyHist:'Tarix bo\'sh',
+ loginT:'Kirish',loginP:'Saytga Telegram hisobingiz orqali kirasiz. Parol kerak emas.',loginS1:'Tugmani bosing — Telegram\'da bot ochiladi',loginS2:'Botda «Start» ni bosing',loginS3:'Shu sahifaga qayting — o\'zi kiradi',
+ waiting:'Tasdiq kutilmoqda…',orSend:'Havola ochilmasa, botga shu xabarni yuboring:',demoLogin:'Demo sifatida kirish',loggedIn:'Xush kelibsiz!',
+ loginNeed:'Davom etish uchun kiring',topupP:'Telegram Stars orqali — darhol va avtomatik.',orAmount:'Yoki o\'z miqdoringiz',pay:'To\'lash',
+ wdP:'So\'rov administratorga yuboriladi.',amount:'Miqdor',where:'Qayerga (karta, @username…)',send:'Yuborish',sent:'So\'rov yuborildi',
+ syncG:'Giftlarni yuklash',addU:'Username qo\'shish',sellNote:'Giftlar Business hisobingizdan avtomatik olinadi. Narx qo\'ying va faollashtiring — qolganini bot qiladi.',
+ earn14:'So\'nggi 14 kun daromadi',activeNow:'Hozir ijarada',noListings:'E\'lonlar yo\'q. Giftlaringizni yuklang yoki username qo\'shing.',
+ draft:'Qoralama',active:'Faol',rented:'Ijarada',hidden:'Yashirin',lost:'Yo\'qolgan',newListing:'Yangi e\'lon',kind:'Turi',name:'Nomi',desc:'Tavsif',minD:'Min kun',maxD:'Max kun',
+ activate:'Faollashtirish',save:'Saqlash',hide:'Yashirish',saved:'Saqlandi',favEmpty:'Saralanganlar bo\'sh. Yoqqan e\'lonlarni ♥ bilan belgilang.',
+ faq:'Savol-javob',q1:'Gift qanday qaytadi?',a1:'Ijara tugashi bilan bot giftni sizning Business hisobingizdan egasiga o\'zi qaytaradi. Shuning uchun bot ulangan bo\'lishi kerak.',
+ q2:'Garov nima uchun?',a2:'Garov ijara tugab, gift qaytgach to\'liq qaytariladi. Qaytmasa — egasiga kompensatsiya bo\'ladi.',
+ q3:'Telegram ochilmasa-chi?',a3:'Sayt brauzerda to\'liq ishlaydi. Kirish uchun botga faqat bitta xabar kerak.',
+ install:'Ilova sifatida o\'rnatish',installP:'Brauzer menyusidan «Bosh ekranga qo\'shish» ni tanlang — ilova kabi ochiladi.',demoBar:'Demo rejim — pul va giftlar soxta'},
+ru:{market:'Маркет',fav:'Избранное',rentals:'Аренды',top:'Топ',profile:'Профиль',seller:'Мои лоты',admin:'Админ',
+ search:'Подарок, @username, модель…',all:'Все',gift:'NFT подарки',username:'Юзернеймы',number:'Номера',other:'Другое',
+ heroKick:'Автоматическая аренда',heroH:'Арендуйте NFT-подарки и юзернеймы <em>Telegram</em>',heroP:'Берите на нужный срок — по окончании всё вернётся автоматически. Сдавайте свои и зарабатывайте Stars.',
+ browse:'Смотреть маркет',login:'Войти через Telegram',items:'лотов',deals:'аренд',owners:'владельцев',
+ h1t:'Выберите',h1d:'Подарок или юзернейм, нужный срок',h2t:'Оплатите',h2d:'Telegram Stars ⭐ в одно касание',h3t:'Пользуйтесь',h3d:'По окончании вернётся сам',
+ perDay:'/день',busy:'Занят',isNew:'Новое',auto:'Авто',nothing:'Ничего не найдено',count:'шт.',sort:'Сортировка',
+ sortNew:'Новые',sortCheap:'Дешевле',sortExp:'Дороже',sortPop:'Популярные',collection:'Коллекция',backdrop:'Фон',clear:'Сбросить',
+ model:'Модель',symbol:'Узор',price:'Цена в день',deposit:'Залог',depositBack:'Залог · возвращается',delivery:'Передача',autoD:'Автоматически',manualD:'Через владельца',fee:'Комиссия Telegram за передачу',rentCount:'Аренд',
+ day:'дн.',total:'Итого',rent:'Арендовать',share:'Поделиться',copied:'Ссылка скопирована',yourItem:'Это ваш лот',busyUntil:'Сейчас в аренде',
+ needConn:'Чтобы подарок пришёл и вернулся автоматически, подключите бота к Telegram Business.',how:'Как?',
+ manualNote:'Владелец привяжет юзернейм к вашему аккаунту через Fragment. NFT остаётся у владельца. Не передан за 24 часа — деньги вернутся.',
+ done:'Готово! Передано на ваш аккаунт',waitOwner:'Оплачено — ждите передачи от владельца',
+ renting:'Я арендую',lending:'Я сдаю',extend:'Продлить',delivered:'Передал',returned:'Забрал обратно',demoEnd:'Демо: завершить',
+ noRent:'Вы ещё ничего не арендовали',noLend:'Вы ещё ничего не сдавали',toMarket:'В маркет',addListing:'Добавить лот',
+ popular:'Популярные',renters:'Арендаторы',emptyTop:'Рейтинг пока пуст — будьте первым!',
+ balance:'Баланс',topup:'Пополнить',withdraw:'Вывести',income:'Доход',myRentals:'Мои аренды',myListings:'Мои лоты',
+ business:'Telegram Business',connected:'Подключён',notConnected:'Не подключён',noRights:'Мало прав',viewG:'Просмотр подарков',transferG:'Передача подарков',transferS:'Перевод звёзд',
+ howConnect:'Как подключить бота?',theme:'Тема',dark:'Тёмная',light:'Светлая',lang:'Язык',logout:'Выйти',history:'История',emptyHist:'История пуста',
+ loginT:'Вход',loginP:'Вход через ваш аккаунт Telegram. Пароль не нужен.',loginS1:'Нажмите кнопку — откроется бот в Telegram',loginS2:'Нажмите «Start» в боте',loginS3:'Вернитесь сюда — вход произойдёт сам',
+ waiting:'Ждём подтверждения…',orSend:'Если ссылка не открылась, отправьте боту:',demoLogin:'Войти как демо',loggedIn:'Добро пожаловать!',
+ loginNeed:'Войдите, чтобы продолжить',topupP:'Через Telegram Stars — мгновенно и автоматически.',orAmount:'Или своя сумма',pay:'Оплатить',
+ wdP:'Заявка уйдёт администратору.',amount:'Сумма',where:'Куда (карта, @username…)',send:'Отправить',sent:'Заявка отправлена',
+ syncG:'Загрузить подарки',addU:'Добавить юзернейм',sellNote:'Подарки берутся из вашего Business-аккаунта. Укажите цену и включите — остальное сделает бот.',
+ earn14:'Доход за 14 дней',activeNow:'Сейчас в аренде',noListings:'Лотов нет. Загрузите подарки или добавьте юзернейм.',
+ draft:'Черновик',active:'Активен',rented:'В аренде',hidden:'Скрыт',lost:'Утерян',newListing:'Новый лот',kind:'Тип',name:'Название',desc:'Описание',minD:'Мин. дней',maxD:'Макс. дней',
+ activate:'Включить',save:'Сохранить',hide:'Скрыть',saved:'Сохранено',favEmpty:'Избранное пусто. Отмечайте понравившееся ♥.',
+ faq:'Вопросы',q1:'Как возвращается подарок?',a1:'По окончании аренды бот сам вернёт подарок владельцу из вашего Business-аккаунта. Поэтому бот должен быть подключён.',
+ q2:'Зачем залог?',a2:'Залог возвращается полностью после возврата подарка. Если не вернётся — уйдёт владельцу как компенсация.',
+ q3:'А если Telegram не открывается?',a3:'Сайт полностью работает в браузере. Для входа нужно лишь одно сообщение боту.',
+ install:'Установить как приложение',installP:'В меню браузера выберите «На экран Домой» — откроется как приложение.',demoBar:'Демо-режим — деньги и подарки ненастоящие'}};
+let lang = localStorage.getItem('lang') || ((navigator.language || '').startsWith('ru') ? 'ru' : 'uz');
+const t = k => (L[lang] && L[lang][k]) || L.uz[k] || k;
 
-if (TG) { TG.ready(); TG.expand(); try { TG.setHeaderColor('#05050a'); TG.setBackgroundColor('#05050a'); TG.disableVerticalSwipes && TG.disableVerticalSwipes(); } catch {} }
-const hour = new Date().getHours();
-$('#greet').textContent = hour < 5 ? 'Xayrli tun 🌙' : hour < 12 ? 'Xayrli tong ☀️' : hour < 18 ? 'Xayrli kun 👋' : 'Xayrli kech ✨';
+/* ================= state & helpers ================= */
+const W = window.Telegram && Telegram.WebApp;
+const TG = () => (W && W.initData ? W : null);
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const S = { cfg: {}, me: null, kind: '', q: '', sort: '', collection: '', backdrop: '', items: [], kinds: {}, favs: new Set(), timers: [], tok: localStorage.getItem('tok') || '' };
+const ic = n => `<svg class="ic"><use href="#i-${n}"/></svg>`;
+const STAR = '<svg class="star"><use href="#i-star"/></svg>';
+const haptic = k => { try { TG().HapticFeedback.impactOccurred(k || 'light'); } catch {} };
+const img = l => `/img?id=${l.id}`;
+const hex = n => '#' + ((Number(n) >>> 0) & 0xffffff).toString(16).padStart(6, '0');
+const reduced = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
+const fmtDate = ms => new Date(ms).toLocaleString(lang === 'ru' ? 'ru-RU' : 'uz-UZ', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+function fmtLeft(ms) {
+  if (ms <= 0) return '00:00';
+  const d = Math.floor(ms / 864e5), h = Math.floor(ms % 864e5 / 36e5), m = Math.floor(ms % 36e5 / 6e4), s = Math.floor(ms % 6e4 / 1e3);
+  return d ? `${d}${lang === 'ru' ? 'д' : 'k'} ${h}${lang === 'ru' ? 'ч' : 's'}` : [h, m, s].map(x => String(x).padStart(2, '0')).join(':');
+}
+const STATUS = { uz: { delivering: 'Topshirilmoqda', awaiting_owner: 'Egasi kutilmoqda', active: 'Faol', returning: 'Qaytarilmoqda', overdue: 'Kechikmoqda', returned: 'Yakunlandi', cancelled: 'Bekor qilindi', lost: 'Qaytarilmadi' },
+  ru: { delivering: 'Передаётся', awaiting_owner: 'Ждём владельца', active: 'Активна', returning: 'Возвращается', overdue: 'Просрочена', returned: 'Завершена', cancelled: 'Отменена', lost: 'Не возвращён' } };
+const st = k => (STATUS[lang] || STATUS.uz)[k] || k;
 
-function demoUser() { let id = localStorage.getItem('demoUser'); if (!id) { id = '777'; localStorage.setItem('demoUser', id); } return id; }
 async function api(path, body) {
   const h = { 'content-type': 'application/json' };
-  if (TG && TG.initData) h['x-init-data'] = TG.initData;
-  else if (S.cfg.demo) { h['x-demo-user'] = demoUser(); h['x-demo-name'] = encodeURIComponent('Mehmon'); }
-  const r = await fetch(path, body === undefined ? { headers: h } : { method: 'POST', headers: h, body: JSON.stringify(body) });
-  const j = await r.json().catch(() => ({ error: 'Tarmoq xatosi' }));
-  if (!r.ok) throw new Error(j.error || 'Xato');
+  if (TG()) h['x-init-data'] = TG().initData;
+  else if (S.tok) h.authorization = 'Bearer ' + S.tok;
+  let r;
+  try { r = await fetch(path, body === undefined ? { headers: h } : { method: 'POST', headers: h, body: JSON.stringify(body) }); }
+  catch { throw new Error(lang === 'ru' ? 'Нет сети' : 'Internet yo\'q'); }
+  const j = await r.json().catch(() => ({ error: 'Server xatosi' }));
+  if (r.status === 401 && S.tok && !TG()) { S.tok = ''; localStorage.removeItem('tok'); S.me = null; paintChrome(); }
+  if (!r.ok) { const e = new Error(j.error || 'Xato'); e.status = r.status; throw e; }
   return j;
 }
 let toastT;
 function toast(msg, err) {
-  const t = $('#toast'); t.textContent = msg; t.className = 'on' + (err ? ' err' : '');
-  clearTimeout(toastT); toastT = setTimeout(() => t.className = err ? 'err' : '', 3200);
-  try { TG.HapticFeedback.notificationOccurred(err ? 'error' : 'success'); } catch {}
+  const el = $('#toast'); el.textContent = msg; el.className = 'on' + (err ? ' err' : '');
+  clearTimeout(toastT); toastT = setTimeout(() => el.className = err ? 'err' : '', 3200);
+  try { TG().HapticFeedback.notificationOccurred(err ? 'error' : 'success'); } catch {}
 }
-const fail = e => toast(e.message, true);
+const fail = e => { if (e.status === 401) return openLogin(); toast(e.message, true); };
+const need = () => { if (S.me) return true; openLogin(); return false; };
+const loginBox = (emoji) => `<div class="empty"><div class="e">${emoji}</div>${t('loginNeed')}<br><button class="btn" style="margin-top:14px" onclick="openLogin()">${ic('tg')}${t('login')}</button></div>`;
 
-// ---------- sheet with swipe-down to close
-function openSheet(html) {
-  $('#sheetBody').innerHTML = html; $('#sheet').scrollTop = 0; $('#sheet').style.transform = '';
-  $('#dim').classList.add('on'); $('#sheet').classList.add('on');
-  if (TG) { TG.BackButton.show(); TG.BackButton.onClick(closeSheet); }
+/* ================= theme / env ================= */
+function applyTheme() {
+  const pref = localStorage.getItem('theme');
+  const sys = TG() ? TG().colorScheme : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+  const th = pref || sys || 'dark';
+  document.documentElement.dataset.theme = th;
+  const c = th === 'light' ? '#f6f6fb' : '#0a0a0f';
+  document.querySelector('meta[name=theme-color]').content = c;
+  try { TG().setHeaderColor(c); TG().setBackgroundColor(c); if (TG().setBottomBarColor) TG().setBottomBarColor(c); } catch {}
 }
-function closeSheet() {
-  $('#dim').classList.remove('on'); $('#sheet').classList.remove('on'); $('#sheet').style.transform = '';
-  if (TG) { TG.BackButton.offClick(closeSheet); TG.BackButton.hide(); }
+if (/Android/i.test(navigator.userAgent) && (navigator.hardwareConcurrency || 8) <= 6) document.documentElement.classList.add('lowfx');
+addEventListener('scroll', () => $('#topbar').classList.toggle('sc', scrollY > 4), { passive: true });
+
+/* ================= sheet ================= */
+let sheetOpen = false;
+function openSheet(html, wide) {
+  $('#sheetBody').innerHTML = html; const sh = $('#sheet'); sh.scrollTop = 0; sh.style.transform = '';
+  sh.classList.toggle('wide', !!wide);
+  $('#dim').classList.add('on'); sh.classList.add('on'); document.documentElement.classList.add('lock');
+  if (!sheetOpen) { sheetOpen = true; if (TG()) TG().BackButton.show(); else history.pushState({ sheet: 1 }, ''); }
 }
-(() => {
+function closeSheet(fromPop) {
+  if (!sheetOpen) return; sheetOpen = false;
+  $('#dim').classList.remove('on'); const sh = $('#sheet'); sh.classList.remove('on'); sh.style.transform = ''; document.documentElement.classList.remove('lock');
+  clearInterval(S.poll);
+  if (TG()) { if (!routeName()) TG().BackButton.hide(); } else if (!fromPop && history.state && history.state.sheet) history.back();
+}
+$('#dim').onclick = () => closeSheet();
+addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+(() => { // swipe down to close on phones
   const sh = $('#sheet'); let y0 = null, dy = 0;
-  sh.addEventListener('touchstart', e => { if (sh.scrollTop <= 0) { y0 = e.touches[0].clientY; dy = 0; sh.style.transition = 'none'; } }, { passive: true });
-  sh.addEventListener('touchmove', e => { if (y0 === null) return; dy = Math.max(0, e.touches[0].clientY - y0); if (dy > 0) sh.style.transform = `translateY(${dy}px)`; }, { passive: true });
-  sh.addEventListener('touchend', () => { if (y0 === null) return; sh.style.transition = ''; y0 = null; if (dy > 110) closeSheet(); else sh.style.transform = ''; });
+  sh.addEventListener('touchstart', e => { if (innerWidth < 900 && sh.scrollTop <= 0 && !e.target.closest('input,textarea,.chips')) { y0 = e.touches[0].clientY; dy = 0; } }, { passive: true });
+  sh.addEventListener('touchmove', e => { if (y0 === null) return; dy = e.touches[0].clientY - y0; if (dy > 0) { sh.style.transition = 'none'; sh.style.transform = `translateY(${dy}px)`; } }, { passive: true });
+  sh.addEventListener('touchend', () => { if (y0 === null) return; y0 = null; sh.style.transition = ''; if (dy > 110) closeSheet(); else sh.style.transform = ''; });
 })();
 
-// ---------- effects
+/* ================= effects ================= */
 function countTo(el, to) {
-  const from = Number(el.dataset.v || 0); el.dataset.v = to;
-  if (from === to) { el.textContent = to; return; }
-  const t0 = performance.now(), d = 700;
-  const step = t => { const k = Math.min(1, (t - t0) / d), e = 1 - Math.pow(1 - k, 3); el.textContent = Math.round(from + (to - from) * e); if (k < 1) requestAnimationFrame(step); };
+  if (!el) return; const from = Number(el.dataset.v || 0); el.dataset.v = to;
+  if (from === to || reduced()) { el.textContent = to; return; }
+  const t0 = performance.now();
+  const step = n => { const k = Math.min(1, (n - t0) / 650); el.textContent = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); };
   requestAnimationFrame(step);
 }
 function confetti() {
-  const c = $('#fx'), x = c.getContext('2d'); c.width = innerWidth * devicePixelRatio; c.height = innerHeight * devicePixelRatio; x.scale(devicePixelRatio, devicePixelRatio);
-  const cols = ['#a855f7', '#22d3ee', '#ec4899', '#fbbf24', '#34d399', '#fff'];
-  const P = Array.from({ length: 140 }, () => ({ x: innerWidth / 2, y: innerHeight * .45, vx: (Math.random() - .5) * 14, vy: -Math.random() * 15 - 4, r: Math.random() * 6 + 3, c: cols[Math.random() * cols.length | 0], a: Math.random() * 6, s: Math.random() > .5 }));
+  if (reduced()) return;
+  const c = $('#fx'), x = c.getContext('2d'), dpr = Math.min(2, devicePixelRatio || 1);
+  c.width = innerWidth * dpr; c.height = innerHeight * dpr; x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const col = ['#7c5cff', '#ff4fd8', '#c6f432', '#ffd54a', '#7cf2ff'];
+  const P = Array.from({ length: 110 }, () => ({ x: innerWidth / 2, y: innerHeight * .42, vx: (Math.random() - .5) * 13, vy: -Math.random() * 14 - 4, r: Math.random() * 6 + 3, c: col[Math.random() * 5 | 0], a: Math.random() * 6 }));
   let f = 0; (function loop() {
     x.clearRect(0, 0, innerWidth, innerHeight);
-    for (const p of P) { p.vy += .38; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.a += .2; x.save(); x.translate(p.x, p.y); x.rotate(p.a); x.globalAlpha = Math.max(0, 1 - f / 120); x.fillStyle = p.c; p.s ? x.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2) : (x.beginPath(), x.arc(0, 0, p.r / 2.5, 0, 7), x.fill()); x.restore(); }
-    if (++f < 130) requestAnimationFrame(loop); else x.clearRect(0, 0, innerWidth, innerHeight);
+    for (const p of P) { p.vy += .36; p.x += p.vx; p.y += p.vy; p.a += .2; x.save(); x.translate(p.x, p.y); x.rotate(p.a); x.globalAlpha = Math.max(0, 1 - f / 110); x.fillStyle = p.c; x.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2); x.restore(); }
+    if (++f < 120) requestAnimationFrame(loop); else x.clearRect(0, 0, innerWidth, innerHeight);
   })();
 }
-function tilt(el) {
-  if (!matchMedia('(hover:hover)').matches) return;
-  el.addEventListener('pointermove', e => { const r = el.getBoundingClientRect(), px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height; el.style.transform = `rotateY(${(px - .5) * 10}deg) rotateX(${(.5 - py) * 10}deg)`; el.style.setProperty('--mx', px * 100 + '%'); el.style.setProperty('--my', py * 100 + '%'); });
-  el.addEventListener('pointerleave', () => el.style.transform = '');
-}
 
-const img = l => `/img?id=${l.id}`;
-const hex = n => '#' + ((Number(n) >>> 0) & 0xffffff).toString(16).padStart(6, '0');
-function fmtLeft(ms) {
-  if (ms <= 0) return '00:00';
-  const d = Math.floor(ms / 86400e3), h = Math.floor(ms % 86400e3 / 3600e3), m = Math.floor(ms % 3600e3 / 60e3), s = Math.floor(ms % 60e3 / 1e3);
-  return d ? `${d}k ${h}s` : [h, m, s].map(x => String(x).padStart(2, '0')).join(':');
-}
-const fmtDate = ms => new Date(ms).toLocaleString('uz-UZ', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
-
-// ---------- navigation
-function moveBlob(tab) {
-  const b = $(`.tab[data-tab="${tab}"]`), blob = $('#blob');
-  if (!b) { blob.style.opacity = 0; return; }
-  blob.style.opacity = 1; blob.style.transform = `translateX(${b.offsetLeft - 6}px)`;
-}
-function go(tab) {
-  haptic(); S.tab = tab; closeSheet();
-  $$('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === tab)); moveBlob(tab);
-  S.timers.forEach(clearInterval); S.timers = [];
-  window.scrollTo({ top: 0 });
-  ({ market: viewMarket, rentals: viewRentals, top: viewTop, profile: viewProfile, seller: viewSeller, admin: viewAdmin })[tab]();
-}
-
-// ---------- market
-const SLIDES = [
-  { k: 'gift', bg: 'linear-gradient(135deg,#4c1d95,#7c3aed 50%,#c026d3)', kick: 'Avtomatik', h: 'NFT Giftlar', p: 'Ijaraga oling — vaqt tugasa o\'zi qaytadi',
-    art: '<svg class="art" viewBox="0 0 150 150"><rect x="30" y="66" width="90" height="64" rx="14" fill="#fde68a"/><rect x="68" y="66" width="14" height="64" fill="#f472b6"/><rect x="22" y="50" width="106" height="22" rx="10" fill="#fef3c7"/><rect x="68" y="50" width="14" height="22" fill="#f9a8d4"/><path d="M75 50c-6-16-30-22-32-9-2 10 18 10 32 9zM75 50c6-16 30-22 32-9 2 10-18 10-32 9z" fill="#ec4899"/><circle cx="126" cy="30" r="4" fill="#fff"/><circle cx="22" cy="34" r="3" fill="#fff" opacity=".7"/></svg>' },
-  { k: 'username', bg: 'linear-gradient(135deg,#1e1b4b,#4338ca 50%,#7c3aed)', kick: 'Noyob', h: 'Username', p: 'Qisqa va chiroyli nomni hoziroq oling',
-    art: '<svg class="art" viewBox="0 0 150 150"><defs><linearGradient id="u1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ddd6fe"/><stop offset="1" stop-color="#6d28d9"/></linearGradient></defs><rect x="24" y="24" width="102" height="102" rx="32" fill="url(#u1)" transform="rotate(-8 75 75)"/><text x="75" y="101" font-size="74" font-weight="900" text-anchor="middle" fill="#fff" font-family="Arial">@</text><ellipse cx="75" cy="80" rx="70" ry="20" fill="none" stroke="#ddd6fe" stroke-width="2.5" opacity=".55"/></svg>' },
-  { k: 'number', bg: 'linear-gradient(135deg,#082f49,#0369a1 50%,#0891b2)', kick: 'Anonim', h: '+888 raqamlar', p: 'SIM-kartasiz Telegram raqami',
-    art: '<svg class="art" viewBox="0 0 150 150"><defs><linearGradient id="u2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a5f3fc"/><stop offset="1" stop-color="#0369a1"/></linearGradient></defs><rect x="24" y="26" width="102" height="102" rx="30" fill="url(#u2)" transform="rotate(6 75 75)"/><path d="M55 52c4-4 9-3 11 2l4 9c1 3 0 6-2 8l-4 3c3 7 9 13 16 16l3-4c2-2 5-3 8-2l9 4c5 2 6 7 2 11l-4 4c-6 6-20 2-34-12S49 58 55 52z" fill="#fff"/></svg>' },
-  { k: 'seller', bg: 'linear-gradient(135deg,#431407,#c2410c 50%,#f59e0b)', kick: 'Daromad', h: 'Ijaraga bering', p: 'Giftingiz ishlasin — Stars topsin',
-    art: '<svg class="art" viewBox="0 0 150 150"><path d="M75 16l17 35 38 4-29 26 9 38-35-20-35 20 9-38-29-26 38-4z" fill="#fde68a" stroke="#fff" stroke-opacity=".4" stroke-width="4"/></svg>' },
-];
-function heroHTML() {
-  const sl = SLIDES.filter(s => s.k === 'seller' || S.kinds[s.k]);
-  return `<section class="hero"><div class="track" id="track">${sl.map(s => `<div class="slide" style="background:${s.bg}" onclick="${s.k === 'seller' ? "go('seller')" : `setKind('${s.k}')`}"><span class="kick">${s.kick}</span><h2>${s.h}</h2><p>${s.p}</p>${s.art}</div>`).join('')}</div>
-    <div class="dots" id="dots">${sl.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div></section>`;
-}
-function startHero() {
-  const t = $('#track'); if (!t) return;
-  const slides = [...t.children], dots = $$('#dots i'); let cur = 0;
-  const fx = () => {
-    const c = t.scrollLeft + t.clientWidth / 2;
-    slides.forEach((s, i) => { const m = s.offsetLeft + s.clientWidth / 2, d = Math.max(-1, Math.min(1, (m - c) / s.clientWidth)); s.style.transform = `rotateY(${-d * 18}deg) scale(${1 - Math.abs(d) * .1})`; s.style.opacity = 1 - Math.abs(d) * .35; });
-    cur = Math.round(slides.reduce((b, s, i) => Math.abs(s.offsetLeft + s.clientWidth / 2 - c) < Math.abs(slides[b].offsetLeft + slides[b].clientWidth / 2 - c) ? i : b, 0));
-    dots.forEach((d, k) => d.classList.toggle('on', k === cur));
-  };
-  t.addEventListener('scroll', () => requestAnimationFrame(fx), { passive: true }); fx();
-  S.timers.push(setInterval(() => { if (document.hidden || !document.contains(t)) return; const n = slides[(cur + 1) % slides.length]; t.scrollTo({ left: n.offsetLeft - (t.clientWidth - n.clientWidth) / 2, behavior: 'smooth' }); }, 4500));
-}
-function viewMarket() {
-  const cats = [['', 'Hammasi', 'all'], ['gift', 'NFT Gift', 'gift'], ['username', 'Username', 'username'], ['number', 'Raqam', 'number'], ['other', 'Boshqa', 'other']]
-    .filter(c => !c[0] || S.kinds[c[0]]);
-  const total = Object.values(S.kinds).reduce((a, b) => a + b, 0);
-  $('#view').innerHTML = `<div class="page">${heroHTML()}
-  <div class="cats">${cats.map(c => `<button class="cat glass ${S.kind === c[0] ? 'on' : ''}" onclick="setKind('${c[0]}')"><span class="ci">${I[c[2]]}</span>${c[1]} <span class="n">${c[0] ? S.kinds[c[0]] : total}</span></button>`).join('')}</div>
-  <div class="tools">
-    <label class="search glass" style="margin:0"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="q" placeholder="Gift, @username, model…" value="${esc(S.q)}" autocomplete="off"></label>
-    <button class="ib glass" onclick="pickSort()" aria-label="Saralash"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M7 12h10M10 17h4"/></svg></button>
-    <button class="ib glass ${S.list ? 'on' : ''}" onclick="S.list=!S.list;this.classList.toggle('on');render()" aria-label="Ko'rinish"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><rect x="4" y="4" width="16" height="7" rx="3"/><rect x="4" y="13" width="16" height="7" rx="3"/></svg></button>
-  </div>
-  ${S.kind === '' || S.kind === 'gift' ? `<div class="chips">
-    <button class="chip glass ${S.collection ? 'on' : ''}" onclick="pickFilter('collection')">${esc(S.collection || 'Kolleksiya')} <svg viewBox="0 0 24 24" fill="none" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></button>
-    <button class="chip glass ${S.backdrop ? 'on' : ''}" onclick="pickFilter('backdrop')">${esc(S.backdrop || 'Fon')} <svg viewBox="0 0 24 24" fill="none" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></button>
-    ${S.collection || S.backdrop ? `<button class="chip glass" onclick="S.collection='';S.backdrop='';viewMarket()">✕ Tozalash</button>` : ''}</div>` : ''}
-  <div class="sec"><h3>${S.kind ? KIND[S.kind] : 'Bozor'}</h3><small id="cnt"></small></div>
-  <div class="grid ${S.list ? 'list' : ''}" id="grid">${'<div class="skel"></div>'.repeat(4)}</div></div>`;
-  let deb; $('#q').oninput = e => { clearTimeout(deb); deb = setTimeout(() => { S.q = e.target.value.trim(); loadItems(); }, 300); };
-  startHero(); loadItems();
-}
-function setKind(k) { haptic(); S.kind = k; if (S.tab !== 'market') go('market'); else viewMarket(); }
-async function loadItems() {
-  const p = new URLSearchParams({ kind: S.kind, q: S.q, sort: S.sort, collection: S.collection, backdrop: S.backdrop });
-  try { S.items = await api('/api/listings?' + p); render(); } catch (e) { fail(e); }
-}
-function cardHTML(l, i) {
-  const busy = l.status === 'rented', fresh = Date.now() - l.created_at < 3 * 86400e3;
-  const sub = l.kind === 'gift' ? [l.model, l.backdrop].filter(Boolean).join(' · ') : KIND[l.kind];
-  return `<div class="card ${busy ? 'busy' : ''}" style="animation-delay:${Math.min(i, 10) * 45}ms" onclick="openItem(${l.id})">
-    <img src="${img(l)}" loading="lazy" alt=""><div class="shade"></div><div class="glare"></div>
-    <div class="tl">${busy ? `<span class="pill">⏳ ${l.busy_until ? fmtDate(l.busy_until) : 'Band'}</span>` : fresh ? '<span class="pill new">Yangi</span>' : '<span></span>'}${l.delivery === 'auto' ? '<span class="pill auto"><span class="dot"></span>Auto</span>' : ''}</div>
-    <div class="bot"><b>${esc(l.title)}</b><small>${esc(sub)}</small>
-      <div class="price"><span>${STAR}${l.price_per_day}<em>/kun</em></span><span class="go">${ARROW}</span></div></div></div>`;
+/* ================= router ================= */
+const ROUTES = { '': viewMarket, fav: viewFav, rentals: viewRentals, top: viewTop, profile: viewProfile, seller: viewSeller, admin: viewAdmin };
+const routeName = () => location.hash.replace(/^#\/?/, '').split('/')[0] || '';
+function go(r) {
+  if (sheetOpen && !TG() && history.state && history.state.sheet) { closeSheet(true); history.replaceState(null, '', '#/' + r); return render(); }
+  closeSheet(true);
+  if (routeName() === r) render(); else location.hash = '#/' + r;
 }
 function render() {
-  const g = $('#grid'); if (!g) return;
-  g.className = 'grid' + (S.list ? ' list' : '');
-  $('#cnt').textContent = S.items.length ? S.items.length + ' ta' : '';
-  g.innerHTML = S.items.length ? S.items.map(cardHTML).join('') : `<div class="empty"><div class="e glass">🔍</div>Hech narsa topilmadi</div>`;
-  $$('.card').forEach(tilt);
+  const r = routeName(); const fn = ROUTES[r] || viewMarket;
+  S.timers.forEach(clearInterval); S.timers = [];
+  paintNav(r); window.scrollTo(0, 0);
+  if (TG()) { r || sheetOpen ? TG().BackButton.show() : TG().BackButton.hide(); }
+  fn();
+}
+addEventListener('hashchange', () => { closeSheet(true); render(); });
+addEventListener('popstate', () => { if (sheetOpen) closeSheet(true); });
+function tgBack() { if (sheetOpen) closeSheet(); else if (routeName()) go(''); }
+
+/* ================= chrome ================= */
+const NAV = [['', 'market', 'store'], ['fav', 'fav', 'heart'], ['rentals', 'rentals', 'clock'], ['top', 'top', 'trophy'], ['profile', 'profile', 'user']];
+function paintNav(r) {
+  $('#tabbar').innerHTML = NAV.map(([k, lbl, i]) => `<a href="#/${k}" class="${r === k ? 'on' : ''}">${ic(i)}${t(lbl)}</a>`).join('');
+  const extra = [['seller', 'seller', 'box'], ...(S.me && S.me.admin ? [['admin', 'admin', 'shield']] : [])];
+  $('#sideNav').innerHTML = [...NAV, ...extra].map(([k, lbl, i]) => `<a href="#/${k}" class="${r === k ? 'on' : ''}">${ic(i)}${t(lbl)}${k === 'fav' && S.favs.size ? `<span class="cnt">${S.favs.size}</span>` : ''}</a>`).join('');
+}
+function avatar(u) { return u.photo_url ? `<img src="${esc(u.photo_url)}" alt="" referrerpolicy="no-referrer">` : esc((u.first_name || '?')[0]); }
+function paintChrome() {
+  const m = S.me;
+  $('#topRight').innerHTML = m
+    ? `<div class="bal">${STAR}<span id="balance" data-v="${m.balance}">${m.balance}</span><button class="add" onclick="openTopup()" aria-label="${t('topup')}">${ic('plus')}</button></div><a class="av" href="#/profile" aria-label="${t('profile')}">${avatar(m)}</a>`
+    : `<button class="btn sm" onclick="openLogin()">${ic('tg')}${t('loginT')}</button>`;
+  $('#sideBottom').innerHTML = m
+    ? `<div class="scard"><small>${t('balance')}</small><b>${STAR}${m.balance}</b><div class="two"><button class="btn sm" onclick="openTopup()">${t('topup')}</button><a class="btn sm sec" href="#/seller">${t('seller')}</a></div></div>`
+    : `<div class="scard"><small>${t('loginP')}</small><button class="btn w sm" style="margin-top:10px" onclick="openLogin()">${ic('tg')}${t('login')}</button></div>`;
+  $('#tq').placeholder = t('search');
+  paintNav(routeName());
+}
+
+/* ================= market ================= */
+function heroHTML() {
+  if (S.me) return '';
+  const s = S.stats || {};
+  return `<section class="hero page">
+    <span class="kick"><i></i>${t('heroKick')}</span>
+    <h1>${t('heroH')}</h1><p>${t('heroP')}</p>
+    <div class="cta">${TG() ? '' : `<button class="btn lime" onclick="openLogin()">${ic('tg')}${t('login')}</button>`}<button class="btn out" onclick="document.getElementById('mk').scrollIntoView({behavior:'smooth'})">${t('browse')}</button></div>
+    <div class="nums"><div><b>${s.listings ?? '–'}</b><small>${t('items')}</small></div><div><b>${s.rentals ?? '–'}</b><small>${t('deals')}</small></div><div><b>${s.owners ?? '–'}</b><small>${t('owners')}</small></div></div>
+    <svg class="art" viewBox="0 0 200 200" aria-hidden="true"><g class="fl"><rect x="48" y="86" width="104" height="80" rx="18" fill="#ffd54a"/><rect x="92" y="86" width="16" height="80" fill="#ff4fd8"/><rect x="38" y="66" width="124" height="28" rx="12" fill="#ffe58a"/><rect x="92" y="66" width="16" height="28" fill="#ff7ae3"/><path d="M100 66c-8-20-38-28-40-12-2 12 24 12 40 12zM100 66c8-20 38-28 40-12 2 12-24 12-40 12z" fill="#ff4fd8"/></g><circle cx="170" cy="40" r="5" fill="#c6f432"/><circle cx="30" cy="50" r="4" fill="#7cf2ff"/></svg>
+  </section>
+  <div class="how">${[1, 2, 3].map(i => `<div><span class="n">${i}</span><div><b>${t('h' + i + 't')}</b><small>${t('h' + i + 'd')}</small></div></div>`).join('')}</div>`;
+}
+function viewMarket() {
+  const cats = [['', 'all', 'grid'], ['gift', 'gift', 'gift'], ['username', 'username', 'at'], ['number', 'number', 'hash'], ['other', 'other', 'dots']].filter(c => !c[0] || S.kinds[c[0]] || S.kind === c[0]);
+  const tot = Object.values(S.kinds).reduce((a, b) => a + b, 0);
+  const sortL = { '': t('sortNew'), cheap: t('sortCheap'), expensive: t('sortExp'), popular: t('sortPop') }[S.sort];
+  const giftF = !S.kind || S.kind === 'gift';
+  $('#view').innerHTML = `${heroHTML()}
+  <div id="mk" style="scroll-margin-top:80px"></div>
+  <label class="msearch">${ic('search')}<input id="q" type="search" placeholder="${t('search')}" value="${esc(S.q)}" autocomplete="off" enterkeyhint="search" aria-label="Qidiruv"></label>
+  <div class="chips">${cats.map(c => `<button class="chip ${S.kind === c[0] ? 'on' : ''}" onclick="setKind('${c[0]}')">${ic(c[2])}${t(c[1])}<span class="n">${c[0] ? (S.kinds[c[0]] || 0) : tot}</span></button>`).join('')}</div>
+  <div class="chips">
+    <button class="chip f ${S.sort ? 'on' : ''}" onclick="pickSort()">${ic('sort')}${sortL}</button>
+    ${giftF ? `<button class="chip f ${S.collection ? 'on' : ''}" onclick="pickFilter('collection')">${esc(S.collection || t('collection'))}</button><button class="chip f ${S.backdrop ? 'on' : ''}" onclick="pickFilter('backdrop')">${esc(S.backdrop || t('backdrop'))}</button>` : ''}
+    ${S.collection || S.backdrop || S.sort || S.q ? `<button class="chip" onclick="clearF()">${ic('x')}${t('clear')}</button>` : ''}
+  </div>
+  <div class="sect"><h2>${S.kind ? t(S.kind) : t('market')}</h2><small id="cnt"></small></div>
+  <div class="grid" id="grid">${'<div class="skel"></div>'.repeat(6)}</div>`;
+  let deb;
+  $('#q').oninput = e => { clearTimeout(deb); deb = setTimeout(() => { S.q = e.target.value.trim(); $('#tq').value = S.q; loadItems(); }, 280); };
+  loadItems();
+}
+function clearF() { S.collection = ''; S.backdrop = ''; S.sort = ''; S.q = ''; $('#tq').value = ''; viewMarket(); }
+$('#tq').oninput = (() => { let deb; return e => { clearTimeout(deb); deb = setTimeout(() => { S.q = e.target.value.trim(); if (routeName()) go(''); else { const q = $('#q'); if (q) q.value = S.q; loadItems(); } }, 280); }; })();
+function setKind(k) { haptic(); S.kind = k; if (k && k !== 'gift') { S.collection = ''; S.backdrop = ''; } if (routeName()) go(''); else viewMarket(); }
+let loadSeq = 0;
+async function loadItems() {
+  const p = new URLSearchParams({ kind: S.kind, q: S.q, sort: S.sort, collection: S.collection, backdrop: S.backdrop }), my = ++loadSeq;
+  try { const arr = await api('/api/listings?' + p); if (my !== loadSeq) return; S.items = arr; paintGrid('#grid', arr); const c = $('#cnt'); if (c) c.textContent = arr.length ? `${arr.length} ${t('count')}` : ''; } catch (e) { fail(e); }
+}
+function cardHTML(l, i) {
+  const busy = l.status === 'rented', fresh = Date.now() - l.created_at < 3 * 864e5;
+  const sub = l.kind === 'gift' ? [l.model, l.backdrop].filter(Boolean).join(' · ') : t(l.kind);
+  return `<article class="card ${busy ? 'busy' : ''}" style="animation-delay:${Math.min(i, 12) * 35}ms" onclick="openItem(${l.id})">
+    <div class="ph"><img src="${img(l)}" loading="lazy" decoding="async" alt="${esc(l.title)}">
+      <div class="tags">${fresh && !busy ? `<span class="tag new">${t('isNew')}</span>` : ''}${l.delivery === 'auto' ? `<span class="tag auto"><i></i>${t('auto')}</span>` : ''}</div>
+      <button class="fav ${S.favs.has(l.id) ? 'on' : ''}" data-fav="${l.id}" onclick="event.stopPropagation();toggleFav(${l.id})" aria-label="${t('fav')}">${ic('heart')}</button>
+      ${busy ? `<div class="busyv">${ic('clock')}${l.busy_until ? fmtDate(l.busy_until) : t('busy')}</div>` : ''}</div>
+    <div class="bd"><div class="t">${esc(l.title)}</div><div class="s">${esc(sub) || '&nbsp;'}</div>
+      <div class="pr"><b>${STAR}${l.price_per_day}<em>${t('perDay')}</em></b><span class="go">${ic('arrow')}</span></div></div></article>`;
+}
+function paintGrid(sel, arr, emptyMsg) {
+  const g = $(sel); if (!g) return;
+  g.innerHTML = arr.length ? arr.map(cardHTML).join('') : `<div class="empty"><div class="e">🔍</div>${emptyMsg || t('nothing')}</div>`;
+}
+async function toggleFav(id) {
+  if (!need()) return; haptic();
+  try {
+    const r = await api('/api/favorites', { listingId: id });
+    r.favorite ? S.favs.add(id) : S.favs.delete(id);
+    $$(`[data-fav="${id}"]`).forEach(b => b.classList.toggle('on', r.favorite));
+    paintNav(routeName());
+    if (routeName() === 'fav' && !r.favorite) viewFav();
+  } catch (e) { fail(e); }
 }
 function pickSort() {
-  const o = [['', 'Yangilari avval'], ['cheap', 'Arzonroq'], ['expensive', 'Qimmatroq'], ['popular', 'Eng mashhur']];
-  openSheet(`<div class="h1" style="margin-top:0">Saralash</div>${o.map(x => `<div class="opt ${S.sort === x[0] ? 'on' : ''}" onclick="S.sort='${x[0]}';closeSheet();loadItems()">${x[1]}${S.sort === x[0] ? ' ✓' : ''}</div>`).join('')}`);
+  const o = [['', t('sortNew')], ['cheap', t('sortCheap')], ['expensive', t('sortExp')], ['popular', t('sortPop')]];
+  openSheet(`<div class="h1" style="margin-top:4px">${t('sort')}</div>${o.map(x => `<button class="opt ${S.sort === x[0] ? 'on' : ''}" onclick="S.sort='${x[0]}';closeSheet();viewMarket()">${x[1]}${S.sort === x[0] ? ' ✓' : ''}</button>`).join('')}`);
 }
 async function pickFilter(key) {
   try {
     const f = await api('/api/filters'), arr = key === 'collection' ? f.collections : f.backdrops;
-    window._f = arr.map(x => x.name);
-    openSheet(`<div class="h1" style="margin-top:0">${key === 'collection' ? 'Kolleksiya' : 'Fon'}</div>
-      <div class="opt ${!S[key] ? 'on' : ''}" onclick="S['${key}']='';closeSheet();viewMarket()">Hammasi</div>
-      ${arr.map((x, i) => `<div class="opt ${S[key] === x.name ? 'on' : ''}" onclick="S['${key}']=_f[${i}];closeSheet();viewMarket()">${esc(x.name)} <span style="color:var(--mute)">${x.n}</span></div>`).join('') || '<div class="empty">Hozircha yo\'q</div>'}`);
+    S.fopts = arr.map(x => x.name);
+    openSheet(`<div class="h1" style="margin-top:4px">${t(key)}</div><button class="opt ${!S[key] ? 'on' : ''}" onclick="setF('${key}',-1)">${t('all')}</button>
+      ${arr.map((x, i) => `<button class="opt ${S[key] === x.name ? 'on' : ''}" onclick="setF('${key}',${i})">${esc(x.name)}<span style="color:var(--tx3)">${x.n}</span></button>`).join('')}`);
   } catch (e) { fail(e); }
 }
+function setF(key, i) { S[key] = i < 0 ? '' : S.fopts[i]; closeSheet(); viewMarket(); }
 
-// ---------- item
+/* ================= item ================= */
 let lottieP;
-const loadLottie = () => lottieP ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+const loadLottie = () => lottieP || (lottieP = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); }));
 async function playSticker(id, el) {
   try {
+    if (!el || !('DecompressionStream' in window)) return false;
     const r = await fetch('/sticker?id=' + id);
-    if (!r.ok || r.headers.get('x-file-kind') !== 'tgs' || !('DecompressionStream' in window)) return false;
+    if (!r.ok || r.headers.get('x-file-kind') !== 'tgs') return false;
     const json = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();
-    await loadLottie(); el.innerHTML = ''; lottie.loadAnimation({ container: el, renderer: 'svg', loop: true, autoplay: true, animationData: json });
-    return true;
+    await loadLottie(); if (!el.isConnected) return false;
+    el.innerHTML = ''; lottie.loadAnimation({ container: el, renderer: 'svg', loop: true, autoplay: true, animationData: json }); return true;
   } catch { return false; }
 }
 async function openItem(id) {
   haptic();
   let l; try { l = await api('/api/listing?id=' + id); } catch (e) { return fail(e); }
+  S.item = l; S.days = l.min_days;
   const busy = l.status !== 'active', own = S.me && l.owner_id === S.me.id;
-  S.days = l.min_days; S.item = l;
-  const conn = S.me && S.me.connection, needConn = l.kind === 'gift' && !(conn && conn.canTransfer);
-  const glow = l.color_center != null ? hex(l.color_center) : { username: '#7c3aed', number: '#0891b2', other: '#f97316' }[l.kind] || '#7c3aed';
+  const conn = S.me && S.me.connection, needConn = S.me && l.kind === 'gift' && !(conn && conn.canTransfer);
   const bg = l.has_sticker ? `background:radial-gradient(circle,${hex(l.color_center ?? 0x444444)},${hex(l.color_edge ?? 0x111111)})` : '';
   const quick = [1, 3, 7, 14, 30].filter(d => d >= l.min_days && d <= l.max_days);
-  openSheet(`
-    <div class="stage"><div class="glow" style="background:${glow}"></div><div class="pic" id="pic" style="${bg}"><img src="${img(l)}" alt="">${l.has_sticker ? '<div class="lot" id="lot"></div>' : ''}</div></div>
-    <div class="title">${esc(l.title)}</div><div class="sub">${KIND[l.kind]} · ${esc(l.owner_username ? '@' + l.owner_username : l.owner_name)}</div>
-    ${l.kind === 'gift' ? `<div class="attrs"><div class="glass"><small>Model</small><b>${esc(l.model || '—')}</b></div><div class="glass"><small>Fon</small><b>${esc(l.backdrop || '—')}</b></div><div class="glass"><small>Belgi</small><b>${esc(l.symbol || '—')}</b></div></div>` : '<div style="height:14px"></div>'}
-    ${l.description ? `<p style="color:#d4d4e4;margin:0 2px 12px;font-size:14px">${esc(l.description)}</p>` : ''}
-    <div class="box glass">
-      <div class="kv">Kunlik narx<b>${STAR}${l.price_per_day}</b></div>
-      <div class="kv">Garov · qaytariladi<b>${STAR}${l.deposit}</b></div>
-      <div class="kv">Topshirish<b>${l.delivery === 'auto' ? '⚡ Avtomatik' : '👤 Egasi orqali'}</b></div>
-      ${l.transfer_cost ? `<div class="kv">Telegram o'tkazish haqi<b>${STAR}${l.transfer_cost}</b></div>` : ''}
-      <div class="kv">Ijaralar soni<b>${l.rent_count}</b></div>
-    </div>
-    ${own ? `<button class="btn ghost" onclick="go('seller')">Bu sizning e'loningiz — tahrirlash</button>` : busy ? `<div class="note">Hozir ijarada${l.busy_until ? ' — ' + fmtDate(l.busy_until) + ' gacha' : ''}.</div>` : `
-      <div class="days glass"><button onclick="chDays(-1)">−</button><div><b id="dd">${S.days}</b><small>kun</small></div><button onclick="chDays(1)">+</button></div>
-      ${quick.length > 1 ? `<div class="quick">${quick.map(d => `<button data-d="${d}" class="${d === S.days ? 'on' : ''}" onclick="setDays(${d})">${d} kun</button>`).join('')}</div>` : ''}
-      <div class="box glass"><div class="kv">Ijara<b id="pr">${STAR}${l.price_per_day * S.days}</b></div><div class="kv">Garov<b>${STAR}${l.deposit}</b></div><div class="kv" style="color:#fff;font-weight:700">Jami<b id="tot" style="font-size:20px">${STAR}${l.price_per_day * S.days + l.deposit}</b></div></div>
-      ${needConn ? `<div class="note warn">Gift avtomatik kelishi va qaytishi uchun botni Telegram Business hisobingizga ulang. <a href="#" onclick="openConnect();return false">Qanday?</a></div>` : ''}
-      ${l.kind !== 'gift' ? `<div class="note">${l.kind === 'number' ? 'Raqam' : 'Username'}ni egasi Fragment orqali hisobingizga biriktiradi. NFT egasida qoladi — muddat tugagach u qaytarib oladi. 24 soatda topshirilmasa pul to'liq qaytadi.</div>` : ''}
-      <button class="btn" id="rentBtn" onclick="doRent()">Ijaraga olish · ${STAR.replace('class="star"', 'class="star" style="display:inline;vertical-align:-3px"')} <span id="btot">${l.price_per_day * S.days + l.deposit}</span></button>`}`);
-  const pic = $('#pic'); tilt(pic);
-  if (l.has_sticker) playSticker(l.id, $('#lot')).then(ok => { if (ok) $('#pic img').style.display = 'none'; });
+  const owner = l.owner_username ? '@' + l.owner_username : l.owner_name;
+  openSheet(`<div class="itemg">
+    <div><div class="stage" style="${bg}"><img src="${img(l)}" alt="">${l.has_sticker ? '<div class="lot" id="lot"></div>' : ''}</div></div>
+    <div>
+      <div class="ttl">${esc(l.title)}</div>
+      <div class="own">${ic('user')}${esc(owner)} · ${t(l.kind)}</div>
+      ${l.kind === 'gift' ? `<div class="attrs"><div><small>${t('model')}</small><b>${esc(l.model || '—')}</b></div><div><small>${t('backdrop')}</small><b>${esc(l.backdrop || '—')}</b></div><div><small>${t('symbol')}</small><b>${esc(l.symbol || '—')}</b></div></div>` : '<div style="height:12px"></div>'}
+      ${l.description ? `<p style="color:var(--tx2);font-size:14px;margin-bottom:10px">${esc(l.description)}</p>` : ''}
+      <div class="box" style="padding:4px 14px">
+        <div class="kv">${t('price')}<b>${STAR}${l.price_per_day}</b></div>
+        <div class="kv">${t('depositBack')}<b>${STAR}${l.deposit}</b></div>
+        <div class="kv">${t('delivery')}<b>${l.delivery === 'auto' ? ic('bolt') + t('autoD') : t('manualD')}</b></div>
+        ${l.transfer_cost ? `<div class="kv">${t('fee')}<b>${STAR}${l.transfer_cost}</b></div>` : ''}
+        <div class="kv">${t('rentCount')}<b>${l.rent_count}</b></div>
+      </div>
+      <div class="two"><button class="btn sec sm ${S.favs.has(l.id) ? 'on' : ''}" data-fav="${l.id}" onclick="toggleFav(${l.id})">${ic('heart')}${t('fav')}</button><button class="btn sec sm" onclick="shareItem(${l.id})">${ic('share')}${t('share')}</button></div>
+      ${own ? `<div class="note">${t('yourItem')}</div><button class="btn w sec" onclick="go('seller')">${t('seller')}</button>`
+        : busy ? `<div class="note">${t('busyUntil')}${l.busy_until ? ' · ' + fmtDate(l.busy_until) : ''}</div>`
+        : `<div class="days"><button onclick="chDays(-1)" aria-label="-1">−</button><div><b id="dd">${S.days}</b><small>${t('day')}</small></div><button onclick="chDays(1)" aria-label="+1">+</button></div>
+          ${quick.length > 1 ? `<div class="quick">${quick.map(d => `<button data-d="${d}" class="${d === S.days ? 'on' : ''}" onclick="setDays(${d})">${d} ${t('day')}</button>`).join('')}</div>` : ''}
+          ${needConn ? `<div class="note warn">${t('needConn')} <a href="#" onclick="openConnect();return false">${t('how')}</a></div>` : ''}
+          ${l.kind !== 'gift' ? `<div class="note">${t('manualNote')}</div>` : ''}
+          <div class="total"><span>${t('total')} <small style="color:var(--tx3);font-weight:500">(${t('deposit').toLowerCase()} ${l.deposit})</small></span><b id="tot">${STAR}${l.price_per_day * S.days + l.deposit}</b></div>
+          <button class="btn w" id="rentBtn" onclick="doRent()">${t('rent')}</button>`}
+    </div></div>`, true);
+  if (l.has_sticker) playSticker(l.id, $('#lot')).then(ok => { const im = $('.stage img'); if (ok && im) im.style.display = 'none'; });
 }
 function setDays(d) { S.days = d; updDays(); }
 function chDays(d) { const l = S.item; S.days = Math.min(l.max_days, Math.max(l.min_days, S.days + d)); updDays(); }
-function updDays() {
-  const l = S.item; haptic();
-  $('#dd').textContent = S.days; $('#pr').innerHTML = STAR + l.price_per_day * S.days; $('#tot').innerHTML = STAR + (l.price_per_day * S.days + l.deposit); $('#btot').textContent = l.price_per_day * S.days + l.deposit;
-  $$('.quick button').forEach(b => b.classList.toggle('on', +b.dataset.d === S.days));
+function updDays() { const l = S.item; haptic(); $('#dd').textContent = S.days; $('#tot').innerHTML = STAR + (l.price_per_day * S.days + l.deposit); $$('.quick button').forEach(b => b.classList.toggle('on', +b.dataset.d === S.days)); }
+async function shareItem(id) {
+  const web = `${location.origin}/?item=${id}`, tgl = S.cfg.bot ? `https://t.me/${S.cfg.bot}?start=item_${id}` : web;
+  try {
+    if (TG()) { TG().openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(tgl)}&text=${encodeURIComponent(S.item.title)}`); return; }
+    if (navigator.share && matchMedia('(pointer:coarse)').matches) { await navigator.share({ title: S.item.title, url: web }); return; }
+    await navigator.clipboard.writeText(web); toast(t('copied'));
+  } catch {}
 }
 async function doRent() {
-  const b = $('#rentBtn'); b.disabled = true; b.textContent = 'Bajarilmoqda…';
+  if (!need()) return;
+  const b = $('#rentBtn'); b.disabled = true; b.innerHTML = '<span class="spin"></span>';
   try {
     const r = await api('/api/rent', { listingId: S.item.id, days: S.days });
     if (r.status === 'active') confetti();
-    toast(r.status === 'active' ? '🎉 Tayyor! Hisobingizga o\'tkazildi' : '⏳ To\'landi, egasi topshirishini kuting');
-    await refreshMe(); go('rentals');
-  } catch (e) {
-    fail(e); b.disabled = false; b.textContent = 'Ijaraga olish';
-    if (/Balans/.test(e.message)) setTimeout(openTopup, 600);
-  }
+    toast(r.status === 'active' ? '🎉 ' + t('done') : '⏳ ' + t('waitOwner'));
+    S.rtab = 'renting'; await refreshMe(); go('rentals');
+  } catch (e) { fail(e); b.disabled = false; b.textContent = t('rent'); if (/balans/i.test(e.message)) setTimeout(openTopup, 700); }
 }
 
-// ---------- rentals
+/* ================= favorites ================= */
+async function viewFav() {
+  $('#view').innerHTML = `<div class="page"><div class="h1">${t('fav')}</div><div class="grid" id="fg">${'<div class="skel"></div>'.repeat(4)}</div></div>`;
+  if (!S.me) { $('#fg').innerHTML = loginBox('♥'); return; }
+  try { paintGrid('#fg', await api('/api/favorites'), t('favEmpty')); } catch (e) { fail(e); }
+}
+
+/* ================= rentals ================= */
 function ring(r) {
-  const tot = r.end_at - r.start_at, left = Math.max(0, r.end_at - Date.now()), k = tot ? left / tot : 0, C = 2 * Math.PI * 24;
-  return `<div class="prog"><svg viewBox="0 0 58 58"><circle cx="29" cy="29" r="24" stroke="rgba(255,255,255,.08)"/><circle cx="29" cy="29" r="24" stroke="url(#pg)" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - k)}" data-c="${C}" data-s="${r.start_at}" data-e="${r.end_at}"/></svg><div class="t timer" data-end="${r.end_at}">${fmtLeft(left)}</div></div>`;
+  const tot = r.end_at - r.start_at, left = Math.max(0, r.end_at - Date.now()), C = 2 * Math.PI * 25;
+  return `<div class="ring"><svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="25" stroke="var(--card2)"/><circle cx="30" cy="30" r="25" stroke="url(#gi)" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - (tot ? left / tot : 0))}" data-c="${C}" data-s="${r.start_at}" data-e="${r.end_at}"/></svg><span data-end="${r.end_at}">${fmtLeft(left)}</span></div>`;
 }
 async function viewRentals(which) {
   S.rtab = which || S.rtab || 'renting';
-  $('#view').innerHTML = `<div class="page"><svg width="0" height="0" style="position:absolute"><defs><linearGradient id="pg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a855f7"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs></svg>
-    <div class="h1">Ijaralar</div>
-    <div class="seg glass"><button class="${S.rtab === 'renting' ? 'on' : ''}" onclick="viewRentals('renting')">Olganlarim</button><button class="${S.rtab === 'lending' ? 'on' : ''}" onclick="viewRentals('lending')">Berganlarim</button></div>
-    <div id="rl"><div class="skel" style="aspect-ratio:auto;height:86px"></div></div></div>`;
+  S.timers.forEach(clearInterval); S.timers = [];
+  $('#view').innerHTML = `<div class="page"><div class="h1">${t('rentals')}</div>
+    <div class="seg"><button class="${S.rtab === 'renting' ? 'on' : ''}" onclick="viewRentals('renting')">${t('renting')}</button><button class="${S.rtab === 'lending' ? 'on' : ''}" onclick="viewRentals('lending')">${t('lending')}</button></div>
+    <div class="cols" id="rl"><div class="skel r"></div></div></div>`;
+  if (!S.me) { $('#rl').innerHTML = loginBox('🕒'); return; }
   let d; try { d = await api('/api/rentals'); } catch (e) { return fail(e); }
   const arr = d[S.rtab];
   $('#rl').innerHTML = arr.length ? arr.map((r, i) => {
-    const l = r.listing, live = r.status === 'active';
-    const who = S.rtab === 'lending' ? `Ijarachi: ${esc(r.renter.username ? '@' + r.renter.username : r.renter.first_name)}` : `${r.days} kun · ${r.price} ⭐`;
-    return `<div class="row glass" style="flex-wrap:wrap;animation-delay:${i * 50}ms"><div class="th"><img src="${img(l)}" alt=""></div>
-      <div class="mid"><b>${esc(l.title)}</b><small>${who}</small><div><span class="st ${r.status}">${STATUS[r.status]}</span></div></div>
-      ${live ? ring(r) : r.end_at ? `<small style="color:var(--mute);font-size:12px">${fmtDate(r.end_at)}</small>` : ''}
-      ${actions(r)}</div>`;
-  }).join('') : `<div class="empty"><div class="e glass">🕒</div>${S.rtab === 'renting' ? 'Hali hech narsa ijaraga olmagansiz' : 'Hali hech narsa ijaraga bermagansiz'}<br><button class="btn" style="max-width:220px;margin-top:16px" onclick="go(${S.rtab === 'renting' ? "'market'" : "'seller'"})">${S.rtab === 'renting' ? 'Bozorga o\'tish' : 'E\'lon qo\'shish'}</button></div>`;
+    const l = r.listing, who = S.rtab === 'lending' ? esc(r.renter && (r.renter.username ? '@' + r.renter.username : r.renter.first_name)) + ` · ${r.days} ${t('day')}` : `${r.days} ${t('day')} · ${r.price} ⭐`;
+    return `<div class="row" style="animation-delay:${i * 40}ms"><div class="th" onclick="openItem(${l.id})"><img src="${img(l)}" alt=""></div>
+      <div class="mid"><b>${esc(l.title)}</b><small>${who}</small><div><span class="st ${r.status}">${st(r.status)}</span></div></div>
+      ${r.status === 'active' ? ring(r) : r.end_at ? `<small style="color:var(--tx3)">${fmtDate(r.end_at)}</small>` : ''}${rowActs(r)}</div>`;
+  }).join('') : `<div class="empty"><div class="e">🕒</div>${S.rtab === 'renting' ? t('noRent') : t('noLend')}<br><a class="btn" style="margin-top:14px" href="#/${S.rtab === 'renting' ? '' : 'seller'}">${S.rtab === 'renting' ? t('toMarket') : t('addListing')}</a></div>`;
   S.timers.push(setInterval(() => {
-    $$('.timer[data-end]').forEach(t => t.textContent = fmtLeft(+t.dataset.end - Date.now()));
-    $$('circle[data-e]').forEach(c => { const s = +c.dataset.s, e = +c.dataset.e, k = Math.max(0, (e - Date.now()) / (e - s)); c.setAttribute('stroke-dashoffset', c.dataset.c * (1 - k)); });
+    $$('.ring span[data-end]').forEach(x => x.textContent = fmtLeft(+x.dataset.end - Date.now()));
+    $$('circle[data-e]').forEach(c => c.setAttribute('stroke-dashoffset', c.dataset.c * (1 - Math.max(0, (c.dataset.e - Date.now()) / (c.dataset.e - c.dataset.s)))));
   }, 1000));
 }
-function actions(r) {
+function rowActs(r) {
   const b = [];
-  if (S.rtab === 'renting' && r.status === 'active') b.push(`<button class="btn sm" onclick="openExtend(${r.id},${r.listing.price_per_day})">⏩ Uzaytirish</button>`);
-  if (S.rtab === 'lending' && r.status === 'awaiting_owner') b.push(`<button class="btn sm" onclick="confirmR(${r.id},'delivered')">✅ Topshirdim</button>`);
-  if (S.rtab === 'lending' && ['returning', 'overdue', 'active'].includes(r.status) && r.listing.delivery === 'manual') b.push(`<button class="btn sm ghost" onclick="confirmR(${r.id},'returned')">↩️ Qaytib oldim</button>`);
-  if (S.cfg.demo && r.status === 'active') b.push(`<button class="btn sm ghost" onclick="demoExpire(${r.id})">⏭ Demo: hozir tugatish</button>`);
-  if (r.last_error && r.status === 'overdue') b.push(`<div class="note warn" style="width:100%;margin:4px 0 0">${esc(r.last_error)}</div>`);
-  return b.length ? `<div class="mini">${b.join('')}</div>` : '';
+  if (S.rtab === 'renting' && r.status === 'active') b.push(`<button class="btn sm" onclick="openExtend(${r.id},${r.listing.price_per_day})">${t('extend')}</button>`);
+  if (S.rtab === 'lending' && r.status === 'awaiting_owner') b.push(`<button class="btn sm" onclick="confirmR(${r.id},'delivered')">✅ ${t('delivered')}</button>`);
+  if (S.rtab === 'lending' && ['returning', 'overdue', 'active'].includes(r.status) && r.listing.delivery === 'manual') b.push(`<button class="btn sm sec" onclick="confirmR(${r.id},'returned')">↩️ ${t('returned')}</button>`);
+  if (S.cfg.demo && r.status === 'active') b.push(`<button class="btn sm sec" onclick="demoExpire(${r.id})">⏭ ${t('demoEnd')}</button>`);
+  if (r.last_error && ['overdue', 'returning', 'delivering'].includes(r.status)) b.push(`<div class="note warn" style="width:100%;margin:0">${esc(r.last_error)}</div>`);
+  return b.length ? `<div class="act">${b.join('')}</div>` : '';
 }
 function openExtend(id, ppd) {
   S.ext = { id, ppd, days: 1 };
-  openSheet(`<div class="h1" style="margin-top:0">Uzaytirish</div><div class="days glass"><button onclick="extD(-1)">−</button><div><b id="ed">1</b><small>kun</small></div><button onclick="extD(1)">+</button></div>
-    <div class="box glass"><div class="kv">To'lov<b id="ep">${STAR}${ppd}</b></div></div><button class="btn" onclick="doExtend()">To'lash va uzaytirish</button>`);
+  openSheet(`<div class="h1" style="margin-top:4px">${t('extend')}</div><div class="days"><button onclick="extD(-1)">−</button><div><b id="ed">1</b><small>${t('day')}</small></div><button onclick="extD(1)">+</button></div>
+    <div class="total"><span>${t('total')}</span><b id="ep">${STAR}${ppd}</b></div><button class="btn w" onclick="doExtend()">${t('pay')}</button>`);
 }
 function extD(d) { S.ext.days = Math.max(1, Math.min(30, S.ext.days + d)); $('#ed').textContent = S.ext.days; $('#ep').innerHTML = STAR + S.ext.days * S.ext.ppd; haptic(); }
-async function doExtend() { try { await api('/api/rentals/extend', { rentalId: S.ext.id, days: S.ext.days }); toast('Uzaytirildi'); await refreshMe(); go('rentals'); } catch (e) { fail(e); } }
-async function confirmR(id, action) { try { await api('/api/rentals/confirm', { rentalId: id, action }); toast('Saqlandi'); await refreshMe(); viewRentals(); } catch (e) { fail(e); } }
-async function demoExpire(id) { try { const r = await api('/api/demo/expire', { rentalId: id }); toast(r.status === 'returned' ? '↩️ Gift avtomatik egasiga qaytdi' : 'Holat: ' + STATUS[r.status]); await refreshMe(); viewRentals(); } catch (e) { fail(e); } }
+async function doExtend() { try { await api('/api/rentals/extend', { rentalId: S.ext.id, days: S.ext.days }); toast('✅ ' + t('saved')); await refreshMe(); closeSheet(); viewRentals(); } catch (e) { fail(e); } }
+async function confirmR(id, action) { try { await api('/api/rentals/confirm', { rentalId: id, action }); toast(t('saved')); await refreshMe(); viewRentals(); } catch (e) { fail(e); } }
+async function demoExpire(id) { try { const r = await api('/api/demo/expire', { rentalId: id }); toast('↩️ ' + st(r.status)); await refreshMe(); viewRentals(); } catch (e) { fail(e); } }
 
-// ---------- top
+/* ================= top ================= */
 async function viewTop(which) {
   S.ttab = which || S.ttab || 'items';
-  $('#view').innerHTML = `<div class="page"><div class="h1">Reyting</div>
-    <div class="seg glass"><button class="${S.ttab === 'items' ? 'on' : ''}" onclick="viewTop('items')">Mashhur</button><button class="${S.ttab === 'owners' ? 'on' : ''}" onclick="viewTop('owners')">Egalar</button><button class="${S.ttab === 'renters' ? 'on' : ''}" onclick="viewTop('renters')">Ijarachilar</button></div><div id="tl"><div class="skel" style="aspect-ratio:auto;height:86px"></div></div></div>`;
+  $('#view').innerHTML = `<div class="page"><div class="h1">${t('top')}</div>
+    <div class="seg"><button class="${S.ttab === 'items' ? 'on' : ''}" onclick="viewTop('items')">${t('popular')}</button><button class="${S.ttab === 'owners' ? 'on' : ''}" onclick="viewTop('owners')">${t('owners')}</button><button class="${S.ttab === 'renters' ? 'on' : ''}" onclick="viewTop('renters')">${t('renters')}</button></div>
+    <div id="tl"><div class="skel r"></div></div></div>`;
   let d; try { d = await api('/api/top'); } catch (e) { return fail(e); }
   const arr = d[S.ttab];
-  $('#tl').innerHTML = arr.length ? arr.map((x, i) => S.ttab === 'items'
-    ? `<div class="row glass" style="animation-delay:${i * 40}ms" onclick="openItem(${x.id})"><div class="rank r${i + 1}">${i + 1}</div><div class="th"><img src="${img(x)}" alt=""></div><div class="mid"><b>${esc(x.title)}</b><small>${x.price_per_day} ⭐ / kun</small></div><span class="st active">${x.rent_count}×</span></div>`
-    : `<div class="row glass" style="animation-delay:${i * 40}ms"><div class="rank r${i + 1}">${i + 1}</div><div class="ring" style="width:46px;height:46px"><div class="ava">${x.photo_url ? `<img src="${esc(x.photo_url)}">` : esc((x.first_name || '?')[0])}</div></div><div class="mid"><b>${esc(x.first_name)}</b><small>${x.username ? '@' + esc(x.username) + ' · ' : ''}${x.rentals} ijara</small></div><b style="display:flex;gap:4px;align-items:center">${STAR}${S.ttab === 'owners' ? x.earned : x.spent}</b></div>`).join('')
-    : `<div class="empty"><div class="e glass">🏆</div>Reyting hali bo'sh — birinchi bo'ling!</div>`;
+  $('#tl').innerHTML = arr.length ? `<div class="cols">${arr.map((x, i) => S.ttab === 'items'
+    ? `<div class="row" style="cursor:pointer;animation-delay:${i * 30}ms" onclick="openItem(${x.id})"><div class="rank r${i + 1}">${i + 1}</div><div class="th"><img src="${img(x)}" alt=""></div><div class="mid"><b>${esc(x.title)}</b><small>${x.price_per_day} ⭐ ${t('perDay')}</small></div><span class="st active">${x.rent_count}×</span></div>`
+    : `<div class="row" style="animation-delay:${i * 30}ms"><div class="rank r${i + 1}">${i + 1}</div><div class="av">${avatar(x)}</div><div class="mid"><b>${esc(x.first_name)}</b><small>${x.username ? '@' + esc(x.username) + ' · ' : ''}${x.rentals} ${t('deals')}</small></div><b style="display:flex;align-items:center;gap:4px">${STAR}${S.ttab === 'owners' ? x.earned : x.spent}</b></div>`).join('')}</div>`
+    : `<div class="empty"><div class="e">🏆</div>${t('emptyTop')}</div>`;
 }
 
-// ---------- profile
+/* ================= profile ================= */
 async function viewProfile() {
-  await refreshMe();
+  if (!S.me) {
+    $('#view').innerHTML = `<div class="page cols" style="margin-top:14px"><div><div class="box" style="text-align:center;padding:28px 18px"><div style="font-size:40px">👋</div><p style="color:var(--tx2);margin:10px 0 16px">${t('loginP')}</p><button class="btn w" onclick="openLogin()">${ic('tg')}${t('login')}</button></div></div><div>${settingsHTML()}</div></div>`;
+    return;
+  }
+  try { await refreshMe(); } catch (e) { return fail(e); }
   const m = S.me, c = m.connection;
-  const chk = v => v ? '<b style="color:var(--g)">✓</b>' : '<b style="color:var(--r)">✕</b>';
-  $('#view').innerHTML = `<div class="page">
-    <div class="box glass gborder" style="text-align:center;margin-top:18px;padding:24px 18px"><small style="color:var(--mute);font-weight:600">BALANS</small><div class="big">${STAR}<span id="bigbal">0</span></div>
-      <div class="two"><button class="btn" onclick="openTopup()">To'ldirish</button><button class="btn ghost" onclick="openWithdraw()">Yechish</button></div></div>
-    <div class="statbar"><div class="glass"><b>${m.income}</b><small>Daromad ⭐</small></div><div class="glass"><b id="sRent">–</b><small>Ijaralarim</small></div><div class="glass"><b id="sList">–</b><small>E'lonlarim</small></div></div>
-    <div class="box glass" style="margin-top:12px"><div style="display:flex;justify-content:space-between;align-items:center"><b>Telegram Business</b><span class="st ${c.connected && c.canTransfer ? 'active' : 'lost'}">${c.connected ? (c.canTransfer ? 'Ulangan' : 'Ruxsat yetmaydi') : 'Ulanmagan'}</span></div>
-      <div class="kv" style="margin-top:6px">Giftlarni ko'rish${chk(c.canView)}</div><div class="kv">Giftlarni o'tkazish${chk(c.canTransfer)}</div><div class="kv">Yulduzlarni o'tkazish${chk(c.canStars)}</div>
-      <button class="btn ghost" onclick="openConnect()">Qanday ulash?</button>
-      ${S.cfg.demo && !c.connected ? `<button class="btn" onclick="demoConnect()">Demo: ulanishni yoqish</button>` : ''}</div>
-    <button class="btn ghost" onclick="go('seller')">📦 Mening e'lonlarim</button>
-    ${m.admin ? `<button class="btn ghost" onclick="go('admin')">🛡 Administrator paneli</button>` : ''}
-    <div class="sec"><h3>Tarix</h3></div><div id="hist"></div></div>`;
-  countTo($('#bigbal'), m.balance);
+  const chk = v => v ? '<b style="color:var(--ok)">✓</b>' : '<b style="color:var(--bad)">✕</b>';
+  $('#view').innerHTML = `<div class="page cols" style="margin-top:14px">
+   <div>
+    <div class="balc"><small>${t('balance').toUpperCase()}</small><div class="big">${STAR}<span id="bb">0</span></div>
+      <div class="two"><button class="btn" onclick="openTopup()">${t('topup')}</button><button class="btn" onclick="openWithdraw()">${t('withdraw')}</button></div></div>
+    <div class="three"><div><b>${m.income}</b><small>${t('income')} ⭐</small></div><div><b id="s1">–</b><small>${t('myRentals')}</small></div><div><b id="s2">–</b><small>${t('myListings')}</small></div></div>
+    <div class="box"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b>${t('business')}</b><span class="st ${c.connected && c.canTransfer ? 'active' : 'lost'}" style="margin:0">${c.connected ? (c.canTransfer ? t('connected') : t('noRights')) : t('notConnected')}</span></div>
+      <div class="kv" style="margin-top:4px">${t('viewG')}${chk(c.canView)}</div><div class="kv">${t('transferG')}${chk(c.canTransfer)}</div><div class="kv">${t('transferS')}${chk(c.canStars)}</div>
+      <button class="btn w sec sm" style="margin-top:8px" onclick="openConnect()">${t('howConnect')}</button>
+      ${S.cfg.demo && !c.connected ? `<button class="btn w sm" style="margin-top:8px" onclick="demoConnect()">Demo: ulash</button>` : ''}</div>
+    ${settingsHTML()}
+   </div>
+   <div><div class="sect" style="margin-top:0"><h2>${t('history')}</h2></div><div id="hist"><div class="skel r"></div></div></div>
+  </div>`;
+  countTo($('#bb'), m.balance);
   try {
     const [h, rr, ml] = await Promise.all([api('/api/history'), api('/api/rentals'), api('/api/my/listings')]);
-    $('#sRent').textContent = rr.renting.length; $('#sList').textContent = ml.length;
-    $('#hist').innerHTML = h.length ? h.map((x, i) => `<div class="row glass" style="animation-delay:${i * 30}ms"><div class="mid"><b>${esc(x.memo || x.kind)}</b><small>${fmtDate(x.created_at)}</small></div><b style="color:${x.amount > 0 ? 'var(--g)' : '#fff'}">${x.amount > 0 ? '+' : ''}${x.amount} ⭐</b></div>`).join('') : '<div class="empty">Tarix bo\'sh</div>';
+    $('#s1').textContent = rr.renting.length; $('#s2').textContent = ml.length;
+    $('#hist').innerHTML = h.length ? h.map((x, i) => `<div class="row" style="animation-delay:${Math.min(i, 15) * 25}ms"><div class="mid"><b>${esc(x.memo || x.kind)}</b><small>${fmtDate(x.created_at)}</small></div><b style="color:${x.amount > 0 ? 'var(--ok)' : 'var(--tx)'}">${x.amount > 0 ? '+' : ''}${x.amount} ⭐</b></div>`).join('') : `<div class="empty">${t('emptyHist')}</div>`;
   } catch (e) { fail(e); }
 }
+function settingsHTML() {
+  const th = document.documentElement.dataset.theme;
+  return `<div class="box menu" style="padding:2px 14px">
+    ${S.me ? `<a href="#/seller">${ic('box')}${t('seller')}<span class="v">${ic('arrow')}</span></a>` : ''}
+    ${S.me && S.me.admin ? `<a href="#/admin">${ic('shield')}${t('admin')}<span class="v">${ic('arrow')}</span></a>` : ''}
+    <button onclick="toggleTheme()">${ic('moon')}${t('theme')}<span class="v">${th === 'dark' ? t('dark') : t('light')}</span></button>
+    <button onclick="toggleLang()">${ic('globe')}${t('lang')}<span class="v">${lang === 'ru' ? 'Русский' : 'O\'zbekcha'}</span></button>
+    ${!TG() && !matchMedia('(display-mode: standalone)').matches ? `<button onclick="installApp()">${ic('phone')}${t('install')}</button>` : ''}
+    ${S.me && !TG() ? `<button onclick="logout()">${ic('out')}${t('logout')}</button>` : ''}
+  </div>
+  <div class="sect"><h2>${t('faq')}</h2></div>
+  ${[1, 2, 3].map(i => `<details><summary>${t('q' + i)}</summary><p>${t('a' + i)}</p></details>`).join('')}`;
+}
+let installEv = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; });
+async function installApp() { if (installEv) { installEv.prompt(); installEv = null; } else toast(t('installP')); }
+function toggleTheme() { const n = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; localStorage.setItem('theme', n); applyTheme(); render(); }
+function toggleLang() { lang = lang === 'ru' ? 'uz' : 'ru'; localStorage.setItem('lang', lang); document.documentElement.lang = lang; paintChrome(); render(); }
+async function logout() { try { await api('/api/auth/logout', {}); } catch {} S.tok = ''; localStorage.removeItem('tok'); S.me = null; S.favs = new Set(); paintChrome(); go(''); }
 function openConnect() {
-  openSheet(`<div class="h1" style="margin-top:0">Botni ulash</div>
-    <div class="note">Bot Telegram Business hisobingizga ulanadi va faqat giftlarni ko'radi va o'tkazadi. Xabarlaringizni o'qish ruxsati kerak emas.</div>
-    <ol class="steps">
-      <li>Telegram Premium kerak (Business funksiyasi uchun).</li>
-      <li>Sozlamalar → <b>Telegram Business</b> → <b>Chat-botlar</b>.</li>
-      <li>Botni qo'shing: <b>@${esc(S.cfg.bot || 'bot')}</b></li>
-      <li><b>Sovg'alar va yulduzlar</b>: "ko'rish", "o'tkazish va yaxshilash", "yulduzlarni o'tkazish" ni yoqing.</li>
-      <li>Ilovaga qayting — holat yashil bo'ladi.</li>
-    </ol>
-    <div class="note warn">Ijara davomida botni uzmang va giftni boshqaga bermang. Qaytmasa ${S.cfg.graceHours || 24} soatdan keyin garov egasiga o'tadi.</div>
-    <button class="btn" onclick="closeSheet();refreshMe()">Tushunarli</button>`);
+  openSheet(`<div class="h1" style="margin-top:4px">${t('howConnect')}</div>
+    <ol class="steps"><li>Telegram Premium</li><li>${lang === 'ru' ? 'Настройки' : 'Sozlamalar'} → <b>Telegram Business</b> → <b>${lang === 'ru' ? 'Чат-боты' : 'Chat-botlar'}</b></li><li><b>@${esc(S.cfg.bot || 'bot')}</b></li><li>«${t('viewG')}», «${t('transferG')}», «${t('transferS')}» ✓</li></ol>
+    <div class="note warn">${t('a1')}</div><button class="btn w" onclick="closeSheet();refreshMe().then(render)">OK</button>`);
 }
-async function demoConnect() { try { S.me = await api('/api/demo/connect', {}); toast('Ulandi'); viewProfile(); } catch (e) { fail(e); } }
+async function demoConnect() { try { await api('/api/demo/connect', {}); toast('✓'); viewProfile(); } catch (e) { fail(e); } }
 function openTopup() {
-  haptic();
-  openSheet(`<div class="h1" style="margin-top:0">To'ldirish</div><p style="color:var(--mute);margin:-6px 0 14px;font-size:14px">Telegram Stars orqali — darhol, avtomatik.</p>
-    <div class="amounts">${[50, 100, 250, 500, 1000, 2500, 5000, 10000].map(a => `<button class="glass ${a === 100 ? 'on' : ''}" onclick="$$('.amounts button').forEach(b=>b.classList.toggle('on',b===this));$('#ta').value=${a}">${a} ⭐</button>`).join('')}</div>
-    <label>Yoki o'z miqdoringiz</label><input id="ta" type="number" inputmode="numeric" value="100" min="${S.cfg.minTopup || 10}">
-    <button class="btn" onclick="doTopup()">To'lash</button>`);
+  if (!need()) return; haptic();
+  openSheet(`<div class="h1" style="margin-top:4px">${t('topup')}</div><p style="color:var(--tx2);margin:-6px 0 14px">${t('topupP')}</p>
+    <div class="amts">${[50, 100, 250, 500, 1000, 2500, 5000, 10000].map(a => `<button class="${a === 100 ? 'on' : ''}" onclick="pickAmt(this,${a})">${a}</button>`).join('')}</div>
+    <label class="l" for="ta">${t('orAmount')}</label><input id="ta" type="number" inputmode="numeric" value="100" min="${S.cfg.minTopup || 10}">
+    <button class="btn w" id="payBtn" style="margin-top:14px" onclick="doTopup()">${STAR}${t('pay')}</button>`);
 }
+function pickAmt(b, a) { $$('.amts button').forEach(x => x.classList.toggle('on', x === b)); $('#ta').value = a; haptic(); }
 async function doTopup() {
   const n = Number($('#ta').value);
   try {
     const r = await api('/api/topup', { stars: n });
-    if (r.demoPaid) { toast(`+${n} ⭐ (demo)`); closeSheet(); confetti(); return refreshMe(); }
-    if (TG && TG.openInvoice) TG.openInvoice(r.link, st => { if (st === 'paid') { toast('To\'lov qabul qilindi'); confetti(); closeSheet(); setTimeout(refreshMe, 1500); } else if (st === 'failed') toast('To\'lov amalga oshmadi', true); });
-    else location.href = r.link;
+    if (r.demoPaid) { confetti(); toast(`+${n} ⭐`); closeSheet(); return refreshMe(); }
+    if (TG() && TG().openInvoice) return TG().openInvoice(r.link, s => { if (s === 'paid') { confetti(); toast('✅'); closeSheet(); setTimeout(refreshMe, 1500); } else if (s === 'failed') toast('✕', true); });
+    // website: open the invoice in Telegram, wait for the balance to change
+    location.href = r.link;
+    $('#payBtn').outerHTML = `<div class="wait"><span class="spin"></span>${t('waiting')}</div><a class="btn w sec" href="${esc(r.link)}" target="_blank" rel="noopener">${ic('tg')}${t('pay')}</a>`;
+    const b0 = S.me.balance; clearInterval(S.poll);
+    S.poll = setInterval(async () => { try { await refreshMe(); if (S.me.balance > b0) { clearInterval(S.poll); confetti(); toast(`+${S.me.balance - b0} ⭐`); closeSheet(); } } catch {} }, 4000);
   } catch (e) { fail(e); }
 }
 function openWithdraw() {
-  openSheet(`<div class="h1" style="margin-top:0">Pul yechish</div><p style="color:var(--mute);font-size:14px">So'rov administratorga yuboriladi. Minimal: ${S.cfg.minWithdraw} ⭐</p>
-    <label>Miqdor (⭐)</label><input id="wa" type="number" inputmode="numeric" value="${S.me.balance}">
-    <label>Qayerga (karta, @username…)</label><input id="wd" placeholder="8600 **** **** 1234">
-    <button class="btn" onclick="doWithdraw()">So'rov yuborish</button>`);
+  openSheet(`<div class="h1" style="margin-top:4px">${t('withdraw')}</div><p style="color:var(--tx2)">${t('wdP')} Min: ${S.cfg.minWithdraw} ⭐</p>
+    <label class="l" for="wa">${t('amount')} ⭐</label><input id="wa" type="number" inputmode="numeric" value="${S.me.balance}">
+    <label class="l" for="wd">${t('where')}</label><input id="wd" autocomplete="off">
+    <button class="btn w" style="margin-top:14px" onclick="doWithdraw()">${t('send')}</button>`);
 }
-async function doWithdraw() { try { await api('/api/withdraw', { amount: Number($('#wa').value), details: $('#wd').value }); toast('So\'rov yuborildi'); closeSheet(); viewProfile(); } catch (e) { fail(e); } }
+async function doWithdraw() { try { await api('/api/withdraw', { amount: Number($('#wa').value), details: $('#wd').value }); toast(t('sent')); closeSheet(); viewProfile(); } catch (e) { fail(e); } }
 
-// ---------- seller
-async function viewSeller() {
-  $$('.tab').forEach(b => b.classList.remove('on')); moveBlob('');
-  $('#view').innerHTML = `<div class="page"><div class="h1">E'lonlarim</div>
-    <div class="two"><button class="btn" onclick="syncGifts()">🎁 Giftlarni yuklash</button><button class="btn ghost" onclick="editListing()">＋ Username</button></div>
-    <div class="note">Giftlar Business hisobingizdan avtomatik olinadi. Narx qo'ying va faollashtiring — ijarachi to'lasa gift o'zi o'tadi, muddat tugasa o'zi qaytadi. Sizga ${100 - (S.cfg.commission || 10)}% tushadi.</div>
-    <div id="ml"><div class="skel" style="aspect-ratio:auto;height:86px"></div></div></div>`;
-  let arr; try { arr = await api('/api/my/listings'); } catch (e) { return fail(e); }
-  S.mine = arr;
-  const lbl = { draft: 'Qoralama', active: 'Faol', rented: 'Ijarada', hidden: 'Yashirin', lost: 'Yo\'qolgan' };
-  const cls = { active: 'active', rented: 'returning', lost: 'lost' };
-  $('#ml').innerHTML = arr.length ? arr.map((l, i) => `<div class="row glass" style="animation-delay:${i * 40}ms" onclick="editListing(${l.id})"><div class="th"><img src="${img(l)}" alt=""></div>
-    <div class="mid"><b>${esc(l.title)}</b><small>${l.price_per_day ? l.price_per_day + ' ⭐ / kun' : 'Narx qo\'yilmagan'} · ${l.rent_count} ijara</small><div><span class="st ${cls[l.status] || ''}">${lbl[l.status] || l.status}</span></div></div>
-    <span class="go">${ARROW}</span></div>`).join('')
-    : `<div class="empty"><div class="e glass">📦</div>E'lonlar yo'q. Giftlaringizni yuklang yoki username qo'shing.</div>`;
+/* ================= login (website) ================= */
+async function openLogin() {
+  if (TG()) return toast(t('loginNeed'), true);
+  openSheet(`<div class="h1" style="margin-top:4px">${t('loginT')}</div><p style="color:var(--tx2);margin:-6px 0 10px">${t('loginP')}</p>
+    <ol class="steps"><li>${t('loginS1')}</li><li>${t('loginS2')}</li><li>${t('loginS3')}</li></ol>
+    <a class="btn w" id="lgBtn" target="_blank" rel="noopener" style="margin-top:12px">${ic('tg')}${t('login')}</a>
+    <div id="lgWait" class="wait hidden"><span class="spin"></span>${t('waiting')}</div>
+    <p style="color:var(--tx3);font-size:12.5px;margin:14px 0 6px">${t('orSend')}${S.cfg.bot ? ` <b>@${esc(S.cfg.bot)}</b>` : ''}</p><div class="code" id="lgCode">…</div>
+    ${S.cfg.demo ? `<button class="btn w sec" style="margin-top:12px" onclick="demoLogin()">${t('demoLogin')}</button>` : ''}`);
+  try {
+    const r = await api('/api/auth/start', {});
+    $('#lgBtn').href = r.link; $('#lgCode').textContent = `/start login_${r.code}`;
+    $('#lgBtn').addEventListener('click', () => $('#lgWait').classList.remove('hidden'));
+    clearInterval(S.poll);
+    const until = Date.now() + r.ttl;
+    S.poll = setInterval(async () => {
+      if (Date.now() > until || !sheetOpen) { clearInterval(S.poll); return; }
+      try { const c = await api('/api/auth/check?code=' + r.code); if (c.token) { clearInterval(S.poll); await loggedIn(c.token); } } catch (e) { if (e.status === 410) clearInterval(S.poll); }
+    }, 2000);
+  } catch (e) { fail(e); }
 }
-async function syncGifts() {
-  try { const r = await api('/api/gifts/sync', {}); toast(`${r.imported} ta gift topildi (${r.transferable} tasini o'tkazish mumkin)`); viewSeller(); }
-  catch (e) { fail(e); if (/ulang|ruxsat/i.test(e.message)) setTimeout(openConnect, 700); }
+async function demoLogin() { try { const r = await api('/api/auth/demo', {}); await loggedIn(r.token); } catch (e) { fail(e); } }
+async function loggedIn(token) {
+  S.tok = token; localStorage.setItem('tok', token);
+  await refreshMe(); closeSheet(); toast(t('loggedIn')); render();
+}
+
+/* ================= seller ================= */
+async function viewSeller() {
+  if (!S.me) { $('#view').innerHTML = `<div class="page"><div class="h1">${t('seller')}</div>${loginBox('📦')}</div>`; return; }
+  $('#view').innerHTML = `<div class="page"><div class="h1">${t('seller')}</div>
+    <div class="cols"><div>
+      <div class="two"><button class="btn sm" onclick="syncGifts(this)">${ic('gift')}${t('syncG')}</button><button class="btn sec sm" onclick="editListing()">${ic('plus')}${t('addU')}</button></div>
+      <div class="note">${t('sellNote')}</div>
+      <div id="ml"><div class="skel r"></div></div></div>
+      <div class="box"><b>${t('earn14')}</b><div class="chart" id="chart"></div><div class="chartx"><span id="c0"></span><span id="c1"></span></div><div class="kv" style="margin-top:8px">${t('income')}<b id="ct">–</b></div><div class="kv">${t('activeNow')}<b id="ca">–</b></div></div>
+    </div></div>`;
+  try {
+    const [arr, s] = await Promise.all([api('/api/my/listings'), api('/api/my/stats')]);
+    S.mine = arr;
+    const max = Math.max(1, ...s.series.map(x => x.amount));
+    $('#chart').innerHTML = s.series.map((x, i) => `<i class="${x.amount ? '' : 'z'}" title="${x.day}: ${x.amount} ⭐" style="height:${Math.max(3, x.amount / max * 100)}%;animation-delay:${i * 30}ms"></i>`).join('');
+    $('#c0').textContent = s.series[0].day.slice(5); $('#c1').textContent = s.series[s.series.length - 1].day.slice(5);
+    $('#ct').innerHTML = STAR + s.total; $('#ca').textContent = s.active;
+    const cls = { active: 'active', rented: 'returning', lost: 'lost', draft: 'draft' };
+    $('#ml').innerHTML = arr.length ? arr.map((l, i) => `<div class="row" style="cursor:pointer;animation-delay:${Math.min(i, 15) * 30}ms" onclick="editListing(${l.id})"><div class="th"><img src="${img(l)}" alt=""></div>
+      <div class="mid"><b>${esc(l.title)}</b><small>${l.price_per_day ? l.price_per_day + ' ⭐' + t('perDay') : '—'} · ${l.rent_count}×</small><div><span class="st ${cls[l.status] || ''}">${t(l.status)}</span></div></div>${ic('arrow')}</div>`).join('')
+      : `<div class="empty"><div class="e">📦</div>${t('noListings')}</div>`;
+  } catch (e) { fail(e); }
+}
+async function syncGifts(btn) {
+  const h = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
+  try { const r = await api('/api/gifts/sync', {}); toast(`🎁 ${r.imported} (${r.transferable} ✓)`); viewSeller(); }
+  catch (e) { fail(e); btn.disabled = false; btn.innerHTML = h; if (/ulan|ruxsat|business/i.test(e.message)) setTimeout(openConnect, 800); }
 }
 function editListing(id) {
   const l = id ? S.mine.find(x => x.id === id) : null, v = (k, d) => l ? l[k] : d;
-  openSheet(`<div class="h1" style="margin-top:0">${l ? esc(l.title) : 'Yangi e\'lon'}</div>
-    ${l ? `<div class="stage" style="max-width:170px"><div class="pic"><img src="${img(l)}" alt=""></div></div>` : `
-      <label>Turi</label><div class="seg glass" id="kindSeg"><button class="on" data-k="username">Username</button><button data-k="number">+888</button><button data-k="other">Boshqa</button></div>
-      <label>Nomi</label><input id="et" placeholder="@username">`}
-    <label>Tavsif (ixtiyoriy)</label><textarea id="eds" rows="2">${esc(v('description', ''))}</textarea>
-    <div class="two"><div><label>Kunlik narx ⭐</label><input id="ep2" type="number" inputmode="numeric" value="${v('price_per_day', 0) || ''}"></div><div><label>Garov ⭐</label><input id="edp" type="number" inputmode="numeric" value="${v('deposit', 0)}"></div></div>
-    <div class="two"><div><label>Min kun</label><input id="emin" type="number" value="${v('min_days', 1)}"></div><div><label>Max kun</label><input id="emax" type="number" value="${v('max_days', 7)}"></div></div>
-    ${l && l.kind === 'gift' && l.transfer_cost ? `<div class="note warn">Telegram har o'tkazish uchun ${l.transfer_cost} ⭐ oladi — hisobingizda yulduz bo'lsin.</div>` : ''}
-    ${l && l.status === 'rented' ? '<div class="note">Hozir ijarada — yangi narx keyingi ijaradan amal qiladi.</div>' : ''}
-    <div class="two"><button class="btn" onclick="saveListing(${id || 0},'active')">${l && l.status === 'active' ? 'Saqlash' : 'Faollashtirish'}</button><button class="btn ghost" onclick="saveListing(${id || 0},'hidden')">Yashirish</button></div>`);
+  openSheet(`<div class="h1" style="margin-top:4px">${l ? esc(l.title) : t('newListing')}</div>
+    ${l ? `<div class="row" style="border:0;padding:0;background:none"><div class="th" style="width:72px;height:72px"><img src="${img(l)}" alt=""></div><div class="mid"><small>${t(l.kind)} · ${l.rent_count}×</small><div><span class="st">${t(l.status)}</span></div></div></div>` : `
+      <label class="l">${t('kind')}</label><div class="seg" id="kindSeg"><button class="on" data-k="username">Username</button><button data-k="number">+888</button><button data-k="other">${t('other')}</button></div>
+      <label class="l" for="et">${t('name')}</label><input id="et" placeholder="@username" autocapitalize="off" autocomplete="off" spellcheck="false">`}
+    <label class="l" for="eds">${t('desc')}</label><textarea id="eds" rows="2">${esc(v('description', ''))}</textarea>
+    <div class="two"><div><label class="l" for="ep2">${t('price')} ⭐</label><input id="ep2" type="number" inputmode="numeric" value="${v('price_per_day', 0) || ''}"></div><div><label class="l" for="edp">${t('deposit')} ⭐</label><input id="edp" type="number" inputmode="numeric" value="${v('deposit', 0)}"></div></div>
+    <div class="two"><div><label class="l" for="emin">${t('minD')}</label><input id="emin" type="number" inputmode="numeric" value="${v('min_days', 1)}"></div><div><label class="l" for="emax">${t('maxD')}</label><input id="emax" type="number" inputmode="numeric" value="${v('max_days', 7)}"></div></div>
+    ${l && l.kind === 'gift' && l.transfer_cost ? `<div class="note warn">${t('fee')}: ${l.transfer_cost} ⭐</div>` : ''}
+    <div class="two" style="margin-top:16px"><button class="btn" onclick="saveListing(${id || 0},'active')">${l && l.status === 'active' ? t('save') : t('activate')}</button><button class="btn sec" onclick="saveListing(${id || 0},'hidden')">${t('hide')}</button></div>`);
   const seg = $('#kindSeg');
-  if (seg) { S.newKind = 'username'; seg.onclick = e => { const b = e.target.closest('button'); if (!b) return; S.newKind = b.dataset.k; seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); $('#et').placeholder = { username: '@username', number: '+888 0000 0000', other: 'Nomi' }[S.newKind]; }; }
+  if (seg) { S.newKind = 'username'; seg.onclick = e => { const b = e.target.closest('button'); if (!b) return; S.newKind = b.dataset.k; seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); const et = $('#et'); et.placeholder = { username: '@username', number: '+888 0000 0000', other: t('name') }[S.newKind]; et.inputMode = S.newKind === 'number' ? 'tel' : 'text'; }; }
 }
 async function saveListing(id, status) {
   const b = { price_per_day: Number($('#ep2').value), deposit: Number($('#edp').value || 0), min_days: Number($('#emin').value), max_days: Number($('#emax').value), description: $('#eds').value, status };
   if (id) b.id = id; else { b.kind = S.newKind; b.title = $('#et').value; }
-  try { await api('/api/my/listings', b); toast(status === 'active' ? 'E\'lon faol ✅' : 'Yashirildi'); closeSheet(); await loadKinds(); viewSeller(); } catch (e) { fail(e); }
+  try { await api('/api/my/listings', b); toast(t('saved')); closeSheet(); await loadKinds(); viewSeller(); } catch (e) { fail(e); }
 }
 
-// ---------- admin
+/* ================= admin ================= */
 async function viewAdmin() {
   let d; try { d = await api('/api/admin'); } catch (e) { return fail(e); }
   const s = d.stats;
-  $('#view').innerHTML = `<div class="page"><div class="h1">Administrator</div>
-    <div class="statbar"><div class="glass"><b>${s.users}</b><small>Foydalanuvchi</small></div><div class="glass"><b>${s.listings}</b><small>E'lon</small></div><div class="glass"><b>${s.active}</b><small>Faol ijara</small></div></div>
-    <div class="box glass" style="margin-top:12px"><div class="kv">Komissiya daromadi<b>${s.revenue} ⭐</b></div><div class="kv">Jami to'ldirishlar<b>${s.topups} ⭐</b></div><div class="kv">Foydalanuvchi balanslari<b>${s.balances} ⭐</b></div></div>
-    <div class="sec"><h3>Yechish so'rovlari</h3></div>
-    ${d.withdrawals.map(w => `<div class="row glass" style="flex-wrap:wrap"><div class="mid"><b>#${w.id} · ${w.amount} ⭐</b><small>${esc(w.first_name)} ${w.username ? '@' + esc(w.username) : ''} (id ${w.user_id})</small><div style="color:#ddd;font-size:13px">${esc(w.details)}</div></div>
-      <div class="mini"><button class="btn sm" onclick="adm('withdrawal',{id:${w.id},action:'paid'})">To'landi</button><button class="btn sm ghost" onclick="adm('withdrawal',{id:${w.id},action:'rejected'})">Rad</button></div></div>`).join('') || '<div class="empty" style="padding:20px">Yo\'q</div>'}
-    <div class="sec"><h3>Muammoli ijaralar</h3></div>
-    ${d.problems.map(r => `<div class="row glass" style="flex-wrap:wrap"><div class="mid"><b>#${r.id} ${esc(r.title)}</b><small>Ijarachi ${r.renter_id} · egasi ${r.owner_id}</small><div><span class="st ${r.status}">${STATUS[r.status]}</span></div>${r.last_error ? `<small style="color:#fda4af">${esc(r.last_error)}</small>` : ''}</div>
-      <div class="mini">${['returning', 'overdue'].includes(r.status) ? `<button class="btn sm" onclick="adm('rental',{id:${r.id},action:'returned'})">Qaytdi deb yopish</button>` : ''}${r.status === 'overdue' ? `<button class="btn sm ghost" onclick="adm('rental',{id:${r.id},action:'forfeit'})">Garovni egasiga</button>` : ''}${r.status === 'awaiting_owner' ? `<button class="btn sm ghost" onclick="adm('rental',{id:${r.id},action:'cancel'})">Bekor + qaytarish</button>` : ''}</div></div>`).join('') || '<div class="empty" style="padding:20px">Yo\'q</div>'}
-    <div class="sec"><h3>Balansni o'zgartirish</h3></div>
-    <div class="box glass"><div class="two"><input id="cu" placeholder="User id" inputmode="numeric"><input id="ca" placeholder="± miqdor" inputmode="numeric"></div><input id="cm" placeholder="Izoh" style="margin-top:8px"><button class="btn" onclick="adm('credit',{userId:+$('#cu').value,amount:+$('#ca').value,memo:$('#cm').value})">Saqlash</button></div></div>`;
+  $('#view').innerHTML = `<div class="page"><div class="h1">${t('admin')}</div>
+    <div class="three"><div><b>${s.users}</b><small>Users</small></div><div><b>${s.listings}</b><small>${t('items')}</small></div><div><b>${s.active}</b><small>${t('activeNow')}</small></div></div>
+    <div class="box"><div class="kv">Komissiya<b>${s.revenue} ⭐</b></div><div class="kv">To'ldirishlar<b>${s.topups} ⭐</b></div><div class="kv">Balanslar<b>${s.balances} ⭐</b></div></div>
+    <div class="cols"><div><div class="sect"><h2>${t('withdraw')}</h2></div>
+    ${d.withdrawals.map(w => `<div class="row"><div class="mid"><b>#${w.id} · ${w.amount} ⭐</b><small>${esc(w.first_name)} ${w.username ? '@' + esc(w.username) : ''} (${w.user_id})</small><div style="font-size:13px;word-break:break-all">${esc(w.details)}</div></div>
+      <div class="act"><button class="btn sm" onclick="adm('withdrawal',{id:${w.id},action:'paid'})">✓ To'landi</button><button class="btn sm sec" onclick="adm('withdrawal',{id:${w.id},action:'rejected'})">✕ Rad</button></div></div>`).join('') || '<div class="empty" style="padding:20px">—</div>'}</div>
+    <div><div class="sect"><h2>Muammolar</h2></div>
+    ${d.problems.map(r => `<div class="row"><div class="mid"><b>#${r.id} ${esc(r.title)}</b><small>${r.renter_id} → ${r.owner_id}</small><div><span class="st ${r.status}">${st(r.status)}</span></div>${r.last_error ? `<small style="color:var(--bad)">${esc(r.last_error)}</small>` : ''}</div>
+      <div class="act">${['returning', 'overdue', 'active'].includes(r.status) ? `<button class="btn sm" onclick="adm('rental',{id:${r.id},action:'returned'})">Qaytdi</button>` : ''}${r.status === 'overdue' ? `<button class="btn sm sec" onclick="adm('rental',{id:${r.id},action:'forfeit'})">Garov → egasi</button>` : ''}${r.status === 'awaiting_owner' ? `<button class="btn sm sec" onclick="adm('rental',{id:${r.id},action:'cancel'})">Bekor</button>` : ''}</div></div>`).join('') || '<div class="empty" style="padding:20px">—</div>'}</div></div>
+    <div class="sect"><h2>Balans ±</h2></div>
+    <div class="box"><div class="two"><input id="cu" placeholder="User ID" inputmode="numeric"><input id="cam" placeholder="± ⭐" inputmode="numeric"></div><input id="cm" placeholder="Izoh" style="margin-top:8px"><button class="btn w" style="margin-top:10px" onclick="adm('credit',{userId:+$('#cu').value,amount:+$('#cam').value,memo:$('#cm').value})">${t('save')}</button></div></div>`;
 }
-async function adm(what, body) { try { await api('/api/admin/' + what, body); toast('Bajarildi'); viewAdmin(); } catch (e) { fail(e); } }
+async function adm(what, body) { try { await api('/api/admin/' + what, body); toast('✓'); viewAdmin(); } catch (e) { fail(e); } }
 
-// ---------- boot
+/* ================= boot ================= */
 async function refreshMe() {
-  S.me = await api('/api/me');
-  countTo($('#balance'), S.me.balance);
-  $('#uname').textContent = S.me.first_name || 'Mehmon';
-  const tu = TG && TG.initDataUnsafe && TG.initDataUnsafe.user, photo = S.me.photo_url || (tu && tu.photo_url);
-  $('#ava').innerHTML = photo ? `<img src="${esc(photo)}" alt="">` : esc((S.me.first_name || '?')[0]);
+  try { S.me = await api('/api/me'); S.favs = new Set(S.me.favorites || []); }
+  catch (e) { if (e.status === 401) { S.me = null; } else throw e; }
+  const prev = $('#balance') && Number($('#balance').dataset.v);
+  paintChrome();
+  if (S.me && prev !== undefined && prev !== null && !Number.isNaN(prev)) { const el = $('#balance'); el.dataset.v = prev; countTo(el, S.me.balance); }
 }
 async function loadKinds() { try { const f = await api('/api/filters'); S.kinds = Object.fromEntries(f.kinds.map(k => [k.name, k.n])); } catch {} }
-(async () => {
+async function boot() {
   const t0 = Date.now();
+  if (TG()) {
+    const w = TG(); w.ready(); w.expand(); try { if (w.disableVerticalSwipes) w.disableVerticalSwipes(); } catch {}
+    document.documentElement.classList.add('tg'); w.BackButton.onClick(tgBack); w.onEvent('themeChanged', applyTheme);
+    const lc = w.initDataUnsafe.user && w.initDataUnsafe.user.language_code;
+    if (!localStorage.getItem('lang') && lc) lang = lc.startsWith('ru') ? 'ru' : 'uz';
+  }
+  document.documentElement.lang = lang; applyTheme(); paintChrome();
   try {
     S.cfg = await api('/api/config');
-    if (S.cfg.demo) $('#demoBar').classList.remove('hidden');
-    await Promise.all([refreshMe(), loadKinds()]);
-  } catch (e) {
-    $('#uname').textContent = 'Mehmon'; await loadKinds();
-    if (!S.cfg.demo) toast('Ilovani Telegram ichidagi bot orqali oching', true);
-  }
-  go('market');
-  setTimeout(() => $('#splash').classList.add('out'), Math.max(0, 1900 - (Date.now() - t0)));
-})();
-addEventListener('resize', () => moveBlob(S.tab));
+    if (S.cfg.demo) { $('#demoBar').textContent = t('demoBar'); $('#demoBar').classList.remove('hidden'); }
+    const [, , stats] = await Promise.all([(TG() || S.tok) ? refreshMe().catch(() => {}) : null, loadKinds(), api('/api/stats').catch(() => ({}))]);
+    S.stats = stats;
+  } catch (e) { toast(e.message, true); }
+  render();
+  const qs = new URLSearchParams(location.search);
+  const sp = TG() && (TG().initDataUnsafe.start_param || '');
+  const startItem = qs.get('item') || (sp && (/^item_(\d+)$/.exec(sp) || [])[1]);
+  if (startItem) { openItem(Number(startItem)); if (qs.has('item')) history.replaceState(history.state, '', location.pathname + location.hash); }
+  setTimeout(() => $('#splash').classList.add('out'), Math.max(0, 1200 - (Date.now() - t0)));
+}
+boot();
+matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (!localStorage.getItem('theme')) applyTheme(); });
 </script>
 </body>
 </html>

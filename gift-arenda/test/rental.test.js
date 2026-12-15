@@ -174,3 +174,38 @@ test('initData signature check', () => {
   assert.equal(verifyInitData(s.replace('42', '43'), tok, 3600), null);
   assert.equal(verifyInitData(signInitData(u, tok, 1000), tok, 3600), null);
 });
+
+test('website login through the bot: code, approval, session, logout', async () => {
+  const { svc, tg, clock } = setup();
+  const bot = makeBot(svc, tg);
+  const { code } = svc.startLogin();
+  assert.deepEqual(svc.checkLogin(code), { pending: true });
+  await bot.handle({ message: { chat: { id: 2, type: 'private' }, from: { id: 2, first_name: 'Renter' }, text: `/start login_${code}` } });
+  assert.match(tg.sent.at(-1).text, /Saytga kirdingiz/);
+  const { token } = svc.checkLogin(code);
+  assert.equal(svc.userByToken(token).id, 2);
+  assert.throws(() => svc.checkLogin(code), /eskirdi/);          // single use
+  assert.equal(svc.approveLogin(code, { id: 3 }), false);
+  svc.logout(token);
+  assert.equal(svc.userByToken(token), null);
+  const late = svc.startLogin();
+  clock.add(11 * 60e3);
+  assert.equal(svc.approveLogin(late.code, { id: 2, first_name: 'R' }), false);
+});
+
+test('favorites toggle and owner income stats', async () => {
+  const { svc, clock } = setup();
+  const l = await listGift(svc);
+  assert.equal(svc.toggleFavorite(2, l.id).favorite, true);
+  assert.deepEqual(svc.favoriteIds(2), [l.id]);
+  assert.equal(svc.favorites(2)[0].title, l.title);
+  assert.equal(svc.toggleFavorite(2, l.id).favorite, false);
+  credit(svc, 2, 300);
+  await svc.rent(2, l.id, 1);
+  clock.add(DAY + 1); await svc.tick();
+  const st = svc.myStats(1);
+  assert.equal(st.series.length, 14);
+  assert.equal(st.total, 45);
+  assert.equal(st.series.at(-1).amount, 45);
+  assert.equal(svc.publicStats().rentals, 1);
+});

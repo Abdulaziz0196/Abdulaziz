@@ -9,6 +9,7 @@ const { verifyInitData } = require('./auth');
 const make = require('./service');
 const makeBot = require('./bot');
 const { HttpError } = make;
+const STATIC = { '/manifest.webmanifest': 'application/manifest+json', '/icon.svg': 'image/svg+xml', '/icon-192.png': 'image/png', '/icon-512.png': 'image/png', '/apple-touch-icon.png': 'image/png' };
 
 const EMOJI = { 'Ice Bag': '🧊', 'Rocket Cat': '🚀', 'Lucky Duck': '🐥', 'Diamond Ring': '💍', 'Snow Globe': '🔮', 'Neon Heart': '💜', 'Toy Bear': '🧸', 'Party Frog': '🐸' };
 const hex = n => '#' + (Number(n) >>> 0).toString(16).padStart(6, '0').slice(-6);
@@ -63,7 +64,18 @@ function createApp({ db, tg, svc = make(db, tg) }) {
   const admin = u => { if (!svc.isAdmin(u.id)) throw new HttpError(403, 'Faqat administrator'); };
   const routes = {
     'GET /api/config': { open: true, h: () => ({ demo: cfg.demo, bot: cfg.botUsername || null, commission: cfg.commissionPct, minTopup: cfg.minTopup, minWithdraw: cfg.minWithdraw, graceHours: cfg.returnGraceMs / 3600e3 }) },
-    'GET /api/me': { h: u => svc.me(u) },
+    'GET /api/me': { h: u => ({ ...svc.me(u), favorites: svc.favoriteIds(u.id) }) },
+    'GET /api/stats': { open: true, h: () => svc.publicStats() },
+    'POST /api/auth/start': { open: true, h: () => svc.startLogin() },
+    'GET /api/auth/check': { open: true, h: (u, b, q) => svc.checkLogin(q.get('code')) },
+    'POST /api/auth/logout': { h: (u, b, q, tok) => (svc.logout(tok), {}) },
+    'POST /api/auth/demo': { open: true, h: () => {
+      if (!cfg.demo) throw new HttpError(404, 'Topilmadi');
+      return { token: svc.createSession(777) };
+    } },
+    'GET /api/favorites': { h: u => svc.favorites(u.id) },
+    'POST /api/favorites': { h: (u, b) => svc.toggleFavorite(u.id, b.listingId) },
+    'GET /api/my/stats': { h: u => svc.myStats(u.id) },
     'GET /api/listings': { open: true, h: (u, b, q) => svc.listings(Object.fromEntries(q)) },
     'GET /api/listing': { open: true, h: (u, b, q) => svc.listing(Number(q.get('id'))) || (() => { throw new HttpError(404, 'Topilmadi'); })() },
     'GET /api/filters': { open: true, h: () => svc.filters() },
@@ -113,6 +125,7 @@ function createApp({ db, tg, svc = make(db, tg) }) {
     const url = new URL(req.url, 'http://x'), p = url.pathname;
     try {
       if (req.method === 'GET' && (p === '/' || p === '/index.html')) return send(200, fs.readFileSync(page), 'text/html; charset=utf-8');
+      if (req.method === 'GET' && STATIC[p]) return send(200, fs.readFileSync(path.join(__dirname, '..', 'web', p.slice(1))), STATIC[p], { 'cache-control': 'public, max-age=86400' });
       if (req.method === 'GET' && (p === '/img' || p === '/sticker')) {
         const l = db.prepare('SELECT * FROM listings WHERE id=?').get(Number(url.searchParams.get('id')));
         if (!l) return send(404, { error: 'Topilmadi' });
@@ -134,17 +147,15 @@ function createApp({ db, tg, svc = make(db, tg) }) {
       const ip = req.headers['x-forwarded-for']?.split(',')[0] || req.socket.remoteAddress;
       const n = (hits.get(ip) || 0) + 1; hits.set(ip, n);
       if (n > 240) return send(429, { error: 'So\'rovlar juda ko\'p' });
-      let user = null;
-      if (cfg.demo && req.headers['x-demo-user']) {
-        const id = Number(req.headers['x-demo-user']);
-        if (Number.isSafeInteger(id) && id > 0) user = svc.upsertUser({ id, first_name: decodeURIComponent(req.headers['x-demo-name'] || 'Mehmon').slice(0, 40) });
-      } else {
+      const token = (req.headers.authorization || '').replace(/^Bearer /, '');
+      let user = token ? svc.userByToken(token) : null;
+      if (!user && req.headers['x-init-data']) {
         const tu = verifyInitData(req.headers['x-init-data'], cfg.botToken, cfg.initDataTtlS);
         if (tu) user = svc.upsertUser(tu);
       }
       if (!route.open && !user) return send(401, { error: 'Ilovani Telegram ichida oching' });
       const body = raw ? JSON.parse(raw) : {};
-      send(200, (await route.h(user, body, url.searchParams)) ?? {});
+      send(200, (await route.h(user, body, url.searchParams, token)) ?? {});
     } catch (e) {
       if (e instanceof HttpError) return send(e.status, { error: e.message });
       if (e instanceof SyntaxError) return send(400, { error: 'Noto\'g\'ri so\'rov' });
