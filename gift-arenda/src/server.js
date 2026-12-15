@@ -9,7 +9,7 @@ const { verifyInitData } = require('./auth');
 const make = require('./service');
 const makeBot = require('./bot');
 const { HttpError } = make;
-const STATIC = { '/manifest.webmanifest': 'application/manifest+json', '/icon.svg': 'image/svg+xml', '/icon-192.png': 'image/png', '/icon-512.png': 'image/png', '/apple-touch-icon.png': 'image/png' };
+const STATIC = { '/manifest.webmanifest': 'application/manifest+json', '/icon.svg': 'image/svg+xml', '/icon-192.png': 'image/png', '/icon-512.png': 'image/png', '/apple-touch-icon.png': 'image/png', '/favicon.png': 'image/png', '/logo.png': 'image/png', '/og.jpg': 'image/jpeg' };
 
 const EMOJI = { 'Ice Bag': '🧊', 'Rocket Cat': '🚀', 'Lucky Duck': '🐥', 'Diamond Ring': '💍', 'Snow Globe': '🔮', 'Neon Heart': '💜', 'Toy Bear': '🧸', 'Party Frog': '🐸' };
 const hex = n => '#' + (Number(n) >>> 0).toString(16).padStart(6, '0').slice(-6);
@@ -140,6 +140,8 @@ function createApp({ db, tg, svc = make(db, tg) }) {
     const url = new URL(req.url, 'http://x'), p = url.pathname;
     try {
       if (req.method === 'GET' && (p === '/' || p === '/index.html')) return send(200, fs.readFileSync(page), 'text/html; charset=utf-8');
+      if (req.method === 'GET' && (p === '/admin' || p === '/admin/')) return send(200, fs.readFileSync(path.join(__dirname, '..', 'web', 'admin.html')), 'text/html; charset=utf-8');
+      if (req.method === 'GET' && p === '/healthz') return send(200, { ok: true });
       if (req.method === 'GET' && STATIC[p]) return send(200, fs.readFileSync(path.join(__dirname, '..', 'web', p.slice(1))), STATIC[p], { 'cache-control': 'public, max-age=86400' });
       if (req.method === 'GET' && (p === '/img' || p === '/sticker')) {
         const l = db.prepare('SELECT * FROM listings WHERE id=?').get(Number(url.searchParams.get('id')));

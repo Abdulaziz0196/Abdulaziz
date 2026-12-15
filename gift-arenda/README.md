@@ -116,3 +116,10 @@ initData imzosi tekshiriladi.
 - Admin panel (iOS uslubi) — faqat `ADMIN_IDS`: umumiy ko'rsatkichlar va 14 kunlik grafik, foydalanuvchilar (qidiruv, bloklash,
   balans ±, tarix), ijaralar (holat filtri, qo'lda yakunlash), e'lonlar (yashirish/o'chirish), Telegram xizmat buyurtmalari,
   yechish so'rovlari, hammaga xabar yuborish va **sozlamalar** (komissiya, Stars kursi, ustama, referal, minimumlar — serverni qayta ishga tushirmasdan).
+
+## Alohida admin panel va muammolarni topish
+
+- Admin panel endi alohida sahifa: **https://nft.gegonet.uz/admin** (Telegram orqali kirish, faqat `ADMIN_IDS`). Mijozlar ilovasida admin bo'limi yo'q.
+- Sayt qotib qolmasligi uchun Telegram skripti fonda yuklanadi, Google Fonts olib tashlangan: telegram.org yoki VPN bilan muammo bo'lsa ham sayt ochiladi.
+- Sayt ochilmasa VPS'da: `curl -fsSL https://raw.githubusercontent.com/Abdulaziz0196/Abdulaziz/claude/gifted-tesla-1be3ck/gift-arenda/deploy/doctor.sh | bash`
+  — xizmat, nginx, DNS va Cloudflare qaysi bosqichda uzilayotganini ko'rsatadi.
