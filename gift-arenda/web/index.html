@@ -580,6 +580,7 @@ body::before{content:"";position:fixed;inset:-20% -10% auto -10%;height:70vh;z-i
 @media (max-width:640px){.hero::after{width:150px;height:150px;right:-40px;top:auto;bottom:20px;transform:none;opacity:.22}}
 .hero h1{font-size:clamp(26px,6.4vw,46px)}
 @media (min-width:700px){.hero::after{width:300px;height:300px;right:40px}}
+.av,.bigav .av,.pa .av{position:relative;overflow:hidden}.av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}
 </style>
 </head>
 <body>
@@ -657,7 +658,7 @@ uz:{market:'Bozor',fav:'Saralangan',rentals:'Ijaralar',top:'Top',profile:'Profil
  heroKick:'Avtomatik ijara',heroH:'Telegram NFT gift va usernamelarni <em>ijaraga oling</em>',heroP:'Kerakli muddatga oling — vaqt tugasa avtomatik qaytadi. O\'zingiznikini ijaraga bering va Stars ishlang.',
  browse:'Bozorni ko\'rish',login:'Telegram orqali kirish',items:'e\'lon',deals:'ijara',owners:'egalar',
  h1t:'Tanlang',h1d:'Gift yoki username, 10 daqiqadan boshlab',h2t:'To\'lang',h2d:'Balansdan, bir bosishda',h3t:'Foydalaning',h3d:'Muddat tugasa o\'zi qaytadi',
- perDay:'/kun',minNote:'Ijarachilar 10 daqiqadan boshlab istalgan muddatga olishi mumkin — narx daqiqalarga proporsional hisoblanadi.',busy:'Band',isNew:'Yangi',auto:'Auto',nothing:'Hech narsa topilmadi',count:'ta',sort:'Saralash',
+ perDay:'/kun',noPrem:'Telegram Premium yo\'qmi? Muammo emas: gift sizga avtomatik o\'tadi, muddat tugagach uni egasiga o\'zingiz qaytarasiz (garov shu uchun). Premium bo\'lsa — qaytarish ham avtomatik.',minNote:'Ijarachilar 10 daqiqadan boshlab istalgan muddatga olishi mumkin — narx daqiqalarga proporsional hisoblanadi.',busy:'Band',isNew:'Yangi',auto:'Auto',nothing:'Hech narsa topilmadi',count:'ta',sort:'Saralash',
  sortNew:'Yangilari',sortCheap:'Arzonroq',sortExp:'Qimmatroq',sortPop:'Mashhur',collection:'Kolleksiya',backdrop:'Fon',clear:'Tozalash',
  model:'Model',symbol:'Belgi',price:'Kunlik narx',deposit:'Garov',depositBack:'Garov · qaytariladi',delivery:'Topshirish',autoD:'Avtomatik',manualD:'Egasi orqali',fee:'Telegram o\'tkazish haqi',rentCount:'Ijaralar soni',
  day:'kun',total:'Jami',rent:'Ijaraga olish',share:'Ulashish',copied:'Havola nusxalandi',yourItem:'Bu sizning e\'loningiz',busyUntil:'Hozir ijarada',
@@ -699,7 +700,7 @@ ru:{market:'Маркет',fav:'Избранное',rentals:'Аренды',top:'�
  heroKick:'Автоматическая аренда',heroH:'Арендуйте NFT-подарки и юзернеймы <em>Telegram</em>',heroP:'Берите на нужный срок — по окончании всё вернётся автоматически. Сдавайте свои и зарабатывайте Stars.',
  browse:'Смотреть маркет',login:'Войти через Telegram',items:'лотов',deals:'аренд',owners:'владельцев',
  h1t:'Выберите',h1d:'Подарок или юзернейм, от 10 минут',h2t:'Оплатите',h2d:'С баланса в одно касание',h3t:'Пользуйтесь',h3d:'По окончании вернётся сам',
- perDay:'/день',minNote:'Арендаторы могут брать от 10 минут на любой срок — цена считается пропорционально.',busy:'Занят',isNew:'Новое',auto:'Авто',nothing:'Ничего не найдено',count:'шт.',sort:'Сортировка',
+ perDay:'/день',noPrem:'Нет Telegram Premium? Не проблема: подарок придёт автоматически, а по окончании вы вернёте его владельцу сами (для этого залог). С Premium возврат тоже автоматический.',minNote:'Арендаторы могут брать от 10 минут на любой срок — цена считается пропорционально.',busy:'Занят',isNew:'Новое',auto:'Авто',nothing:'Ничего не найдено',count:'шт.',sort:'Сортировка',
  sortNew:'Новые',sortCheap:'Дешевле',sortExp:'Дороже',sortPop:'Популярные',collection:'Коллекция',backdrop:'Фон',clear:'Сбросить',
  model:'Модель',symbol:'Узор',price:'Цена в день',deposit:'Залог',depositBack:'Залог · возвращается',delivery:'Передача',autoD:'Автоматически',manualD:'Через владельца',fee:'Комиссия Telegram за передачу',rentCount:'Аренд',
  day:'дн.',total:'Итого',rent:'Арендовать',share:'Поделиться',copied:'Ссылка скопирована',yourItem:'Это ваш лот',busyUntil:'Сейчас в аренде',
@@ -877,7 +878,7 @@ function paintNav(r) {
   const extra = [['fav', 'fav', 'heart'], ['seller', 'seller', 'box'], ];
   $('#sideNav').innerHTML = [...NAV, ...extra].map(([k, lbl, i]) => `<a href="#/${k}" class="${r === k ? 'on' : ''}">${ic(i)}${t(lbl)}${k === 'fav' && S.favs.size ? `<span class="cnt">${S.favs.size}</span>` : ''}</a>`).join('');
 }
-function avatar(u) { return u.photo_url ? `<img src="${esc(u.photo_url)}" alt="" referrerpolicy="no-referrer">` : esc((u.first_name || '?')[0]); }
+function avatar(u) { return `${esc((u.first_name || '?')[0])}${u.id ? `<img src="/avatar?id=${u.id}" alt="" loading="lazy" onerror="this.remove()">` : ''}`; }
 function paintChrome() {
   const m = S.me;
   $('#topRight').innerHTML = m
@@ -1049,7 +1050,7 @@ async function openItem(id) {
         : `<div class="days"><button onclick="chDur(-1)" aria-label="-">−</button><div><b id="dd">${fmtDur(S.min)}</b><small>${t('term')}</small></div><button onclick="chDur(1)" aria-label="+">+</button></div>
           ${quick.length > 1 ? `<div class="quick">${quick.map(m => `<button data-d="${m}" class="${m === S.min ? 'on' : ''}" onclick="setDur(${m})">${fmtDur(m)}</button>`).join('')}</div>` : ''}
           <div class="bill" id="bill"></div>
-          ${needConn ? `<div class="note warn">${t('needConn')} <a href="#" onclick="openConnect();return false">${t('how')}</a></div>` : ''}
+          ${needConn ? `<div class="note ${l.deposit ? '' : 'warn'}">${l.deposit ? t('noPrem') : t('needConn')} <a href="#" onclick="openConnect();return false">${t('how')}</a></div>` : ''}
           ${l.kind !== 'gift' ? `<div class="note">${t('manualNote')}</div>` : ''}
           <button class="btn w" id="rentBtn" style="margin-top:12px"></button>`}
       <div class="links">
@@ -1135,7 +1136,7 @@ function rowActs(r) {
   const b = [];
   if (S.rtab === 'renting' && r.status === 'active') b.push(`<button class="btn sm" onclick="openExtend(${r.id},${r.listing.price_per_day})">${t('extend')}</button>`);
   if (S.rtab === 'lending' && r.status === 'awaiting_owner') b.push(`<button class="btn sm" onclick="confirmR(${r.id},'delivered')">✅ ${t('delivered')}</button>`);
-  if (S.rtab === 'lending' && ['returning', 'overdue', 'active'].includes(r.status) && r.listing.delivery === 'manual') b.push(`<button class="btn sm sec" onclick="confirmR(${r.id},'returned')">↩️ ${t('returned')}</button>`);
+  if (S.rtab === 'lending' && ['returning', 'overdue', 'active'].includes(r.status) && (r.listing.delivery === 'manual' || r.manual_return)) b.push(`<button class="btn sm sec" onclick="confirmR(${r.id},'returned')">↩️ ${t('returned')}</button>`);
   if (S.cfg.demo && r.status === 'active') b.push(`<button class="btn sm sec" onclick="demoExpire(${r.id})">⏭ ${t('demoEnd')}</button>`);
   if (r.last_error && ['overdue', 'returning', 'delivering'].includes(r.status)) b.push(`<div class="note warn" style="width:100%;margin:0">${esc(r.last_error)}</div>`);
   return b.length ? `<div class="act">${b.join('')}</div>` : '';
@@ -1351,7 +1352,8 @@ async function openLogin() {
     <a class="btn w" id="lgBtn" target="_blank" rel="noopener" style="margin-top:12px">${ic('tg')}${t('login')}</a>
     <div id="lgWait" class="wait hidden"><span class="spin"></span>${t('waiting')}</div>
     <p style="color:var(--tx3);font-size:12.5px;margin:14px 0 6px">${t('orSend')}${S.cfg.bot ? ` <b>@${esc(S.cfg.bot)}</b>` : ''}</p><div class="code" id="lgCode">…</div>
-    ${S.cfg.demo ? `<button class="btn w sec" style="margin-top:12px" onclick="demoLogin()">${t('demoLogin')}</button>` : ''}`);
+    ${S.cfg.demo ? `<button class="btn w sec" style="margin-top:12px" onclick="demoLogin()">${t('demoLogin')}</button>` : ''}
+    <a href="/admin" style="display:block;text-align:center;margin-top:16px;color:var(--tx3);font-size:13px">Administrator</a>`);
   try {
     const r = await api('/api/auth/start', {});
     $('#lgBtn').href = r.link; $('#lgCode').textContent = `/start login_${r.code}`;

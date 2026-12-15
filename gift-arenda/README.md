@@ -123,3 +123,12 @@ initData imzosi tekshiriladi.
 - Sayt qotib qolmasligi uchun Telegram skripti fonda yuklanadi, Google Fonts olib tashlangan: telegram.org yoki VPN bilan muammo bo'lsa ham sayt ochiladi.
 - Sayt ochilmasa VPS'da: `curl -fsSL https://raw.githubusercontent.com/Abdulaziz0196/Abdulaziz/claude/gifted-tesla-1be3ck/gift-arenda/deploy/doctor.sh | bash`
   — xizmat, nginx, DNS va Cloudflare qaysi bosqichda uzilayotganini ko'rsatadi.
+
+## Parol bilan admin kirish, Premiumsiz ijarachilar, avatarlar
+
+- `/admin` sahifasida Telegram yoki **parol** bilan kirasiz (`ADMIN_PASSWORD`, birinchi `ADMIN_IDS` nomidan). Kirgach: «Admin panel» yoki «Mijoz ilovasi» tanlanadi.
+  Parol GitHub'da saqlanmaydi, faqat serverdagi `/etc/gift-arenda.env` da. O'rnatishda berish:
+  `curl -fsSL <install.sh> | ADMIN_PASSWORD='parolingiz' bash`. 5 ta noto'g'ri urinishdan keyin 10 daqiqa bloklanadi.
+- Telegram Premium bo'lmagan ijarachi botni Business'ga ulay olmaydi. U **garovli** giftni baribir oladi (egasining boti avtomatik topshiradi),
+  muddat tugagach giftni o'zi egasiga yuboradi, egasi «Qaytib oldim»ni bosadi. Qaytarmasa — 24 soatdan keyin garov egasiga o'tadi.
+- Foydalanuvchi rasmlari `/avatar?id=` orqali bot orqali olinadi (reyting, profil); rasm bo'lmasa — ism harfi.

@@ -115,10 +115,12 @@ if [ ! -f "$ENVF" ]; then
   exec 3</dev/tty
   read -r -s -p "   Bot tokeni (@BotFather): " BT <&3; echo
   read -r -p "   Admin Telegram ID (bir nechta bo'lsa vergul bilan): " AID <&3
+  [ -n "${ADMIN_PASSWORD:-}" ] || read -r -s -p "   Admin panel paroli (/admin uchun): " ADMIN_PASSWORD <&3; echo
   umask 077
   cat > "$ENVF" <<ENV
 BOT_TOKEN=$BT
 ADMIN_IDS=$AID
+ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
 BASE_URL=https://$DOM
 PORT=$APP_PORT
 DB_FILE=$DATA/gift-arenda.db
@@ -128,6 +130,11 @@ ENV
   umask 022
 else
   sed -i "s#^BASE_URL=.*#BASE_URL=https://$DOM#; s#^PORT=.*#PORT=$APP_PORT#" "$ENVF"
+  # Parol berilgan bo'lsa (ADMIN_PASSWORD=... bash) — yangilaymiz; kod/GitHub'da parol saqlanmaydi.
+  if [ -n "${ADMIN_PASSWORD:-}" ]; then
+    grep -q '^ADMIN_PASSWORD=' "$ENVF" && sed -i "s#^ADMIN_PASSWORD=.*#ADMIN_PASSWORD=${ADMIN_PASSWORD}#" "$ENVF" || echo "ADMIN_PASSWORD=${ADMIN_PASSWORD}" >> "$ENVF"
+    echo "   admin paroli yangilandi"
+  fi
   echo "   mavjud $ENVF saqlandi"
 fi
 chmod 600 "$ENVF"

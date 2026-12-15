@@ -61,6 +61,7 @@ function createApp({ db, tg, svc = make(db, tg) }) {
     cache.set(fileId, f);
     return f;
   }
+  const avatars = new Map();
   const admin = u => { if (!svc.isAdmin(u.id)) throw new HttpError(403, 'Faqat administrator'); };
   const routes = {
     'GET /api/config': { open: true, h: () => ({ demo: cfg.demo, bot: cfg.botUsername || null, support: cfg.support || null, refPct: cfg.refPct, commission: cfg.commissionPct, starRate: cfg.starRate, minMinutes: cfg.minMinutes, minTopup: cfg.minTopup, minWithdraw: cfg.minWithdraw, graceHours: cfg.returnGraceMs / 3600e3 }) },
@@ -69,6 +70,7 @@ function createApp({ db, tg, svc = make(db, tg) }) {
     'POST /api/auth/start': { open: true, h: () => svc.startLogin() },
     'GET /api/auth/check': { open: true, h: (u, b, q) => svc.checkLogin(q.get('code')) },
     'POST /api/auth/logout': { h: (u, b, q, tok) => (svc.logout(tok), {}) },
+    'POST /api/admin/login': { open: true, h: (u, b, q, tok, ip) => svc.adminLogin(b.password, ip) },
     'POST /api/auth/demo': { open: true, h: () => {
       if (!cfg.demo) throw new HttpError(404, 'Topilmadi');
       return { token: svc.createSession(777) };
@@ -152,6 +154,22 @@ function createApp({ db, tg, svc = make(db, tg) }) {
         const type = /\.tgs$/.test(f.path) ? 'application/octet-stream' : /\.webm$/.test(f.path) ? 'video/webm' : /\.png$/.test(f.path) ? 'image/png' : /\.jpe?g$/.test(f.path) ? 'image/jpeg' : 'image/webp';
         return send(200, f.data, type, { 'cache-control': 'public, max-age=86400', 'x-file-kind': path.extname(f.path).slice(1) });
       }
+      if (req.method === 'GET' && p === '/avatar') {
+        const id = Number(url.searchParams.get('id'));
+        let a = avatars.get(id);
+        if (!a || Date.now() - a.at > 3600e3) {
+          a = { at: Date.now(), f: null };
+          try {
+            const ph = await tg.call('getUserProfilePhotos', { user_id: id, limit: 1 });
+            const sizes = ph.photos && ph.photos[0];
+            if (sizes) { const sz = sizes.find(x => x.width >= 160) || sizes[sizes.length - 1]; a.f = await file(sz.file_id); }
+          } catch {}
+          if (avatars.size > 500) avatars.delete(avatars.keys().next().value);
+          avatars.set(id, a);
+        }
+        if (!a.f) return send(404, { error: 'Yo\'q' });
+        return send(200, a.f.data, /\.png$/.test(a.f.path) ? 'image/png' : 'image/jpeg', { 'cache-control': 'public, max-age=3600' });
+      }
       if (req.method === 'GET' && p === '/gimg') {
         const g = svc.giftFile(String(url.searchParams.get('id')));
         if (!g) return send(404, { error: 'Topilmadi' });
@@ -182,7 +200,7 @@ function createApp({ db, tg, svc = make(db, tg) }) {
       if (user && user.banned) return send(403, { error: 'Hisobingiz bloklangan' });
       if (!route.open && !user) return send(401, { error: 'Ilovani Telegram ichida oching' });
       const body = raw ? JSON.parse(raw) : {};
-      send(200, (await route.h(user, body, url.searchParams, token)) ?? {});
+      send(200, (await route.h(user, body, url.searchParams, token, ip)) ?? {});
     } catch (e) {
       if (e instanceof HttpError) return send(e.status, { error: e.message });
       if (e instanceof SyntaxError) return send(400, { error: 'Noto\'g\'ri so\'rov' });

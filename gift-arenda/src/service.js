@@ -199,24 +199,28 @@ function make(db, tg, now = () => Date.now()) {
     const l = one('SELECT * FROM listings WHERE id=?', int(listingId, 'id', 1));
     if (!l || l.status !== 'active') throw bad('Bu e\'lon hozir ijaraga berilmaydi');
     if (l.owner_id === renterId) throw bad('O\'z e\'loningizni ijaraga ololmaysiz');
+    let auto = false;
     const minutes = int(minutesIn, 'Muddat (daqiqa)', cfg.minMinutes, l.max_days * 1440);
     const days = Math.ceil(minutes / 1440);
     if (l.kind === 'gift') {
       const rc = connection(renterId), oc = connection(l.owner_id);
-      if (!rc || !rc.can_view || !rc.can_transfer) throw bad('Giftni ijaraga olish uchun botni Telegram Business hisobingizga ulang va gift ruxsatlarini yoqing. Shu tufayli ijara tugaganda gift avtomatik qaytariladi.');
-      if (l.transfer_cost > 0 && !rc.can_stars) throw bad(`Bu giftni qaytarish ${l.transfer_cost} ⭐ turadi: botga "Yulduzlarni o'tkazish" ruxsatini bering va hisobingizda shuncha yulduz bo'lsin`);
-      if (l.transfer_cost > 0) {
+      // Renters without Telegram Premium cannot connect the bot (Business needs Premium): they return the gift by hand.
+      auto = !!(rc && rc.can_view && rc.can_transfer);
+      if (!auto && rc && rc.enabled && !(rc.can_view && rc.can_transfer)) throw bad('Botga gift ruxsatlari yetmaydi: Business sozlamalarida "Sovg\'alar" ruxsatlarini yoqing yoki botni uzing (qo\'lda qaytarish).');
+      if (auto && l.transfer_cost > 0 && !rc.can_stars) throw bad(`Bu giftni qaytarish ${l.transfer_cost} ⭐ turadi: botga "Yulduzlarni o'tkazish" ruxsatini bering va hisobingizda shuncha yulduz bo'lsin`);
+      if (auto && l.transfer_cost > 0) {
         const bal = await tg.call('getBusinessAccountStarBalance', { business_connection_id: rc.id }).catch(() => null);
         if (bal && bal.amount < l.transfer_cost) throw bad(`Giftni qaytarish uchun Telegram hisobingizda ${l.transfer_cost} ⭐ bo'lishi kerak (hozir ${bal.amount} ⭐)`);
       }
       if (!oc || !oc.can_transfer) throw bad('Egasining boti uzilgan, hozir ijaraga berib bo\'lmaydi');
+      if (!auto && !l.deposit) throw bad('Bu giftni faqat botni Telegram Business\'ga ulagan ijarachi olishi mumkin (Premium kerak). Garovli e\'lonlarni Premiumsiz ham olish mumkin.');
     }
     const price = priceFor(l, minutes), fee = Math.floor(price * cfg.commissionPct / 100);
     const id = tx(db, () => {
       const ch = run(`UPDATE listings SET status='rented', updated_at=? WHERE id=? AND status='active'`, now(), l.id);
       if (!ch.changes) throw bad('Kimdir sizdan oldin oldi');
-      const r = run(`INSERT INTO rentals(listing_id, renter_id, owner_id, days, minutes, price, fee, deposit, status, created_at)
-                     VALUES(?,?,?,?,?,?,?,?,?,?)`, l.id, renterId, l.owner_id, days, minutes, price, fee, l.deposit,
+      const r = run(`INSERT INTO rentals(listing_id, renter_id, owner_id, days, minutes, price, fee, deposit, manual_return, status, created_at)
+                     VALUES(?,?,?,?,?,?,?,?,?,?,?)`, l.id, renterId, l.owner_id, days, minutes, price, fee, l.deposit, l.kind === 'gift' && !auto ? 1 : 0,
         l.delivery === 'auto' ? 'delivering' : 'awaiting_owner', now());
       const rid = Number(r.lastInsertRowid);
       move(renterId, -(price + l.deposit), 'rent', `rental:${rid}`, `${l.title}, ${dur(minutes)}${l.deposit ? ` + garov ${sum(l.deposit)}` : ''}`);
@@ -269,7 +273,7 @@ function make(db, tg, now = () => Date.now()) {
     const r = rental(int(id, 'id', 1));
     if (!r) throw new HttpError(404, 'Ijara topilmadi');
     const l = one('SELECT * FROM listings WHERE id=?', r.listing_id);
-    if (l.delivery !== 'manual') throw bad('Bu ijara avtomatik');
+    if (l.delivery !== 'manual' && !r.manual_return) throw bad('Bu ijara avtomatik');
     if (action === 'delivered') {
       if (r.owner_id !== userId) throw new HttpError(403, 'Faqat egasi');
       const ch = run(`UPDATE rentals SET status='delivering' WHERE id=? AND status='awaiting_owner'`, r.id);
@@ -365,15 +369,21 @@ function make(db, tg, now = () => Date.now()) {
         run('UPDATE rentals SET reminded=1 WHERE id=?', r.id);
         notify(r.renter_id, `⏰ <b>${esc(r.title)}</b> ijarasi ${Math.max(1, Math.round((r.end_at - t) / 60e3))} daqiqadan so'ng tugaydi. Uzaytirish uchun ilovaga kiring.`);
       }
-      for (const r of all(`SELECT r.id, l.delivery FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.status='active' AND r.end_at<=?`, t)) {
-        if (r.delivery === 'auto') await reclaim(r.id);
+      for (const r of all(`SELECT r.id, l.delivery, r.manual_return FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.status='active' AND r.end_at<=?`, t)) {
+        if (r.delivery === 'auto' && !r.manual_return) await reclaim(r.id);
         else {
           run(`UPDATE rentals SET status='returning' WHERE id=?`, r.id);
           const x = rental(r.id), l = listing(x.listing_id);
           notify(x.owner_id, `⌛ <b>${esc(l.title)}</b> ijarasi tugadi. Uni o'zingizga qaytarib oling va tugmani bosing.`, [[{ text: '↩️ Qaytib oldim', callback_data: `ret:${x.id}` }]]);
-          notify(x.renter_id, `⌛ <b>${esc(l.title)}</b> ijarasi tugadi. Egasi uni qaytarib oladi.`);
+          notify(x.renter_id, x.manual_return
+            ? `⌛ <b>${esc(l.title)}</b> ijarasi tugadi. Giftni Telegram'da egasiga (${x.owner_id}) qaytaring: gift → «Yuborish». ${Math.round(cfg.returnGraceMs / 3600e3)} soat ichida qaytarmasangiz garovingiz egasiga o'tadi.`
+            : `⌛ <b>${esc(l.title)}</b> ijarasi tugadi. Egasi uni qaytarib oladi.`);
           notifyAdmins(`⌛ Qo'lda qaytarish: ijara #${x.id} (${esc(l.title)})`);
         }
+      }
+      // A gift the renter must send back by hand: after the grace period the deposit goes to the owner.
+      for (const r of all(`SELECT id FROM rentals WHERE status='returning' AND manual_return=1 AND end_at+?<=?`, cfg.returnGraceMs, t)) {
+        run(`UPDATE rentals SET status='overdue', last_error='Ijarachi giftni qaytarmadi' WHERE id=?`, r.id); forfeit(r.id);
       }
       for (const r of all(`SELECT id, end_at FROM rentals WHERE status='overdue' AND next_try_at<=?`, t)) {
         if (!(await reclaim(r.id)) && t - r.end_at > cfg.returnGraceMs) forfeit(r.id);
@@ -591,6 +601,21 @@ function make(db, tg, now = () => Date.now()) {
     const s = one('SELECT user_id FROM sessions WHERE token_hash=? AND expires_at>?', sha(token), now());
     return s ? user(s.user_id) : null;
   }
+  // Password sign-in for the /admin panel: signs in as the first administrator.
+  const loginFails = new Map();
+  function adminLogin(password, ip) {
+    const f = loginFails.get(ip) || { n: 0, t: 0 };
+    if (f.n >= 5 && now() - f.t < 10 * 60e3) throw new HttpError(429, 'Juda ko\'p urinish. 10 daqiqadan so\'ng urining');
+    const want = Buffer.from(sha(cfg.adminPassword || '\0')), got = Buffer.from(sha(String(password || '')));
+    if (!cfg.adminPassword || !cfg.adminIds.length || !crypto.timingSafeEqual(want, got)) {
+      loginFails.set(ip, { n: f.n + 1, t: now() });
+      throw new HttpError(403, cfg.adminPassword ? 'Parol noto\'g\'ri' : 'Parol sozlanmagan (ADMIN_PASSWORD)');
+    }
+    loginFails.delete(ip);
+    const id = cfg.adminIds[0];
+    if (!user(id)) upsertUser({ id, first_name: 'Admin' });
+    return { token: createSession(id) };
+  }
   const logout = token => { if (token) run('DELETE FROM sessions WHERE token_hash=?', sha(token)); };
 
   // ---- favorites and stats ----
@@ -739,7 +764,7 @@ function make(db, tg, now = () => Date.now()) {
   return { upsertUser, user, me, isAdmin, saveConnection, connection, syncGifts, listings, listing, filters, myListings,
     saveListing, rent, extend, confirmManual, myRentals, rental, tick, reclaim, topupLink, checkPayload, paid, withdraw,
     fmt: sum, history, top, admin, adminUsers, adminRentals, adminListings, adminOrders, adminLedger, adminBan, adminListing, adminSettings, adminBroadcast, adminWithdrawal, adminCredit, adminResolve, notify, startLogin, approveLogin, checkLogin,
-    createSession, userByToken, logout, favorites, favoriteIds, toggleFavorite, publicStats, myStats,
+    createSession, adminLogin, userByToken, logout, favorites, favoriteIds, toggleFavorite, publicStats, myStats,
     setRef, refInfo, services, buyService, giftFile, giftCatalog };
 }
 

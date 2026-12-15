@@ -53,14 +53,29 @@ test('gift is delivered, then returned automatically and money settles', async (
   assert.equal((await svc.rent(2, l.id, 1440)).status, 'active');
 });
 
-test('renter without business connection cannot rent a gift', async () => {
-  const { svc, tg } = setup();
+test('renter without Business (no Premium) can rent a gift with a deposit and returns it by hand', async () => {
+  const { svc, tg, clock } = setup();
   const l = await listGift(svc);
   svc.upsertUser({ id: 3, first_name: 'X' }); credit(svc, 3, 500);
-  await assert.rejects(svc.rent(3, l.id, 1440), /Business/);
-  svc.saveConnection(tg.connect(3, { can_transfer_stars: false }));
-  await assert.rejects(svc.rent(3, l.id, 1440), /Yulduzlarni o'tkazish/);
-  assert.equal(svc.user(3).balance, 500);
+  const r = await svc.rent(3, l.id, 1440);
+  assert.equal(r.status, 'active');
+  assert.equal(svc.rental(r.id).manual_return, 1);
+  assert.equal(tg.acc(3).gifts.length, 1);                       // owner's bot delivered it
+  clock.add(DAY + 1000); await svc.tick();
+  assert.equal(svc.rental(r.id).status, 'returning');            // no automatic take-back
+  assert.equal((await svc.confirmManual(1, r.id, 'returned')).status, 'returned');
+  assert.equal(svc.user(3).balance, 500 - 50);                    // deposit back, price paid
+  tg.acc(1).gifts.push(...tg.acc(3).gifts.splice(0));              // the renter sent it back in Telegram
+  // no deposit and no Business: refused
+  svc.saveListing(1, { id: l.id, price_per_day: 50, deposit: 0, max_days: 7 });
+  svc.upsertUser({ id: 4, first_name: 'Y' }); credit(svc, 4, 500);
+  await assert.rejects(svc.rent(4, l.id, 1440), /Premium|Business/);
+  svc.saveListing(1, { id: l.id, price_per_day: 50, deposit: 100, max_days: 7 });
+  // not returned in time: deposit goes to the owner
+  const r2 = await svc.rent(3, l.id, 1440);
+  clock.add(DAY + 1000); await svc.tick();
+  clock.add(25 * 3600e3); await svc.tick();
+  assert.equal(svc.rental(r2.id).status, 'lost');
 });
 
 test('not enough balance changes nothing', async () => {
@@ -292,4 +307,14 @@ test('admin: stats, search, ban, settings and listing moderation', async () => {
   assert.equal(svc.adminSettings({ commissionPct: 20 }).commissionPct, 20);
   assert.throws(() => svc.adminSettings({ commissionPct: 99 }), /oralig/);
   svc.adminSettings({ commissionPct: 10 });
+});
+
+test('admin password sign-in', () => {
+  const { svc } = setup();
+  const cfg = require('../src/config'); cfg.adminPassword = 'Secret1'; cfg.adminIds = [9];
+  assert.throws(() => svc.adminLogin('nope', 'ip1'), /Parol noto/);
+  const { token } = svc.adminLogin('Secret1', 'ip1');
+  assert.equal(svc.userByToken(token).id, 9);
+  for (let i = 0; i < 5; i++) assert.throws(() => svc.adminLogin('bad', 'ip2'));
+  assert.throws(() => svc.adminLogin('Secret1', 'ip2'), /ko'p urinish/);
 });

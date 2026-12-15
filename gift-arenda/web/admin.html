@@ -120,6 +120,8 @@ async function showLogin(cfg) {
     <a class="btn" id="lgBtn" target="_blank" rel="noopener" style="width:100%">Telegram orqali kirish</a>
     <div id="lgWait" class="muted sm" style="margin-top:12px;display:none"><span class="spin"></span> Tasdiq kutilmoqda…</div>
     <div class="code" id="lgCode">…</div>
+    <div style="margin:18px 0 6px;color:var(--tx3);font-size:12.5px">yoki parol bilan</div>
+    <form onsubmit="pwLogin(event)" style="display:grid;gap:10px"><input id="pw" type="password" placeholder="Administrator paroli" autocomplete="current-password"><button class="btn" id="pwb">Kirish</button></form>
     ${cfg.demo ? '<button class="btn sec" style="width:100%;margin-top:12px" onclick="demoLogin()">Demo admin sifatida kirish</button>' : ''}</div></div>`;
   try {
     const r = await api('/api/auth/start', {});
@@ -132,6 +134,11 @@ async function showLogin(cfg) {
     }, 2000);
   } catch (e) { fail(e); }
 }
+async function pwLogin(e) {
+  e.preventDefault(); const b = $('#pwb'); b.disabled = true;
+  try { const r = await api('/api/admin/login', { password: $('#pw').value }); tok = r.token; localStorage.setItem('tok', tok); chooser = true; start(); } catch (x) { fail(x); b.disabled = false; }
+}
+let chooser = false;
 async function demoLogin() { try { const r = await api('/api/auth/demo', {}); tok = r.token; localStorage.setItem('tok', tok); start(); } catch (e) { fail(e); } }
 function logout() { api('/api/auth/logout', {}).catch(() => {}); tok = ''; localStorage.removeItem('tok'); start(); }
 
@@ -233,6 +240,8 @@ async function start() {
   if (tok) { try { me = await api('/api/me'); } catch { tok = ''; localStorage.removeItem('tok'); } }
   if (!tok) return showLogin(cfg);
   if (!me.admin) { $('#root').innerHTML = `<div class="login"><div class="lbox"><img src="/logo.png" alt=""><h1 style="font-size:24px">Ruxsat yo'q</h1><p>Bu hisob administrator emas. Administrator ID'si <code>ADMIN_IDS</code> da bo'lishi kerak.</p><button class="btn sec" onclick="logout()">Chiqish</button> <a class="btn" href="/">Ilovaga</a></div></div>`; return; }
+  if (chooser) { chooser = false; return $('#root').innerHTML = `<div class="login"><div class="lbox" style="width:min(520px,100%)"><img src="/logo.png" alt=""><h1 style="font-size:24px">Xush kelibsiz, ${esc(me.first_name)}</h1><p>Qayerga kirasiz?</p>
+      <div style="display:grid;gap:12px"><button class="btn" style="min-height:64px;font-size:16px" onclick="shell();render()">📊 Admin panel</button><a class="btn sec" style="min-height:64px;font-size:16px" href="/">📱 Mijoz ilovasi</a></div></div></div>`; }
   shell(); render();
 }
 start();
