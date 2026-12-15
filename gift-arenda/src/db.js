@@ -49,11 +49,34 @@ function open(file) {
   CREATE INDEX IF NOT EXISTS ledger_user ON ledger(user_id, id);
   CREATE TABLE IF NOT EXISTS payments(
     charge_id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, stars INTEGER NOT NULL, created_at INTEGER NOT NULL);
+  -- Website logins: the browser shows a one-time code, the user confirms it in the bot.
+  CREATE TABLE IF NOT EXISTS login_codes(
+    code_hash TEXT PRIMARY KEY, user_id INTEGER, expires_at INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS sessions(
+    token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), expires_at INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS favorites(
+    user_id INTEGER NOT NULL REFERENCES users(id), listing_id INTEGER NOT NULL REFERENCES listings(id),
+    created_at INTEGER NOT NULL, PRIMARY KEY(user_id, listing_id));
+  -- Telegram gifts and Premium bought from the balance (the bot pays with its own Stars).
+  CREATE TABLE IF NOT EXISTS orders(
+    id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), target_id INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('gift','premium')), item TEXT NOT NULL, stars INTEGER NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('pending','done','failed')), error TEXT, created_at INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS withdrawals(
     id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), amount INTEGER NOT NULL,
     details TEXT, status TEXT NOT NULL CHECK(status IN ('pending','paid','rejected')),
     created_at INTEGER NOT NULL, closed_at INTEGER);
   `);
+  // Columns added after the first release.
+  const cols = db.prepare('PRAGMA table_info(users)').all().map(c => c.name);
+  if (!cols.includes('ref_by')) db.exec('ALTER TABLE users ADD COLUMN ref_by INTEGER');
+  const rc = db.prepare('PRAGMA table_info(rentals)').all().map(c => c.name);
+  if (!rc.includes('minutes')) db.exec('ALTER TABLE rentals ADD COLUMN minutes INTEGER NOT NULL DEFAULT 0');
+  if (!cols.includes('banned')) db.exec('ALTER TABLE users ADD COLUMN banned INTEGER NOT NULL DEFAULT 0');
+  const pc = db.prepare('PRAGMA table_info(payments)').all().map(c => c.name);
+  if (!rc.includes('manual_return')) db.exec('ALTER TABLE rentals ADD COLUMN manual_return INTEGER NOT NULL DEFAULT 0');
+  if (!pc.includes('sum')) db.exec('ALTER TABLE payments ADD COLUMN sum INTEGER NOT NULL DEFAULT 0');
+  db.exec('CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)');
   return db;
 }
 

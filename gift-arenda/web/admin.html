@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="uz" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050714">
+<meta name="robots" content="noindex,nofollow">
+<title>Boshqaruv paneli · IjaragaOl</title>
+<link rel="icon" href="/favicon.png" type="image/png">
+<style>
+:root{--acc:#0a84ff;--ok:#30d158;--warn:#ff9f0a;--bad:#ff453a;--grad:linear-gradient(135deg,#0a84ff,#5e5ce6 60%,#bf5af2);
+  --bg:#05060f;--panel:#0d1020;--card:#12162b;--card2:#1b2038;--line:rgba(255,255,255,.08);--tx:#f5f6ff;--tx2:#9aa0c0;--tx3:#6a7092;
+  --ios:cubic-bezier(.32,.72,0,1);--bounce:cubic-bezier(.34,1.56,.64,1)}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html{background:var(--bg);color:var(--tx);font:14.5px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+body{min-height:100vh;background:radial-gradient(50% 40% at 15% 0%,rgba(10,132,255,.14),transparent),radial-gradient(40% 40% at 90% 10%,rgba(191,90,242,.12),transparent)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+input,textarea,select{font:inherit;font-size:15px;color:var(--tx);background:var(--card2);border:0;border-radius:12px;padding:12px 14px;width:100%;outline:none}
+input:focus,textarea:focus{box-shadow:0 0 0 2px var(--acc)}
+.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;padding:0 16px;border-radius:12px;background:var(--grad);color:#fff;font-weight:600;transition:transform .3s var(--bounce),opacity .2s}
+.btn:active{transform:scale(.95)}.btn:disabled{opacity:.5}
+.btn.sec{background:var(--card2);color:var(--acc)}.btn.bad{background:rgba(255,69,58,.16);color:var(--bad)}
+.btn.sm{min-height:34px;padding:0 12px;font-size:13px;border-radius:10px}
+.app{display:grid;grid-template-columns:240px 1fr;min-height:100vh}
+.side{position:sticky;top:0;height:100vh;padding:20px 14px;background:rgba(13,16,32,.8);backdrop-filter:blur(20px);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:4px}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 8px 18px;font-weight:800;font-size:17px;letter-spacing:-.02em}
+.brand img{width:38px;height:38px;border-radius:11px}.brand small{display:block;font-size:10.5px;color:var(--tx3);font-weight:600;letter-spacing:.14em}
+.side a{text-decoration:none;display:flex;align-items:center;gap:11px;height:42px;padding:0 12px;border-radius:11px;color:var(--tx2);font-weight:600;cursor:pointer;transition:.25s var(--ios)}
+.side a:hover{background:var(--card)}.side a.on{background:rgba(10,132,255,.16);color:var(--acc)}
+.side a span.ic{width:22px;text-align:center}
+.side .bt{margin-top:auto;display:grid;gap:8px}
+.main{padding:26px clamp(16px,3vw,40px) 60px;min-width:0;animation:pg .5s var(--ios) both}
+@keyframes pg{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+h1{font-size:30px;font-weight:800;letter-spacing:-.04em;margin-bottom:18px}
+h2{font-size:17px;margin:22px 0 10px;letter-spacing:-.02em}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.tile{background:var(--card);border-radius:18px;padding:16px;border:1px solid var(--line);animation:up .5s var(--ios) both}
+@keyframes up{from{opacity:0;transform:translateY(16px) scale(.96)}to{opacity:1;transform:none}}
+.tile b{display:block;font-size:24px;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tile small{color:var(--tx3);font-size:12.5px}.tile .u{font-size:12px;color:var(--tx3);font-weight:600;margin-left:3px}
+.tile.acc{background:var(--grad);border:0}.tile.acc small,.tile.acc .u{color:rgba(255,255,255,.78)}
+.tile.ok b{color:var(--ok)}.tile.warn b{color:var(--warn)}.tile.bad b{color:var(--bad)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
+.seg{display:inline-flex;padding:3px;border-radius:11px;background:var(--card2);margin-bottom:12px}
+.seg button{padding:7px 14px;border-radius:9px;font-weight:600;color:var(--tx2);transition:.25s var(--ios)}.seg button.on{background:#4a4f6e;color:#fff}
+.chart{display:flex;align-items:flex-end;gap:6px;height:150px}
+.chart i{flex:1;border-radius:7px 7px 3px 3px;background:var(--grad);min-height:3px;animation:gr .7s var(--ios) both;transform-origin:bottom}
+.chart i.z{background:var(--card2)}
+@keyframes gr{from{transform:scaleY(0)}}
+.cx{display:flex;justify-content:space-between;color:var(--tx3);font-size:11.5px;margin-top:6px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:860px){.two{grid-template-columns:1fr}}
+.tbl{width:100%;border-collapse:collapse}
+.tbl th{text-align:left;font-size:12px;color:var(--tx3);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl td{padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+.tbl tr{animation:up .4s var(--ios) both}.tbl tr:hover td{background:rgba(255,255,255,.025)}
+.wrapx{overflow-x:auto;border-radius:14px}
+.st{display:inline-block;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:8px;background:var(--card2);color:var(--tx2);white-space:nowrap}
+.st.active,.st.done,.st.returned{color:var(--ok);background:rgba(48,209,88,.13)}.st.overdue,.st.lost,.st.failed{color:var(--bad);background:rgba(255,69,58,.13)}
+.st.awaiting_owner,.st.returning,.st.delivering,.st.pending,.st.draft{color:var(--warn);background:rgba(255,159,10,.13)}
+.acts{display:flex;gap:6px;flex-wrap:wrap}
+.muted{color:var(--tx3)}.sm{font-size:12.5px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.chip{padding:8px 14px;border-radius:18px;background:var(--card2);font-weight:600;color:var(--tx2);transition:.25s var(--ios)}.chip.on{background:var(--acc);color:#fff}
+.empty{padding:40px;text-align:center;color:var(--tx3)}
+label.l{display:block;font-size:12.5px;font-weight:600;color:var(--tx2);margin:14px 0 6px}
+.hint{font-size:12px;color:var(--tx3);margin-top:5px}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 24px}
+#toast{position:fixed;left:50%;top:16px;transform:translate(-50%,-200%);z-index:99;padding:12px 18px;border-radius:14px;background:#262b48;border:1px solid var(--line);font-weight:600;transition:transform .5s var(--bounce);box-shadow:0 12px 40px rgba(0,0,0,.5)}
+#toast.on{transform:translate(-50%,0)}#toast.err{background:var(--bad)}
+.dim{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);backdrop-filter:blur(4px);display:none;place-items:center;padding:16px}.dim.on{display:grid;animation:fd .25s both}
+@keyframes fd{from{opacity:0}}
+.modal{width:min(460px,100%);max-height:86vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:22px;animation:up .4s var(--bounce) both}
+.login{min-height:100vh;display:grid;place-items:center;padding:20px}
+.lbox{width:min(420px,100%);text-align:center;background:rgba(18,22,43,.8);backdrop-filter:blur(20px);border:1px solid var(--line);border-radius:28px;padding:34px 26px;animation:up .6s var(--bounce) both}
+.lbox img{width:150px;border-radius:50%;box-shadow:0 0 70px rgba(94,92,230,.55);margin-bottom:16px}
+.lbox p{color:var(--tx2);margin:8px 0 18px}.code{margin-top:14px;padding:12px;border-radius:12px;background:var(--card2);font:12px ui-monospace,monospace;word-break:break-all;color:var(--tx2)}
+.spin{width:16px;height:16px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:sp .7s linear infinite;display:inline-block}@keyframes sp{to{transform:rotate(360deg)}}
+.top{display:none}
+@media (max-width:860px){
+  .app{grid-template-columns:1fr}.side{position:fixed;z-index:50;top:auto;bottom:0;left:0;right:0;height:auto;flex-direction:row;overflow-x:auto;padding:8px;border-right:0;border-top:1px solid var(--line);gap:2px}
+  .brand,.side .bt{display:none}.side a{flex:none;flex-direction:column;height:54px;gap:2px;font-size:10.5px;padding:0 10px}
+  .main{padding-bottom:100px}h1{font-size:26px}
+}
+</style>
+</head>
+<body>
+<div id="toast"></div><div class="dim" id="dim"><div class="modal" id="modal"></div></div>
+<div id="root"></div>
+<script>
+'use strict';
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const sp = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+const M = n => `${sp(n)} so'm`, MS = n => `${sp(n)}<span class="u">so'm</span>`;
+const fmtDate = ms => new Date(ms).toLocaleString('uz-UZ', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+const fmtDur = m => m < 60 ? `${m} daq` : m < 1440 ? `${+(m / 60).toFixed(1)} soat` : `${+(m / 1440).toFixed(1)} kun`;
+const who = u => u ? (u.username ? '@' + esc(u.username) : esc(u.first_name || '')) : '';
+const STATUS = { delivering: 'Topshirilmoqda', awaiting_owner: 'Egasi kutilmoqda', active: 'Faol', returning: 'Qaytarilmoqda', overdue: 'Kechikmoqda', returned: 'Yakunlandi', cancelled: 'Bekor', lost: 'Qaytarilmadi', draft: 'Qoralama', rented: 'Ijarada', hidden: 'Yashirin', done: 'Bajarildi', failed: 'Xato', pending: 'Kutilmoqda' };
+const st = k => STATUS[k] || k;
+const KIND = { gift: 'NFT Gift', username: 'Username', number: 'Raqam', other: 'Boshqa' };
+let tok = localStorage.getItem('tok') || '', me = null, tab = localStorage.getItem('atab') || 'overview', q = '', toastT;
+async function api(path, body) {
+  const h = { 'content-type': 'application/json' }; if (tok) h.authorization = 'Bearer ' + tok;
+  let r; try { r = await fetch(path, body === undefined ? { headers: h } : { method: 'POST', headers: h, body: JSON.stringify(body) }); } catch { throw new Error('Internet yo\'q'); }
+  const j = await r.json().catch(() => ({ error: 'Server xatosi' }));
+  if (!r.ok) { const e = new Error(j.error || 'Xato'); e.status = r.status; throw e; }
+  return j;
+}
+function toast(m, err) { const t = $('#toast'); t.textContent = m; t.className = 'on' + (err ? ' err' : ''); clearTimeout(toastT); toastT = setTimeout(() => t.className = '', 2600); }
+const fail = e => toast(e.message, true);
+function modal(html) { $('#modal').innerHTML = html; $('#dim').classList.add('on'); }
+function closeModal() { $('#dim').classList.remove('on'); }
+$('#dim').onclick = e => { if (e.target.id === 'dim') closeModal(); };
+
+/* ---------- login ---------- */
+async function showLogin(cfg) {
+  $('#root').innerHTML = `<div class="login"><div class="lbox"><img src="/logo.png" alt=""><h1 style="font-size:26px;margin-bottom:0">Boshqaruv paneli</h1>
+    <p>Faqat administratorlar uchun. Telegram orqali kiring — parol kerak emas.</p>
+    <a class="btn" id="lgBtn" target="_blank" rel="noopener" style="width:100%">Telegram orqali kirish</a>
+    <div id="lgWait" class="muted sm" style="margin-top:12px;display:none"><span class="spin"></span> Tasdiq kutilmoqda…</div>
+    <div class="code" id="lgCode">…</div>
+    <div style="margin:18px 0 6px;color:var(--tx3);font-size:12.5px">yoki parol bilan</div>
+    <form onsubmit="pwLogin(event)" style="display:grid;gap:10px"><input id="pw" type="password" placeholder="Administrator paroli" autocomplete="current-password"><button class="btn" id="pwb">Kirish</button></form>
+    ${cfg.demo ? '<button class="btn sec" style="width:100%;margin-top:12px" onclick="demoLogin()">Demo admin sifatida kirish</button>' : ''}</div></div>`;
+  try {
+    const r = await api('/api/auth/start', {});
+    if (r.link) $('#lgBtn').href = r.link; $('#lgCode').textContent = `/start login_${r.code}`;
+    $('#lgBtn').onclick = () => $('#lgWait').style.display = 'block';
+    const until = Date.now() + r.ttl;
+    const iv = setInterval(async () => {
+      if (Date.now() > until) return clearInterval(iv);
+      try { const c = await api('/api/auth/check?code=' + r.code); if (c.token) { clearInterval(iv); tok = c.token; localStorage.setItem('tok', tok); start(); } } catch (e) { if (e.status === 410) clearInterval(iv); }
+    }, 2000);
+  } catch (e) { fail(e); }
+}
+async function pwLogin(e) {
+  e.preventDefault(); const b = $('#pwb'); b.disabled = true;
+  try { const r = await api('/api/admin/login', { password: $('#pw').value }); tok = r.token; localStorage.setItem('tok', tok); chooser = true; start(); } catch (x) { fail(x); b.disabled = false; }
+}
+let chooser = false;
+async function demoLogin() { try { const r = await api('/api/auth/demo', {}); tok = r.token; localStorage.setItem('tok', tok); start(); } catch (e) { fail(e); } }
+function logout() { api('/api/auth/logout', {}).catch(() => {}); tok = ''; localStorage.removeItem('tok'); start(); }
+
+/* ---------- shell ---------- */
+const TABS = [['overview', '📊', 'Umumiy'], ['users', '👥', 'Foydalanuvchilar'], ['rentals', '🔁', 'Ijaralar'], ['listings', '🎁', 'E\'lonlar'], ['money', '💸', 'Pul'], ['orders', '🧾', 'Buyurtmalar'], ['settings', '⚙️', 'Sozlamalar']];
+function shell() {
+  $('#root').innerHTML = `<div class="app"><nav class="side"><div class="brand"><img src="/favicon.png" alt=""><div>IjaragaOl<small>BOSHQARUV</small></div></div>
+    ${TABS.map(([k, i, n]) => `<a data-t="${k}" class="${tab === k ? 'on' : ''}" onclick="go('${k}')"><span class="ic">${i}</span>${n}</a>`).join('')}
+    <div class="bt"><a href="/" style="background:var(--card)"><span class="ic">↗</span>Ilovaga</a><button class="btn sec sm" onclick="logout()">Chiqish · ${esc(me.first_name)}</button></div></nav>
+    <main class="main" id="main"></main></div>`;
+}
+function go(k, arg) { tab = k; localStorage.setItem('atab', k); q = ''; $$('.side a[data-t]').forEach(a => a.classList.toggle('on', a.dataset.t === k)); render(arg); }
+async function render(arg) {
+  $('#main').innerHTML = '<div class="empty"><span class="spin"></span></div>';
+  try { await ({ overview, users, rentals, listings, money, orders, settings })[tab](arg); } catch (e) { fail(e); }
+}
+const tile = (v, l, c, i = 0) => `<div class="tile ${c || ''}" style="animation-delay:${i * 35}ms"><b>${v}</b><small>${l}</small></div>`;
+const searchBox = (ph, fn) => `<input type="search" id="aq" placeholder="${ph}" value="${esc(q)}" style="margin-bottom:14px;max-width:420px" oninput="clearTimeout(window._t);window._t=setTimeout(()=>{q=this.value;${fn}()},300)">`;
+async function adm(what, body) { try { await api('/api/admin/' + what, body); toast('✓ Bajarildi'); render(); } catch (e) { fail(e); } }
+
+/* ---------- pages ---------- */
+let metric = 'turnover';
+async function overview() {
+  const d = await api('/api/admin'), s = d.stats, max = Math.max(1, ...d.series.map(x => x[metric]));
+  $('#main').innerHTML = `<h1>Umumiy ko'rsatkichlar</h1><div class="tiles">
+    ${[[s.users, 'Foydalanuvchilar'], ['+' + s.newUsers, 'Yangi (24 soat)', 'ok'], [s.listings, 'Faol e\'lonlar'], [s.active, 'Hozir ijarada'], [MS(s.revenue), 'Komissiya daromadi', 'acc'], [MS(s.topups), 'Jami to\'ldirilgan'],
+      [MS(s.balances), 'Balanslar (majburiyat)'], [MS(s.pendingWithdrawals), 'Yechish kutilmoqda', s.pendingWithdrawals ? 'warn' : ''], [s.rentalsTotal, 'Jami ijaralar'], [s.orders, 'Xizmat buyurtmalari'], [s.failedOrders, 'Muvaffaqiyatsiz', s.failedOrders ? 'bad' : '']].map((x, i) => tile(x[0], x[1], x[2], i)).join('')}</div>
+    <h2>Oxirgi 14 kun</h2><div class="panel"><div class="seg">${[['turnover', 'Aylanma'], ['revenue', 'Komissiya'], ['topups', 'To\'ldirish']].map(([k, n]) => `<button class="${metric === k ? 'on' : ''}" onclick="metric='${k}';overview()">${n}</button>`).join('')}</div>
+      <div class="chart">${d.series.map((x, i) => `<i class="${x[metric] ? '' : 'z'}" title="${x.day}: ${M(x[metric])}" style="height:${Math.max(2, x[metric] / max * 100)}%;animation-delay:${i * 30}ms"></i>`).join('')}</div>
+      <div class="cx"><span>${d.series[0].day.slice(5)}</span><span>${d.series[13].day.slice(5)}</span></div></div>
+    <div class="two"><div><h2>Yechish so'rovlari</h2>${d.withdrawals.map(w => `<div class="panel" style="margin-bottom:10px"><b>#${w.id} · ${M(w.amount)}</b> <span class="muted sm">${who(w)} (${w.user_id})</span><div class="sm" style="margin:6px 0 10px;word-break:break-all">${esc(w.details)}</div>
+      <div class="acts"><button class="btn sm" onclick="adm('withdrawal',{id:${w.id},action:'paid'})">✓ To'landi</button><button class="btn sm bad" onclick="adm('withdrawal',{id:${w.id},action:'rejected'})">✕ Rad etish</button></div></div>`).join('') || '<div class="panel empty">So\'rovlar yo\'q</div>'}</div>
+    <div><h2>Muammoli ijaralar</h2>${d.problems.map(r => `<div class="panel" style="margin-bottom:10px"><b>#${r.id} ${esc(r.title)}</b> <span class="st ${r.status}">${st(r.status)}</span><div class="muted sm" style="margin:4px 0 8px">${r.renter_id} → ${r.owner_id}${r.last_error ? ` · <span style="color:var(--bad)">${esc(r.last_error)}</span>` : ''}</div>${rentalActs(r)}</div>`).join('') || '<div class="panel empty">Muammo yo\'q 🎉</div>'}</div></div>`;
+}
+function rentalActs(r) {
+  const a = [];
+  if (['returning', 'overdue', 'active'].includes(r.status)) a.push(`<button class="btn sm" onclick="adm('rental',{id:${r.id},action:'returned'})">Qaytdi deb belgilash</button>`);
+  if (r.status === 'overdue') a.push(`<button class="btn sm bad" onclick="adm('rental',{id:${r.id},action:'forfeit'})">Garov → egasiga</button>`);
+  if (r.status === 'awaiting_owner') a.push(`<button class="btn sm bad" onclick="adm('rental',{id:${r.id},action:'cancel'})">Bekor qilish</button>`);
+  return a.length ? `<div class="acts">${a.join('')}</div>` : '';
+}
+async function users() {
+  $('#main').innerHTML = `<h1>Foydalanuvchilar</h1>${searchBox('Ism, @username yoki ID', 'users')}<div class="panel wrapx" id="al"></div>`;
+  const arr = await api('/api/admin/users?q=' + encodeURIComponent(q));
+  $('#al').innerHTML = arr.length ? `<table class="tbl"><tr><th>Foydalanuvchi</th><th>Balans</th><th>Ijara</th><th>E'lon</th><th>Qo'shilgan</th><th></th></tr>${arr.map((u, i) => `<tr style="animation-delay:${Math.min(i, 15) * 20}ms"><td><b>${who(u)}</b> <span class="muted sm">#${u.id}</span> ${u.banned ? '<span class="st lost">Bloklangan</span>' : ''}</td><td>${M(u.balance)}</td><td>${u.rented}</td><td>${u.listings}</td><td class="muted sm">${fmtDate(u.created_at)}</td>
+    <td><div class="acts"><button class="btn sec sm" onclick="ledger(${u.id})">Tarix</button><button class="btn sec sm" onclick="creditModal(${u.id})">± Balans</button><button class="btn sm ${u.banned ? '' : 'bad'}" onclick="adm('user',{id:${u.id},ban:${!u.banned}})">${u.banned ? 'Ochish' : 'Bloklash'}</button></div></td></tr>`).join('')}</table>` : '<div class="empty">Topilmadi</div>';
+}
+function creditModal(id) { modal(`<h2 style="margin-top:0">Balans ± · #${id}</h2><label class="l">Miqdor (so'm, minus bilan ayirish)</label><input id="sa" inputmode="numeric" placeholder="+50000"><label class="l">Izoh</label><input id="sm"><div class="acts" style="margin-top:16px"><button class="btn" onclick="doCredit(${id})">Saqlash</button><button class="btn sec" onclick="closeModal()">Bekor</button></div>`); }
+async function doCredit(id) { try { await api('/api/admin/credit', { userId: id, amount: +$('#sa').value, memo: $('#sm').value }); toast('✓ Saqlandi'); closeModal(); render(); } catch (e) { fail(e); } }
+async function ledger(id) {
+  const arr = await api('/api/admin/ledger?user=' + (id || 0));
+  modal(`<h2 style="margin-top:0">${id ? 'Tarix · #' + id : 'Oxirgi harakatlar'}</h2>${arr.map(x => `<div style="display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)"><span>${id ? '' : who(x) + ' · '}${esc(x.memo || x.kind)}<br><span class="muted sm">${fmtDate(x.created_at)}</span></span><b style="color:${x.amount > 0 ? 'var(--ok)' : 'var(--tx)'};white-space:nowrap">${x.amount > 0 ? '+' : ''}${M(x.amount)}</b></div>`).join('') || '<div class="empty">Bo\'sh</div>'}<button class="btn sec" style="width:100%;margin-top:14px" onclick="closeModal()">Yopish</button>`);
+}
+let rstatus = '';
+async function rentals() {
+  $('#main').innerHTML = `<h1>Ijaralar</h1><div class="chips">${['', 'active', 'awaiting_owner', 'returning', 'overdue', 'returned', 'cancelled', 'lost'].map(x => `<button class="chip ${rstatus === x ? 'on' : ''}" onclick="rstatus='${x}';rentals()">${x ? st(x) : 'Hammasi'}</button>`).join('')}</div><div class="panel wrapx" id="al"></div>`;
+  const arr = await api('/api/admin/rentals?status=' + rstatus);
+  $('#al').innerHTML = arr.length ? `<table class="tbl"><tr><th>#</th><th>Nima</th><th>Ijarachi → Egasi</th><th>Muddat</th><th>Narx</th><th>Holat</th><th></th></tr>${arr.map((r, i) => `<tr style="animation-delay:${Math.min(i, 15) * 20}ms"><td>${r.id}</td><td><b>${esc(r.title)}</b></td><td class="sm">${who({ username: r.renter_username, first_name: r.renter_name })} → ${who({ username: r.owner_username, first_name: r.owner_name })}</td><td>${fmtDur(r.minutes)}</td><td>${M(r.price)}</td>
+    <td><span class="st ${r.status}">${st(r.status)}</span>${r.last_error ? `<div class="sm" style="color:var(--bad)">${esc(r.last_error)}</div>` : ''}</td><td>${rentalActs(r)}</td></tr>`).join('')}</table>` : '<div class="empty">Yo\'q</div>';
+}
+async function listings() {
+  $('#main').innerHTML = `<h1>E'lonlar</h1>${searchBox('Nomi yoki egasi', 'listings')}<div class="panel wrapx" id="al"></div>`;
+  const arr = await api('/api/admin/listings?q=' + encodeURIComponent(q));
+  $('#al').innerHTML = arr.length ? `<table class="tbl"><tr><th></th><th>Nomi</th><th>Turi</th><th>Narx / kun</th><th>Egasi</th><th>Ijara</th><th>Holat</th><th></th></tr>${arr.map((l, i) => `<tr style="animation-delay:${Math.min(i, 15) * 20}ms"><td><img src="/img?id=${l.id}" width="40" height="40" style="border-radius:10px;object-fit:cover" alt=""></td><td><b>${esc(l.title)}</b></td><td>${KIND[l.kind] || l.kind}</td><td>${M(l.price_per_day)}</td><td class="sm">${who({ username: l.owner_username, first_name: l.owner_name })}</td><td>${l.rent_count}×</td><td><span class="st ${l.status}">${st(l.status)}</span></td>
+    <td>${l.status === 'rented' ? '' : `<div class="acts"><button class="btn sec sm" onclick="adm('listing',{id:${l.id},action:'${l.status === 'active' ? 'hide' : 'show'}'})">${l.status === 'active' ? 'Yashirish' : 'Ko\'rsatish'}</button><button class="btn bad sm" onclick="confirm('O\\'chirilsinmi?')&&adm('listing',{id:${l.id},action:'delete'})">O'chirish</button></div>`}</td></tr>`).join('')}</table>` : '<div class="empty">Topilmadi</div>';
+}
+async function money() {
+  const d = await api('/api/admin'), led = await api('/api/admin/ledger?user=0');
+  $('#main').innerHTML = `<h1>Pul</h1><div class="two"><div><h2 style="margin-top:0">Yechish so'rovlari</h2>${d.withdrawals.map(w => `<div class="panel" style="margin-bottom:10px"><b>#${w.id} · ${M(w.amount)}</b> <span class="muted sm">${who(w)} (${w.user_id})</span><div class="sm" style="margin:6px 0 10px;word-break:break-all">${esc(w.details)}</div><div class="acts"><button class="btn sm" onclick="adm('withdrawal',{id:${w.id},action:'paid'})">✓ To'landi</button><button class="btn sm bad" onclick="adm('withdrawal',{id:${w.id},action:'rejected'})">✕ Rad</button></div></div>`).join('') || '<div class="panel empty">Yo\'q</div>'}
+    <h2>Balansni o'zgartirish</h2><div class="panel"><label class="l" style="margin-top:0">Foydalanuvchi ID</label><input id="cu" inputmode="numeric"><label class="l">Miqdor (± so'm)</label><input id="cam" inputmode="numeric"><label class="l">Izoh</label><input id="cm"><button class="btn" style="width:100%;margin-top:14px" onclick="adm('credit',{userId:+$('#cu').value,amount:+$('#cam').value,memo:$('#cm').value})">Saqlash</button></div></div>
+    <div><h2 style="margin-top:0">Hammaga xabar</h2><div class="panel"><textarea id="bc" rows="4" placeholder="Bot orqali barcha foydalanuvchilarga yuboriladi (HTML mumkin: <b>qalin</b>)"></textarea><button class="btn" style="width:100%;margin-top:12px" onclick="broadcast(this)">Yuborish</button></div>
+    <h2>Oxirgi harakatlar</h2><div class="panel">${led.slice(0, 20).map(x => `<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)"><span class="sm">${who(x)} · ${esc(x.memo || x.kind)}<br><span class="muted">${fmtDate(x.created_at)}</span></span><b style="color:${x.amount > 0 ? 'var(--ok)' : 'var(--tx)'};white-space:nowrap">${x.amount > 0 ? '+' : ''}${M(x.amount)}</b></div>`).join('')}</div></div></div>`;
+}
+async function broadcast(b) {
+  const text = $('#bc').value.trim(); if (text.length < 3 || !confirm('Barcha foydalanuvchilarga yuborilsinmi?')) return;
+  b.disabled = true; b.innerHTML = '<span class="spin"></span>';
+  try { const r = await api('/api/admin/broadcast', { text }); toast(`✓ ${r.sent}/${r.total} ta yuborildi`); $('#bc').value = ''; } catch (e) { fail(e); }
+  b.disabled = false; b.textContent = 'Yuborish';
+}
+async function orders() {
+  const arr = await api('/api/admin/orders');
+  $('#main').innerHTML = `<h1>Telegram xizmat buyurtmalari</h1><div class="panel wrapx">${arr.length ? `<table class="tbl"><tr><th>#</th><th>Xizmat</th><th>Kim</th><th>Kimga</th><th>Narx</th><th>Sana</th><th>Holat</th></tr>${arr.map(o => `<tr><td>${o.id}</td><td>${o.kind === 'gift' ? '🎁 Gift' : '💎 Premium ' + esc(o.item.replace('m', ' oy'))}</td><td>${who(o)}</td><td class="muted">${o.target_id}</td><td>${M(o.stars)}</td><td class="muted sm">${fmtDate(o.created_at)}</td><td><span class="st ${o.status}">${st(o.status)}</span>${o.error ? `<div class="sm" style="color:var(--bad)">${esc(o.error)}</div>` : ''}</td></tr>`).join('')}</table>` : '<div class="empty">Buyurtmalar yo\'q</div>'}</div>`;
+}
+async function settings() {
+  const c = (await api('/api/admin')).settings;
+  const f = (k, n, h) => `<div><label class="l">${n}</label><input id="s_${k}" type="number" inputmode="numeric" value="${c[k]}">${h ? `<p class="hint">${h}</p>` : ''}</div>`;
+  $('#main').innerHTML = `<h1>Sozlamalar</h1><div class="panel"><div class="fgrid">${f('commissionPct', 'Komissiya (%)', 'Har ijara narxidan platforma ulushi')}${f('starRate', '1 ⭐ = necha so\'m', 'Stars bilan to\'ldirish va Telegram xizmatlari narxida')}${f('servicePct', 'Telegram xizmatlari ustamasi (%)')}${f('refPct', 'Referal ulushi (%)', 'Komissiyadan taklif qilganga')}
+    ${f('minTopup', 'Minimal to\'ldirish (so\'m)')}${f('minWithdraw', 'Minimal yechish (so\'m)')}${f('minMinutes', 'Minimal ijara (daqiqa)', 'Test uchun 10')}</div>
+    <button class="btn" style="margin-top:18px" onclick="saveSettings()">Saqlash</button></div>`;
+}
+async function saveSettings() {
+  const b = {}; for (const k of ['commissionPct', 'starRate', 'servicePct', 'refPct', 'minTopup', 'minWithdraw', 'minMinutes']) b[k] = $('#s_' + k).value;
+  try { await api('/api/admin/settings', b); toast('✓ Saqlandi'); } catch (e) { fail(e); }
+}
+
+/* ---------- boot ---------- */
+async function start() {
+  let cfg = {}; try { cfg = await api('/api/config'); } catch (e) { fail(e); }
+  if (tok) { try { me = await api('/api/me'); } catch { tok = ''; localStorage.removeItem('tok'); } }
+  if (!tok) return showLogin(cfg);
+  if (!me.admin) { $('#root').innerHTML = `<div class="login"><div class="lbox"><img src="/logo.png" alt=""><h1 style="font-size:24px">Ruxsat yo'q</h1><p>Bu hisob administrator emas. Administrator ID'si <code>ADMIN_IDS</code> da bo'lishi kerak.</p><button class="btn sec" onclick="logout()">Chiqish</button> <a class="btn" href="/">Ilovaga</a></div></div>`; return; }
+  if (chooser) { chooser = false; return $('#root').innerHTML = `<div class="login"><div class="lbox" style="width:min(520px,100%)"><img src="/logo.png" alt=""><h1 style="font-size:24px">Xush kelibsiz, ${esc(me.first_name)}</h1><p>Qayerga kirasiz?</p>
+      <div style="display:grid;gap:12px"><button class="btn" style="min-height:64px;font-size:16px" onclick="shell();render()">📊 Admin panel</button><a class="btn sec" style="min-height:64px;font-size:16px" href="/">📱 Mijoz ilovasi</a></div></div></div>`; }
+  shell(); render();
+}
+start();
+</script>
+</body>
+</html>

@@ -64,6 +64,11 @@ function fakeTg() {
     answerPreCheckoutQuery: p => (sent.push({ precheckout: p }), true),
     setMyCommands: () => true, setChatMenuButton: () => true, setWebhook: () => true, deleteWebhook: () => true,
     getUpdates: () => [],
+    getAvailableGifts: () => ({ gifts: [['5170145012310081615', 15, '💝'], ['5170233102089322756', 15, '🧸'], ['5170250947678437525', 25, '🎁'], ['5168103777563050263', 25, '🌹'],
+      ['5170144170496491616', 50, '🎂'], ['5170314324215857265', 50, '💐'], ['5170564780938756245', 50, '🚀'], ['5168043875654172773', 100, '🏆'], ['5170690322832818290', 100, '💍'], ['5170521118301225164', 100, '💎']]
+      .map(([id, star_count, emoji]) => ({ id, star_count, sticker: { file_id: `demo:${id}`, emoji, thumbnail: { file_id: `demo:${id}` } } })) }),
+    sendGift: p => (sent.push({ gift: p }), true),
+    giftPremiumSubscription: p => (sent.push({ premium: p }), true),
     createInvoiceLink: p => `https://t.me/$demo_invoice_${encodeURIComponent(p.payload)}`,
     getBusinessAccountGifts: p => {
       const c = conn(p.business_connection_id);

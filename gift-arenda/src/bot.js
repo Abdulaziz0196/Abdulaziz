@@ -28,12 +28,26 @@ function makeBot(svc, tg) {
     svc.upsertUser(msg.from);
     if (msg.successful_payment) {
       const ok = svc.paid(msg.from.id, msg.successful_payment);
-      return svc.notify(msg.chat.id, ok ? `✅ Balansingizga ${msg.successful_payment.total_amount} ⭐ qo'shildi.` : 'To\'lov allaqachon hisoblangan.');
+      return svc.notify(msg.chat.id, ok ? `✅ Balansingizga ${svc.fmt(msg.successful_payment.total_amount * cfg.starRate)} qo'shildi.` : 'To\'lov allaqachon hisoblangan.');
+    }
+    const login = /^\/start login_([0-9a-f]{32})$/.exec(msg.text || '');
+    if (login) {
+      const ok = svc.approveLogin(login[1], msg.from);
+      return svc.notify(msg.chat.id, ok ? '✅ Saytga kirdingiz. Brauzerga qayting — sahifa o\'zi yangilanadi.' : '❌ Kirish havolasi eskirgan. Saytda "Telegram orqali kirish" ni qayta bosing.');
+    }
+    const ref = /^\/start ref_(\d+)$/.exec(msg.text || '');
+    if (ref && svc.setRef(msg.from.id, Number(ref[1]))) svc.notify(Number(ref[1]), `🎉 Do'stingiz <b>${(msg.from.first_name || '').replace(/[<>&]/g, '')}</b> sizning havolangiz orqali qo'shildi. Uning har bir ijarasidan bonus olasiz.`);
+    const item = /^\/start item_(\d+)$/.exec(msg.text || '');
+    if (item) {
+      const l = svc.listing(Number(item[1]));
+      if (l) return tg.call('sendMessage', { chat_id: msg.chat.id, parse_mode: 'HTML', text: `🎁 <b>${l.title.replace(/[<>&]/g, '')}</b>\n${svc.fmt(l.price_per_day)} / kun`,
+        reply_markup: { inline_keyboard: [[{ text: 'Ochish', web_app: { url: `${cfg.baseUrl}/?item=${l.id}` } }]] } });
     }
     if (/^\/(start|app)\b/.test(msg.text || '')) {
       return tg.call('sendMessage', {
         chat_id: msg.chat.id, parse_mode: 'HTML', reply_markup: appButton('🎁 Bozorni ochish'),
-        text: `Salom, <b>${(msg.from.first_name || '').replace(/[<>&]/g, '')}</b>!\n\n🎁 <b>Gift Arenda</b> — NFT giftlar, usernamelar va +888 raqamlarni ijaraga olish va berish.\n\n• Giftlar <b>avtomatik</b> beriladi va muddat tugaganda <b>avtomatik</b> qaytariladi.\n• To'lov Telegram Stars ⭐ orqali.\n\nGift ijarasi uchun botni Business hisobingizga ulang: Sozlamalar → Telegram Business → Chat-botlar → @${cfg.botUsername || 'bot'} → "Sovg'alar va yulduzlar" ruxsatlarini yoqing.`,
+        text: `Salom, <b>${(msg.from.first_name || '').replace(/[<>&]/g, '')}</b>!\n\n🎁 <b>Ijaraga User NFT</b> — NFT giftlar va usernamelarni ijaraga olish va berish.\n\n• Giftlar <b>avtomatik</b> beriladi va muddat tugaganda <b>avtomatik</b> qaytariladi.\n• To'lov so'mda; balansni Telegram Stars ⭐ orqali to'ldirasiz.
+• Ijara 10 daqiqadan boshlanadi.\n• Sayt: ${cfg.baseUrl || ''} — Telegram ochilmasa ham ishlaydi.\n\nGift ijarasi uchun botni Business hisobingizga ulang: Sozlamalar → Telegram Business → Chat-botlar → @${cfg.botUsername || 'bot'} → "Sovg'alar va yulduzlar" ruxsatlarini yoqing.`,
       });
     }
     if (msg.text === '/help') return tg.call('sendMessage', { chat_id: msg.chat.id, text: 'Ilovani oching: /start', reply_markup: appButton('Ochish') });
