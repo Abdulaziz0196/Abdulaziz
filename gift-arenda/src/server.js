@@ -38,6 +38,7 @@ function seedDemo(db, svc, tg) {
   svc.paid(777, { currency: 'XTR', total_amount: 400, invoice_payload: 'topup:777:400', telegram_payment_charge_id: 'demo_seed' });
   gifts.forEach(([uid, base, model, backdrop, center, edge, cost], i) =>
     tg.addGift(uid, { base, name: `${base.replace(/ /g, '')}-${1000 + i * 137}`, number: 1000 + i * 137, model, backdrop, center, edge, cost }));
+  const wasOpen = cfg.openMarket; cfg.openMarket = true;   // the demo owners are not administrators
   return (async () => {
     // Usernames and numbers first, so the newest-first market opens with gifts.
     svc.saveListing(101, { kind: 'username', title: 'crypto', price_per_day: 40000, deposit: 100000, max_days: 30 });
@@ -47,6 +48,7 @@ function seedDemo(db, svc, tg) {
     const prices = [15000, 10000, 25000, 60000, 20000, 15000, 8000, 12000];
     db.prepare(`SELECT id, owner_id FROM listings WHERE kind='gift' ORDER BY id`).all().forEach((l, i) =>
       svc.saveListing(l.owner_id, { id: l.id, price_per_day: prices[i], deposit: prices[i] * 3, max_days: 14 }));
+    cfg.openMarket = wasOpen;
   })();
 }
 
@@ -64,7 +66,7 @@ function createApp({ db, tg, svc = make(db, tg) }) {
   const avatars = new Map();
   const admin = u => { if (!svc.isAdmin(u.id)) throw new HttpError(403, 'Faqat administrator'); };
   const routes = {
-    'GET /api/config': { open: true, h: () => ({ demo: cfg.demo, bot: cfg.botUsername || null, support: cfg.support || null, refPct: cfg.refPct, commission: cfg.commissionPct, starRate: cfg.starRate, minMinutes: cfg.minMinutes, minTopup: cfg.minTopup, minWithdraw: cfg.minWithdraw, graceHours: cfg.returnGraceMs / 3600e3 }) },
+    'GET /api/config': { open: true, h: () => ({ demo: cfg.demo, bot: cfg.botUsername || null, support: cfg.support || null, refPct: cfg.refPct, openMarket: cfg.openMarket, commission: cfg.commissionPct, starRate: cfg.starRate, minMinutes: cfg.minMinutes, minTopup: cfg.minTopup, minWithdraw: cfg.minWithdraw, graceHours: cfg.returnGraceMs / 3600e3 }) },
     'GET /api/me': { h: u => ({ ...svc.me(u), favorites: svc.favoriteIds(u.id) }) },
     'GET /api/stats': { open: true, h: () => svc.publicStats() },
     'POST /api/auth/start': { open: true, h: () => svc.startLogin() },

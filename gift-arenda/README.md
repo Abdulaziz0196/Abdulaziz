@@ -132,3 +132,9 @@ initData imzosi tekshiriladi.
 - Telegram Premium bo'lmagan ijarachi botni Business'ga ulay olmaydi. U **garovli** giftni baribir oladi (egasining boti avtomatik topshiradi),
   muddat tugagach giftni o'zi egasiga yuboradi, egasi «Qaytib oldim»ni bosadi. Qaytarmasa — 24 soatdan keyin garov egasiga o'tadi.
 - Foydalanuvchi rasmlari `/avatar?id=` orqali bot orqali olinadi (reyting, profil); rasm bo'lmasa — ism harfi.
+
+## Yopiq bozor: faqat administrator sotadi
+
+Standart rejimda e'lon qo'shish va giftlarni yuklash **faqat `ADMIN_IDS` dagi administratorga** ruxsat etilgan; boshqa foydalanuvchilar faqat ijaraga oladi
+("E'lonlarim" bo'limi ularda ko'rinmaydi). Hammaga ochish uchun `OPEN_MARKET=1`. Admin botni o'z Telegram Business hisobiga ulaydi
+(giftlar shu hisobdan avtomatik topshiriladi), usernamelar/raqamlarni esa qo'lda qo'shadi.

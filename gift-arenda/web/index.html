@@ -667,7 +667,7 @@ body::before{content:"";position:fixed;inset:-20% -10% auto -10%;height:70vh;z-i
 const L = {
 uz:{market:'Bozor',fav:'Saralangan',rentals:'Ijaralar',top:'Top',profile:'Profil',seller:'E\'lonlarim',admin:'Admin',
  search:'Gift, @username, model…',all:'Hammasi',gift:'NFT Gift',username:'Username',number:'Raqam',other:'Boshqa',
- heroKick:'Avtomatik ijara',heroH:'Telegram NFT gift va usernamelarni <em>ijaraga oling</em>',heroP:'Kerakli muddatga oling — vaqt tugasa avtomatik qaytadi. O\'zingiznikini ijaraga bering va Stars ishlang.',
+ heroKick:'Avtomatik ijara',heroH:'Telegram NFT gift va usernamelarni <em>ijaraga oling</em>',heroP:'Kerakli muddatga oling — vaqt tugasa avtomatik qaytadi. Tez, xavfsiz va anonim.',
  browse:'Bozorni ko\'rish',login:'Telegram orqali kirish',items:'e\'lon',deals:'ijara',owners:'egalar',
  h1t:'Tanlang',h1d:'Gift yoki username, 10 daqiqadan boshlab',h2t:'To\'lang',h2d:'Balansdan, bir bosishda',h3t:'Foydalaning',h3d:'Muddat tugasa o\'zi qaytadi',
  perDay:'/kun',noPrem:'Telegram Premium yo\'qmi? Muammo emas: gift sizga avtomatik o\'tadi, muddat tugagach uni egasiga o\'zingiz qaytarasiz (garov shu uchun). Premium bo\'lsa — qaytarish ham avtomatik.',minNote:'Ijarachilar 10 daqiqadan boshlab istalgan muddatga olishi mumkin — narx daqiqalarga proporsional hisoblanadi.',busy:'Band',isNew:'Yangi',auto:'Auto',nothing:'Hech narsa topilmadi',count:'ta',sort:'Saralash',
@@ -709,7 +709,7 @@ uz:{market:'Bozor',fav:'Saralangan',rentals:'Ijaralar',top:'Top',profile:'Profil
  bNumT:'Anonim raqamlar',bNumD:'+888 raqamlar bir bosishda',bSrvT:'Telegram gift va Premium',bSrvD:'Balansdan bir bosishda yuboring',bRefT:'Do\'stlarni taklif qiling',bRefD:'Har ijaradan bonus oling'},
 ru:{market:'Маркет',fav:'Избранное',rentals:'Аренды',top:'Топ',profile:'Профиль',seller:'Мои лоты',admin:'Админ',
  search:'Подарок, @username, модель…',all:'Все',gift:'NFT подарки',username:'Юзернеймы',number:'Номера',other:'Другое',
- heroKick:'Автоматическая аренда',heroH:'Арендуйте NFT-подарки и юзернеймы <em>Telegram</em>',heroP:'Берите на нужный срок — по окончании всё вернётся автоматически. Сдавайте свои и зарабатывайте Stars.',
+ heroKick:'Автоматическая аренда',heroH:'Арендуйте NFT-подарки и юзернеймы <em>Telegram</em>',heroP:'Берите на нужный срок — по окончании всё вернётся автоматически. Быстро, безопасно и анонимно.',
  browse:'Смотреть маркет',login:'Войти через Telegram',items:'лотов',deals:'аренд',owners:'владельцев',
  h1t:'Выберите',h1d:'Подарок или юзернейм, от 10 минут',h2t:'Оплатите',h2d:'С баланса в одно касание',h3t:'Пользуйтесь',h3d:'По окончании вернётся сам',
  perDay:'/день',noPrem:'Нет Telegram Premium? Не проблема: подарок придёт автоматически, а по окончании вы вернёте его владельцу сами (для этого залог). С Premium возврат тоже автоматический.',minNote:'Арендаторы могут брать от 10 минут на любой срок — цена считается пропорционально.',busy:'Занят',isNew:'Новое',auto:'Авто',nothing:'Ничего не найдено',count:'шт.',sort:'Сортировка',
@@ -757,6 +757,7 @@ const TG = () => { const w = window.Telegram && Telegram.WebApp; return w && w.i
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const S = { cfg: {}, me: null, kind: '', q: '', sort: '', collection: '', backdrop: '', items: [], kinds: {}, favs: new Set(), timers: [], tok: localStorage.getItem('tok') || '' };
+const canSell = () => !!(S.me && (S.me.admin || S.cfg.openMarket));
 const ic = n => `<svg class="ic"><use href="#i-${n}"/></svg>`;
 const sp = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
 const cur = () => lang === 'ru' ? 'сум' : "so'm";
@@ -887,7 +888,7 @@ function tgBack() { if (sheetOpen) closeSheet(); else if (routeName()) go(''); }
 const NAV = [['', 'market', 'store'], ['rentals', 'rentals', 'clock'], ['services', 'services', 'star2'], ['top', 'top', 'trophy'], ['profile', 'profile', 'user']];
 function paintNav(r) {
   $('#tabbar').innerHTML = NAV.map(([k, lbl, i]) => `<a href="#/${k}" class="${r === k ? 'on' : ''}">${ic(i)}${t(lbl)}</a>`).join('');
-  const extra = [['fav', 'fav', 'heart'], ['seller', 'seller', 'box'], ];
+  const extra = [['fav', 'fav', 'heart'], ...(canSell() ? [['seller', 'seller', 'box']] : [])];
   $('#sideNav').innerHTML = [...NAV, ...extra].map(([k, lbl, i]) => `<a href="#/${k}" class="${r === k ? 'on' : ''}">${ic(i)}${t(lbl)}${k === 'fav' && S.favs.size ? `<span class="cnt">${S.favs.size}</span>` : ''}</a>`).join('');
 }
 function avatar(u) { return `${esc((u.first_name || '?')[0])}${u.id ? `<img src="/avatar?id=${u.id}" alt="" loading="lazy" onerror="this.remove()">` : ''}`; }
@@ -897,7 +898,7 @@ function paintChrome() {
     ? `<div class="bal"><span id="balance" data-v="${m.balance}">${sp(m.balance)}</span><small class="cur">${cur()}</small><button class="add" onclick="openTopup()" aria-label="${t('topup')}">${ic('plus')}</button></div><a class="av" href="#/profile" aria-label="${t('profile')}">${avatar(m)}</a>`
     : `<button class="btn sm" onclick="openLogin()">${ic('tg')}${t('loginT')}</button>`;
   $('#sideBottom').innerHTML = m
-    ? `<div class="scard"><small>${t('balance')}</small><b>${MS(m.balance)}</b><div class="two"><button class="btn sm" onclick="openTopup()">${t('topup')}</button><a class="btn sm sec" href="#/seller">${t('seller')}</a></div></div>`
+    ? `<div class="scard"><small>${t('balance')}</small><b>${MS(m.balance)}</b><div class="two"><button class="btn sm" onclick="openTopup()">${t('topup')}</button>${canSell() ? `<a class="btn sm sec" href="#/seller">${t('seller')}</a>` : `<a class="btn sm sec" href="#/rentals">${t('rentals')}</a>`}</div></div>`
     : `<div class="scard"><small>${t('loginP')}</small><button class="btn w sm" style="margin-top:10px" onclick="openLogin()">${ic('tg')}${t('login')}</button></div>`;
   $('#hello').innerHTML = m ? `<span class="av">${avatar(m)}</span><div><small>${t('hello')}</small><b>${esc(m.first_name)}</b></div>` : '';
   document.documentElement.classList.toggle('authed', !!m);
@@ -1209,14 +1210,14 @@ async function viewProfile() {
       <div class="who"><div class="bigav"><div class="av">${avatar(m)}</div></div><div style="min-width:0"><h2>${esc(m.first_name)}</h2>${m.username ? `<span class="un"><i></i>@${esc(m.username)}</span>` : ''}</div></div>
       <div class="pbal"><div><small>${t('balance').toUpperCase()}</small><b><span id="bb">0</span><small class="cur">${cur()}</small></b></div><button class="btn lime sm" onclick="openTopup()">${ic('plus')}${t('topup')}</button></div>
       <div class="minis"><button class="mini" onclick="go('rentals')"><i>${ic('clock')}</i><div><b>${m.active || 0}</b><small>${t('activeR')}</small></div></button><button class="mini" onclick="go('')"><i class="p">${ic('grid')}</i><div><b>${t('market')}</b><small>${t('seeMarket')}</small></div></button></div>
-      <div class="three" style="margin-bottom:0"><div><b>${sp(m.income)}</b><small>${M(t('income'))}</small></div><div><b id="s2">–</b><small>${t('myListings')}</small></div><button onclick="openWithdraw()" style="border-radius:14px;padding:12px 6px;background:var(--card2);text-align:center"><b style="display:block;font-family:var(--disp);font-size:18px">↗</b><small style="color:var(--tx3);font-size:11.5px">${t('withdraw')}</small></button></div>
+      <div class="three" style="margin-bottom:0"><div><b>${sp(m.income)}</b><small>${t('income')}</small></div><div><b id="s2">–</b><small>${t('myListings')}</small></div><button onclick="openWithdraw()" style="border-radius:14px;padding:12px 6px;background:var(--card2);text-align:center"><b style="display:block;font-family:var(--disp);font-size:18px">↗</b><small style="color:var(--tx3);font-size:11.5px">${t('withdraw')}</small></button></div>
     </div>
     <div class="cap">${t('features')}</div>
     <div class="feats">
       <button class="feat f1" onclick="openRef()"><i>${ic('users')}</i><b>${t('ref')}</b><small>${t('refSub')}</small></button>
       <button class="feat f2" onclick="go('services')"><i>${ic('star2')}</i><b>${t('services')}</b><small>${t('bSrvT')}</small></button>
       <button class="feat" onclick="go('fav')"><i>${ic('heart')}</i><b>${t('fav')}</b><small>${S.favs.size} ${t('count')}</small></button>
-      <button class="feat" onclick="go('seller')"><i>${ic('box')}</i><b>${t('seller')}</b><small>${t('addListing')}</small></button>
+      ${canSell() ? `<button class="feat" onclick="go('seller')"><i>${ic('box')}</i><b>${t('seller')}</b><small>${t('addListing')}</small></button>` : ''}
     </div>
     <div class="cap">${t('business')}</div>
     <div class="box"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b>${t('business')}</b><span class="st ${c.connected && c.canTransfer ? 'active' : 'lost'}" style="margin:0">${c.connected ? (c.canTransfer ? t('connected') : t('noRights')) : t('notConnected')}</span></div>
@@ -1247,7 +1248,7 @@ async function openRef() {
   let r; try { r = await api('/api/ref'); } catch (e) { return fail(e); }
   const link = (TG() ? r.link : r.web || r.link) || r.link || `${location.origin}/?ref=${S.me.id}`;
   openSheet(`<div class="h1" style="margin-top:4px">🤝 ${t('ref')}</div><p class="subt" style="margin-top:-6px">${t('refP').replace('{pct}', r.pct)}</p>
-    <div class="three"><div><b>${r.invited}</b><small>${t('invited')}</small></div><div><b>${sp(r.earned)}</b><small>${M(t('earned'))}</small></div><div><b>${r.pct}%</b><small>bonus</small></div></div>
+    <div class="three"><div><b>${r.invited}</b><small>${t('invited')}</small></div><div><b>${sp(r.earned)}</b><small>${t('earned')}</small></div><div><b>${r.pct}%</b><small>bonus</small></div></div>
     <div class="reflink"><div class="code">${esc(link)}</div><button class="btn sm sec" onclick="copyText('${esc(link)}')">${t('copy')}</button></div>
     ${r.link && r.web ? `<p style="color:var(--tx3);font-size:12.5px;margin-top:8px">${TG() ? 'Sayt' : 'Telegram'}: <span style="word-break:break-all">${esc(TG() ? r.web : r.link)}</span></p>` : ''}
     <button class="btn w" style="margin-top:14px" onclick="shareRef('${esc(link)}')">${ic('share')}${t('share')}</button>`);
@@ -1261,7 +1262,7 @@ async function shareRef(link) {
 function settingsHTML() {
   const th = document.documentElement.dataset.theme;
   return `<div class="box menu" style="padding:2px 14px">
-    ${S.me ? `<a href="#/seller">${ic('box')}${t('seller')}<span class="v">${ic('arrow')}</span></a>` : ''}
+    ${canSell() ? `<a href="#/seller">${ic('box')}${t('seller')}<span class="v">${ic('arrow')}</span></a>` : ''}
     ${S.me && S.me.admin ? `<a href="/admin">${ic('shield')}${t('admin')}<span class="v">${ic('arrow')}</span></a>` : ''}
     <button onclick="toggleTheme()">${ic('moon')}${t('theme')}<span class="v">${th === 'dark' ? t('dark') : t('light')}</span></button>
     <button onclick="toggleLang()">${ic('globe')}${t('lang')}<span class="v">${lang === 'ru' ? 'Русский' : 'O\'zbekcha'}</span></button>
@@ -1312,7 +1313,7 @@ async function doTopup() {
 }
 function openWithdraw() {
   openSheet(`<div class="h1" style="margin-top:4px">${t('withdraw')}</div><p style="color:var(--tx2)">${t('wdP')} Min: ${M(S.cfg.minWithdraw)}</p>
-    <label class="l" for="wa">${M(t('amount'))}</label><input id="wa" type="number" inputmode="numeric" value="${S.me.balance}">
+    <label class="l" for="wa">${t('amount')} (${cur()})</label><input id="wa" type="number" inputmode="numeric" value="${S.me.balance}">
     <label class="l" for="wd">${t('where')}</label><input id="wd" autocomplete="off">
     <button class="btn w" style="margin-top:14px" onclick="doWithdraw()">${t('send')}</button>`);
 }
@@ -1419,7 +1420,7 @@ function editListing(id) {
       <label class="l">${t('kind')}</label><div class="seg" id="kindSeg"><button class="on" data-k="username">Username</button><button data-k="number">+888</button><button data-k="other">${t('other')}</button></div>
       <label class="l" for="et">${t('name')}</label><input id="et" placeholder="@username" autocapitalize="off" autocomplete="off" spellcheck="false">`}
     <label class="l" for="eds">${t('desc')}</label><textarea id="eds" rows="2">${esc(v('description', ''))}</textarea>
-    <div class="two"><div><label class="l" for="ep2">${M(t('price'))}</label><input id="ep2" type="number" inputmode="numeric" value="${v('price_per_day', 0) || ''}"></div><div><label class="l" for="edp">${M(t('deposit'))}</label><input id="edp" type="number" inputmode="numeric" value="${v('deposit', 0)}"></div></div>
+    <div class="two"><div><label class="l" for="ep2">${t('price')} (${cur()})</label><input id="ep2" type="number" inputmode="numeric" value="${v('price_per_day', 0) || ''}"></div><div><label class="l" for="edp">${t('deposit')} (${cur()})</label><input id="edp" type="number" inputmode="numeric" value="${v('deposit', 0)}"></div></div>
     <label class="l" for="emax">${t('maxD')}</label><input id="emax" type="number" inputmode="numeric" value="${v('max_days', 7)}">
     <div class="note">${t('minNote')}</div>
     ${l && l.kind === 'gift' && l.transfer_cost ? `<div class="note warn">${t('fee')}: ${M(l.transfer_cost)}</div>` : ''}

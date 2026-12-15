@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-process.env.ADMIN_IDS = '9';
+process.env.ADMIN_IDS = '9'; process.env.OPEN_MARKET = '1';
 process.env.STAR_RATE = '1'; process.env.MIN_TOPUP = '1'; process.env.MIN_WITHDRAW = '1'; // 1 star = 1 so'm keeps the arithmetic readable
 const { open } = require('../src/db');
 const { fakeTg } = require('../src/tg');
@@ -317,4 +317,13 @@ test('admin password sign-in', () => {
   assert.equal(svc.userByToken(token).id, 9);
   for (let i = 0; i < 5; i++) assert.throws(() => svc.adminLogin('bad', 'ip2'));
   assert.throws(() => svc.adminLogin('Secret1', 'ip2'), /ko'p urinish/);
+});
+
+test('closed market: only the administrator can list items', () => {
+  const { svc } = setup();
+  const cfg = require('../src/config'); cfg.openMarket = false;
+  try {
+    assert.throws(() => svc.saveListing(1, { kind: 'username', title: '@abcde', price_per_day: 100 }), /faqat administrator/);
+    assert.equal(svc.saveListing(9, { kind: 'username', title: '@abcde', price_per_day: 100 }).owner_id, 9);
+  } finally { cfg.openMarket = true; }
 });

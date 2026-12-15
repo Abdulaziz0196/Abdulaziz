@@ -92,7 +92,9 @@ function make(db, tg, now = () => Date.now()) {
   }
 
   // Imports the owner's unique gifts as draft listings and marks the ones that left the account.
+  const onlyAdmin = userId => { if (!cfg.openMarket && !isAdmin(userId)) throw new HttpError(403, 'E\'lonlarni faqat administrator qo\'shadi'); };
   async function syncGifts(userId) {
+    onlyAdmin(userId);
     const c = connection(userId);
     if (!c) throw bad('Avval botni Telegram Business hisobingizga ulang (Profil → Ulash yo\'riqnomasi)');
     if (!c.can_view) throw bad('Botga "Sovg\'alarni ko\'rish" ruxsatini bering');
@@ -155,6 +157,7 @@ function make(db, tg, now = () => Date.now()) {
 
   // Create a username/number/other listing, or change price and status of any own listing.
   function saveListing(userId, b) {
+    onlyAdmin(userId);
     const price = int(b.price_per_day, 'Kunlik narx', 1, 1e6), deposit = int(b.deposit || 0, 'Garov', 0, 1e7);
     const minD = int(b.min_days || 1, 'Min kun', 1, cfg.maxDays), maxD = int(b.max_days || 7, 'Max kun', minD, cfg.maxDays);
     const status = b.status === 'hidden' ? 'hidden' : 'active';

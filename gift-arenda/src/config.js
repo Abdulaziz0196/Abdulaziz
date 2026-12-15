@@ -10,6 +10,7 @@ module.exports = {
   baseUrl: (env.BASE_URL || '').replace(/\/$/, ''),     // public https address of this server (Mini App URL)
   webhookSecret: env.WEBHOOK_SECRET || '',               // set it to use a webhook instead of long polling
   adminPassword: env.ADMIN_PASSWORD || '',                // password sign-in for /admin (set it in /etc/gift-arenda.env)
+  openMarket: env.OPEN_MARKET === '1',                     // 1: every user may list items; default: only administrators sell
   adminIds: list(env.ADMIN_IDS).map(Number),
   commissionPct: Number(env.COMMISSION_PCT || 10),       // platform share of each rental price
   starRate: Number(env.STAR_RATE || 250),                // so'm credited per Telegram Star paid
