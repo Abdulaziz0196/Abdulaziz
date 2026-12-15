@@ -27,3 +27,26 @@ services:
         sync: false
       - key: TEST_PHONES
         sync: false
+  # Gift Arenda: Telegram Mini App for renting NFT gifts, usernames and numbers.
+  - type: web
+    name: gift-arenda
+    runtime: docker
+    dockerContext: ./gift-arenda
+    dockerfilePath: ./gift-arenda/Dockerfile
+    plan: starter
+    healthCheckPath: /api/config
+    disk:
+      name: gift-arenda-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: BASE_URL
+        sync: false
+      - key: ADMIN_IDS
+        sync: false
+      - key: WEBHOOK_SECRET
+        generateValue: true
+      - key: COMMISSION_PCT
+        value: "10"

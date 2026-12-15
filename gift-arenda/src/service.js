@@ -1,0 +1,496 @@
+'use strict';
+// Business rules: listings, rentals, automatic gift delivery and return, balances.
+const cfg = require('./config');
+const { tx } = require('./db');
+
+class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+const bad = m => new HttpError(400, m);
+const int = (v, name, min = 0, max = 1e9) => {
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < min || n > max) throw bad(`${name}: ${min}..${max} oralig'idagi butun son kiriting`);
+  return n;
+};
+const DAY = 86400e3;
+const fmtTime = ms => new Date(ms).toLocaleString('uz-UZ', { timeZone: 'Asia/Tashkent', hour12: false }).slice(0, 17);
+
+function make(db, tg, now = () => Date.now()) {
+  const q = sql => db.prepare(sql);
+  const one = (sql, ...a) => q(sql).get(...a);
+  const all = (sql, ...a) => q(sql).all(...a);
+  const run = (sql, ...a) => q(sql).run(...a);
+  const isAdmin = id => cfg.adminIds.includes(Number(id));
+
+  const notify = (chatId, text, buttons) => tg.call('sendMessage', {
+    chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true,
+    ...(buttons ? { reply_markup: { inline_keyboard: buttons } } : {}),
+  }).catch(e => console.error('notify', chatId, e.message));
+  const notifyAdmins = text => Promise.all(cfg.adminIds.map(id => notify(id, text)));
+  const esc = s => String(s ?? '').replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
+
+  // ---- users and money ----
+  function upsertUser(u) {
+    run(`INSERT INTO users(id, username, first_name, photo_url, created_at) VALUES(?,?,?,?,?)
+         ON CONFLICT(id) DO UPDATE SET username=excluded.username, first_name=excluded.first_name,
+         photo_url=COALESCE(excluded.photo_url, users.photo_url)`,
+      u.id, u.username || null, u.first_name || '', u.photo_url || null, now());
+    return one('SELECT * FROM users WHERE id=?', u.id);
+  }
+  const user = id => one('SELECT * FROM users WHERE id=?', id);
+  // Must be called inside tx(). Throws if the balance would go negative.
+  function move(userId, amount, kind, ref, memo) {
+    if (!amount) return;
+    const u = user(userId);
+    if (!u) throw bad('Foydalanuvchi topilmadi');
+    if (u.balance + amount < 0) throw bad(`Balans yetarli emas: kerak ${-amount} ⭐, bor ${u.balance} ⭐`);
+    run('UPDATE users SET balance=balance+? WHERE id=?', amount, userId);
+    run('INSERT INTO ledger(user_id, kind, amount, ref, memo, created_at) VALUES(?,?,?,?,?,?)', userId, kind, amount, ref, memo, now());
+  }
+
+  // ---- business connections ----
+  function saveConnection(bc) {
+    const r = bc.rights || {};
+    upsertUser(bc.user);
+    run(`INSERT INTO connections(id, user_id, user_chat_id, can_view, can_transfer, can_stars, enabled, updated_at)
+         VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET can_view=excluded.can_view, can_transfer=excluded.can_transfer,
+         can_stars=excluded.can_stars, enabled=excluded.enabled, updated_at=excluded.updated_at`,
+      bc.id, bc.user.id, bc.user_chat_id, r.can_view_gifts_and_stars ? 1 : 0, r.can_transfer_and_upgrade_gifts ? 1 : 0,
+      r.can_transfer_stars ? 1 : 0, bc.is_enabled ? 1 : 0, now());
+    const c = connection(bc.user.id);
+    const ok = c && c.can_view && c.can_transfer;
+    if (bc.is_enabled && ok) notify(bc.user_chat_id, '✅ Bot Telegram Business hisobingizga ulandi. Endi giftlaringizni ijaraga qo\'yishingiz va ijaraga olishingiz mumkin — hammasi avtomatik.');
+    else if (bc.is_enabled) notify(bc.user_chat_id, '⚠️ Bot ulandi, lekin ruxsatlar yetarli emas. Telegram → Sozlamalar → Telegram Business → Chat-botlar → botni tanlab, <b>Sovg\'alar va yulduzlar</b> bo\'limidagi barcha ruxsatlarni yoqing.');
+    else {
+      const active = all(`SELECT r.* FROM rentals r WHERE r.renter_id=? AND r.status IN ('active','overdue','returning')`, bc.user.id);
+      for (const r of active) {
+        notify(bc.user.id, `⚠️ Bot uzildi, lekin sizda #${r.id} ijara bor. Ijara tugaganda gift avtomatik qaytarilishi uchun botni qayta ulang, aks holda garov puli egasiga o'tadi.`);
+        notify(r.owner_id, `⚠️ #${r.id} ijarachisi botni uzib qo'ydi. Qayta ulamasa, garov sizga o'tadi.`);
+      }
+    }
+  }
+  // Latest enabled connection of a user.
+  const connection = userId => one('SELECT * FROM connections WHERE user_id=? AND enabled=1 ORDER BY updated_at DESC LIMIT 1', userId);
+  const connStatus = userId => {
+    const c = connection(userId);
+    return { connected: !!c, canView: !!(c && c.can_view), canTransfer: !!(c && c.can_transfer), canStars: !!(c && c.can_stars) };
+  };
+
+  async function businessGifts(connId) {
+    const out = []; let offset;
+    for (let i = 0; i < 50; i++) {
+      const r = await tg.call('getBusinessAccountGifts', { business_connection_id: connId, limit: 100, ...(offset ? { offset } : {}) });
+      out.push(...(r.gifts || []));
+      if (!r.next_offset || !(r.gifts || []).length) break;
+      offset = r.next_offset;
+    }
+    return out.filter(g => g.type === 'unique');
+  }
+  async function findGift(connId, giftName) {
+    return (await businessGifts(connId)).find(g => g.gift.name === giftName);
+  }
+
+  // Imports the owner's unique gifts as draft listings and marks the ones that left the account.
+  async function syncGifts(userId) {
+    const c = connection(userId);
+    if (!c) throw bad('Avval botni Telegram Business hisobingizga ulang (Profil → Ulash yo\'riqnomasi)');
+    if (!c.can_view) throw bad('Botga "Sovg\'alarni ko\'rish" ruxsatini bering');
+    const gifts = await businessGifts(c.id);
+    const seen = new Set();
+    tx(db, () => {
+      for (const og of gifts) {
+        const g = og.gift; seen.add(g.name);
+        const st = g.model && g.model.sticker;
+        const cols = (g.backdrop && g.backdrop.colors) || {};
+        const title = `${g.base_name} #${g.number}`;
+        const ex = one('SELECT * FROM listings WHERE owner_id=? AND gift_name=?', userId, g.name);
+        const vals = [title, g.base_name, g.model && g.model.name, g.backdrop && g.backdrop.name, g.symbol && g.symbol.name,
+          cols.center_color ?? null, cols.edge_color ?? null, st && st.thumbnail ? st.thumbnail.file_id : st && st.file_id,
+          st && st.file_id, og.transfer_star_count || 0];
+        if (ex) {
+          run(`UPDATE listings SET title=?, collection=?, model=?, backdrop=?, symbol=?, color_center=?, color_edge=?,
+               thumb_file_id=?, sticker_file_id=?, transfer_cost=?, updated_at=?,
+               status=CASE WHEN status IN ('gone','lost') THEN 'draft' ELSE status END WHERE id=?`, ...vals, now(), ex.id);
+          if (!og.can_be_transferred) run(`UPDATE listings SET status='hidden' WHERE id=? AND status='active'`, ex.id);
+        } else {
+          run(`INSERT INTO listings(owner_id, kind, delivery, gift_name, title, collection, model, backdrop, symbol, color_center,
+               color_edge, thumb_file_id, sticker_file_id, transfer_cost, status, created_at, updated_at)
+               VALUES(?, 'gift', 'auto', ?,?,?,?,?,?,?,?,?,?,?, 'draft', ?, ?)`, userId, g.name, ...vals, now(), now());
+        }
+      }
+      // A gift that is out on rent is in the renter's account, so it is missing here on purpose.
+      for (const l of all(`SELECT id, gift_name FROM listings WHERE owner_id=? AND kind='gift' AND status IN ('draft','active','hidden')`, userId))
+        if (!seen.has(l.gift_name)) run(`UPDATE listings SET status='gone', updated_at=? WHERE id=?`, now(), l.id);
+    });
+    return { imported: gifts.length, transferable: gifts.filter(g => g.can_be_transferred).length };
+  }
+
+  // ---- listings ----
+  const PUBLIC = `l.id, l.kind, l.delivery, l.title, l.description, l.collection, l.model, l.backdrop, l.symbol, l.color_center,
+    l.color_edge, l.transfer_cost, l.price_per_day, l.deposit, l.min_days, l.max_days, l.status, l.rent_count, l.created_at,
+    l.owner_id, u.first_name AS owner_name, u.username AS owner_username,
+    (l.thumb_file_id IS NOT NULL) AS has_image, (l.sticker_file_id IS NOT NULL AND l.sticker_file_id NOT LIKE 'demo:%') AS has_sticker,
+    (SELECT end_at FROM rentals r WHERE r.listing_id=l.id AND r.status IN ('delivering','awaiting_owner','active') ORDER BY id DESC LIMIT 1) AS busy_until`;
+
+  function listings(f = {}) {
+    const where = [`l.status IN ('active','rented')`], args = [];
+    if (['gift', 'username', 'number', 'other'].includes(f.kind)) { where.push('l.kind=?'); args.push(f.kind); }
+    if (f.q) { where.push(`(l.title LIKE ? OR l.model LIKE ? OR l.collection LIKE ?)`); const s = `%${String(f.q).slice(0, 50)}%`; args.push(s, s, s); }
+    if (f.collection) { where.push('l.collection=?'); args.push(String(f.collection)); }
+    if (f.backdrop) { where.push('l.backdrop=?'); args.push(String(f.backdrop)); }
+    const order = { cheap: 'l.price_per_day ASC', expensive: 'l.price_per_day DESC', popular: 'l.rent_count DESC, l.id DESC' }[f.sort] || 'l.id DESC';
+    return all(`SELECT ${PUBLIC} FROM listings l JOIN users u ON u.id=l.owner_id WHERE ${where.join(' AND ')}
+                ORDER BY (l.status='rented'), ${order} LIMIT 200`, ...args);
+  }
+  const listing = id => one(`SELECT ${PUBLIC} FROM listings l JOIN users u ON u.id=l.owner_id WHERE l.id=?`, id);
+  function filters() {
+    return {
+      collections: all(`SELECT collection AS name, COUNT(*) AS n FROM listings WHERE status IN ('active','rented') AND collection IS NOT NULL GROUP BY collection ORDER BY n DESC`),
+      backdrops: all(`SELECT backdrop AS name, COUNT(*) AS n FROM listings WHERE status IN ('active','rented') AND backdrop IS NOT NULL GROUP BY backdrop ORDER BY n DESC`),
+    };
+  }
+  const myListings = userId => all(`SELECT ${PUBLIC} FROM listings l JOIN users u ON u.id=l.owner_id WHERE l.owner_id=? AND l.status!='gone' ORDER BY l.status='draft', l.id DESC`, userId);
+
+  // Create a username/number/other listing, or change price and status of any own listing.
+  function saveListing(userId, b) {
+    const price = int(b.price_per_day, 'Kunlik narx', 1, 1e6), deposit = int(b.deposit || 0, 'Garov', 0, 1e7);
+    const minD = int(b.min_days || 1, 'Min kun', 1, cfg.maxDays), maxD = int(b.max_days || 7, 'Max kun', minD, cfg.maxDays);
+    const status = b.status === 'hidden' ? 'hidden' : 'active';
+    if (b.id) {
+      const l = one('SELECT * FROM listings WHERE id=? AND owner_id=?', int(b.id, 'id', 1), userId);
+      if (!l) throw new HttpError(404, 'E\'lon topilmadi');
+      if (['lost', 'gone'].includes(l.status)) throw bad('Bu e\'lon endi faol emas');
+      const nextStatus = l.status === 'rented' ? 'rented' : status;
+      const desc = b.description !== undefined ? String(b.description).slice(0, 300) : l.description;
+      run(`UPDATE listings SET price_per_day=?, deposit=?, min_days=?, max_days=?, status=?, description=?, updated_at=? WHERE id=?`,
+        price, deposit, minD, maxD, nextStatus, desc, now(), l.id);
+      return listing(l.id);
+    }
+    const kind = ['username', 'number', 'other'].includes(b.kind) ? b.kind : null;
+    if (!kind) throw bad('Turini tanlang: username, raqam yoki boshqa (giftlar avtomatik import qilinadi)');
+    let title = String(b.title || '').trim();
+    if (kind === 'username') { title = '@' + title.replace(/^@/, ''); if (!/^@[a-zA-Z][a-zA-Z0-9_]{3,31}$/.test(title)) throw bad('Username noto\'g\'ri'); }
+    if (kind === 'number') { const d = title.replace(/\D/g, ''); if (!/^888\d{4,8}$/.test(d)) throw bad('Raqam +888 bilan boshlanishi kerak'); title = '+' + d.replace(/^(888)(\d{4})(\d+)$/, '$1 $2 $3'); }
+    if (kind === 'other' && (title.length < 2 || title.length > 60)) throw bad('Nomini yozing (2–60 belgi)');
+    const r = run(`INSERT INTO listings(owner_id, kind, delivery, title, description, price_per_day, deposit, min_days, max_days, status, created_at, updated_at)
+                   VALUES(?,?, 'manual', ?,?,?,?,?,?,?,?,?)`, userId, kind, title, String(b.description || '').slice(0, 300), price, deposit, minD, maxD, status, now(), now());
+    return listing(Number(r.lastInsertRowid));
+  }
+
+  // ---- rentals ----
+  const rental = id => one('SELECT * FROM rentals WHERE id=?', id);
+  function rentalView(r) {
+    const l = listing(r.listing_id);
+    return { ...r, listing: l, renter: user(r.renter_id) && { id: r.renter_id, first_name: user(r.renter_id).first_name, username: user(r.renter_id).username } };
+  }
+  function myRentals(userId) {
+    return {
+      renting: all(`SELECT * FROM rentals WHERE renter_id=? ORDER BY status NOT IN ('active','overdue','returning','delivering','awaiting_owner'), id DESC LIMIT 100`, userId).map(rentalView),
+      lending: all(`SELECT * FROM rentals WHERE owner_id=? ORDER BY status NOT IN ('active','overdue','returning','delivering','awaiting_owner'), id DESC LIMIT 100`, userId).map(rentalView),
+    };
+  }
+
+  async function rent(renterId, listingId, daysIn) {
+    const l = one('SELECT * FROM listings WHERE id=?', int(listingId, 'id', 1));
+    if (!l || l.status !== 'active') throw bad('Bu e\'lon hozir ijaraga berilmaydi');
+    if (l.owner_id === renterId) throw bad('O\'z e\'loningizni ijaraga ololmaysiz');
+    const days = int(daysIn, 'Kunlar', l.min_days, l.max_days);
+    if (l.kind === 'gift') {
+      const rc = connection(renterId), oc = connection(l.owner_id);
+      if (!rc || !rc.can_view || !rc.can_transfer) throw bad('Giftni ijaraga olish uchun botni Telegram Business hisobingizga ulang va gift ruxsatlarini yoqing. Shu tufayli ijara tugaganda gift avtomatik qaytariladi.');
+      if (l.transfer_cost > 0 && !rc.can_stars) throw bad(`Bu giftni qaytarish ${l.transfer_cost} ⭐ turadi: botga "Yulduzlarni o'tkazish" ruxsatini bering va hisobingizda shuncha yulduz bo'lsin`);
+      if (l.transfer_cost > 0) {
+        const bal = await tg.call('getBusinessAccountStarBalance', { business_connection_id: rc.id }).catch(() => null);
+        if (bal && bal.amount < l.transfer_cost) throw bad(`Giftni qaytarish uchun Telegram hisobingizda ${l.transfer_cost} ⭐ bo'lishi kerak (hozir ${bal.amount} ⭐)`);
+      }
+      if (!oc || !oc.can_transfer) throw bad('Egasining boti uzilgan, hozir ijaraga berib bo\'lmaydi');
+    }
+    const price = l.price_per_day * days, fee = Math.floor(price * cfg.commissionPct / 100);
+    const id = tx(db, () => {
+      const ch = run(`UPDATE listings SET status='rented', updated_at=? WHERE id=? AND status='active'`, now(), l.id);
+      if (!ch.changes) throw bad('Kimdir sizdan oldin oldi');
+      const r = run(`INSERT INTO rentals(listing_id, renter_id, owner_id, days, price, fee, deposit, status, created_at)
+                     VALUES(?,?,?,?,?,?,?,?,?)`, l.id, renterId, l.owner_id, days, price, fee, l.deposit,
+        l.delivery === 'auto' ? 'delivering' : 'awaiting_owner', now());
+      const rid = Number(r.lastInsertRowid);
+      move(renterId, -(price + l.deposit), 'rent', `rental:${rid}`, `${l.title}, ${days} kun${l.deposit ? ` + garov ${l.deposit}` : ''}`);
+      return rid;
+    });
+    if (l.delivery === 'auto') await deliver(id);
+    else {
+      const renter = user(renterId);
+      notify(l.owner_id, `🔔 <b>${esc(l.title)}</b> ${days} kunga ijaraga olindi.\nIjarachi: ${renter.username ? '@' + esc(renter.username) : esc(renter.first_name)} (id ${renterId})\n\n${l.kind === 'number' ? 'Raqamni' : 'Username'}ni Fragment orqali ijarachi hisobiga biriktiring, so'ng tugmani bosing. ${Math.round(cfg.manualConfirmMs / 3600e3)} soat ichida berilmasa ijara bekor bo'ladi va pul qaytariladi.`,
+        [[{ text: '✅ Berdim', callback_data: `dlv:${id}` }]]);
+      notify(renterId, `⏳ <b>${esc(l.title)}</b> uchun to'lov qabul qilindi. Egasi topshirgach, ijara vaqti boshlanadi.`);
+    }
+    return rentalView(rental(id));
+  }
+
+  async function deliver(id) {
+    const r = rental(id), l = one('SELECT * FROM listings WHERE id=?', r.listing_id);
+    try {
+      const oc = connection(r.owner_id);
+      if (!oc) throw new Error('Egasining boti uzilgan');
+      const og = await findGift(oc.id, l.gift_name);
+      if (!og) throw new Error('Gift egasining hisobida topilmadi');
+      if (!og.can_be_transferred) throw new Error('Gift hozir o\'tkazib bo\'lmaydi');
+      await tg.call('transferGift', { business_connection_id: oc.id, owned_gift_id: og.owned_gift_id, new_owner_chat_id: r.renter_id, star_count: og.transfer_star_count || 0 });
+    } catch (e) {
+      tx(db, () => {
+        run(`UPDATE rentals SET status='cancelled', last_error=?, closed_at=? WHERE id=?`, e.message, now(), id);
+        run(`UPDATE listings SET status='hidden', updated_at=? WHERE id=?`, now(), l.id);
+        move(r.renter_id, r.price + r.deposit, 'refund', `rental:${id}`, `Bekor: ${l.title}`);
+      });
+      notify(r.renter_id, `❌ <b>${esc(l.title)}</b> topshirilmadi (${esc(e.message)}). ${r.price + r.deposit} ⭐ balansingizga qaytarildi.`);
+      notify(r.owner_id, `⚠️ <b>${esc(l.title)}</b> ijarachiga o'tkazilmadi: ${esc(e.message)}. E'lon yashirildi — tekshirib, qayta yoqing.`);
+      throw bad(`Topshirib bo'lmadi: ${e.message}. Pul balansga qaytarildi.`);
+    }
+    start(id);
+  }
+
+  function start(id) {
+    const r = rental(id), l = one('SELECT * FROM listings WHERE id=?', r.listing_id);
+    const s = now(), end = s + r.days * DAY;
+    run(`UPDATE rentals SET status='active', start_at=?, end_at=? WHERE id=?`, s, end, id);
+    run(`UPDATE listings SET rent_count=rent_count+1 WHERE id=?`, l.id);
+    const auto = l.delivery === 'auto';
+    notify(r.renter_id, `🎉 <b>${esc(l.title)}</b> ${auto ? 'hisobingizga o\'tkazildi' : 'sizga topshirildi'}!\nIjara tugashi: <b>${fmtTime(end)}</b> (Toshkent).${auto ? '\nVaqt tugaganda u avtomatik egasiga qaytadi. Botni uzmang.' : ''}`);
+    notify(r.owner_id, `✅ <b>${esc(l.title)}</b> ijaraga berildi, ${r.days} kun. Tugashi: ${fmtTime(end)}. Daromad (${r.price - r.fee} ⭐) qaytarilgandan so'ng balansingizga tushadi.`);
+  }
+
+  // Owner or renter confirms a manual step. Returns the rental.
+  async function confirmManual(userId, id, action) {
+    const r = rental(int(id, 'id', 1));
+    if (!r) throw new HttpError(404, 'Ijara topilmadi');
+    const l = one('SELECT * FROM listings WHERE id=?', r.listing_id);
+    if (l.delivery !== 'manual') throw bad('Bu ijara avtomatik');
+    if (action === 'delivered') {
+      if (r.owner_id !== userId) throw new HttpError(403, 'Faqat egasi');
+      const ch = run(`UPDATE rentals SET status='delivering' WHERE id=? AND status='awaiting_owner'`, r.id);
+      if (!ch.changes) throw bad('Bu ijara topshirishni kutmayapti');
+      start(r.id);
+    } else if (action === 'returned') {
+      if (r.owner_id !== userId) throw new HttpError(403, 'Faqat egasi');
+      if (!['active', 'returning', 'overdue'].includes(r.status)) throw bad('Bu ijara faol emas');
+      settle(r.id);
+    } else throw bad('Noma\'lum amal');
+    return rentalView(rental(r.id));
+  }
+
+  async function extend(userId, id, daysIn) {
+    const r = rental(int(id, 'id', 1));
+    if (!r || r.renter_id !== userId) throw new HttpError(404, 'Ijara topilmadi');
+    if (r.status !== 'active') throw bad('Faqat faol ijarani uzaytirish mumkin');
+    const l = one('SELECT * FROM listings WHERE id=?', r.listing_id);
+    const days = int(daysIn, 'Kunlar', 1, cfg.maxDays);
+    if (r.days + days > cfg.maxDays * 2) throw bad('Juda uzoq muddat');
+    const price = l.price_per_day * days, fee = Math.floor(price * cfg.commissionPct / 100);
+    tx(db, () => {
+      const ch = run(`UPDATE rentals SET days=days+?, price=price+?, fee=fee+?, end_at=end_at+?, reminded=0 WHERE id=? AND status='active'`, days, price, fee, days * DAY, r.id);
+      if (!ch.changes) throw bad('Ijara faol emas');
+      move(userId, -price, 'extend', `rental:${r.id}`, `${l.title}: +${days} kun`);
+    });
+    const nr = rental(r.id);
+    notify(r.owner_id, `⏩ <b>${esc(l.title)}</b> ijarasi ${days} kunga uzaytirildi. Yangi tugash: ${fmtTime(nr.end_at)}.`);
+    return rentalView(nr);
+  }
+
+  // Pays the owner, returns the deposit, frees the listing.
+  function settle(id) {
+    tx(db, () => {
+      const r = rental(id);
+      const ch = run(`UPDATE rentals SET status='returned', closed_at=?, last_error=NULL WHERE id=? AND status IN ('active','returning','overdue')`, now(), id);
+      if (!ch.changes) return;
+      run(`UPDATE listings SET status=CASE WHEN status='rented' THEN 'active' ELSE status END, updated_at=? WHERE id=?`, now(), r.listing_id);
+      move(r.owner_id, r.price - r.fee, 'income', `rental:${id}`, `Ijara #${id} daromadi`);
+      move(r.renter_id, r.deposit, 'deposit_back', `rental:${id}`, `Ijara #${id} garovi`);
+    });
+    const r = rental(id), l = listing(r.listing_id);
+    notify(r.renter_id, `↩️ <b>${esc(l.title)}</b> ijarasi tugadi va egasiga qaytarildi.${r.deposit ? ` Garov ${r.deposit} ⭐ balansingizga qaytdi.` : ''} Rahmat!`);
+    notify(r.owner_id, `💰 <b>${esc(l.title)}</b> qaytdi. Balansingizga +${r.price - r.fee} ⭐ tushdi.`);
+  }
+
+  // Takes a gift back from the renter's account. Retries later if Telegram refuses.
+  async function reclaim(id) {
+    const r = rental(id), l = one('SELECT * FROM listings WHERE id=?', r.listing_id);
+    try {
+      const rc = connection(r.renter_id);
+      if (!rc || !rc.can_transfer) throw new Error('Ijarachining boti uzilgan yoki ruxsat yo\'q');
+      const og = await findGift(rc.id, l.gift_name);
+      if (!og) throw new Error('Gift ijarachi hisobida topilmadi');
+      if (!og.can_be_transferred) throw new Error('Gift hozircha o\'tkazib bo\'lmaydi');
+      await tg.call('transferGift', { business_connection_id: rc.id, owned_gift_id: og.owned_gift_id, new_owner_chat_id: r.owner_id, star_count: og.transfer_star_count || 0 });
+      settle(id);
+      return true;
+    } catch (e) {
+      const first = r.status === 'active';
+      run(`UPDATE rentals SET status='overdue', tries=tries+1, next_try_at=?, last_error=? WHERE id=?`, now() + cfg.retryMs, e.message, id);
+      if (first) {
+        notify(r.renter_id, `⚠️ <b>${esc(l.title)}</b> ijarasi tugadi, lekin giftni qaytarib bo'lmadi: ${esc(e.message)}.\nBotni Business hisobingizga qayta ulang va giftni hisobingizda saqlang. ${Math.round(cfg.returnGraceMs / 3600e3)} soat ichida qaytmasa, garov egasiga o'tadi.`);
+        notify(r.owner_id, `⏳ <b>${esc(l.title)}</b> qaytarilmoqda, muammo: ${esc(e.message)}. Har ${Math.round(cfg.retryMs / 60e3)} daqiqada qayta uriniladi.`);
+      }
+      return false;
+    }
+  }
+
+  function forfeit(id) {
+    tx(db, () => {
+      const r = rental(id);
+      const ch = run(`UPDATE rentals SET status='lost', closed_at=? WHERE id=? AND status='overdue'`, now(), id);
+      if (!ch.changes) return;
+      run(`UPDATE listings SET status='lost', updated_at=? WHERE id=?`, now(), r.listing_id);
+      move(r.owner_id, r.price - r.fee + r.deposit, 'compensation', `rental:${id}`, `Ijara #${id}: daromad + garov`);
+    });
+    const r = rental(id), l = listing(r.listing_id);
+    notify(r.owner_id, `🚨 <b>${esc(l.title)}</b> muddatida qaytarilmadi. Balansingizga ${r.price - r.fee + r.deposit} ⭐ (daromad + garov) o'tkazildi. Administrator bog'lanadi.`);
+    notify(r.renter_id, `🚨 <b>${esc(l.title)}</b> qaytarilmagani uchun garovingiz egasiga o'tkazildi.`);
+    notifyAdmins(`🚨 Ijara #${id} (${esc(l.title)}) qaytarilmadi. Ijarachi ${r.renter_id}, egasi ${r.owner_id}. Xato: ${esc(r.last_error)}`);
+  }
+
+  // One pass of the background worker.
+  let ticking = false;
+  async function tick() {
+    if (ticking) return; ticking = true;
+    try {
+      const t = now();
+      for (const r of all(`SELECT r.id, r.renter_id, r.end_at, l.title FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.status='active' AND r.reminded=0 AND r.end_at-?<=? AND r.end_at>?`, t, cfg.remindBeforeMs, t)) {
+        run('UPDATE rentals SET reminded=1 WHERE id=?', r.id);
+        notify(r.renter_id, `⏰ <b>${esc(r.title)}</b> ijarasi ${Math.max(1, Math.round((r.end_at - t) / 60e3))} daqiqadan so'ng tugaydi. Uzaytirish uchun ilovaga kiring.`);
+      }
+      for (const r of all(`SELECT r.id, l.delivery FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.status='active' AND r.end_at<=?`, t)) {
+        if (r.delivery === 'auto') await reclaim(r.id);
+        else {
+          run(`UPDATE rentals SET status='returning' WHERE id=?`, r.id);
+          const x = rental(r.id), l = listing(x.listing_id);
+          notify(x.owner_id, `⌛ <b>${esc(l.title)}</b> ijarasi tugadi. Uni o'zingizga qaytarib oling va tugmani bosing.`, [[{ text: '↩️ Qaytib oldim', callback_data: `ret:${x.id}` }]]);
+          notify(x.renter_id, `⌛ <b>${esc(l.title)}</b> ijarasi tugadi. Egasi uni qaytarib oladi.`);
+          notifyAdmins(`⌛ Qo'lda qaytarish: ijara #${x.id} (${esc(l.title)})`);
+        }
+      }
+      for (const r of all(`SELECT id, end_at FROM rentals WHERE status='overdue' AND next_try_at<=?`, t)) {
+        if (!(await reclaim(r.id)) && t - r.end_at > cfg.returnGraceMs) forfeit(r.id);
+      }
+      for (const r of all(`SELECT id FROM rentals WHERE status='awaiting_owner' AND created_at<=?`, t - cfg.manualConfirmMs)) cancelManual(r.id, 'Egasi vaqtida topshirmadi');
+    } catch (e) { console.error('tick', e); }
+    finally { ticking = false; }
+  }
+
+  function cancelManual(id, reason) {
+    const done = tx(db, () => {
+      const r = rental(id);
+      const ch = run(`UPDATE rentals SET status='cancelled', last_error=?, closed_at=? WHERE id=? AND status='awaiting_owner'`, reason, now(), id);
+      if (!ch.changes) return false;
+      run(`UPDATE listings SET status='active', updated_at=? WHERE id=? AND status='rented'`, now(), r.listing_id);
+      move(r.renter_id, r.price + r.deposit, 'refund', `rental:${id}`, reason);
+      return true;
+    });
+    if (!done) return;
+    const r = rental(id), l = listing(r.listing_id);
+    notify(r.renter_id, `❌ <b>${esc(l.title)}</b>: ${reason}. ${r.price + r.deposit} ⭐ qaytarildi.`);
+    notify(r.owner_id, `❌ <b>${esc(l.title)}</b> ijarasi bekor qilindi: ${reason}.`);
+  }
+
+  // ---- payments (Telegram Stars) ----
+  async function topupLink(userId, stars) {
+    const n = int(stars, 'Miqdor', cfg.minTopup, cfg.maxTopup);
+    return { link: await tg.call('createInvoiceLink', {
+      title: 'Balansni to\'ldirish', description: `Gift Arenda balansiga ${n} ⭐`,
+      payload: `topup:${userId}:${n}`, currency: 'XTR', prices: [{ label: `${n} ⭐`, amount: n }],
+    }) };
+  }
+  const checkPayload = (p, userId, total) => {
+    const m = /^topup:(\d+):(\d+)$/.exec(p || '');
+    return m && Number(m[1]) === userId && Number(m[2]) === total && total >= cfg.minTopup;
+  };
+  function paid(userId, sp) {
+    if (sp.currency !== 'XTR' || !checkPayload(sp.invoice_payload, userId, sp.total_amount)) return false;
+    return tx(db, () => {
+      if (one('SELECT 1 FROM payments WHERE charge_id=?', sp.telegram_payment_charge_id)) return false;
+      run('INSERT INTO payments(charge_id, user_id, stars, created_at) VALUES(?,?,?,?)', sp.telegram_payment_charge_id, userId, sp.total_amount, now());
+      move(userId, sp.total_amount, 'topup', sp.telegram_payment_charge_id, 'Telegram Stars');
+      return true;
+    });
+  }
+
+  function withdraw(userId, amount, details) {
+    const n = int(amount, 'Miqdor', cfg.minWithdraw, 1e7);
+    const d = String(details || '').trim().slice(0, 200);
+    if (d.length < 3) throw bad('Qayerga to\'lash kerakligini yozing (karta, @username va h.k.)');
+    const id = tx(db, () => {
+      const r = run(`INSERT INTO withdrawals(user_id, amount, details, status, created_at) VALUES(?,?,?, 'pending', ?)`, userId, n, d, now());
+      const wid = Number(r.lastInsertRowid);
+      move(userId, -n, 'withdraw', `withdraw:${wid}`, 'Yechib olish so\'rovi');
+      return wid;
+    });
+    notifyAdmins(`💸 Yechish so'rovi #${id}: ${n} ⭐, foydalanuvchi ${userId}\n${esc(d)}`);
+    return { id };
+  }
+
+  const history = userId => all('SELECT kind, amount, memo, created_at FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 100', userId);
+
+  function top() {
+    return {
+      owners: all(`SELECT u.id, u.first_name, u.username, u.photo_url, COUNT(r.id) AS rentals, COALESCE(SUM(r.price - r.fee),0) AS earned
+                   FROM rentals r JOIN users u ON u.id=r.owner_id WHERE r.status IN ('active','returned','returning','overdue')
+                   GROUP BY u.id ORDER BY earned DESC LIMIT 20`),
+      renters: all(`SELECT u.id, u.first_name, u.username, u.photo_url, COUNT(r.id) AS rentals, COALESCE(SUM(r.price),0) AS spent
+                    FROM rentals r JOIN users u ON u.id=r.renter_id WHERE r.status IN ('active','returned','returning','overdue')
+                    GROUP BY u.id ORDER BY spent DESC LIMIT 20`),
+      items: all(`SELECT ${PUBLIC} FROM listings l JOIN users u ON u.id=l.owner_id WHERE l.rent_count>0 AND l.status IN ('active','rented') ORDER BY l.rent_count DESC LIMIT 20`),
+    };
+  }
+
+  function me(u) {
+    const x = user(u.id);
+    return { id: x.id, first_name: x.first_name, username: x.username, photo_url: x.photo_url, balance: x.balance,
+      admin: isAdmin(x.id), connection: connStatus(x.id),
+      income: one(`SELECT COALESCE(SUM(amount),0) AS s FROM ledger WHERE user_id=? AND kind IN ('income','compensation')`, x.id).s };
+  }
+
+  // ---- admin ----
+  function admin() {
+    return {
+      stats: {
+        users: one('SELECT COUNT(*) AS n FROM users').n,
+        listings: one(`SELECT COUNT(*) AS n FROM listings WHERE status IN ('active','rented')`).n,
+        active: one(`SELECT COUNT(*) AS n FROM rentals WHERE status IN ('active','delivering','awaiting_owner','returning')`).n,
+        revenue: one(`SELECT COALESCE(SUM(fee),0) AS s FROM rentals WHERE status='returned'`).s,
+        topups: one('SELECT COALESCE(SUM(stars),0) AS s FROM payments').s,
+        balances: one('SELECT COALESCE(SUM(balance),0) AS s FROM users').s,
+      },
+      withdrawals: all(`SELECT w.*, u.first_name, u.username FROM withdrawals w JOIN users u ON u.id=w.user_id WHERE w.status='pending' ORDER BY w.id`),
+      problems: all(`SELECT r.*, l.title FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.status IN ('overdue','returning','awaiting_owner','lost') ORDER BY r.id DESC LIMIT 50`),
+    };
+  }
+  function adminWithdrawal(id, action) {
+    const w = one('SELECT * FROM withdrawals WHERE id=?', int(id, 'id', 1));
+    if (!w || w.status !== 'pending') throw bad('So\'rov topilmadi');
+    tx(db, () => {
+      run(`UPDATE withdrawals SET status=?, closed_at=? WHERE id=?`, action === 'paid' ? 'paid' : 'rejected', now(), w.id);
+      if (action !== 'paid') move(w.user_id, w.amount, 'withdraw_back', `withdraw:${w.id}`, 'Yechish rad etildi');
+    });
+    notify(w.user_id, action === 'paid' ? `✅ ${w.amount} ⭐ yechish so'rovingiz to'landi.` : `❌ ${w.amount} ⭐ yechish so'rovi rad etildi, balans qaytarildi.`);
+    return {};
+  }
+  function adminCredit(userId, amount, memo) {
+    const n = int(amount, 'Miqdor', -1e7, 1e7);
+    if (!user(Number(userId))) throw bad('Foydalanuvchi topilmadi');
+    tx(db, () => move(Number(userId), n, 'admin', null, String(memo || 'Administrator')));
+    return { balance: user(Number(userId)).balance };
+  }
+  // Admin settles a manual rental in either party's favour.
+  function adminResolve(id, action) {
+    const r = rental(int(id, 'id', 1));
+    if (!r) throw bad('Ijara topilmadi');
+    if (action === 'returned' && ['active', 'returning', 'overdue'].includes(r.status)) settle(r.id);
+    else if (action === 'cancel' && r.status === 'awaiting_owner') cancelManual(r.id, 'Administrator bekor qildi');
+    else if (action === 'forfeit' && r.status === 'overdue') forfeit(r.id);
+    else throw bad('Bu holatda bu amal mumkin emas');
+    return {};
+  }
+
+  return { upsertUser, user, me, isAdmin, saveConnection, connection, syncGifts, listings, listing, filters, myListings,
+    saveListing, rent, extend, confirmManual, myRentals, rental, tick, reclaim, topupLink, checkPayload, paid, withdraw,
+    history, top, admin, adminWithdrawal, adminCredit, adminResolve, notify };
+}
+
+module.exports = make;
+module.exports.HttpError = HttpError;
