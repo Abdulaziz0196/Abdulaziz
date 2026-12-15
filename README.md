@@ -5,6 +5,9 @@ Mobile-first hosting / VPS / domain / billing platform (PHP 8 + MySQL, uz · ru 
 Static preview (GitHub Pages, `docs/`): https://abdulaziz0196.github.io/Abdulaziz/
 See [hunter-hosting/README.md](hunter-hosting/README.md) and [hunter-hosting/docs/](hunter-hosting/docs/).
 
+## Gift Arenda — [`gift-arenda/`](gift-arenda/README.md)
+Telegram Mini App: NFT gift, username va +888 raqamlarni ijaraga berish/olish, avtomatik berish va qaytarish.
+
 ## ios-app
 SwiftUI chat app and IPA build workflow (separate project).
 

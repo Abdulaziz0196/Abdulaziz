@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Gift Arenda</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#0b0b10;--card:#17171f;--card2:#1f1f2a;--line:#2a2a36;--text:#fff;--mute:#8d8da0;--acc:#8b5cf6;--acc2:#6d3df5;--blue:#2f7cf6;--green:#34c759;--gold:#f5c46b;--red:#ff5a5f;--r:22px;--safe:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0;padding:0}
+html,body{background:var(--bg);color:var(--text);font:15px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,Arial,sans-serif;overscroll-behavior:none}
+body{min-height:100vh;padding-bottom:calc(110px + var(--safe))}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+input,textarea,select{font:inherit;color:var(--text);background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:13px 14px;width:100%;outline:none}
+input:focus,textarea:focus{border-color:var(--acc)}
+svg{display:block}
+.wrap{padding:12px 14px 0;max-width:560px;margin:0 auto}
+.hidden{display:none!important}
+/* ---------- splash ---------- */
+#splash{position:fixed;inset:0;z-index:100;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:56px;transition:opacity .45s,visibility .45s}
+#splash.out{opacity:0;visibility:hidden}
+.logo{width:230px;height:230px;border-radius:44px;position:relative;overflow:hidden;background:radial-gradient(circle at 50% 42%,#b99bff 0,#7c4dff 38%,#3b1a9e 80%);box-shadow:0 20px 80px #7c4dff55;animation:pop .7s cubic-bezier(.2,1.4,.4,1) both}
+.logo .flake{position:absolute;color:#fff;opacity:.22;font-size:22px;animation:drift 6s linear infinite}
+.logo svg{position:absolute;inset:0;margin:auto;width:150px;height:150px}
+.box{animation:bounce 1.6s .5s ease-in-out infinite;transform-origin:75px 120px}
+.lid{animation:lid 1.6s .5s ease-in-out infinite;transform-origin:75px 62px}
+.spark{animation:spark 1.6s .5s ease-out infinite;transform-origin:75px 60px;opacity:0}
+.dots{width:96px;height:96px;position:relative;animation:spin 1.4s linear infinite}
+.dots i{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#e6dcff);box-shadow:0 0 12px #b9a2ff66}
+@keyframes pop{from{transform:scale(.4) rotate(-12deg);opacity:0}to{transform:none;opacity:1}}
+@keyframes bounce{0%,100%{transform:translateY(0) scale(1)}30%{transform:translateY(4px) scale(1.06,.94)}55%{transform:translateY(-10px) scale(.97,1.03)}}
+@keyframes lid{0%,30%,100%{transform:none}55%{transform:translateY(-16px) rotate(-10deg)}75%{transform:translateY(-4px) rotate(3deg)}}
+@keyframes spark{0%,40%{opacity:0;transform:scale(.3)}60%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.5)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes drift{from{transform:translateY(-30px) rotate(0)}to{transform:translateY(260px) rotate(180deg)}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes shimmer{to{background-position:-200% 0}}
+/* ---------- header ---------- */
+.top{display:flex;gap:10px;align-items:center}
+.hello{flex:1;display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:40px;padding:6px 16px 6px 6px;min-width:0}
+.ava{width:52px;height:52px;border-radius:50%;object-fit:cover;background:linear-gradient(135deg,#7c4dff,#2f7cf6);display:grid;place-items:center;font-weight:800;font-size:20px;flex:none;overflow:hidden}
+.ava img{width:100%;height:100%;object-fit:cover}
+.hello small{color:var(--mute);letter-spacing:.06em;font-size:12px}
+.hello b{display:block;font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bal{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:40px;padding:6px 6px 6px 16px;font-weight:800;font-size:17px}
+.plus{width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,#a77bff,var(--acc2));display:grid;place-items:center;font-size:24px;font-weight:400;box-shadow:0 6px 20px #7c4dff66}
+/* ---------- banners ---------- */
+.banners{margin-top:14px;border-radius:var(--r);overflow:hidden;position:relative}
+.track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.track::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;scroll-snap-align:center;height:172px;position:relative;padding:22px 20px;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
+.slide h2{font-size:32px;line-height:1.05;font-weight:900;letter-spacing:-.02em;max-width:62%;position:relative;z-index:1}
+.slide p{margin-top:6px;font-size:15px;font-weight:600;max-width:62%;position:relative;z-index:1;opacity:.92}
+.slide .art{position:absolute;right:-6px;top:50%;transform:translateY(-50%);width:150px;height:150px;animation:float 4s ease-in-out infinite}
+.slide::after{content:"";position:absolute;left:-20%;right:-20%;bottom:-60px;height:120px;border-radius:50%;background:radial-gradient(#ffffff22,transparent 70%)}
+@keyframes float{50%{transform:translateY(calc(-50% - 8px)) rotate(-3deg)}}
+.pager{position:absolute;bottom:10px;left:0;right:0;display:flex;gap:6px;justify-content:center;z-index:2}
+.pager i{width:7px;height:7px;border-radius:9px;background:#ffffff66;transition:.3s}
+.pager i.on{width:26px;background:#fff}
+/* ---------- categories ---------- */
+.cats{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:16px}
+.cat{display:flex;flex-direction:column;align-items:center;gap:8px;color:var(--mute);font-weight:600;font-size:13px}
+.cat .ic{width:100%;aspect-ratio:1;border-radius:20px;background:var(--card);border:1px solid var(--line);display:grid;place-items:center;transition:.2s}
+.cat.on{color:#fff}.cat.on .ic{background:#2b2b36;border-color:#3b3b4a}
+.cat svg{width:34px;height:34px;stroke:currentColor;opacity:.55}.cat.on svg{opacity:1}
+/* ---------- tools ---------- */
+.tools{display:flex;gap:8px;margin-top:16px}
+.search{flex:1;display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:30px;padding:0 16px}
+.search input{background:none;border:0;padding:14px 0}
+.rbtn{width:50px;height:50px;border-radius:50%;background:var(--card);border:1px solid var(--line);display:grid;place-items:center;flex:none}
+.rbtn.white{background:#fff;color:#000}
+.rbtn svg,.search svg{width:22px;height:22px;stroke:currentColor}
+.chips{display:flex;gap:8px;margin-top:12px;overflow-x:auto;scrollbar-width:none;align-items:center}
+.chip{flex:none;display:flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:30px;padding:12px 18px;font-weight:600;white-space:nowrap}
+.chip.on{background:#2d2350;border-color:var(--acc)}
+.sep{width:1px;height:28px;background:var(--line);flex:none}
+/* ---------- cards ---------- */
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.grid.list{grid-template-columns:1fr}
+.card{background:var(--card);border:1px solid var(--line);border-radius:26px;padding:8px;animation:fadeUp .4s both;position:relative}
+.grid.list .card{display:flex;gap:12px;align-items:center}
+.pic{aspect-ratio:1;border-radius:20px;overflow:hidden;position:relative;background:#222}
+.grid.list .pic{width:96px;flex:none}
+.pic img{width:100%;height:100%;object-fit:cover;transition:transform .4s}
+.card:active .pic img{transform:scale(.96)}
+.badges{position:absolute;top:8px;left:8px;display:flex;gap:6px}
+.badges span{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:14px;border:2px solid #ffffff30}
+.b-ok{background:var(--green)}.b-kind{background:var(--acc)}
+.tag{position:absolute;left:8px;bottom:8px;background:var(--gold);color:#3a2600;font-weight:700;padding:5px 12px;border-radius:14px;font-size:13px}
+.tag.busy{background:#000a;color:#fff;backdrop-filter:blur(6px)}
+.info{padding:10px 6px 4px;min-width:0;flex:1}
+.info b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}
+.info small{color:var(--mute);font-size:12px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rentbtn{margin-top:8px;width:100%;background:linear-gradient(135deg,#3d8bff,#1f5fe0);border-radius:16px;padding:11px 8px;font-weight:700;font-size:14px;display:flex;justify-content:center;gap:6px}
+.rentbtn.off{background:#2a2a36;color:var(--mute)}
+.skel{height:260px;border-radius:26px;background:linear-gradient(90deg,#17171f 0,#23232e 50%,#17171f 100%);background-size:200% 100%;animation:shimmer 1.2s linear infinite}
+.empty{text-align:center;color:var(--mute);padding:50px 20px;grid-column:1/-1}
+.empty div{font-size:44px;margin-bottom:10px}
+/* ---------- bottom nav ---------- */
+.nav{position:fixed;left:0;right:0;bottom:calc(10px + var(--safe));z-index:20;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 10px;pointer-events:none}
+.nav>*{pointer-events:auto}
+.orb{width:68px;height:68px;border-radius:50%;background:radial-gradient(circle at 50% 30%,#2a4ea8,#0d1a40);border:2px solid #d9a85a;display:grid;place-items:center;box-shadow:0 8px 30px #000a;overflow:hidden;flex:none}
+.orb svg{width:30px;height:30px;stroke:#fff}
+.orb img{width:100%;height:100%;object-fit:cover}
+.pill{display:flex;background:#1c2233cc;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid #ffffff22;border-radius:40px;padding:5px;box-shadow:0 8px 30px #000a}
+.tab{width:78px;height:58px;border-radius:30px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;font-weight:700;color:#cfd6ea;transition:.25s}
+.tab svg{width:24px;height:24px;stroke:currentColor}
+.tab.on{background:linear-gradient(180deg,#3a4970,#26304c);color:#f5b84a;box-shadow:inset 0 1px 0 #ffffff30}
+/* ---------- pages ---------- */
+.page{animation:fadeUp .3s both}
+.h1{font-size:26px;font-weight:900;margin:6px 0 14px;letter-spacing:-.02em}
+.seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:4px;margin-bottom:14px}
+.seg button{flex:1;padding:10px;border-radius:12px;font-weight:700;color:var(--mute)}
+.seg button.on{background:#2b2b36;color:#fff}
+.row{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:10px;margin-bottom:10px;animation:fadeUp .35s both}
+.row .pic{width:64px;flex:none;border-radius:16px}
+.row .mid{flex:1;min-width:0}
+.row .mid b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .mid small{color:var(--mute);font-size:13px}
+.st{font-size:12px;font-weight:700;padding:4px 10px;border-radius:10px;background:#2b2b36;white-space:nowrap}
+.st.active{background:#16361f;color:#5fe08a}.st.overdue,.st.lost{background:#3a1414;color:#ff8a8a}.st.returned{background:#1c2540;color:#8fb3ff}.st.awaiting_owner,.st.returning,.st.delivering{background:#3a2c10;color:var(--gold)}
+.timer{font-variant-numeric:tabular-nums;font-weight:800;color:#fff}
+.box2{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:16px;margin-bottom:12px}
+.kv{display:flex;justify-content:space-between;padding:7px 0;color:var(--mute)}.kv b{color:#fff}
+.big{font-size:34px;font-weight:900}
+.btn{width:100%;padding:15px;border-radius:18px;background:linear-gradient(135deg,#a77bff,var(--acc2));font-weight:800;font-size:16px;margin-top:10px;box-shadow:0 8px 24px #7c4dff44}
+.btn.blue{background:linear-gradient(135deg,#3d8bff,#1f5fe0);box-shadow:0 8px 24px #2f7cf644}
+.btn.gray{background:#2a2a36;box-shadow:none}
+.btn.small{width:auto;padding:9px 14px;font-size:13px;border-radius:12px;margin:0}
+.btn:disabled{opacity:.5}
+.mini{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.rank{width:30px;text-align:center;font-weight:900;color:var(--mute)}
+.rank.r1{color:#ffd35a}.rank.r2{color:#d4dbe8}.rank.r3{color:#e3a06a}
+.note{background:#1b1730;border:1px solid #3a2d6b;color:#cfc3ff;border-radius:16px;padding:12px 14px;font-size:13.5px;margin:10px 0}
+.note.warn{background:#2a2010;border-color:#5a4316;color:#f5d18b}
+.steps{counter-reset:s;list-style:none}
+.steps li{counter-increment:s;position:relative;padding:6px 0 6px 36px;color:#ddd}
+.steps li::before{content:counter(s);position:absolute;left:0;top:5px;width:24px;height:24px;border-radius:50%;background:var(--acc);display:grid;place-items:center;font-size:12px;font-weight:800}
+label{display:block;color:var(--mute);font-size:13px;margin:12px 0 6px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+/* ---------- sheet ---------- */
+.dim{position:fixed;inset:0;background:#000a;z-index:50;opacity:0;visibility:hidden;transition:.25s}
+.dim.on{opacity:1;visibility:visible}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:51;background:#121219;border-radius:28px 28px 0 0;border-top:1px solid var(--line);max-height:92vh;overflow-y:auto;padding:10px 16px calc(24px + var(--safe));transform:translateY(105%);transition:transform .35s cubic-bezier(.2,.9,.3,1);max-width:600px;margin:0 auto}
+.sheet.on{transform:none}
+.grab{width:44px;height:5px;border-radius:5px;background:#3a3a48;margin:0 auto 12px}
+.hero{aspect-ratio:1;max-width:300px;margin:0 auto;border-radius:30px;overflow:hidden;position:relative;box-shadow:0 20px 60px #0008}
+.hero img,.hero .lot{width:100%;height:100%;object-fit:cover;position:absolute;inset:0}
+.hero .lot{inset:12%;width:76%;height:76%}
+.attrs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}
+.attrs div{background:var(--card);border-radius:14px;padding:9px;text-align:center}
+.attrs small{display:block;color:var(--mute);font-size:11px}.attrs b{font-size:13px}
+.days{display:flex;align-items:center;gap:12px;justify-content:center;margin:10px 0}
+.days button{width:48px;height:48px;border-radius:50%;background:var(--card2);font-size:24px}
+.days b{font-size:30px;min-width:90px;text-align:center}
+.amounts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.amounts button{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:12px 4px;font-weight:700}
+.amounts button.on{border-color:var(--acc);background:#2d2350}
+.opt{display:flex;justify-content:space-between;padding:14px 6px;border-bottom:1px solid var(--line);font-weight:600}
+.opt.on{color:#b69cff}
+#toast{position:fixed;left:50%;top:14px;transform:translate(-50%,-150%);z-index:200;background:#23232e;border:1px solid var(--line);padding:12px 18px;border-radius:16px;font-weight:600;max-width:92vw;transition:.35s;box-shadow:0 10px 30px #000a}
+#toast.on{transform:translate(-50%,0)}#toast.err{border-color:#ff5a5f88;background:#2a1517}
+.demo{background:#3a2c10;color:var(--gold);text-align:center;font-size:12px;padding:6px;border-radius:12px;margin-top:10px}
+</style>
+</head>
+<body>
+<div id="splash">
+  <div class="logo">
+    <span class="flake" style="left:12%;animation-delay:-1s">❄</span><span class="flake" style="left:70%;animation-delay:-3s">✦</span>
+    <span class="flake" style="left:40%;animation-delay:-4.5s">❄</span><span class="flake" style="left:85%;animation-delay:-2s">❄</span>
+    <svg viewBox="0 0 150 150">
+      <g class="spark" fill="#fff"><circle cx="40" cy="38" r="3"/><circle cx="112" cy="34" r="4"/><circle cx="75" cy="18" r="3"/><path d="M118 62l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/><path d="M30 64l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></g>
+      <g class="box"><rect x="35" y="70" width="80" height="58" rx="10" fill="#ffd34d"/><rect x="35" y="70" width="80" height="58" rx="10" fill="url(#bs)"/><rect x="68" y="70" width="14" height="58" fill="#ff5a8a"/></g>
+      <g class="lid"><rect x="28" y="56" width="94" height="20" rx="8" fill="#ffe27a"/><rect x="68" y="56" width="14" height="20" fill="#ff7aa2"/>
+        <path d="M75 56c-6-14-26-20-28-8-2 9 16 9 28 8zM75 56c6-14 26-20 28-8 2 9-16 9-28 8z" fill="#ff5a8a"/></g>
+      <defs><linearGradient id="bs" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity=".25"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".15"/></linearGradient></defs>
+    </svg>
+  </div>
+  <div class="dots" id="dots"></div>
+</div>
+<div id="toast"></div>
+
+<div class="wrap" id="app">
+  <div class="top">
+    <div class="hello" onclick="go('profile')"><div class="ava" id="ava"></div><div style="min-width:0"><small>SALOM,</small><b id="uname">…</b></div></div>
+    <div class="bal"><span id="balance">0</span>⭐<button class="plus" onclick="openTopup()">+</button></div>
+  </div>
+  <div id="demoBar" class="demo hidden">Demo rejim: haqiqiy Telegram ulanmagan, pullar va giftlar soxta</div>
+  <main id="view"></main>
+</div>
+
+<nav class="nav">
+  <button class="orb" onclick="go('seller')" aria-label="E'lonlarim"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><rect x="4" y="4" width="7" height="7" rx="2.5"/><rect x="13" y="4" width="7" height="7" rx="2.5"/><rect x="4" y="13" width="7" height="7" rx="2.5"/><rect x="13" y="13" width="7" height="7" rx="2.5"/></svg></button>
+  <div class="pill">
+    <button class="tab on" data-tab="market" onclick="go('market')"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linejoin="round"><path d="M4 9l1.5-4h13L20 9M4 9v10h16V9M4 9h16"/><path d="M9 19v-5h6v5"/></svg>Bozor</button>
+    <button class="tab" data-tab="rentals" onclick="go('rentals')"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>Ijaralar</button>
+    <button class="tab" data-tab="top" onclick="go('top')"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linejoin="round"><path d="M7 4h10v5a5 5 0 01-10 0zM7 6H4v2a3 3 0 003 3M17 6h3v2a3 3 0 01-3 3M12 14v4M8 20h8"/></svg>Top</button>
+  </div>
+  <button class="orb" onclick="go('profile')" id="meOrb" aria-label="Profil"></button>
+</nav>
+
+<div class="dim" id="dim" onclick="closeSheet()"></div>
+<div class="sheet" id="sheet"><div class="grab"></div><div id="sheetBody"></div></div>
+
+<script>
+'use strict';
+const TG = window.Telegram && Telegram.WebApp;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const haptic = t => { try { TG.HapticFeedback.impactOccurred(t || 'light'); } catch {} };
+const S = { cfg: {}, me: null, kind: '', q: '', sort: '', collection: '', backdrop: '', list: false, tab: 'market', items: [], timers: [] };
+const KIND = { gift: { n: 'Gift', i: '🎁' }, username: { n: 'Username', i: '@' }, number: { n: 'Raqam', i: '#' }, other: { n: 'Boshqa', i: '★' } };
+const STATUS = { delivering: 'Topshirilmoqda', awaiting_owner: 'Egasi topshirishi kutilmoqda', active: 'Faol', returning: 'Qaytarilmoqda', overdue: 'Kechikmoqda', returned: 'Yakunlandi', cancelled: 'Bekor qilindi', lost: 'Qaytarilmadi' };
+
+// loader dots ring
+(() => { const d = $('#dots'); for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, s = .55 + i / 8 * .45; d.insertAdjacentHTML('beforeend', `<i style="transform:translate(${Math.cos(a) * 34}px,${Math.sin(a) * 34}px) scale(${s})"></i>`); } })();
+
+if (TG) { TG.ready(); TG.expand(); try { TG.setHeaderColor('#000000'); TG.setBackgroundColor('#0b0b10'); TG.disableVerticalSwipes && TG.disableVerticalSwipes(); } catch {} }
+
+function demoUser() {
+  let id = localStorage.getItem('demoUser');
+  if (!id) { id = '777'; localStorage.setItem('demoUser', id); }
+  return id;
+}
+async function api(path, body) {
+  const h = { 'content-type': 'application/json' };
+  if (TG && TG.initData) h['x-init-data'] = TG.initData;
+  else if (S.cfg.demo) { h['x-demo-user'] = demoUser(); h['x-demo-name'] = encodeURIComponent('Mehmon'); }
+  const r = await fetch(path, body === undefined ? { headers: h } : { method: 'POST', headers: h, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({ error: 'Tarmoq xatosi' }));
+  if (!r.ok) throw new Error(j.error || 'Xato');
+  return j;
+}
+let toastT;
+function toast(msg, err) {
+  const t = $('#toast'); t.textContent = msg; t.className = 'on' + (err ? ' err' : '');
+  clearTimeout(toastT); toastT = setTimeout(() => t.className = err ? 'err' : '', 3200);
+  try { TG.HapticFeedback.notificationOccurred(err ? 'error' : 'success'); } catch {}
+}
+const fail = e => toast(e.message, true);
+
+function openSheet(html) {
+  $('#sheetBody').innerHTML = html; $('#sheet').scrollTop = 0;
+  $('#dim').classList.add('on'); $('#sheet').classList.add('on');
+  if (TG) { TG.BackButton.show(); TG.BackButton.onClick(closeSheet); }
+}
+function closeSheet() {
+  $('#dim').classList.remove('on'); $('#sheet').classList.remove('on');
+  if (TG) { TG.BackButton.offClick(closeSheet); TG.BackButton.hide(); }
+}
+
+const img = l => `/img?id=${l.id}`;
+const ago = ms => ms < 3 * 86400e3;
+function fmtLeft(ms) {
+  if (ms <= 0) return '00:00:00';
+  const d = Math.floor(ms / 86400e3), h = Math.floor(ms % 86400e3 / 3600e3), m = Math.floor(ms % 3600e3 / 60e3), s = Math.floor(ms % 60e3 / 1e3);
+  return (d ? d + 'k ' : '') + [h, m, s].map(x => String(x).padStart(2, '0')).join(':');
+}
+const fmtDate = ms => new Date(ms).toLocaleString('uz-UZ', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+
+// ---------------------------------------------------------------- views
+function go(tab) {
+  haptic(); S.tab = tab; closeSheet();
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  S.timers.forEach(clearInterval); S.timers = [];
+  window.scrollTo({ top: 0 });
+  ({ market: viewMarket, rentals: viewRentals, top: viewTop, profile: viewProfile, seller: viewSeller, admin: viewAdmin })[tab]();
+}
+
+const ICON = {
+  all: '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="8" width="17" height="4" rx="1"/><path d="M5 12v8h14v-8M12 8v12M12 8c-2-4-6-4-6-1.5S10 8 12 8zm0 0c2-4 6-4 6-1.5S14 8 12 8z"/></svg>',
+  username: '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M16 12v1.5a2.5 2.5 0 005 0V12a9 9 0 10-3.5 7.1"/></svg>',
+  number: '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round"><path d="M9 4L7 20M17 4l-2 16M4 9h16M3 15h16"/></svg>',
+  gift: '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="8" width="17" height="4" rx="1"/><path d="M5 12v8h14v-8M12 8v12M12 8c-2-4-6-4-6-1.5S10 8 12 8zm0 0c2-4 6-4 6-1.5S14 8 12 8z"/></svg>',
+  other: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="6" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18" cy="12" r="2"/></svg>',
+};
+
+function bannerHTML() {
+  const slides = [
+    ['linear-gradient(120deg,#2a0f8a,#5b2bd9 55%,#3a1aa8)', 'NFT Gift', 'Ijaraga oling — muddat tugasa o\'zi qaytadi', '<svg class="art" viewBox="0 0 150 150"><rect x="30" y="64" width="90" height="66" rx="12" fill="#ffd34d"/><rect x="68" y="64" width="14" height="66" fill="#ff5a8a"/><rect x="22" y="48" width="106" height="22" rx="9" fill="#ffe27a"/><rect x="68" y="48" width="14" height="22" fill="#ff7aa2"/><path d="M75 48c-6-16-30-22-32-9-2 10 18 10 32 9zM75 48c6-16 30-22 32-9 2 10-18 10-32 9z" fill="#ff5a8a"/><circle cx="125" cy="30" r="4" fill="#fff"/><circle cx="20" cy="30" r="3" fill="#fff" opacity=".7"/></svg>', 'gift'],
+    ['linear-gradient(120deg,#1a0a6b,#4a1fd0 55%,#7a3cff)', 'Username', 'Noyob nomni hoziroq oling', '<svg class="art" viewBox="0 0 150 150"><defs><linearGradient id="u1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c9a8ff"/><stop offset="1" stop-color="#5a24e0"/></linearGradient></defs><rect x="22" y="22" width="106" height="106" rx="30" fill="url(#u1)" transform="rotate(-8 75 75)"/><text x="75" y="102" font-size="78" font-weight="900" text-anchor="middle" fill="#fff" font-family="Arial">@</text><ellipse cx="75" cy="80" rx="70" ry="20" fill="none" stroke="#c9a8ff" stroke-width="3" opacity=".6"/></svg>', 'username'],
+    ['linear-gradient(120deg,#062a7a,#1458e0 55%,#0a3aa8)', 'Anonim raqamlar', '+888 raqamlar bir bosishda', '<svg class="art" viewBox="0 0 150 150"><defs><linearGradient id="u2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8fd0ff"/><stop offset="1" stop-color="#1450d8"/></linearGradient></defs><rect x="24" y="24" width="102" height="102" rx="28" fill="url(#u2)" transform="rotate(6 75 75)"/><path d="M55 50c4-4 9-3 11 2l4 9c1 3 0 6-2 8l-4 3c3 7 9 13 16 16l3-4c2-2 5-3 8-2l9 4c5 2 6 7 2 11l-4 4c-6 6-20 2-34-12S49 56 55 50z" fill="#fff"/><rect x="74" y="20" width="52" height="22" rx="11" fill="#fff"/><text x="100" y="36" font-size="14" font-weight="800" text-anchor="middle" fill="#1450d8" font-family="Arial">+888</text></svg>', 'number'],
+    ['linear-gradient(120deg,#5a2a00,#d17a0a 55%,#8a4a00)', 'Daromad qiling', 'Giftingizni ijaraga bering, Stars ishlang', '<svg class="art" viewBox="0 0 150 150"><path d="M75 18l16 34 37 4-28 25 8 37-33-19-33 19 8-37-28-25 37-4z" fill="#ffd34d" stroke="#fff3" stroke-width="4"/><text x="75" y="92" font-size="30" font-weight="900" text-anchor="middle" fill="#8a4a00" font-family="Arial">⭐</text></svg>', 'seller'],
+  ];
+  return `<div class="banners"><div class="track" id="track">${slides.map(s => `<div class="slide" style="background:${s[0]}" onclick="${s[4] === 'seller' ? "go('seller')" : `setKind('${s[4]}')`}"><h2>${s[1]}</h2><p>${s[2]}</p>${s[3]}</div>`).join('')}</div><div class="pager" id="pager">${slides.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div></div>`;
+}
+function startBanner() {
+  const t = $('#track'); if (!t) return;
+  const dots = [...document.querySelectorAll('#pager i')];
+  let i = 0;
+  t.onscroll = () => { i = Math.round(t.scrollLeft / t.clientWidth); dots.forEach((d, k) => d.classList.toggle('on', k === i)); };
+  S.timers.push(setInterval(() => { if (document.hidden) return; i = (i + 1) % dots.length; t.scrollTo({ left: i * t.clientWidth, behavior: 'smooth' }); }, 4000));
+}
+
+function viewMarket() {
+  const cats = [['', 'Hammasi', 'all'], ['username', 'Username', 'username'], ['number', 'Raqam', 'number'], ['gift', 'Gift', 'gift'], ['other', 'Boshqa', 'other']];
+  $('#view').innerHTML = `<div class="page">${bannerHTML()}
+  <div class="cats">${cats.map(c => `<button class="cat ${S.kind === c[0] ? 'on' : ''}" onclick="setKind('${c[0]}')"><span class="ic">${ICON[c[2]]}</span>${c[1]}</button>`).join('')}</div>
+  <div class="tools">
+    <label class="search" style="margin:0"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="q" placeholder="Qidirish..." value="${esc(S.q)}" autocomplete="off"></label>
+    <button class="rbtn" onclick="S.sort=S.sort==='popular'?'':'popular';loadItems();toast(S.sort?'Mashhurlar avval':'Yangilar avval')" aria-label="Mashhur"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg></button>
+    <button class="rbtn" onclick="S.list=!S.list;render()" aria-label="Ko'rinish"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><rect x="4" y="4" width="16" height="7" rx="3.5"/><rect x="4" y="13" width="16" height="7" rx="3.5"/></svg></button>
+    <button class="rbtn white" onclick="window.scrollTo({top:0,behavior:'smooth'})" aria-label="Tepaga"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round"><path d="M6 15l6-6 6 6"/></svg></button>
+  </div>
+  <div class="chips">
+    <button class="rbtn" style="width:46px;height:46px" onclick="pickSort()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/></svg></button><span class="sep"></span>
+    <button class="chip ${S.collection ? 'on' : ''}" onclick="pickFilter('collection')">${esc(S.collection || 'Kolleksiya')} ⌄</button>
+    <button class="chip ${S.backdrop ? 'on' : ''}" onclick="pickFilter('backdrop')">${esc(S.backdrop || 'Fon')} ⌄</button>
+    ${S.collection || S.backdrop ? `<button class="chip" onclick="S.collection='';S.backdrop='';viewMarket()">✕ Tozalash</button>` : ''}
+  </div>
+  <div class="grid ${S.list ? 'list' : ''}" id="grid">${'<div class="skel"></div>'.repeat(4)}</div></div>`;
+  let deb; $('#q').oninput = e => { clearTimeout(deb); deb = setTimeout(() => { S.q = e.target.value.trim(); loadItems(); }, 300); };
+  startBanner(); loadItems();
+}
+function setKind(k) { haptic(); S.kind = k; if (S.tab !== 'market') { S.tab = 'market'; go('market'); } else viewMarket(); }
+async function loadItems() {
+  const p = new URLSearchParams({ kind: S.kind, q: S.q, sort: S.sort, collection: S.collection, backdrop: S.backdrop });
+  try { S.items = await api('/api/listings?' + p); render(); } catch (e) { fail(e); }
+}
+function cardHTML(l, i) {
+  const busy = l.status === 'rented';
+  const sub = l.kind === 'gift' ? [l.model, l.backdrop].filter(Boolean).join(' · ') : KIND[l.kind].n;
+  return `<div class="card" style="animation-delay:${Math.min(i, 10) * 40}ms" onclick="openItem(${l.id})">
+    <div class="pic"><img src="${img(l)}" loading="lazy" alt="">
+      <div class="badges">${l.delivery === 'auto' ? '<span class="b-ok" title="Avtomatik">✓</span>' : ''}<span class="b-kind">${KIND[l.kind].i}</span></div>
+      ${busy ? `<span class="tag busy">${l.busy_until ? '⏳ ' + fmtDate(l.busy_until) + ' gacha' : 'Band'}</span>` : ago(Date.now() - l.created_at) ? '<span class="tag">Yangi</span>' : ''}
+    </div>
+    <div class="info"><b>${esc(l.title)}</b><small>${esc(sub)}</small>
+      <button class="rentbtn ${busy ? 'off' : ''}">${busy ? 'Band' : `${l.price_per_day} ⭐ / kun`}</button></div></div>`;
+}
+function render() {
+  const g = $('#grid'); if (!g) return;
+  g.className = 'grid' + (S.list ? ' list' : '');
+  g.innerHTML = S.items.length ? S.items.map(cardHTML).join('') : `<div class="empty"><div>🔍</div>Hech narsa topilmadi</div>`;
+}
+function pickSort() {
+  const o = [['', 'Yangilar'], ['cheap', 'Arzonroq'], ['expensive', 'Qimmatroq'], ['popular', 'Mashhur']];
+  openSheet(`<div class="h1">Saralash</div>${o.map(x => `<div class="opt ${S.sort === x[0] ? 'on' : ''}" onclick="S.sort='${x[0]}';closeSheet();loadItems()">${x[1]}${S.sort === x[0] ? ' ✓' : ''}</div>`).join('')}`);
+}
+async function pickFilter(key) {
+  try {
+    const f = await api('/api/filters'), arr = key === 'collection' ? f.collections : f.backdrops;
+    window._f = arr.map(x => x.name);
+    openSheet(`<div class="h1">${key === 'collection' ? 'Kolleksiya' : 'Fon'}</div>
+      <div class="opt ${!S[key] ? 'on' : ''}" onclick="S['${key}']='';closeSheet();viewMarket()">Hammasi</div>
+      ${arr.map((x, i) => `<div class="opt ${S[key] === x.name ? 'on' : ''}" onclick="S['${key}']=_f[${i}];closeSheet();viewMarket()">${esc(x.name)} <span style="color:var(--mute)">${x.n}</span></div>`).join('') || '<div class="empty">Hozircha yo\'q</div>'}`);
+  } catch (e) { fail(e); }
+}
+
+// ---------------------------------------------------------------- item sheet
+let lottieP;
+function loadLottie() {
+  return lottieP ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+}
+async function playSticker(id, el) {
+  try {
+    const r = await fetch('/sticker?id=' + id);
+    if (!r.ok || r.headers.get('x-file-kind') !== 'tgs' || !('DecompressionStream' in window)) return;
+    const json = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();
+    await loadLottie();
+    el.innerHTML = ''; lottie.loadAnimation({ container: el, renderer: 'svg', loop: true, autoplay: true, animationData: json });
+  } catch {}
+}
+async function openItem(id) {
+  haptic();
+  let l; try { l = await api('/api/listing?id=' + id); } catch (e) { return fail(e); }
+  const busy = l.status !== 'active', own = S.me && l.owner_id === S.me.id;
+  S.days = l.min_days; S.item = l;
+  const conn = S.me && S.me.connection;
+  const needConn = l.kind === 'gift' && !(conn && conn.canTransfer);
+  openSheet(`
+    <div class="hero" id="hero" style="${l.has_sticker ? `background:radial-gradient(circle,#${((l.color_center >>> 0) || 0x444444).toString(16).padStart(6, '0')},#${((l.color_edge >>> 0) || 0x111111).toString(16).padStart(6, '0')})` : ''}"><img src="${img(l)}" alt="">${l.has_sticker ? '<div class="lot" id="lot"></div>' : ''}</div>
+    <div class="h1" style="text-align:center;margin-top:14px">${esc(l.title)}</div>
+    ${l.kind === 'gift' ? `<div class="attrs"><div><small>Model</small><b>${esc(l.model || '—')}</b></div><div><small>Fon</small><b>${esc(l.backdrop || '—')}</b></div><div><small>Belgi</small><b>${esc(l.symbol || '—')}</b></div></div>` : ''}
+    ${l.description ? `<p style="color:#ccc;margin:8px 0">${esc(l.description)}</p>` : ''}
+    <div class="box2">
+      <div class="kv">Egasi<b>${esc(l.owner_username ? '@' + l.owner_username : l.owner_name)}</b></div>
+      <div class="kv">Kunlik narx<b>${l.price_per_day} ⭐</b></div>
+      <div class="kv">Garov (qaytariladi)<b>${l.deposit} ⭐</b></div>
+      <div class="kv">Topshirish<b>${l.delivery === 'auto' ? '⚡ Avtomatik' : '👤 Egasi orqali'}</b></div>
+      ${l.transfer_cost ? `<div class="kv">Qaytarish komissiyasi (Telegram)<b>${l.transfer_cost} ⭐</b></div>` : ''}
+      <div class="kv">Ijaralar soni<b>${l.rent_count}</b></div>
+    </div>
+    ${own ? `<button class="btn gray" onclick="go('seller')">Bu sizning e'loningiz — tahrirlash</button>` : busy ? `<div class="note">Hozir ijarada${l.busy_until ? ': ' + fmtDate(l.busy_until) + ' gacha' : ''}.</div>` : `
+      <div class="days"><button onclick="chDays(-1)">−</button><b id="dd">${S.days} kun</b><button onclick="chDays(1)">+</button></div>
+      <div class="box2"><div class="kv">Ijara<b id="pr">${l.price_per_day * S.days} ⭐</b></div><div class="kv">Garov<b>${l.deposit} ⭐</b></div><div class="kv" style="color:#fff">Jami to'lov<b id="tot" style="font-size:20px">${l.price_per_day * S.days + l.deposit} ⭐</b></div></div>
+      ${needConn ? `<div class="note warn">Giftni avtomatik olish va qaytarish uchun botni Telegram Business hisobingizga ulashingiz kerak. <a href="#" onclick="openConnect();return false" style="color:#ffd27a">Qanday ulash?</a></div>` : ''}
+      ${l.kind !== 'gift' ? `<div class="note">${l.kind === 'number' ? 'Raqam' : 'Username'} Fragment orqali egasi tomonidan biriktiriladi. Ijara vaqti topshirilgandan keyin boshlanadi, ${24} soatda topshirilmasa pul to'liq qaytadi.</div>` : ''}
+      <button class="btn blue" id="rentBtn" onclick="doRent()">Ijaraga olish</button>`}`);
+  if (l.has_sticker) playSticker(l.id, $('#lot')).then(() => { const i = $('#hero img'); if (i && $('#lot').children.length) i.style.display = 'none'; });
+}
+function chDays(d) {
+  const l = S.item; S.days = Math.min(l.max_days, Math.max(l.min_days, S.days + d)); haptic();
+  $('#dd').textContent = S.days + ' kun'; $('#pr').textContent = l.price_per_day * S.days + ' ⭐'; $('#tot').textContent = l.price_per_day * S.days + l.deposit + ' ⭐';
+}
+async function doRent() {
+  const b = $('#rentBtn'); b.disabled = true; b.textContent = 'Bajarilmoqda…';
+  try {
+    const r = await api('/api/rent', { listingId: S.item.id, days: S.days });
+    toast(r.status === 'active' ? '🎉 Tayyor! Hisobingizga o\'tkazildi' : '⏳ To\'landi, egasi topshirishini kuting');
+    await refreshMe(); go('rentals');
+  } catch (e) {
+    fail(e); b.disabled = false; b.textContent = 'Ijaraga olish';
+    if (/Balans/.test(e.message)) setTimeout(openTopup, 600);
+  }
+}
+
+// ---------------------------------------------------------------- rentals
+async function viewRentals(which) {
+  S.rtab = which || S.rtab || 'renting';
+  $('#view').innerHTML = `<div class="page"><div class="h1">Ijaralar</div>
+    <div class="seg"><button class="${S.rtab === 'renting' ? 'on' : ''}" onclick="viewRentals('renting')">Olganlarim</button><button class="${S.rtab === 'lending' ? 'on' : ''}" onclick="viewRentals('lending')">Berganlarim</button></div>
+    <div id="rl"><div class="skel" style="height:90px"></div></div></div>`;
+  let d; try { d = await api('/api/rentals'); } catch (e) { return fail(e); }
+  const arr = d[S.rtab];
+  $('#rl').innerHTML = arr.length ? arr.map(r => {
+    const l = r.listing, live = r.status === 'active';
+    const who = S.rtab === 'lending' ? `Ijarachi: ${esc(r.renter.username ? '@' + r.renter.username : r.renter.first_name)}` : `${r.days} kun · ${r.price} ⭐`;
+    return `<div class="row" style="flex-wrap:wrap"><div class="pic"><img src="${img(l)}" alt=""></div>
+      <div class="mid"><b>${esc(l.title)}</b><small>${who}</small><div style="margin-top:4px"><span class="st ${r.status}">${STATUS[r.status]}</span></div></div>
+      <div style="text-align:right">${live ? `<small style="color:var(--mute);font-size:11px">Qoldi</small><div class="timer" data-end="${r.end_at}">${fmtLeft(r.end_at - Date.now())}</div>` : r.end_at ? `<small style="color:var(--mute)">${fmtDate(r.end_at)}</small>` : ''}</div>
+      ${actions(r)}</div>`;
+  }).join('') : `<div class="empty"><div>🕒</div>${S.rtab === 'renting' ? 'Hali hech narsa ijaraga olmagansiz' : 'Hali hech narsa ijaraga bermagansiz'}</div>`;
+  S.timers.push(setInterval(() => document.querySelectorAll('.timer[data-end]').forEach(t => t.textContent = fmtLeft(+t.dataset.end - Date.now())), 1000));
+}
+function actions(r) {
+  const b = [];
+  if (S.rtab === 'renting' && r.status === 'active') b.push(`<button class="btn small" onclick="openExtend(${r.id},${r.listing.price_per_day})">⏩ Uzaytirish</button>`);
+  if (S.rtab === 'lending' && r.status === 'awaiting_owner') b.push(`<button class="btn small blue" onclick="confirmR(${r.id},'delivered')">✅ Topshirdim</button>`);
+  if (S.rtab === 'lending' && ['returning', 'overdue', 'active'].includes(r.status) && r.listing.delivery === 'manual') b.push(`<button class="btn small" onclick="confirmR(${r.id},'returned')">↩️ Qaytib oldim</button>`);
+  if (S.cfg.demo && r.status === 'active') b.push(`<button class="btn small gray" onclick="demoExpire(${r.id})">⏭ Demo: hozir tugatish</button>`);
+  if (r.last_error && ['overdue'].includes(r.status)) b.push(`<div class="note warn" style="width:100%;margin:4px 0 0">${esc(r.last_error)}</div>`);
+  return b.length ? `<div class="mini" style="width:100%">${b.join('')}</div>` : '';
+}
+function openExtend(id, ppd) {
+  S.ext = { id, ppd, days: 1 };
+  openSheet(`<div class="h1">Uzaytirish</div><div class="days"><button onclick="extD(-1)">−</button><b id="ed">1 kun</b><button onclick="extD(1)">+</button></div>
+    <div class="box2"><div class="kv">To'lov<b id="ep">${ppd} ⭐</b></div></div><button class="btn" onclick="doExtend()">To'lash va uzaytirish</button>`);
+}
+function extD(d) { S.ext.days = Math.max(1, Math.min(30, S.ext.days + d)); $('#ed').textContent = S.ext.days + ' kun'; $('#ep').textContent = S.ext.days * S.ext.ppd + ' ⭐'; haptic(); }
+async function doExtend() { try { await api('/api/rentals/extend', { rentalId: S.ext.id, days: S.ext.days }); toast('Uzaytirildi'); await refreshMe(); go('rentals'); } catch (e) { fail(e); } }
+async function confirmR(id, action) { try { await api('/api/rentals/confirm', { rentalId: id, action }); toast('Saqlandi'); await refreshMe(); viewRentals(); } catch (e) { fail(e); } }
+async function demoExpire(id) {
+  try { const r = await api('/api/demo/expire', { rentalId: id }); toast(r.status === 'returned' ? '↩️ Gift avtomatik egasiga qaytdi' : 'Holat: ' + STATUS[r.status]); await refreshMe(); viewRentals(); } catch (e) { fail(e); }
+}
+
+// ---------------------------------------------------------------- top
+async function viewTop(which) {
+  S.ttab = which || S.ttab || 'items';
+  $('#view').innerHTML = `<div class="page"><div class="h1">Top</div>
+    <div class="seg"><button class="${S.ttab === 'items' ? 'on' : ''}" onclick="viewTop('items')">Mashhur</button><button class="${S.ttab === 'owners' ? 'on' : ''}" onclick="viewTop('owners')">Egalar</button><button class="${S.ttab === 'renters' ? 'on' : ''}" onclick="viewTop('renters')">Ijarachilar</button></div><div id="tl"><div class="skel" style="height:90px"></div></div></div>`;
+  let d; try { d = await api('/api/top'); } catch (e) { return fail(e); }
+  const arr = d[S.ttab];
+  $('#tl').innerHTML = arr.length ? arr.map((x, i) => S.ttab === 'items'
+    ? `<div class="row" onclick="openItem(${x.id})"><div class="rank r${i + 1}">${i + 1}</div><div class="pic"><img src="${img(x)}" alt=""></div><div class="mid"><b>${esc(x.title)}</b><small>${x.price_per_day} ⭐ / kun</small></div><span class="st">${x.rent_count}×</span></div>`
+    : `<div class="row"><div class="rank r${i + 1}">${i + 1}</div><div class="ava">${x.photo_url ? `<img src="${esc(x.photo_url)}">` : esc((x.first_name || '?')[0])}</div><div class="mid"><b>${esc(x.first_name)}</b><small>${x.username ? '@' + esc(x.username) : ''} · ${x.rentals} ijara</small></div><b>${S.ttab === 'owners' ? x.earned : x.spent} ⭐</b></div>`).join('')
+    : `<div class="empty"><div>🏆</div>Reyting hali bo'sh</div>`;
+}
+
+// ---------------------------------------------------------------- profile
+async function viewProfile() {
+  await refreshMe();
+  const m = S.me, c = m.connection;
+  $('#view').innerHTML = `<div class="page">
+    <div class="box2" style="text-align:center;margin-top:10px"><small style="color:var(--mute)">Balans</small><div class="big">${m.balance} ⭐</div>
+      <div class="two"><button class="btn" onclick="openTopup()">To'ldirish</button><button class="btn gray" onclick="openWithdraw()">Yechish</button></div>
+      <small style="color:var(--mute);display:block;margin-top:10px">Jami daromad: ${m.income} ⭐</small></div>
+    <div class="box2"><b>Telegram Business ulanishi</b>
+      <div class="kv">Holat<b>${c.connected ? '🟢 Ulangan' : '🔴 Ulanmagan'}</b></div>
+      <div class="kv">Giftlarni ko'rish<b>${c.canView ? '✓' : '✕'}</b></div><div class="kv">Giftlarni o'tkazish<b>${c.canTransfer ? '✓' : '✕'}</b></div><div class="kv">Yulduzlarni o'tkazish<b>${c.canStars ? '✓' : '✕'}</b></div>
+      <button class="btn gray" onclick="openConnect()">Qanday ulash?</button>
+      ${S.cfg.demo && !c.connected ? `<button class="btn blue" onclick="demoConnect()">Demo: ulanishni yoqish</button>` : ''}</div>
+    <button class="btn gray" onclick="go('seller')">📦 Mening e'lonlarim</button>
+    ${m.admin ? `<button class="btn gray" onclick="go('admin')">🛡 Administrator paneli</button>` : ''}
+    <div class="h1" style="font-size:20px;margin-top:20px">Tarix</div><div id="hist"></div></div>`;
+  try {
+    const h = await api('/api/history');
+    $('#hist').innerHTML = h.length ? h.map(x => `<div class="row"><div class="mid"><b>${esc(x.memo || x.kind)}</b><small>${fmtDate(x.created_at)}</small></div><b style="color:${x.amount > 0 ? 'var(--green)' : '#fff'}">${x.amount > 0 ? '+' : ''}${x.amount} ⭐</b></div>`).join('') : '<div class="empty">Tarix bo\'sh</div>';
+  } catch (e) { fail(e); }
+}
+function openConnect() {
+  openSheet(`<div class="h1">Botni ulash</div>
+    <div class="note">Gift ijarasi to'liq avtomatik ishlashi uchun bot sizning Telegram Business hisobingizga ulanadi. Bot faqat giftlarni ko'radi va o'tkazadi — xabarlaringizni o'qish ruxsatini bermasangiz ham bo'ladi.</div>
+    <ol class="steps">
+      <li>Telegram Premium kerak (Business funksiyasi).</li>
+      <li>Sozlamalar → <b>Telegram Business</b> → <b>Chat-botlar</b>.</li>
+      <li>Bot nomini yozing: <b>@${esc(S.cfg.bot || 'bot')}</b> va qo'shing.</li>
+      <li><b>Sovg'alar va yulduzlar</b> bo'limida: "Sovg'alarni ko'rish", "Sovg'alarni o'tkazish va yaxshilash", "Yulduzlarni o'tkazish" ni yoqing.</li>
+      <li>Ilovaga qayting — holat 🟢 bo'ladi.</li>
+    </ol>
+    <div class="note warn">Ijara davomida botni uzmang va giftni boshqaga bermang. Muddat tugaganda gift avtomatik egasiga qaytadi; qaytmasa ${S.cfg.graceHours || 24} soatdan keyin garov egasiga o'tadi.</div>
+    <button class="btn" onclick="closeSheet()">Tushunarli</button>`);
+}
+async function demoConnect() { try { S.me = await api('/api/demo/connect', {}); toast('Ulandi'); viewProfile(); } catch (e) { fail(e); } }
+function openTopup() {
+  haptic(); S.top = 100;
+  openSheet(`<div class="h1">Balansni to'ldirish</div><p style="color:var(--mute);margin-bottom:12px">Telegram Stars ⭐ orqali — darhol va avtomatik.</p>
+    <div class="amounts">${[50, 100, 250, 500, 1000, 2500, 5000, 10000].map(a => `<button class="${a === 100 ? 'on' : ''}" onclick="S.top=${a};document.querySelectorAll('.amounts button').forEach(b=>b.classList.toggle('on',b===this));$('#ta').value=${a}">${a} ⭐</button>`).join('')}</div>
+    <label>Yoki miqdor</label><input id="ta" type="number" inputmode="numeric" value="100" min="${S.cfg.minTopup || 10}">
+    <button class="btn" onclick="doTopup()">To'lash</button>`);
+}
+async function doTopup() {
+  const n = Number($('#ta').value);
+  try {
+    const r = await api('/api/topup', { stars: n });
+    if (r.demoPaid) { toast(`+${n} ⭐ (demo)`); closeSheet(); return refreshMe(); }
+    if (TG && TG.openInvoice) TG.openInvoice(r.link, st => { if (st === 'paid') { toast('To\'lov qabul qilindi'); closeSheet(); setTimeout(refreshMe, 1500); } else if (st === 'failed') toast('To\'lov amalga oshmadi', true); });
+    else location.href = r.link;
+  } catch (e) { fail(e); }
+}
+function openWithdraw() {
+  openSheet(`<div class="h1">Pul yechish</div><p style="color:var(--mute)">So'rov administratorga yuboriladi. Minimal: ${S.cfg.minWithdraw} ⭐.</p>
+    <label>Miqdor (⭐)</label><input id="wa" type="number" inputmode="numeric" value="${S.me.balance}">
+    <label>Qayerga (karta raqami, @username…)</label><input id="wd" placeholder="8600 **** **** 1234">
+    <button class="btn" onclick="doWithdraw()">So'rov yuborish</button>`);
+}
+async function doWithdraw() { try { await api('/api/withdraw', { amount: Number($('#wa').value), details: $('#wd').value }); toast('So\'rov yuborildi'); closeSheet(); viewProfile(); } catch (e) { fail(e); } }
+
+// ---------------------------------------------------------------- seller
+async function viewSeller() {
+  document.querySelectorAll('.tab').forEach(b => b.classList.remove('on'));
+  $('#view').innerHTML = `<div class="page"><div class="h1">Mening e'lonlarim</div>
+    <div class="two"><button class="btn" onclick="syncGifts()">🎁 Giftlarni yuklash</button><button class="btn gray" onclick="editListing()">＋ Username / raqam</button></div>
+    <div class="note">Giftlar Business hisobingizdan avtomatik olinadi. Narx qo'ying va "Faol" qiling — ijarachi to'lasa gift o'zi o'tadi va muddat tugasa o'zi qaytadi. Daromad (${100 - (S.cfg.commission || 10)}%) ijara tugagach balansingizga tushadi.</div>
+    <div id="ml"><div class="skel" style="height:90px"></div></div></div>`;
+  let arr; try { arr = await api('/api/my/listings'); } catch (e) { return fail(e); }
+  S.mine = arr;
+  const lbl = { draft: 'Qoralama', active: 'Faol', rented: 'Ijarada', hidden: 'Yashirin', lost: 'Yo\'qolgan' };
+  $('#ml').innerHTML = arr.length ? arr.map(l => `<div class="row" onclick="editListing(${l.id})"><div class="pic"><img src="${img(l)}" alt=""></div>
+    <div class="mid"><b>${esc(l.title)}</b><small>${l.price_per_day ? l.price_per_day + ' ⭐ / kun' : 'Narx qo\'yilmagan'} · ${l.rent_count} ijara</small></div>
+    <span class="st ${l.status === 'active' ? 'active' : l.status === 'rented' ? 'returning' : ''}">${lbl[l.status] || l.status}</span></div>`).join('')
+    : `<div class="empty"><div>📦</div>E'lonlar yo'q. Giftlaringizni yuklang yoki username/raqam qo'shing.</div>`;
+}
+async function syncGifts() {
+  try { const r = await api('/api/gifts/sync', {}); toast(`${r.imported} ta gift topildi (${r.transferable} tasini o'tkazish mumkin)`); viewSeller(); }
+  catch (e) { fail(e); if (/ulang|ruxsat/i.test(e.message)) setTimeout(openConnect, 700); }
+}
+function editListing(id) {
+  const l = id ? S.mine.find(x => x.id === id) : null;
+  const v = (k, d) => l ? l[k] : d;
+  openSheet(`<div class="h1">${l ? esc(l.title) : 'Yangi e\'lon'}</div>
+    ${l ? `<div class="hero" style="max-width:180px"><img src="${img(l)}" alt=""></div>` : `
+      <label>Turi</label><div class="seg" id="kindSeg"><button class="on" data-k="username">Username</button><button data-k="number">+888 raqam</button><button data-k="other">Boshqa</button></div>
+      <label>Nomi</label><input id="et" placeholder="@username yoki +888 …">`}
+    <label>Tavsif (ixtiyoriy)</label><textarea id="eds" rows="2">${esc(v('description', ''))}</textarea>
+    <div class="two"><div><label>Kunlik narx ⭐</label><input id="ep2" type="number" inputmode="numeric" value="${v('price_per_day', 0) || ''}"></div>
+      <div><label>Garov ⭐</label><input id="edp" type="number" inputmode="numeric" value="${v('deposit', 0)}"></div></div>
+    <div class="two"><div><label>Min kun</label><input id="emin" type="number" value="${v('min_days', 1)}"></div><div><label>Max kun</label><input id="emax" type="number" value="${v('max_days', 7)}"></div></div>
+    ${l && l.kind === 'gift' && l.transfer_cost ? `<div class="note warn">Telegram har bir o'tkazish uchun ${l.transfer_cost} ⭐ oladi — Telegram hisobingizda yulduz bo'lsin.</div>` : ''}
+    ${l && l.status === 'rented' ? '<div class="note">Hozir ijarada — narx keyingi ijaradan amal qiladi.</div>' : ''}
+    <div class="two"><button class="btn" onclick="saveListing(${id || 0},'active')">${l && l.status === 'active' ? 'Saqlash' : 'Faollashtirish'}</button><button class="btn gray" onclick="saveListing(${id || 0},'hidden')">Yashirish</button></div>`);
+  const seg = $('#kindSeg');
+  if (seg) { S.newKind = 'username'; seg.onclick = e => { const b = e.target.closest('button'); if (!b) return; S.newKind = b.dataset.k; seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); $('#et').placeholder = { username: '@username', number: '+888 0000 0000', other: 'Nomi' }[S.newKind]; }; }
+}
+async function saveListing(id, status) {
+  const b = { price_per_day: Number($('#ep2').value), deposit: Number($('#edp').value || 0), min_days: Number($('#emin').value), max_days: Number($('#emax').value), description: $('#eds').value, status };
+  if (id) b.id = id; else { b.kind = S.newKind; b.title = $('#et').value; }
+  try { await api('/api/my/listings', b); toast(status === 'active' ? 'E\'lon faol ✅' : 'Yashirildi'); closeSheet(); viewSeller(); } catch (e) { fail(e); }
+}
+
+// ---------------------------------------------------------------- admin
+async function viewAdmin() {
+  let d; try { d = await api('/api/admin'); } catch (e) { return fail(e); }
+  const s = d.stats;
+  $('#view').innerHTML = `<div class="page"><div class="h1">Administrator</div>
+    <div class="box2"><div class="kv">Foydalanuvchilar<b>${s.users}</b></div><div class="kv">Faol e'lonlar<b>${s.listings}</b></div><div class="kv">Davom etayotgan ijaralar<b>${s.active}</b></div>
+    <div class="kv">Komissiya daromadi<b>${s.revenue} ⭐</b></div><div class="kv">Jami to'ldirishlar<b>${s.topups} ⭐</b></div><div class="kv">Foydalanuvchi balanslari<b>${s.balances} ⭐</b></div></div>
+    <div class="h1" style="font-size:19px">Yechish so'rovlari</div>
+    ${d.withdrawals.map(w => `<div class="row" style="flex-wrap:wrap"><div class="mid"><b>#${w.id} · ${w.amount} ⭐</b><small>${esc(w.first_name)} ${w.username ? '@' + esc(w.username) : ''} (id ${w.user_id})</small><div style="color:#ddd;font-size:13px">${esc(w.details)}</div></div>
+      <div class="mini"><button class="btn small blue" onclick="adm('withdrawal',{id:${w.id},action:'paid'})">To'landi</button><button class="btn small gray" onclick="adm('withdrawal',{id:${w.id},action:'rejected'})">Rad</button></div></div>`).join('') || '<div class="empty" style="padding:20px">Yo\'q</div>'}
+    <div class="h1" style="font-size:19px">Muammoli ijaralar</div>
+    ${d.problems.map(r => `<div class="row" style="flex-wrap:wrap"><div class="mid"><b>#${r.id} ${esc(r.title)}</b><small>Ijarachi ${r.renter_id} · egasi ${r.owner_id}</small><div><span class="st ${r.status}">${STATUS[r.status]}</span></div>${r.last_error ? `<small style="color:#f5a">${esc(r.last_error)}</small>` : ''}</div>
+      <div class="mini">${['returning', 'overdue'].includes(r.status) ? `<button class="btn small" onclick="adm('rental',{id:${r.id},action:'returned'})">Qaytdi deb yopish</button>` : ''}${r.status === 'overdue' ? `<button class="btn small gray" onclick="adm('rental',{id:${r.id},action:'forfeit'})">Garovni egasiga</button>` : ''}${r.status === 'awaiting_owner' ? `<button class="btn small gray" onclick="adm('rental',{id:${r.id},action:'cancel'})">Bekor + qaytarish</button>` : ''}</div></div>`).join('') || '<div class="empty" style="padding:20px">Yo\'q</div>'}
+    <div class="h1" style="font-size:19px">Balansni qo'lda o'zgartirish</div>
+    <div class="box2"><div class="two"><input id="cu" placeholder="User id" inputmode="numeric"><input id="ca" placeholder="± miqdor" inputmode="numeric"></div><input id="cm" placeholder="Izoh" style="margin-top:8px"><button class="btn" onclick="adm('credit',{userId:+$('#cu').value,amount:+$('#ca').value,memo:$('#cm').value})">Saqlash</button></div></div>`;
+}
+async function adm(what, body) { try { await api('/api/admin/' + what, body); toast('Bajarildi'); viewAdmin(); } catch (e) { fail(e); } }
+
+// ---------------------------------------------------------------- boot
+async function refreshMe() {
+  S.me = await api('/api/me');
+  $('#balance').textContent = S.me.balance;
+  $('#uname').textContent = S.me.first_name || 'Mehmon';
+  const tu = TG && TG.initDataUnsafe && TG.initDataUnsafe.user;
+  const photo = S.me.photo_url || (tu && tu.photo_url);
+  const av = photo ? `<img src="${esc(photo)}" alt="">` : esc((S.me.first_name || '?')[0]);
+  $('#ava').innerHTML = av; $('#meOrb').innerHTML = photo ? av : `<span style="font-weight:800;font-size:22px">${av}</span>`;
+}
+(async () => {
+  const t0 = Date.now();
+  try {
+    S.cfg = await api('/api/config');
+    if (S.cfg.demo) $('#demoBar').classList.remove('hidden');
+    await refreshMe();
+  } catch (e) {
+    $('#uname').textContent = 'Mehmon';
+    if (!S.cfg.demo) toast('Ilovani Telegram ichidagi bot orqali oching', true);
+  }
+  go('market');
+  setTimeout(() => $('#splash').classList.add('out'), Math.max(0, 1700 - (Date.now() - t0)));
+})();
+</script>
+</body>
+</html>

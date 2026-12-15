@@ -1,0 +1,176 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+process.env.ADMIN_IDS = '9';
+const { open } = require('../src/db');
+const { fakeTg } = require('../src/tg');
+const make = require('../src/service');
+const makeBot = require('../src/bot');
+const { verifyInitData, signInitData } = require('../src/auth');
+
+const DAY = 86400e3;
+function setup() {
+  let t = Date.UTC(2026, 0, 1);
+  const clock = { now: () => t, add: ms => { t += ms; } };
+  const db = open(':memory:'), tg = fakeTg(), svc = make(db, tg, clock.now);
+  const owner = { id: 1, first_name: 'Owner' }, renter = { id: 2, first_name: 'Renter' };
+  svc.upsertUser(owner); svc.upsertUser(renter); svc.upsertUser({ id: 9, first_name: 'Admin' });
+  svc.saveConnection(tg.connect(1)); svc.saveConnection(tg.connect(2));
+  tg.acc(1).stars = 100; tg.acc(2).stars = 100;
+  tg.addGift(1, { base: 'Lucky Duck', name: 'LuckyDuck-7', number: 7, model: 'Santa', backdrop: 'Ice', center: 1, edge: 2, cost: 25 });
+  return { db, tg, svc, clock };
+}
+const credit = (svc, id, n) => svc.paid(id, { currency: 'XTR', total_amount: n, invoice_payload: `topup:${id}:${n}`, telegram_payment_charge_id: `c${id}${n}${Math.random()}` });
+async function listGift(svc) {
+  await svc.syncGifts(1);
+  const l = svc.myListings(1)[0];
+  return svc.saveListing(1, { id: l.id, price_per_day: 50, deposit: 100, min_days: 1, max_days: 7 });
+}
+
+test('gift is delivered, then returned automatically and money settles', async () => {
+  const { svc, tg, clock } = setup();
+  const l = await listGift(svc);
+  assert.equal(l.status, 'active');
+  credit(svc, 2, 300);
+  const r = await svc.rent(2, l.id, 2);
+  assert.equal(r.status, 'active');
+  assert.equal(svc.user(2).balance, 300 - 100 - 100);
+  assert.equal(tg.acc(2).gifts[0].gift.name, 'LuckyDuck-7');
+  assert.equal(tg.acc(1).gifts.length, 0);
+  assert.equal(tg.acc(1).stars, 75); // the owner's account paid the transfer
+  await assert.rejects(svc.rent(2, l.id, 1), /hozir ijaraga berilmaydi/);
+
+  clock.add(2 * DAY - 30 * 60e3); await svc.tick();
+  assert.ok(tg.sent.some(m => m.chat.id === 2 && /daqiqadan so'ng tugaydi/.test(m.text)));
+  clock.add(31 * 60e3); await svc.tick();
+  assert.equal(svc.rental(r.id).status, 'returned');
+  assert.equal(tg.acc(1).gifts[0].gift.name, 'LuckyDuck-7');
+  assert.equal(svc.user(1).balance, 90);            // 100 minus 10% commission
+  assert.equal(svc.user(2).balance, 200);           // deposit back
+  assert.equal(svc.listing(l.id).status, 'active');
+  // Rent again: the gift has a new owned_gift_id in the owner's account and is found by name.
+  assert.equal((await svc.rent(2, l.id, 1)).status, 'active');
+});
+
+test('renter without business connection cannot rent a gift', async () => {
+  const { svc, tg } = setup();
+  const l = await listGift(svc);
+  svc.upsertUser({ id: 3, first_name: 'X' }); credit(svc, 3, 500);
+  await assert.rejects(svc.rent(3, l.id, 1), /Business/);
+  svc.saveConnection(tg.connect(3, { can_transfer_stars: false }));
+  await assert.rejects(svc.rent(3, l.id, 1), /Yulduzlarni o'tkazish/);
+  assert.equal(svc.user(3).balance, 500);
+});
+
+test('not enough balance changes nothing', async () => {
+  const { svc } = setup();
+  const l = await listGift(svc);
+  credit(svc, 2, 120);
+  await assert.rejects(svc.rent(2, l.id, 1), /Balans yetarli emas/);
+  assert.equal(svc.listing(l.id).status, 'active');
+  assert.equal(svc.user(2).balance, 120);
+});
+
+test('failed delivery refunds the renter', async () => {
+  const { svc, tg } = setup();
+  const l = await listGift(svc);
+  credit(svc, 2, 300);
+  tg.acc(1).gifts = [];  // the owner gave the gift away meanwhile
+  await assert.rejects(svc.rent(2, l.id, 1), /Topshirib bo'lmadi/);
+  assert.equal(svc.user(2).balance, 300);
+  assert.equal(svc.listing(l.id).status, 'hidden');
+});
+
+test('renter disconnects: retries, then deposit goes to the owner after the grace period', async () => {
+  const { svc, tg, clock } = setup();
+  const l = await listGift(svc);
+  credit(svc, 2, 300);
+  const r = await svc.rent(2, l.id, 1);
+  const off = tg.connect(2, { enabled: false }); svc.saveConnection(off);
+  clock.add(DAY + 1); await svc.tick();
+  assert.equal(svc.rental(r.id).status, 'overdue');
+  // Renter reconnects in time: the next retry returns the gift.
+  svc.saveConnection(tg.connect(2));
+  clock.add(6 * 60e3); await svc.tick();
+  assert.equal(svc.rental(r.id).status, 'returned');
+
+  const r2 = await svc.rent(2, l.id, 1);
+  svc.saveConnection(tg.connect(2, { enabled: false }));
+  clock.add(DAY + 1); await svc.tick();
+  clock.add(25 * 3600e3); await svc.tick();
+  assert.equal(svc.rental(r2.id).status, 'lost');
+  assert.equal(svc.listing(l.id).status, 'lost');
+  assert.equal(svc.user(1).balance, 45 + 45 + 100);  // two 1-day incomes + forfeited deposit
+});
+
+test('extend adds days and charges', async () => {
+  const { svc, clock } = setup();
+  const l = await listGift(svc);
+  credit(svc, 2, 400);
+  const r = await svc.rent(2, l.id, 1);
+  const x = await svc.extend(2, r.id, 2);
+  assert.equal(x.end_at - x.start_at, 3 * DAY);
+  assert.equal(svc.user(2).balance, 400 - 150 - 100);
+  clock.add(3 * DAY); await svc.tick();
+  assert.equal(svc.user(1).balance, 150 - 15);
+});
+
+test('manual username rental: owner confirms delivery and return', async () => {
+  const { svc, clock } = setup();
+  const l = svc.saveListing(1, { kind: 'username', title: '@coolname', price_per_day: 10, deposit: 0, max_days: 5 });
+  assert.equal(l.delivery, 'manual');
+  credit(svc, 2, 100);
+  const r = await svc.rent(2, l.id, 3);
+  assert.equal(r.status, 'awaiting_owner');
+  await assert.rejects(svc.confirmManual(2, r.id, 'delivered'), /Faqat egasi/);
+  assert.equal((await svc.confirmManual(1, r.id, 'delivered')).status, 'active');
+  clock.add(3 * DAY); await svc.tick();
+  assert.equal(svc.rental(r.id).status, 'returning');
+  await svc.confirmManual(1, r.id, 'returned');
+  assert.equal(svc.rental(r.id).status, 'returned');
+  assert.equal(svc.user(1).balance, 27);
+});
+
+test('manual rental is cancelled and refunded if the owner never delivers', async () => {
+  const { svc, clock } = setup();
+  const l = svc.saveListing(1, { kind: 'number', title: '+888 1234 5678', price_per_day: 10, deposit: 5 });
+  credit(svc, 2, 100);
+  const r = await svc.rent(2, l.id, 2);
+  clock.add(25 * 3600e3); await svc.tick();
+  assert.equal(svc.rental(r.id).status, 'cancelled');
+  assert.equal(svc.user(2).balance, 100);
+  assert.equal(svc.listing(l.id).status, 'active');
+});
+
+test('stars payment is credited once and withdrawals reserve the balance', async () => {
+  const { svc } = setup();
+  const sp = { currency: 'XTR', total_amount: 200, invoice_payload: 'topup:2:200', telegram_payment_charge_id: 'ch1' };
+  assert.equal(svc.paid(2, sp), true);
+  assert.equal(svc.paid(2, sp), false);
+  assert.equal(svc.paid(2, { ...sp, telegram_payment_charge_id: 'ch2', invoice_payload: 'topup:1:200' }), false);
+  assert.equal(svc.user(2).balance, 200);
+  const w = svc.withdraw(2, 150, '@renter');
+  assert.equal(svc.user(2).balance, 50);
+  svc.adminWithdrawal(w.id, 'rejected');
+  assert.equal(svc.user(2).balance, 200);
+});
+
+test('bot handles business connection, pre-checkout and payment updates', async () => {
+  const { svc, tg } = setup();
+  const bot = makeBot(svc, tg);
+  await bot.handle({ business_connection: tg.connect(5) });
+  assert.equal(svc.connection(5).can_transfer, 1);
+  await bot.handle({ pre_checkout_query: { id: 'q', from: { id: 5 }, currency: 'XTR', total_amount: 50, invoice_payload: 'topup:5:50' } });
+  assert.equal(tg.sent.at(-1).precheckout.ok, true);
+  await bot.handle({ message: { chat: { id: 5, type: 'private' }, from: { id: 5, first_name: 'U' }, successful_payment: { currency: 'XTR', total_amount: 50, invoice_payload: 'topup:5:50', telegram_payment_charge_id: 'z' } } });
+  assert.equal(svc.user(5).balance, 50);
+});
+
+test('initData signature check', () => {
+  const tok = '123:ABC', u = { id: 42, first_name: 'A' };
+  const s = signInitData(u, tok);
+  assert.equal(verifyInitData(s, tok, 3600).id, 42);
+  assert.equal(verifyInitData(s, '123:XYZ', 3600), null);
+  assert.equal(verifyInitData(s.replace('42', '43'), tok, 3600), null);
+  assert.equal(verifyInitData(signInitData(u, tok, 1000), tok, 3600), null);
+});
