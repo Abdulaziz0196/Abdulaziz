@@ -35,18 +35,18 @@ function seedDemo(db, svc, tg) {
   for (const o of owners) { svc.saveConnection(tg.connect(o.id)); svc.upsertUser(o); tg.acc(o.id).stars = 500; }
   // The demo visitor (id 777) starts connected, with stars for testing.
   svc.saveConnection(tg.connect(777)); svc.upsertUser({ id: 777, first_name: 'Mehmon' }); tg.acc(777).stars = 200;
-  svc.paid(777, { currency: 'XTR', total_amount: 1000, invoice_payload: 'topup:777:1000', telegram_payment_charge_id: 'demo_seed' });
+  svc.paid(777, { currency: 'XTR', total_amount: 400, invoice_payload: 'topup:777:400', telegram_payment_charge_id: 'demo_seed' });
   gifts.forEach(([uid, base, model, backdrop, center, edge, cost], i) =>
     tg.addGift(uid, { base, name: `${base.replace(/ /g, '')}-${1000 + i * 137}`, number: 1000 + i * 137, model, backdrop, center, edge, cost }));
   return (async () => {
     // Usernames and numbers first, so the newest-first market opens with gifts.
-    svc.saveListing(101, { kind: 'username', title: 'crypto', price_per_day: 80, deposit: 300, max_days: 30 });
-    svc.saveListing(102, { kind: 'username', title: 'tashkent', price_per_day: 60, deposit: 200, max_days: 30 });
-    svc.saveListing(101, { kind: 'username', title: 'nftgift', price_per_day: 120, deposit: 400, max_days: 30, description: 'Qisqa, esda qoladigan username' });
+    svc.saveListing(101, { kind: 'username', title: 'crypto', price_per_day: 40000, deposit: 100000, max_days: 30 });
+    svc.saveListing(102, { kind: 'username', title: 'tashkent', price_per_day: 30000, deposit: 80000, max_days: 30 });
+    svc.saveListing(101, { kind: 'username', title: 'nftgift', price_per_day: 60000, deposit: 150000, max_days: 30, description: 'Qisqa, esda qoladigan username' });
     for (const o of owners) await svc.syncGifts(o.id);
-    const prices = [35, 20, 50, 120, 40, 30, 15, 25];
+    const prices = [15000, 10000, 25000, 60000, 20000, 15000, 8000, 12000];
     db.prepare(`SELECT id, owner_id FROM listings WHERE kind='gift' ORDER BY id`).all().forEach((l, i) =>
-      svc.saveListing(l.owner_id, { id: l.id, price_per_day: prices[i], deposit: prices[i] * 3, min_days: 1, max_days: 14 }));
+      svc.saveListing(l.owner_id, { id: l.id, price_per_day: prices[i], deposit: prices[i] * 3, max_days: 14 }));
   })();
 }
 
@@ -63,7 +63,7 @@ function createApp({ db, tg, svc = make(db, tg) }) {
   }
   const admin = u => { if (!svc.isAdmin(u.id)) throw new HttpError(403, 'Faqat administrator'); };
   const routes = {
-    'GET /api/config': { open: true, h: () => ({ demo: cfg.demo, bot: cfg.botUsername || null, support: cfg.support || null, refPct: cfg.refPct, commission: cfg.commissionPct, minTopup: cfg.minTopup, minWithdraw: cfg.minWithdraw, graceHours: cfg.returnGraceMs / 3600e3 }) },
+    'GET /api/config': { open: true, h: () => ({ demo: cfg.demo, bot: cfg.botUsername || null, support: cfg.support || null, refPct: cfg.refPct, commission: cfg.commissionPct, starRate: cfg.starRate, minMinutes: cfg.minMinutes, minTopup: cfg.minTopup, minWithdraw: cfg.minWithdraw, graceHours: cfg.returnGraceMs / 3600e3 }) },
     'GET /api/me': { h: u => ({ ...svc.me(u), favorites: svc.favoriteIds(u.id) }) },
     'GET /api/stats': { open: true, h: () => svc.publicStats() },
     'POST /api/auth/start': { open: true, h: () => svc.startLogin() },
@@ -84,17 +84,19 @@ function createApp({ db, tg, svc = make(db, tg) }) {
     'POST /api/ref': { h: (u, b) => ({ ok: svc.setRef(u.id, b.ref) }) },
     'GET /api/services': { open: true, h: () => svc.services() },
     'POST /api/services/buy': { h: (u, b) => svc.buyService(u.id, b) },
-    'POST /api/rent': { h: (u, b) => svc.rent(u.id, b.listingId, b.days) },
-    'POST /api/rentals/extend': { h: (u, b) => svc.extend(u.id, b.rentalId, b.days) },
+    'POST /api/rent': { h: (u, b) => svc.rent(u.id, b.listingId, b.minutes) },
+    'POST /api/rentals/extend': { h: (u, b) => svc.extend(u.id, b.rentalId, b.minutes) },
     'POST /api/rentals/confirm': { h: (u, b) => svc.confirmManual(u.id, b.rentalId, b.action) },
     'GET /api/rentals': { h: u => svc.myRentals(u.id) },
     'POST /api/gifts/sync': { h: u => svc.syncGifts(u.id) },
     'GET /api/my/listings': { h: u => svc.myListings(u.id) },
     'POST /api/my/listings': { h: (u, b) => svc.saveListing(u.id, b) },
     'POST /api/topup': { h: async (u, b) => {
-      if (!cfg.demo) return svc.topupLink(u.id, b.stars);
-      const n = Number(b.stars);
-      svc.paid(u.id, { currency: 'XTR', total_amount: n, invoice_payload: `topup:${u.id}:${n}`, telegram_payment_charge_id: `demo_${Date.now()}_${Math.random()}` }) || (() => { throw new HttpError(400, `Miqdor: ${cfg.minTopup}..${cfg.maxTopup}`); })();
+      if (!cfg.demo) return svc.topupLink(u.id, b.sum);
+      const soms = Number(b.sum);
+      if (!(soms >= cfg.minTopup && soms <= cfg.maxTopup)) throw new HttpError(400, `Miqdor: ${cfg.minTopup}..${cfg.maxTopup} so'm`);
+      const n = Math.ceil(soms / cfg.starRate);
+      svc.paid(u.id, { currency: 'XTR', total_amount: n, invoice_payload: `topup:${u.id}:${n}`, telegram_payment_charge_id: `demo_${Date.now()}_${Math.random()}` });
       return { demoPaid: true };
     } },
     'POST /api/withdraw': { h: (u, b) => svc.withdraw(u.id, b.amount, b.details) },
@@ -102,6 +104,15 @@ function createApp({ db, tg, svc = make(db, tg) }) {
     'GET /api/admin': { h: u => (admin(u), svc.admin()) },
     'POST /api/admin/withdrawal': { h: (u, b) => (admin(u), svc.adminWithdrawal(b.id, b.action)) },
     'POST /api/admin/credit': { h: (u, b) => (admin(u), svc.adminCredit(b.userId, b.amount, b.memo)) },
+    'GET /api/admin/users': { h: (u, b, q) => (admin(u), svc.adminUsers(q.get('q'))) },
+    'GET /api/admin/rentals': { h: (u, b, q) => (admin(u), svc.adminRentals(q.get('status'))) },
+    'GET /api/admin/listings': { h: (u, b, q) => (admin(u), svc.adminListings(q.get('q'))) },
+    'GET /api/admin/orders': { h: u => (admin(u), svc.adminOrders()) },
+    'GET /api/admin/ledger': { h: (u, b, q) => (admin(u), svc.adminLedger(q.get('user'))) },
+    'POST /api/admin/user': { h: (u, b) => (admin(u), svc.adminBan(u.id, b.id, b.ban)) },
+    'POST /api/admin/listing': { h: (u, b) => (admin(u), svc.adminListing(b.id, b.action)) },
+    'POST /api/admin/settings': { h: (u, b) => (admin(u), svc.adminSettings(b)) },
+    'POST /api/admin/broadcast': { h: (u, b) => (admin(u), svc.adminBroadcast(b.text)) },
     'POST /api/admin/rental': { h: (u, b) => (admin(u), svc.adminResolve(b.id, b.action)) },
     // Demo only: end a rental now to watch the automatic return.
     'POST /api/demo/expire': { h: async (u, b) => {
@@ -166,6 +177,7 @@ function createApp({ db, tg, svc = make(db, tg) }) {
         const tu = verifyInitData(req.headers['x-init-data'], cfg.botToken, cfg.initDataTtlS);
         if (tu) user = svc.upsertUser(tu);
       }
+      if (user && user.banned) return send(403, { error: 'Hisobingiz bloklangan' });
       if (!route.open && !user) return send(401, { error: 'Ilovani Telegram ichida oching' });
       const body = raw ? JSON.parse(raw) : {};
       send(200, (await route.h(user, body, url.searchParams, token)) ?? {});

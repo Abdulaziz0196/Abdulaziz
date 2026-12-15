@@ -70,6 +70,12 @@ function open(file) {
   // Columns added after the first release.
   const cols = db.prepare('PRAGMA table_info(users)').all().map(c => c.name);
   if (!cols.includes('ref_by')) db.exec('ALTER TABLE users ADD COLUMN ref_by INTEGER');
+  const rc = db.prepare('PRAGMA table_info(rentals)').all().map(c => c.name);
+  if (!rc.includes('minutes')) db.exec('ALTER TABLE rentals ADD COLUMN minutes INTEGER NOT NULL DEFAULT 0');
+  if (!cols.includes('banned')) db.exec('ALTER TABLE users ADD COLUMN banned INTEGER NOT NULL DEFAULT 0');
+  const pc = db.prepare('PRAGMA table_info(payments)').all().map(c => c.name);
+  if (!pc.includes('sum')) db.exec('ALTER TABLE payments ADD COLUMN sum INTEGER NOT NULL DEFAULT 0');
+  db.exec('CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)');
   return db;
 }
 

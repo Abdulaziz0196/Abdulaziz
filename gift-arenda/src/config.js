@@ -1,5 +1,5 @@
 'use strict';
-// Every amount is an integer number of Telegram Stars (XTR). Change values with env vars.
+// Every amount is an integer number of so'm (UZS). Telegram Stars are converted at STAR_RATE so'm per ⭐.
 const env = process.env;
 const list = v => (v || '').split(',').map(x => x.trim()).filter(Boolean);
 module.exports = {
@@ -11,9 +11,11 @@ module.exports = {
   webhookSecret: env.WEBHOOK_SECRET || '',               // set it to use a webhook instead of long polling
   adminIds: list(env.ADMIN_IDS).map(Number),
   commissionPct: Number(env.COMMISSION_PCT || 10),       // platform share of each rental price
-  minTopup: Number(env.MIN_TOPUP || 10),
-  maxTopup: Number(env.MAX_TOPUP || 100000),
-  minWithdraw: Number(env.MIN_WITHDRAW || 100),
+  starRate: Number(env.STAR_RATE || 250),                // so'm credited per Telegram Star paid
+  minTopup: Number(env.MIN_TOPUP || 5000),
+  maxTopup: Number(env.MAX_TOPUP || 5000000),
+  minWithdraw: Number(env.MIN_WITHDRAW || 20000),
+  minMinutes: Number(env.MIN_MINUTES || 10),             // shortest rental (10 min is handy for testing)
   maxDays: Number(env.MAX_DAYS || 30),
   returnGraceMs: Number(env.RETURN_GRACE_HOURS || 24) * 3600e3, // after this the renter's deposit goes to the owner
   retryMs: Number(env.RETRY_MINUTES || 5) * 60e3,
