@@ -19,7 +19,7 @@ function svgFor(l) {
   const sym = l.kind === 'gift' ? (EMOJI[l.collection] || '🎁') : l.kind === 'username' ? '@' : l.kind === 'number' ? '☎' : '★';
   const pat = Array.from({ length: 12 }, (_, i) => `<text x="${(i % 4) * 26 + 6}" y="${Math.floor(i / 4) * 34 + 18}" font-size="11" opacity=".16">${l.kind === 'gift' ? sym : '✦'}</text>`).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><radialGradient id="g" cx="50%" cy="45%" r="70%"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></radialGradient></defs>
-<rect width="100" height="100" fill="url(#g)"/>${pat}<text x="50" y="${l.kind === 'gift' ? 66 : 64}" font-size="${l.kind === 'gift' ? 46 : 44}" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" fill="#fff">${sym}</text></svg>`;
+<rect width="100" height="100" fill="url(#g)"/>${pat}<text x="50" y="${l.kind === 'gift' ? 54 : 56}" font-size="${l.kind === 'gift' ? 38 : 40}" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" fill="#fff">${sym}</text></svg>`;
 }
 
 function seedDemo(db, svc, tg) {
@@ -41,8 +41,7 @@ function seedDemo(db, svc, tg) {
     // Usernames and numbers first, so the newest-first market opens with gifts.
     svc.saveListing(101, { kind: 'username', title: 'crypto', price_per_day: 80, deposit: 300, max_days: 30 });
     svc.saveListing(102, { kind: 'username', title: 'tashkent', price_per_day: 60, deposit: 200, max_days: 30 });
-    svc.saveListing(101, { kind: 'number', title: '+888 0123 4567', price_per_day: 45, deposit: 150, max_days: 30 });
-    svc.saveListing(102, { kind: 'number', title: '+888 7777 0007', price_per_day: 90, deposit: 300, max_days: 30 });
+    svc.saveListing(101, { kind: 'username', title: 'narda', price_per_day: 120, deposit: 400, max_days: 30, description: 'Qisqa, esda qoladigan username' });
     for (const o of owners) await svc.syncGifts(o.id);
     const prices = [35, 20, 50, 120, 40, 30, 15, 25];
     db.prepare(`SELECT id, owner_id FROM listings WHERE kind='gift' ORDER BY id`).all().forEach((l, i) =>

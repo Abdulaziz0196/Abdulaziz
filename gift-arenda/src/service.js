@@ -143,6 +143,7 @@ function make(db, tg, now = () => Date.now()) {
   const listing = id => one(`SELECT ${PUBLIC} FROM listings l JOIN users u ON u.id=l.owner_id WHERE l.id=?`, id);
   function filters() {
     return {
+      kinds: all(`SELECT kind AS name, COUNT(*) AS n FROM listings WHERE status IN ('active','rented') GROUP BY kind`),
       collections: all(`SELECT collection AS name, COUNT(*) AS n FROM listings WHERE status IN ('active','rented') AND collection IS NOT NULL GROUP BY collection ORDER BY n DESC`),
       backdrops: all(`SELECT backdrop AS name, COUNT(*) AS n FROM listings WHERE status IN ('active','rented') AND backdrop IS NOT NULL GROUP BY backdrop ORDER BY n DESC`),
     };

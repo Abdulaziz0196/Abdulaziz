@@ -38,6 +38,17 @@ npm run demo        # http://localhost:3000
 Soxta Telegram ishlaydi: giftlar, ulanish va to'lovlar xotirada. "Ijaralar"da **⏭ Demo: hozir tugatish**
 tugmasi avtomatik qaytarishni ko'rsatadi.
 
+### VPS'ga o'rnatish (narda.gegonet.uz)
+VPS'da root bilan bitta buyruq:
+```bash
+curl -fsSL https://raw.githubusercontent.com/Abdulaziz0196/Abdulaziz/claude/gifted-tesla-1be3ck/gift-arenda/deploy/narda.sh | bash
+```
+Skript avval faqat `narda.gegonet.uz` ga tegishli eski nginx sozlamalari, papka va xizmatlarni o'chiradi
+(zaxira: `/root/narda-backup-<sana>/`), boshqa domenlar, Marzban, Xray va gegovpn'ga tegmaydi. So'ng Node 22,
+`gift-arenda` systemd xizmati, nginx (8443-port, Cloudflare orqali) va kundalik baza zaxirasini o'rnatadi.
+Birinchi marta bot tokeni va admin ID so'raladi. Qayta ishga tushirish — yangilash (baza va sozlamalar saqlanadi).
+Manzil: `https://narda.gegonet.uz:8443`. Cloudflare'da `narda` A yozuvi Proxied, SSL/TLS = Full bo'lishi kerak.
+
 ### Haqiqiy bot
 1. @BotFather → `/newbot` → token oling. So'ng Bot Settings → Configure Mini App → URL = serveringiz manzili.
 2. BotFather → Bot Settings → **Business Mode** ni yoqing (aks holda bot Business hisobga ulanmaydi).
