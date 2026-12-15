@@ -1,7 +1,7 @@
 # Ijaraga User NFT — NFT gift va username ijarasi (Telegram Mini App)
 
 Telegram bot + Mini App: foydalanuvchilar NFT giftlar, usernamelar va anonim raqamlarni ijaraga beradi va oladi.
-To'lov Telegram Stars ⭐ orqali. Giftlar **avtomatik beriladi** va muddat tugaganda **avtomatik qaytarib olinadi**.
+Barcha narxlar **so'mda**; balans Telegram Stars ⭐ orqali to'ldiriladi (`STAR_RATE`, standart 250 so'm = 1 ⭐). Ijara **10 daqiqadan** boshlanadi (test uchun) va istalgan muddatgacha — narx daqiqalarga proporsional. Giftlar **avtomatik beriladi** va muddat tugaganda **avtomatik qaytarib olinadi**.
 npm paketlari kerak emas (Node 22+, ichki SQLite).
 
 ## Qanday ishlaydi
@@ -26,7 +26,7 @@ topshiriladi: pul ijara tugaguncha platformada ushlab turiladi.
 2. Ijara tugab, gift qaytgach: egasiga **narx − komissiya** (standart 10%), ijarachiga **garov** qaytadi.
 3. Gift qaytmasa: egasiga **narx − komissiya + garov**, e'lon "yo'qolgan" bo'ladi, adminga xabar boradi.
 4. Topshirishda xato bo'lsa — ijarachiga hammasi qaytadi.
-5. Balans to'ldirish — Telegram Stars (avtomatik). Pul yechish — so'rov, admin panelda tasdiqlanadi.
+5. Balans to'ldirish — Telegram Stars (avtomatik, so'mga o'giriladi). Click/Payme/CryptoBot keyin qo'shiladi. Pul yechish — so'rov, admin panelda tasdiqlanadi.
 
 ## Ishga tushirish
 
@@ -54,7 +54,7 @@ Cloudflare esa mehmonlarni 443 dan 8443 ga o'tkazadi. Cloudflare'da bir marta:
 3. Rules → **Origin Rules** → Create rule: *Hostname equals `nft.gegonet.uz`* → *Destination Port → Rewrite to `8443`* → Deploy.
 
 ### Qo'shimcha imkoniyatlar
-- **Top reyting** — haftalik / oylik / umumiy; ijarachilar, egalar va mashhur e'lonlar; "Top 10 ga kirish uchun yana N ⭐".
+- **Top reyting** — haftalik / oylik / umumiy; ijarachilar, egalar va mashhur e'lonlar; "Top 10 ga kirish uchun yana N so'm".
 - **Referal** — `t.me/<bot>?start=ref_<id>` yoki `sayt/?ref=<id>`. Taklif qilgan odamga do'stining har bir
   ijarasidan platforma komissiyasining `REF_PCT`% avtomatik tushadi.
 - **Xizmatlar** — Telegram giftlar (katalog) va Telegram Premium 3/6/12 oy, o'ziga yoki do'stiga, balansdan.
@@ -107,3 +107,12 @@ initData imzosi tekshiriladi.
 - `src/auth.js` — Mini App `initData` imzosini tekshirish
 - `src/server.js` — HTTP API, rasm/sticker proksi (token brauzerga chiqmaydi), demo ma'lumotlar
 - `web/index.html` — Mini App: animatsiyali ochilish, bozor, ijaralar, top, profil, e'lonlarim, admin
+
+## So'm, daqiqalik ijara va admin panel
+
+- Narx — kunlik (so'm); ijara narxi `kunlik × daqiqa / 1440`, 10 so'mgacha yuqoriga yaxlitlanadi. Eng kam muddat `MIN_MINUTES` (10).
+  1 soatdan qisqa ijarada "1 soat qoldi" eslatmasi yuborilmaydi.
+- Env: `STAR_RATE`, `MIN_TOPUP` (5 000), `MAX_TOPUP`, `MIN_WITHDRAW` (20 000), `MIN_MINUTES`.
+- Admin panel (iOS uslubi) — faqat `ADMIN_IDS`: umumiy ko'rsatkichlar va 14 kunlik grafik, foydalanuvchilar (qidiruv, bloklash,
+  balans ±, tarix), ijaralar (holat filtri, qo'lda yakunlash), e'lonlar (yashirish/o'chirish), Telegram xizmat buyurtmalari,
+  yechish so'rovlari, hammaga xabar yuborish va **sozlamalar** (komissiya, Stars kursi, ustama, referal, minimumlar — serverni qayta ishga tushirmasdan).

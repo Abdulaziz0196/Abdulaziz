@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0a0a0f">
+<meta name="theme-color" content="#000000">
 <meta name="description" content="Telegram NFT giftlar va usernamelarni ijaraga oling va bering. Avtomatik topshirish va qaytarish.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -447,6 +447,117 @@ details p{color:var(--tx2);font-size:14px;padding:0 0 14px}
 .reflink .code{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 html.lowfx .topbar,html.lowfx .tabbar{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--bg2)}
 html.lowfx .tag,html.lowfx .fav::before,html.lowfx .busyv,html.lowfx .bdg{backdrop-filter:none;-webkit-backdrop-filter:none}
+
+/* ============ iOS skin: SF type, system colours, glass bars, spring motion ============ */
+:root{--acc:#0a84ff;--acc2:#5e5ce6;--lime:#30d158;--ok:#30d158;--warn:#ff9f0a;--bad:#ff453a;
+  --grad:linear-gradient(135deg,#0a84ff,#5e5ce6 60%,#bf5af2);--r1:12px;--r2:20px;--r3:28px;
+  --disp:-apple-system,BlinkMacSystemFont,"SF Pro Rounded","SF Pro Display","Inter",system-ui,sans-serif;
+  --ios:cubic-bezier(.32,.72,0,1);--bounce:cubic-bezier(.34,1.56,.64,1)}
+[data-theme=dark]{--bg:#000;--bg2:#1c1c1e;--card:#1c1c1e;--card2:#2c2c2e;--line:rgba(84,84,88,.45);--line2:rgba(84,84,88,.75);--tx:#fff;--tx2:rgba(235,235,245,.62);--tx3:rgba(235,235,245,.36);--glass:rgba(28,28,30,.72);--shadow:0 12px 40px rgba(0,0,0,.55)}
+[data-theme=light]{--bg:#f2f2f7;--bg2:#fff;--card:#fff;--card2:#efeff4;--line:rgba(60,60,67,.14);--line2:rgba(60,60,67,.26);--tx:#000;--tx2:rgba(60,60,67,.66);--tx3:rgba(60,60,67,.36);--glass:rgba(249,249,251,.78);--shadow:0 10px 30px rgba(0,0,0,.1)}
+html{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif;letter-spacing:-.01em}
+[data-theme=dark] meta,[data-theme=dark] body{background:#000}
+.h1,.logo,.hero h1,.pbal b,.bigp,.tile b,.kv.tot b,.wm{font-family:var(--disp);letter-spacing:-.03em}
+.h1{font-size:34px;font-weight:800;margin:6px 0 14px;letter-spacing:-.04em}
+.topbar{border-bottom:.5px solid transparent;background:var(--glass);backdrop-filter:saturate(180%) blur(24px);-webkit-backdrop-filter:saturate(180%) blur(24px)}
+.topbar.sc{border-bottom-color:var(--line)}
+.logo i{border-radius:10px;background:var(--grad);box-shadow:0 4px 14px rgba(10,132,255,.4)}
+.btn{border-radius:16px;font-weight:600;letter-spacing:-.01em;box-shadow:none;background:var(--acc);transition:transform .35s var(--bounce),opacity .2s,filter .2s}
+.btn:not(.sec):not(.out):not(.lime){background:var(--grad)}
+.btn:active{transform:scale(.95);filter:brightness(.92)}
+.btn.lime{background:var(--ok);color:#fff;box-shadow:none}
+.btn.sec{background:var(--card2);color:var(--acc)}
+.btn.out{border:0;background:rgba(255,255,255,.16);backdrop-filter:blur(10px)}
+.btn.sm{border-radius:13px}
+input,textarea{border-radius:14px;background:var(--card2);border:0;padding:14px 16px;transition:box-shadow .25s,background .25s}
+input:focus,textarea:focus{background:var(--card2);box-shadow:0 0 0 2px var(--acc)}
+.card,.row,.box,.scard,.three div,.tile{border:0;background:var(--card);border-radius:var(--r2);box-shadow:0 1px 0 var(--line)}
+[data-theme=light] .card,[data-theme=light] .row,[data-theme=light] .box,[data-theme=light] .tile{box-shadow:0 1px 3px rgba(0,0,0,.06),0 6px 20px rgba(0,0,0,.04)}
+.card{transition:transform .45s var(--bounce),box-shadow .3s}
+.card:active,.row:active,.tile:active{transform:scale(.97)}
+@media (hover:hover){.card:hover{transform:translateY(-5px) scale(1.01);box-shadow:var(--shadow)}}
+.card .ph img{transition:transform .8s var(--ios)}
+.row{transition:transform .35s var(--bounce)}
+.kv+.kv{border-top:.5px solid var(--line)}
+.seg{background:var(--card2);border-radius:11px;padding:2px}
+.seg button{border-radius:9px;min-height:34px;font-weight:600;transition:all .3s var(--ios)}
+.seg button.on{background:var(--bg2);box-shadow:0 3px 8px rgba(0,0,0,.18),0 0 1px rgba(0,0,0,.3)}
+[data-theme=dark] .seg button.on{background:#636366}
+.chip{border-radius:18px;background:var(--card2);height:36px;transition:all .3s var(--ios)}
+.chip.on{background:var(--acc);color:#fff}
+.chip.f.on{background:var(--acc);border-color:transparent;color:#fff}
+.st{border-radius:7px}
+.bal{background:var(--card2);border-radius:20px}
+.bal .add{background:var(--acc)}
+.pbal{background:var(--grad);border:0;border-radius:24px;color:#fff;box-shadow:0 14px 36px rgba(10,132,255,.35);position:relative;overflow:hidden}
+.pbal small{color:rgba(255,255,255,.75)}
+.pbal::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.28) 50%,transparent 70%);transform:translateX(-120%);animation:shine 4.5s ease-in-out infinite}
+@keyframes shine{0%,55%{transform:translateX(-120%)}100%{transform:translateX(120%)}}
+.pbal .btn.lime{background:rgba(255,255,255,.22);backdrop-filter:blur(10px)}
+.cur{font-size:.5em;font-weight:600;opacity:.65;margin-left:3px;letter-spacing:0}
+.bigp{font-size:34px;display:inline-flex;align-items:baseline}
+.bigp .cur{font-size:15px}
+.card .pr b{font-size:15px}
+.card .pr b .cur{font-size:11px}
+.bal .cur{font-size:11px}
+/* tab bar: floating glass capsule */
+.tabbar{left:12px;right:12px;bottom:calc(10px + var(--sb));padding:6px;border:.5px solid var(--line);border-radius:30px;background:var(--glass);backdrop-filter:saturate(180%) blur(28px);-webkit-backdrop-filter:saturate(180%) blur(28px);box-shadow:0 12px 40px rgba(0,0,0,.35);max-width:520px;margin:0 auto}
+.tabbar a{min-height:50px;border-radius:24px;max-width:none;transition:color .3s,background .3s var(--ios)}
+.tabbar a.on{color:var(--acc);background:rgba(10,132,255,.14)}
+.tabbar a.on svg{stroke:currentColor;animation:tabpop .5s var(--bounce)}
+.tabbar a.on::after{display:none}
+@keyframes tabpop{0%{transform:scale(.7)}60%{transform:scale(1.2)}100%{transform:scale(1)}}
+.main{padding-bottom:calc(100px + var(--sb))}
+@media (min-width:900px){.tabbar{display:none}.main{padding-bottom:40px}}
+.side{background:var(--bg);border-right:.5px solid var(--line)}
+.side nav a{border-radius:12px}
+.side nav a.on{background:rgba(10,132,255,.16);color:var(--acc)}
+.side nav a.on svg{stroke:currentColor}
+/* sheets: iOS card presentation */
+.dim{background:rgba(0,0,0,.4);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);transition:opacity .4s var(--ios),visibility .4s}
+.sheet{border-radius:28px 28px 0 0;background:var(--bg2);transition:transform .55s var(--ios),visibility .55s;padding-top:10px}
+[data-theme=dark] .sheet{background:#1c1c1e}
+.grab{width:36px;height:5px;background:var(--tx3)}
+.x{background:var(--card2);color:var(--tx2)}
+/* motion */
+.page{animation:pagein .5s var(--ios) both}
+@keyframes pagein{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}
+.card{animation:cardin .6s var(--ios) both}
+@keyframes cardin{from{opacity:0;transform:translateY(22px) scale(.94)}to{opacity:1;transform:none}}
+.row{animation:cardin .5s var(--ios) both}
+.pop{animation:numpop .35s var(--bounce)}
+@keyframes numpop{0%{transform:scale(.8);opacity:.4}100%{transform:none;opacity:1}}
+.quick button{border-radius:12px;transition:all .3s var(--bounce);background:var(--card2)}
+.quick button.on{background:var(--acc);color:#fff;border-color:transparent;transform:scale(1.06)}
+.days{background:var(--card2);border-radius:20px}
+.days button{background:var(--bg2);border-radius:14px;transition:transform .3s var(--bounce);color:var(--acc)}
+[data-theme=dark] .days button{background:#3a3a3c}
+.days button:active{transform:scale(.88)}
+.days b{font-family:var(--disp);font-size:26px;min-width:90px;display:inline-block}
+.bill{border:0;background:var(--card2);border-radius:18px;padding:4px 16px}
+.bill .kv+.kv{border-color:var(--line)}
+.starnote{margin-top:8px;font-size:13px;color:var(--tx2);min-height:20px}
+.starnote b{color:var(--tx)}
+.amts button{border-radius:14px;transition:all .3s var(--bounce);font-weight:600}
+.amts button.on{background:var(--acc);color:#fff;transform:scale(1.05)}
+.hint{font-size:12px;color:var(--tx3);margin-top:5px}
+#toast{border-radius:22px;backdrop-filter:blur(20px);background:var(--glass);color:var(--tx);box-shadow:var(--shadow);border:.5px solid var(--line)}
+#toast.err{background:var(--bad);color:#fff}
+.hero{border-radius:30px}
+.slide{border-radius:24px}
+/* admin */
+.atabs{margin-bottom:6px}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}
+@media (min-width:700px){.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.tile{padding:14px 14px 12px;animation:cardin .5s var(--ios) both}
+.tile b{display:block;font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tile small{color:var(--tx3);font-size:12px;font-weight:500}
+.tile .cur{font-size:11px}
+.tile.acc{background:var(--grad);color:#fff}.tile.acc small{color:rgba(255,255,255,.75)}
+.tile.ok b{color:var(--ok)}.tile.warn b{color:var(--warn)}.tile.bad b{color:var(--bad)}
+.asearch{margin-bottom:12px;background:var(--card2)}
+.chart i{background:var(--grad);border-radius:7px 7px 3px 3px}
+.skel{border-radius:var(--r2)}
 </style>
 </head>
 <body>
@@ -523,8 +634,8 @@ uz:{market:'Bozor',fav:'Saralangan',rentals:'Ijaralar',top:'Top',profile:'Profil
  search:'Gift, @username, model…',all:'Hammasi',gift:'NFT Gift',username:'Username',number:'Raqam',other:'Boshqa',
  heroKick:'Avtomatik ijara',heroH:'Telegram NFT gift va usernamelarni <em>ijaraga oling</em>',heroP:'Kerakli muddatga oling — vaqt tugasa avtomatik qaytadi. O\'zingiznikini ijaraga bering va Stars ishlang.',
  browse:'Bozorni ko\'rish',login:'Telegram orqali kirish',items:'e\'lon',deals:'ijara',owners:'egalar',
- h1t:'Tanlang',h1d:'Gift yoki username, kerakli kun',h2t:'To\'lang',h2d:'Telegram Stars ⭐ bilan, bir bosishda',h3t:'Foydalaning',h3d:'Muddat tugasa o\'zi qaytadi',
- perDay:'/kun',busy:'Band',isNew:'Yangi',auto:'Auto',nothing:'Hech narsa topilmadi',count:'ta',sort:'Saralash',
+ h1t:'Tanlang',h1d:'Gift yoki username, 10 daqiqadan boshlab',h2t:'To\'lang',h2d:'Balansdan, bir bosishda',h3t:'Foydalaning',h3d:'Muddat tugasa o\'zi qaytadi',
+ perDay:'/kun',minNote:'Ijarachilar 10 daqiqadan boshlab istalgan muddatga olishi mumkin — narx daqiqalarga proporsional hisoblanadi.',busy:'Band',isNew:'Yangi',auto:'Auto',nothing:'Hech narsa topilmadi',count:'ta',sort:'Saralash',
  sortNew:'Yangilari',sortCheap:'Arzonroq',sortExp:'Qimmatroq',sortPop:'Mashhur',collection:'Kolleksiya',backdrop:'Fon',clear:'Tozalash',
  model:'Model',symbol:'Belgi',price:'Kunlik narx',deposit:'Garov',depositBack:'Garov · qaytariladi',delivery:'Topshirish',autoD:'Avtomatik',manualD:'Egasi orqali',fee:'Telegram o\'tkazish haqi',rentCount:'Ijaralar soni',
  day:'kun',total:'Jami',rent:'Ijaraga olish',share:'Ulashish',copied:'Havola nusxalandi',yourItem:'Bu sizning e\'loningiz',busyUntil:'Hozir ijarada',
@@ -539,7 +650,7 @@ uz:{market:'Bozor',fav:'Saralangan',rentals:'Ijaralar',top:'Top',profile:'Profil
  howConnect:'Botni qanday ulash?',theme:'Mavzu',dark:'Qorong\'i',light:'Yorug\'',lang:'Til',logout:'Chiqish',history:'Tarix',emptyHist:'Tarix bo\'sh',
  loginT:'Kirish',loginP:'Saytga Telegram hisobingiz orqali kirasiz. Parol kerak emas.',loginS1:'Tugmani bosing — Telegram\'da bot ochiladi',loginS2:'Botda «Start» ni bosing',loginS3:'Shu sahifaga qayting — o\'zi kiradi',
  waiting:'Tasdiq kutilmoqda…',orSend:'Havola ochilmasa, botga shu xabarni yuboring:',demoLogin:'Demo sifatida kirish',loggedIn:'Xush kelibsiz!',
- loginNeed:'Davom etish uchun kiring',topupP:'Telegram Stars orqali — darhol va avtomatik.',orAmount:'Yoki o\'z miqdoringiz',pay:'To\'lash',
+ loginNeed:'Davom etish uchun kiring',topupP:'Telegram Stars orqali — darhol va avtomatik, so\'mga o\'giriladi.',orAmount:'Yoki o\'z miqdoringiz',pay:'To\'lash',
  wdP:'So\'rov administratorga yuboriladi.',amount:'Miqdor',where:'Qayerga (karta, @username…)',send:'Yuborish',sent:'So\'rov yuborildi',
  syncG:'Giftlarni yuklash',addU:'Username qo\'shish',sellNote:'Giftlar Business hisobingizdan avtomatik olinadi. Narx qo\'ying va faollashtiring — qolganini bot qiladi.',
  earn14:'So\'nggi 14 kun daromadi',activeNow:'Hozir ijarada',noListings:'E\'lonlar yo\'q. Giftlaringizni yuklang yoki username qo\'shing.',
@@ -556,8 +667,8 @@ uz:{market:'Bozor',fav:'Saralangan',rentals:'Ijaralar',top:'Top',profile:'Profil
  invited:'Taklif qilinganlar',earned:'Ishlangan',copy:'Nusxalash',features:'Imkoniyatlar',help:'Yordam',supportT:'Qo\'llab-quvvatlash',supportP:'Savol yoki muammo bo\'lsa yozing',
  protect:'Har bir ijara garov bilan himoyalangan: gift qaytmasa, garov egasiga o\'tadi. Giftlar bot orqali avtomatik qaytariladi.',
  week:'Haftalik',month:'Oylik',allTime:'Hammasi',topT:'Top reyting',topSub:'Eng ko\'p ijaraga olganlar va eng ko\'p ishlaganlar',
- notRanked:'Siz hali reytingda yo\'qsiz',needTop:'Top 10 ga kirish uchun yana {n} ⭐ sarflang',yourRank:'Siz {r}-o\'rindasiz',rentN:'ta ijara',
- hello:'SALOM,',rentLine:'Ijara',balanceYou:'Balansingiz',short:'Yetmaydi',topupFor:'Balansni {n} ⭐ ga to\'ldirish',viewTg:'Telegram\'da ko\'rish',copyLink:'Havolani nusxalash',
+ notRanked:'Siz hali reytingda yo\'qsiz',needTop:'Top 10 ga kirish uchun yana {n} sarflang',yourRank:'Siz {r}-o\'rindasiz',rentN:'ta ijara',
+ hello:'SALOM,',rentLine:'Ijara',balanceYou:'Balansingiz',short:'Yetmaydi',topupFor:'Balansni {n} ga to\'ldirish',viewTg:'Telegram\'da ko\'rish',copyLink:'Havolani nusxalash',
  term:'Muddat',activeR:'faol ijara',seeMarket:'NFT\'larni ko\'rish',grid:'Katak',list:'Ro\'yxat',
  bGiftT:'NFT giftlar ijarasi',bGiftD:'Avtomatik beriladi va qaytariladi',bUserT:'Chiroyli usernamelar',bUserD:'Kerakli kunga — Fragment orqali',
  bNumT:'Anonim raqamlar',bNumD:'+888 raqamlar bir bosishda',bSrvT:'Telegram gift va Premium',bSrvD:'Balansdan bir bosishda yuboring',bRefT:'Do\'stlarni taklif qiling',bRefD:'Har ijaradan bonus oling'},
@@ -565,8 +676,8 @@ ru:{market:'Маркет',fav:'Избранное',rentals:'Аренды',top:'�
  search:'Подарок, @username, модель…',all:'Все',gift:'NFT подарки',username:'Юзернеймы',number:'Номера',other:'Другое',
  heroKick:'Автоматическая аренда',heroH:'Арендуйте NFT-подарки и юзернеймы <em>Telegram</em>',heroP:'Берите на нужный срок — по окончании всё вернётся автоматически. Сдавайте свои и зарабатывайте Stars.',
  browse:'Смотреть маркет',login:'Войти через Telegram',items:'лотов',deals:'аренд',owners:'владельцев',
- h1t:'Выберите',h1d:'Подарок или юзернейм, нужный срок',h2t:'Оплатите',h2d:'Telegram Stars ⭐ в одно касание',h3t:'Пользуйтесь',h3d:'По окончании вернётся сам',
- perDay:'/день',busy:'Занят',isNew:'Новое',auto:'Авто',nothing:'Ничего не найдено',count:'шт.',sort:'Сортировка',
+ h1t:'Выберите',h1d:'Подарок или юзернейм, от 10 минут',h2t:'Оплатите',h2d:'С баланса в одно касание',h3t:'Пользуйтесь',h3d:'По окончании вернётся сам',
+ perDay:'/день',minNote:'Арендаторы могут брать от 10 минут на любой срок — цена считается пропорционально.',busy:'Занят',isNew:'Новое',auto:'Авто',nothing:'Ничего не найдено',count:'шт.',sort:'Сортировка',
  sortNew:'Новые',sortCheap:'Дешевле',sortExp:'Дороже',sortPop:'Популярные',collection:'Коллекция',backdrop:'Фон',clear:'Сбросить',
  model:'Модель',symbol:'Узор',price:'Цена в день',deposit:'Залог',depositBack:'Залог · возвращается',delivery:'Передача',autoD:'Автоматически',manualD:'Через владельца',fee:'Комиссия Telegram за передачу',rentCount:'Аренд',
  day:'дн.',total:'Итого',rent:'Арендовать',share:'Поделиться',copied:'Ссылка скопирована',yourItem:'Это ваш лот',busyUntil:'Сейчас в аренде',
@@ -581,7 +692,7 @@ ru:{market:'Маркет',fav:'Избранное',rentals:'Аренды',top:'�
  howConnect:'Как подключить бота?',theme:'Тема',dark:'Тёмная',light:'Светлая',lang:'Язык',logout:'Выйти',history:'История',emptyHist:'История пуста',
  loginT:'Вход',loginP:'Вход через ваш аккаунт Telegram. Пароль не нужен.',loginS1:'Нажмите кнопку — откроется бот в Telegram',loginS2:'Нажмите «Start» в боте',loginS3:'Вернитесь сюда — вход произойдёт сам',
  waiting:'Ждём подтверждения…',orSend:'Если ссылка не открылась, отправьте боту:',demoLogin:'Войти как демо',loggedIn:'Добро пожаловать!',
- loginNeed:'Войдите, чтобы продолжить',topupP:'Через Telegram Stars — мгновенно и автоматически.',orAmount:'Или своя сумма',pay:'Оплатить',
+ loginNeed:'Войдите, чтобы продолжить',topupP:'Через Telegram Stars — мгновенно, зачисляется в сумах.',orAmount:'Или своя сумма',pay:'Оплатить',
  wdP:'Заявка уйдёт администратору.',amount:'Сумма',where:'Куда (карта, @username…)',send:'Отправить',sent:'Заявка отправлена',
  syncG:'Загрузить подарки',addU:'Добавить юзернейм',sellNote:'Подарки берутся из вашего Business-аккаунта. Укажите цену и включите — остальное сделает бот.',
  earn14:'Доход за 14 дней',activeNow:'Сейчас в аренде',noListings:'Лотов нет. Загрузите подарки или добавьте юзернейм.',
@@ -598,8 +709,8 @@ ru:{market:'Маркет',fav:'Избранное',rentals:'Аренды',top:'�
  invited:'Приглашено',earned:'Заработано',copy:'Копировать',features:'Возможности',help:'Помощь',supportT:'Поддержка',supportP:'Напишите, если есть вопрос',
  protect:'Каждая аренда защищена залогом: если подарок не вернётся, залог уйдёт владельцу. Подарки возвращаются ботом автоматически.',
  week:'Неделя',month:'Месяц',allTime:'Всё время',topT:'Топ рейтинг',topSub:'Кто больше всех арендует и зарабатывает',
- notRanked:'Вас пока нет в рейтинге',needTop:'Потратьте ещё {n} ⭐, чтобы попасть в топ-10',yourRank:'Вы на {r}-м месте',rentN:'аренд',
- hello:'ПРИВЕТ,',rentLine:'Аренда',balanceYou:'Ваш баланс',short:'Не хватает',topupFor:'Пополнить на {n} ⭐',viewTg:'Открыть в Telegram',copyLink:'Копировать ссылку',
+ notRanked:'Вас пока нет в рейтинге',needTop:'Потратьте ещё {n}, чтобы попасть в топ-10',yourRank:'Вы на {r}-м месте',rentN:'аренд',
+ hello:'ПРИВЕТ,',rentLine:'Аренда',balanceYou:'Ваш баланс',short:'Не хватает',topupFor:'Пополнить на {n}',viewTg:'Открыть в Telegram',copyLink:'Копировать ссылку',
  term:'Срок',activeR:'активных аренд',seeMarket:'Смотреть NFT',grid:'Плитка',list:'Список',
  bGiftT:'Аренда NFT подарков',bGiftD:'Выдаются и возвращаются автоматически',bUserT:'Красивые юзернеймы',bUserD:'На нужный срок — через Fragment',
  bNumT:'Анонимные номера',bNumD:'Номера +888 в одно касание',bSrvT:'Подарки и Premium',bSrvD:'Отправляйте с баланса',bRefT:'Приглашайте друзей',bRefD:'Бонус с каждой аренды'}};
@@ -613,7 +724,19 @@ const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAl
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const S = { cfg: {}, me: null, kind: '', q: '', sort: '', collection: '', backdrop: '', items: [], kinds: {}, favs: new Set(), timers: [], tok: localStorage.getItem('tok') || '' };
 const ic = n => `<svg class="ic"><use href="#i-${n}"/></svg>`;
+const sp = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
+const cur = () => lang === 'ru' ? 'сум' : "so'm";
+const M = n => `${sp(n)} ${cur()}`;
+const MS = n => `${sp(n)}<small class="cur">${cur()}</small>`;
 const STAR = '<svg class="star"><use href="#i-star"/></svg>';
+// Duration helpers: rentals are counted in minutes (10 min minimum).
+const fmtDur = m => { const ru = lang === 'ru'; m = Math.round(m);
+  if (m < 60) return `${m} ${ru ? 'мин' : 'daq'}`;
+  if (m < 1440) { const h = +(m / 60).toFixed(1); return `${h} ${ru ? 'ч' : 'soat'}`; }
+  const d = +(m / 1440).toFixed(1); return `${d} ${ru ? (d === 1 ? 'день' : 'дн.') : 'kun'}`; };
+const stepFor = m => m < 60 ? 10 : m < 1440 ? 60 : 1440;
+const PRESETS = [10, 30, 60, 180, 1440, 4320, 10080, 20160, 43200];
+const priceFor = (ppd, m) => Math.max(10, Math.ceil(ppd * m / 1440 / 10) * 10);
 const haptic = k => { try { TG().HapticFeedback.impactOccurred(k || 'light'); } catch {} };
 const img = l => `/img?id=${l.id}`;
 const hex = n => '#' + ((Number(n) >>> 0) & 0xffffff).toString(16).padStart(6, '0');
@@ -656,7 +779,7 @@ function applyTheme() {
   const sys = TG() ? TG().colorScheme : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
   const th = pref || sys || 'dark';
   document.documentElement.dataset.theme = th;
-  const c = th === 'light' ? '#f6f6fb' : '#0a0a0f';
+  const c = th === 'light' ? '#f2f2f7' : '#000000';
   document.querySelector('meta[name=theme-color]').content = c;
   try { TG().setHeaderColor(c); TG().setBackgroundColor(c); if (TG().setBottomBarColor) TG().setBottomBarColor(c); } catch {}
 }
@@ -689,9 +812,9 @@ addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
 /* ================= effects ================= */
 function countTo(el, to) {
   if (!el) return; const from = Number(el.dataset.v || 0); el.dataset.v = to;
-  if (from === to || reduced()) { el.textContent = to; return; }
+  if (from === to || reduced()) { el.textContent = sp(to); return; }
   const t0 = performance.now();
-  const step = n => { const k = Math.min(1, (n - t0) / 650); el.textContent = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); };
+  const step = n => { const k = Math.min(1, (n - t0) / 650); el.textContent = sp(from + (to - from) * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); };
   requestAnimationFrame(step);
 }
 function confetti() {
@@ -737,10 +860,10 @@ function avatar(u) { return u.photo_url ? `<img src="${esc(u.photo_url)}" alt=""
 function paintChrome() {
   const m = S.me;
   $('#topRight').innerHTML = m
-    ? `<div class="bal">${STAR}<span id="balance" data-v="${m.balance}">${m.balance}</span><button class="add" onclick="openTopup()" aria-label="${t('topup')}">${ic('plus')}</button></div><a class="av" href="#/profile" aria-label="${t('profile')}">${avatar(m)}</a>`
+    ? `<div class="bal"><span id="balance" data-v="${m.balance}">${sp(m.balance)}</span><small class="cur">${cur()}</small><button class="add" onclick="openTopup()" aria-label="${t('topup')}">${ic('plus')}</button></div><a class="av" href="#/profile" aria-label="${t('profile')}">${avatar(m)}</a>`
     : `<button class="btn sm" onclick="openLogin()">${ic('tg')}${t('loginT')}</button>`;
   $('#sideBottom').innerHTML = m
-    ? `<div class="scard"><small>${t('balance')}</small><b>${STAR}${m.balance}</b><div class="two"><button class="btn sm" onclick="openTopup()">${t('topup')}</button><a class="btn sm sec" href="#/seller">${t('seller')}</a></div></div>`
+    ? `<div class="scard"><small>${t('balance')}</small><b>${MS(m.balance)}</b><div class="two"><button class="btn sm" onclick="openTopup()">${t('topup')}</button><a class="btn sm sec" href="#/seller">${t('seller')}</a></div></div>`
     : `<div class="scard"><small>${t('loginP')}</small><button class="btn w sm" style="margin-top:10px" onclick="openLogin()">${ic('tg')}${t('login')}</button></div>`;
   $('#hello').innerHTML = m ? `<span class="av">${avatar(m)}</span><div><small>${t('hello')}</small><b>${esc(m.first_name)}</b></div>` : '';
   document.documentElement.classList.toggle('authed', !!m);
@@ -822,7 +945,7 @@ function cardHTML(l, i) {
       <button class="fav ${S.favs.has(l.id) ? 'on' : ''}" data-fav="${l.id}" onclick="event.stopPropagation();toggleFav(${l.id})" aria-label="${t('fav')}">${ic('heart')}</button>
       ${busy ? `<div class="busyv">${ic('clock')}${l.busy_until ? fmtDate(l.busy_until) : t('busy')}</div>` : ''}</div>
     <div class="bd"><div class="t">${esc(l.title)}</div><div class="s">${esc(sub) || '&nbsp;'}</div>
-      <div class="pr"><b>${STAR}${l.price_per_day}<em>${t('perDay')}</em></b><span class="term">${ic('clock')}${l.min_days}–${l.max_days}</span></div></div></article>`;
+      <div class="pr"><b>${MS(l.price_per_day)}<em>${t('perDay')}</em></b><span class="term">${ic('clock')}${fmtDur(S.cfg.minMinutes || 10)}+</span></div></div></article>`;
 }
 function paintGrid(sel, arr, emptyMsg) {
   const g = $(sel); if (!g) return;
@@ -884,11 +1007,11 @@ const itemLink = id => `${location.origin}/?item=${id}`;
 async function openItem(id) {
   haptic();
   let l; try { l = await api('/api/listing?id=' + id); } catch (e) { return fail(e); }
-  S.item = l; S.days = l.min_days;
+  S.item = l; S.min = Math.min(1440, l.max_days * 1440);
   const busy = l.status !== 'active', own = S.me && l.owner_id === S.me.id;
   const conn = S.me && S.me.connection, needConn = S.me && l.kind === 'gift' && !(conn && conn.canTransfer);
   const bg = l.has_sticker ? `background:radial-gradient(circle,${hex(l.color_center ?? 0x444444)},${hex(l.color_edge ?? 0x111111)})` : '';
-  const quick = [1, 3, 7, 14, 30].filter(d => d >= l.min_days && d <= l.max_days);
+  const quick = PRESETS.filter(m => m >= (S.cfg.minMinutes || 10) && m <= l.max_days * 1440);
   const owner = l.owner_username ? '@' + l.owner_username : l.owner_name;
   const tu = tgUrl(l);
   openSheet(`<div class="itemg">
@@ -896,14 +1019,14 @@ async function openItem(id) {
     <div>
       <div class="ttl">${esc(l.title)}</div>
       <div class="own">${ic('user')}${esc(owner)} · ${t(l.kind)}${l.delivery === 'auto' ? ` · <span style="color:var(--ok)">${t('autoD')}</span>` : ''}</div>
-      <div style="display:flex;align-items:baseline;gap:8px;margin-top:12px"><b style="font-family:var(--disp);font-size:34px;display:flex;align-items:center;gap:6px">${STAR.replace('star"', 'star" style="width:26px;height:26px"')}${l.price_per_day}</b><span style="color:var(--tx3)">${t('perDay')}</span></div>
-      <div style="color:var(--tx3);font-size:13.5px">${t('term')}: ${l.min_days}–${l.max_days} ${t('day')}${l.rent_count ? ` · ${l.rent_count} ${t('rentN')}` : ''}</div>
+      <div style="display:flex;align-items:baseline;gap:8px;margin-top:12px"><b class="bigp">${MS(l.price_per_day)}</b><span style="color:var(--tx3)">${t('perDay')}</span></div>
+      <div style="color:var(--tx3);font-size:13.5px">${t('term')}: ${fmtDur(S.cfg.minMinutes || 10)} – ${l.max_days} ${t('day')}${l.rent_count ? ` · ${l.rent_count} ${t('rentN')}` : ''}</div>
       ${l.kind === 'gift' ? `<div class="attrs"><div><small>${t('model')}</small><b>${esc(l.model || '—')}</b></div><div><small>${t('backdrop')}</small><b>${esc(l.backdrop || '—')}</b></div><div><small>${t('symbol')}</small><b>${esc(l.symbol || '—')}</b></div></div>` : '<div style="height:10px"></div>'}
       ${l.description ? `<p style="color:var(--tx2);font-size:14px;margin-bottom:10px">${esc(l.description)}</p>` : ''}
       ${own ? `<div class="note">${t('yourItem')}</div><button class="btn w sec" onclick="go('seller')">${t('seller')}</button>`
         : busy ? `<div class="note">${t('busyUntil')}${l.busy_until ? ' · ' + fmtDate(l.busy_until) : ''}</div>`
-        : `<div class="days"><button onclick="chDays(-1)" aria-label="-1">−</button><div><b id="dd">${S.days}</b><small>${t('day')}</small></div><button onclick="chDays(1)" aria-label="+1">+</button></div>
-          ${quick.length > 1 ? `<div class="quick">${quick.map(d => `<button data-d="${d}" class="${d === S.days ? 'on' : ''}" onclick="setDays(${d})">${d} ${t('day')}</button>`).join('')}</div>` : ''}
+        : `<div class="days"><button onclick="chDur(-1)" aria-label="-">−</button><div><b id="dd">${fmtDur(S.min)}</b><small>${t('term')}</small></div><button onclick="chDur(1)" aria-label="+">+</button></div>
+          ${quick.length > 1 ? `<div class="quick">${quick.map(m => `<button data-d="${m}" class="${m === S.min ? 'on' : ''}" onclick="setDur(${m})">${fmtDur(m)}</button>`).join('')}</div>` : ''}
           <div class="bill" id="bill"></div>
           ${needConn ? `<div class="note warn">${t('needConn')} <a href="#" onclick="openConnect();return false">${t('how')}</a></div>` : ''}
           ${l.kind !== 'gift' ? `<div class="note">${t('manualNote')}</div>` : ''}
@@ -918,19 +1041,23 @@ async function openItem(id) {
   if (!own && !busy) updBill();
   if (l.has_sticker) playSticker(l.id, $('#lot')).then(ok => { const im = $('.stage img'); if (ok && im) im.style.display = 'none'; });
 }
-function setDays(d) { S.days = d; updDays(); }
-function chDays(d) { const l = S.item; S.days = Math.min(l.max_days, Math.max(l.min_days, S.days + d)); updDays(); }
-function updDays() { haptic(); $('#dd').textContent = S.days; $$('.quick button').forEach(b => b.classList.toggle('on', +b.dataset.d === S.days)); updBill(); }
+function setDur(m) { S.min = m; updDur(); }
+function chDur(dir) {
+  const l = S.item, lo = S.cfg.minMinutes || 10, hi = l.max_days * 1440;
+  const st = dir > 0 ? stepFor(S.min) : stepFor(Math.max(lo, S.min - 1));
+  S.min = Math.min(hi, Math.max(lo, S.min + dir * st)); updDur();
+}
+function updDur() { haptic(); const d = $('#dd'); d.textContent = fmtDur(S.min); d.classList.remove('pop'); void d.offsetWidth; d.classList.add('pop'); $$('.quick button').forEach(b => b.classList.toggle('on', +b.dataset.d === S.min)); updBill(); }
 function updBill() {
-  const l = S.item, rent = l.price_per_day * S.days, total = rent + l.deposit, bal = S.me ? S.me.balance : 0, short = Math.max(0, total - bal);
-  $('#bill').innerHTML = `<div class="kv">${t('rentLine')}: ${l.price_per_day} × ${S.days} ${t('day')}<b>${rent} ⭐</b></div>
-    ${l.deposit ? `<div class="kv">${t('depositBack')}<b>${l.deposit} ⭐</b></div>` : ''}
-    <div class="kv tot">${t('total')}<b>${STAR}${total}</b></div>
-    ${S.me ? `<div class="kv">${t('balanceYou')}<b>${bal} ⭐</b></div>${short ? `<div class="kv bad">${t('short')}<b>${short} ⭐</b></div>` : ''}` : ''}`;
+  const l = S.item, rent = priceFor(l.price_per_day, S.min), total = rent + l.deposit, bal = S.me ? S.me.balance : 0, short = Math.max(0, total - bal);
+  $('#bill').innerHTML = `<div class="kv">${t('rentLine')}: ${fmtDur(S.min)}<b>${M(rent)}</b></div>
+    ${l.deposit ? `<div class="kv">${t('depositBack')}<b>${M(l.deposit)}</b></div>` : ''}
+    <div class="kv tot">${t('total')}<b>${M(total)}</b></div>
+    ${S.me ? `<div class="kv">${t('balanceYou')}<b>${M(bal)}</b></div>${short ? `<div class="kv bad">${t('short')}<b>${M(short)}</b></div>` : ''}` : ''}`;
   const b = $('#rentBtn');
   if (!S.me) { b.innerHTML = `${ic('tg')}${t('login')}`; b.onclick = openLogin; }
-  else if (short) { b.textContent = t('topupFor').replace('{n}', Math.max(short, S.cfg.minTopup || 1)); b.onclick = () => openTopup(Math.max(short, S.cfg.minTopup || 1)); }
-  else { b.textContent = `${t('rent')} · ${total} ⭐`; b.onclick = doRent; }
+  else if (short) { const n = Math.max(short, S.cfg.minTopup || 1); b.textContent = t('topupFor').replace('{n}', M(n)); b.onclick = () => openTopup(n); }
+  else { b.textContent = `${t('rent')} · ${M(total)}`; b.onclick = doRent; }
 }
 async function shareItem(id) {
   const web = `${location.origin}/?item=${id}`, tgl = S.cfg.bot ? `https://t.me/${S.cfg.bot}?start=item_${id}` : web;
@@ -944,7 +1071,7 @@ async function doRent() {
   if (!need()) return;
   const b = $('#rentBtn'); b.disabled = true; b.innerHTML = '<span class="spin"></span>';
   try {
-    const r = await api('/api/rent', { listingId: S.item.id, days: S.days });
+    const r = await api('/api/rent', { listingId: S.item.id, minutes: S.min });
     if (r.status === 'active') confetti();
     toast(r.status === 'active' ? '🎉 ' + t('done') : '⏳ ' + t('waitOwner'));
     S.rtab = 'renting'; await refreshMe(); go('rentals');
@@ -973,7 +1100,7 @@ async function viewRentals(which) {
   let d; try { d = await api('/api/rentals'); } catch (e) { return fail(e); }
   const arr = d[S.rtab];
   $('#rl').innerHTML = arr.length ? arr.map((r, i) => {
-    const l = r.listing, who = S.rtab === 'lending' ? esc(r.renter && (r.renter.username ? '@' + r.renter.username : r.renter.first_name)) + ` · ${r.days} ${t('day')}` : `${r.days} ${t('day')} · ${r.price} ⭐`;
+    const l = r.listing, who = S.rtab === 'lending' ? esc(r.renter && (r.renter.username ? '@' + r.renter.username : r.renter.first_name)) + ` · ${fmtDur(r.minutes)}` : `${fmtDur(r.minutes)} · ${M(r.price)}`;
     return `<div class="row" style="animation-delay:${i * 40}ms"><div class="th" onclick="openItem(${l.id})"><img src="${img(l)}" alt=""></div>
       <div class="mid"><b>${esc(l.title)}</b><small>${who}</small><div><span class="st ${r.status}">${st(r.status)}</span></div></div>
       ${r.status === 'active' ? ring(r) : r.end_at ? `<small style="color:var(--tx3)">${fmtDate(r.end_at)}</small>` : ''}${rowActs(r)}</div>`;
@@ -993,12 +1120,13 @@ function rowActs(r) {
   return b.length ? `<div class="act">${b.join('')}</div>` : '';
 }
 function openExtend(id, ppd) {
-  S.ext = { id, ppd, days: 1 };
-  openSheet(`<div class="h1" style="margin-top:4px">${t('extend')}</div><div class="days"><button onclick="extD(-1)">−</button><div><b id="ed">1</b><small>${t('day')}</small></div><button onclick="extD(1)">+</button></div>
-    <div class="total"><span>${t('total')}</span><b id="ep">${STAR}${ppd}</b></div><button class="btn w" onclick="doExtend()">${t('pay')}</button>`);
+  S.ext = { id, ppd, min: 60 };
+  openSheet(`<div class="h1" style="margin-top:4px">${t('extend')}</div><div class="days"><button onclick="extD(-1)">−</button><div><b id="ed">${fmtDur(60)}</b><small>${t('term')}</small></div><button onclick="extD(1)">+</button></div>
+    <div class="quick">${[10, 30, 60, 180, 1440].map(m => `<button onclick="S.ext.min=${m};extD(0)">${fmtDur(m)}</button>`).join('')}</div>
+    <div class="total"><span>${t('total')}</span><b id="ep">${M(priceFor(ppd, 60))}</b></div><button class="btn w" onclick="doExtend()">${t('pay')}</button>`);
 }
-function extD(d) { S.ext.days = Math.max(1, Math.min(30, S.ext.days + d)); $('#ed').textContent = S.ext.days; $('#ep').innerHTML = STAR + S.ext.days * S.ext.ppd; haptic(); }
-async function doExtend() { try { await api('/api/rentals/extend', { rentalId: S.ext.id, days: S.ext.days }); toast('✅ ' + t('saved')); await refreshMe(); closeSheet(); viewRentals(); } catch (e) { fail(e); } }
+function extD(dir) { const e = S.ext, lo = S.cfg.minMinutes || 10; e.min = Math.max(lo, Math.min(43200, e.min + dir * (dir > 0 ? stepFor(e.min) : stepFor(Math.max(lo, e.min - 1))))); $('#ed').textContent = fmtDur(e.min); $('#ep').textContent = M(priceFor(e.ppd, e.min)); haptic(); }
+async function doExtend() { try { await api('/api/rentals/extend', { rentalId: S.ext.id, minutes: S.ext.min }); toast('✅ ' + t('saved')); await refreshMe(); closeSheet(); viewRentals(); } catch (e) { fail(e); } }
 async function confirmR(id, action) { try { await api('/api/rentals/confirm', { rentalId: id, action }); toast(t('saved')); await refreshMe(); viewRentals(); } catch (e) { fail(e); } }
 async function demoExpire(id) { try { const r = await api('/api/demo/expire', { rentalId: id }); toast('↩️ ' + st(r.status)); await refreshMe(); viewRentals(); } catch (e) { fail(e); } }
 
@@ -1015,20 +1143,20 @@ async function viewTop(per, tab) {
   let html = '';
   if (S.ttab === 'renters' && d.me) {
     html += d.me.rank && d.me.rank <= 10
-      ? `<div class="mebox"><span class="e">🏆</span><p><b>${t('yourRank').replace('{r}', d.me.rank)}</b><br>${d.me.spent} ⭐</p></div>`
+      ? `<div class="mebox"><span class="e">🏆</span><p><b>${t('yourRank').replace('{r}', d.me.rank)}</b><br>${M(d.me.spent)}</p></div>`
       : `<div class="mebox"><span class="e">${ic('trophy')}</span><p><b>${t('notRanked')}</b><br>${t('needTop').replace('{n}', d.me.need)}</p></div>`;
   }
   if (S.ttab === 'items') {
     const arr = d.items;
-    html += arr.length ? `<div class="cols">${arr.map((x, i) => `<div class="row" style="cursor:pointer;animation-delay:${i * 30}ms" onclick="openItem(${x.id})"><div class="rank r${i + 1}">${i + 1}</div><div class="th"><img src="${img(x)}" alt=""></div><div class="mid"><b>${esc(x.title)}</b><small>${x.price_per_day} ⭐${t('perDay')}</small></div><span class="st active">${x.period_count || x.rent_count}×</span></div>`).join('')}</div>` : `<div class="empty"><div class="e">🏆</div>${t('emptyTop')}</div>`;
+    html += arr.length ? `<div class="cols">${arr.map((x, i) => `<div class="row" style="cursor:pointer;animation-delay:${i * 30}ms" onclick="openItem(${x.id})"><div class="rank r${i + 1}">${i + 1}</div><div class="th"><img src="${img(x)}" alt=""></div><div class="mid"><b>${esc(x.title)}</b><small>${M(x.price_per_day)}${t('perDay')}</small></div><span class="st active">${x.period_count || x.rent_count}×</span></div>`).join('')}</div>` : `<div class="empty"><div class="e">🏆</div>${t('emptyTop')}</div>`;
     el.innerHTML = html; return;
   }
   const arr = d[S.ttab], key = S.ttab === 'owners' ? 'earned' : 'spent';
   if (!arr.length) { el.innerHTML = html + `<div class="empty"><div class="e">🏆</div>${t('emptyTop')}</div>`; return; }
   const max = arr[0][key] || 1;
-  const pod = (x, n) => x ? `<div class="p${n}">${n === 1 ? '<span class="crown">👑</span>' : ''}<div class="pa"><div class="av">${avatar(x)}</div><i>${n}</i></div><b>${esc(x.first_name)}</b><div class="v">${STAR}${x[key]}</div><small>${x.rentals} ${t('rentN')}</small></div>` : '<div style="visibility:hidden"></div>';
+  const pod = (x, n) => x ? `<div class="p${n}">${n === 1 ? '<span class="crown">👑</span>' : ''}<div class="pa"><div class="av">${avatar(x)}</div><i>${n}</i></div><b>${esc(x.first_name)}</b><div class="v">${MS(x[key])}</div><small>${x.rentals} ${t('rentN')}</small></div>` : '<div style="visibility:hidden"></div>';
   html += `<div class="pod">${pod(arr[1], 2)}${pod(arr[0], 1)}${pod(arr[2], 3)}</div>`;
-  html += `<div class="cols">${arr.slice(3).map((x, i) => `<div class="row" style="animation-delay:${i * 30}ms"><div class="rank">${i + 4}</div><div class="av">${avatar(x)}</div><div class="mid"><b>${esc(x.first_name)}</b><div class="bar"><i style="width:${Math.max(4, x[key] / max * 100)}%"></i></div></div><div style="text-align:right"><b style="display:flex;align-items:center;gap:4px;justify-content:flex-end">${STAR}${x[key]}</b><small style="color:var(--tx3);font-size:12px">${x.rentals} ${t('rentN')}</small></div></div>`).join('')}</div>`;
+  html += `<div class="cols">${arr.slice(3).map((x, i) => `<div class="row" style="animation-delay:${i * 30}ms"><div class="rank">${i + 4}</div><div class="av">${avatar(x)}</div><div class="mid"><b>${esc(x.first_name)}</b><div class="bar"><i style="width:${Math.max(4, x[key] / max * 100)}%"></i></div></div><div style="text-align:right"><b style="display:flex;align-items:center;gap:4px;justify-content:flex-end">${MS(x[key])}</b><small style="color:var(--tx3);font-size:12px">${x.rentals} ${t('rentN')}</small></div></div>`).join('')}</div>`;
   el.innerHTML = html;
 }
 
@@ -1045,9 +1173,9 @@ async function viewProfile() {
    <div>
     <div class="pcard">
       <div class="who"><div class="bigav"><div class="av">${avatar(m)}</div></div><div style="min-width:0"><h2>${esc(m.first_name)}</h2>${m.username ? `<span class="un"><i></i>@${esc(m.username)}</span>` : ''}</div></div>
-      <div class="pbal"><div><small>${t('balance').toUpperCase()}</small><b>${STAR}<span id="bb">0</span></b></div><button class="btn lime sm" onclick="openTopup()">${ic('plus')}${t('topup')}</button></div>
+      <div class="pbal"><div><small>${t('balance').toUpperCase()}</small><b><span id="bb">0</span><small class="cur">${cur()}</small></b></div><button class="btn lime sm" onclick="openTopup()">${ic('plus')}${t('topup')}</button></div>
       <div class="minis"><button class="mini" onclick="go('rentals')"><i>${ic('clock')}</i><div><b>${m.active || 0}</b><small>${t('activeR')}</small></div></button><button class="mini" onclick="go('')"><i class="p">${ic('grid')}</i><div><b>${t('market')}</b><small>${t('seeMarket')}</small></div></button></div>
-      <div class="three" style="margin-bottom:0"><div><b>${m.income}</b><small>${t('income')} ⭐</small></div><div><b id="s2">–</b><small>${t('myListings')}</small></div><button onclick="openWithdraw()" style="border-radius:14px;padding:12px 6px;background:var(--card2);text-align:center"><b style="display:block;font-family:var(--disp);font-size:18px">↗</b><small style="color:var(--tx3);font-size:11.5px">${t('withdraw')}</small></button></div>
+      <div class="three" style="margin-bottom:0"><div><b>${sp(m.income)}</b><small>${M(t('income'))}</small></div><div><b id="s2">–</b><small>${t('myListings')}</small></div><button onclick="openWithdraw()" style="border-radius:14px;padding:12px 6px;background:var(--card2);text-align:center"><b style="display:block;font-family:var(--disp);font-size:18px">↗</b><small style="color:var(--tx3);font-size:11.5px">${t('withdraw')}</small></button></div>
     </div>
     <div class="cap">${t('features')}</div>
     <div class="feats">
@@ -1073,7 +1201,7 @@ async function viewProfile() {
     const [h, ml] = await Promise.all([api('/api/history'), api('/api/my/listings')]);
     if (!$('#hist')) return;
     $('#s2').textContent = ml.length;
-    $('#hist').innerHTML = h.length ? h.map((x, i) => `<div class="row" style="animation-delay:${Math.min(i, 15) * 25}ms"><div class="mid"><b>${esc(x.memo || x.kind)}</b><small>${fmtDate(x.created_at)}</small></div><b style="color:${x.amount > 0 ? 'var(--ok)' : 'var(--tx)'}">${x.amount > 0 ? '+' : ''}${x.amount} ⭐</b></div>`).join('') : `<div class="empty">${t('emptyHist')}</div>`;
+    $('#hist').innerHTML = h.length ? h.map((x, i) => `<div class="row" style="animation-delay:${Math.min(i, 15) * 25}ms"><div class="mid"><b>${esc(x.memo || x.kind)}</b><small>${fmtDate(x.created_at)}</small></div><b style="color:${x.amount > 0 ? 'var(--ok)' : 'var(--tx)'}">${x.amount > 0 ? '+' : ''}${M(x.amount)}</b></div>`).join('') : `<div class="empty">${t('emptyHist')}</div>`;
   } catch (e) { fail(e); }
 }
 function helpHTML() {
@@ -1085,7 +1213,7 @@ async function openRef() {
   let r; try { r = await api('/api/ref'); } catch (e) { return fail(e); }
   const link = (TG() ? r.link : r.web || r.link) || r.link || `${location.origin}/?ref=${S.me.id}`;
   openSheet(`<div class="h1" style="margin-top:4px">🤝 ${t('ref')}</div><p class="subt" style="margin-top:-6px">${t('refP').replace('{pct}', r.pct)}</p>
-    <div class="three"><div><b>${r.invited}</b><small>${t('invited')}</small></div><div><b>${r.earned}</b><small>${t('earned')} ⭐</small></div><div><b>${r.pct}%</b><small>bonus</small></div></div>
+    <div class="three"><div><b>${r.invited}</b><small>${t('invited')}</small></div><div><b>${sp(r.earned)}</b><small>${M(t('earned'))}</small></div><div><b>${r.pct}%</b><small>bonus</small></div></div>
     <div class="reflink"><div class="code">${esc(link)}</div><button class="btn sm sec" onclick="copyText('${esc(link)}')">${t('copy')}</button></div>
     ${r.link && r.web ? `<p style="color:var(--tx3);font-size:12.5px;margin-top:8px">${TG() ? 'Sayt' : 'Telegram'}: <span style="word-break:break-all">${esc(TG() ? r.web : r.link)}</span></p>` : ''}
     <button class="btn w" style="margin-top:14px" onclick="shareRef('${esc(link)}')">${ic('share')}${t('share')}</button>`);
@@ -1125,29 +1253,32 @@ function afterTopup() { const id = S.reopen; S.reopen = null; if (id) openItem(i
 function openTopup(amount) {
   if (!need()) return; haptic();
   S.reopen = typeof amount === 'number' && sheetOpen && S.item && $('#bill') ? S.item.id : null;
-  const a0 = typeof amount === 'number' ? amount : 100;
+  const a0 = typeof amount === 'number' ? Math.ceil(amount / 1000) * 1000 : 50000;
   openSheet(`<div class="h1" style="margin-top:4px">${t('topup')}</div><p style="color:var(--tx2);margin:-6px 0 14px">${t('topupP')}</p>
-    <div class="amts">${[50, 100, 250, 500, 1000, 2500, 5000, 10000].map(a => `<button class="${a === a0 ? 'on' : ''}" onclick="pickAmt(this,${a})">${a}</button>`).join('')}</div>
-    <label class="l" for="ta">${t('orAmount')}</label><input id="ta" type="number" inputmode="numeric" value="${a0}" min="${S.cfg.minTopup || 10}">
-    <button class="btn w" id="payBtn" style="margin-top:14px" onclick="doTopup()">${STAR}${t('pay')}</button>`);
+    <div class="amts">${[10000, 25000, 50000, 100000, 250000, 500000].map(a => `<button class="${a === a0 ? 'on' : ''}" onclick="pickAmt(this,${a})">${sp(a)}</button>`).join('')}</div>
+    <label class="l" for="ta">${t('orAmount')} (${cur()})</label><input id="ta" type="number" inputmode="numeric" value="${a0}" min="${S.cfg.minTopup || 1000}" oninput="updStars()">
+    <div class="starnote" id="stn"></div>
+    <button class="btn w" id="payBtn" style="margin-top:14px" onclick="doTopup()">${t('pay')}</button>`);
+  updStars();
 }
-function pickAmt(b, a) { $$('.amts button').forEach(x => x.classList.toggle('on', x === b)); $('#ta').value = a; haptic(); }
+function updStars() { const n = Number($('#ta').value) || 0, r = S.cfg.starRate || 250, s = Math.max(1, Math.ceil(n / r)); const el = $('#stn'); if (el) el.innerHTML = n ? `⭐ ${s} Stars → <b>${M(s * r)}</b>` : ''; }
+function pickAmt(b, a) { $$('.amts button').forEach(x => x.classList.toggle('on', x === b)); $('#ta').value = a; updStars(); haptic(); }
 async function doTopup() {
   const n = Number($('#ta').value);
   try {
-    const r = await api('/api/topup', { stars: n });
-    if (r.demoPaid) { confetti(); toast(`+${n} ⭐`); closeSheet(); await refreshMe(); return afterTopup(); }
+    const r = await api('/api/topup', { sum: n });
+    if (r.demoPaid) { confetti(); toast(`+${M(n)}`); closeSheet(); await refreshMe(); return afterTopup(); }
     if (TG() && TG().openInvoice) return TG().openInvoice(r.link, s => { if (s === 'paid') { confetti(); toast('✅'); closeSheet(); setTimeout(() => refreshMe().then(afterTopup), 1500); } else if (s === 'failed') toast('✕', true); });
     // website: open the invoice in Telegram, wait for the balance to change
     location.href = r.link;
     $('#payBtn').outerHTML = `<div class="wait"><span class="spin"></span>${t('waiting')}</div><a class="btn w sec" href="${esc(r.link)}" target="_blank" rel="noopener">${ic('tg')}${t('pay')}</a>`;
     const b0 = S.me.balance; clearInterval(S.poll);
-    S.poll = setInterval(async () => { try { await refreshMe(); if (S.me.balance > b0) { clearInterval(S.poll); confetti(); toast(`+${S.me.balance - b0} ⭐`); closeSheet(); afterTopup(); } } catch {} }, 4000);
+    S.poll = setInterval(async () => { try { await refreshMe(); if (S.me.balance > b0) { clearInterval(S.poll); confetti(); toast(`+${M(S.me.balance - b0)}`); closeSheet(); afterTopup(); } } catch {} }, 4000);
   } catch (e) { fail(e); }
 }
 function openWithdraw() {
-  openSheet(`<div class="h1" style="margin-top:4px">${t('withdraw')}</div><p style="color:var(--tx2)">${t('wdP')} Min: ${S.cfg.minWithdraw} ⭐</p>
-    <label class="l" for="wa">${t('amount')} ⭐</label><input id="wa" type="number" inputmode="numeric" value="${S.me.balance}">
+  openSheet(`<div class="h1" style="margin-top:4px">${t('withdraw')}</div><p style="color:var(--tx2)">${t('wdP')} Min: ${M(S.cfg.minWithdraw)}</p>
+    <label class="l" for="wa">${M(t('amount'))}</label><input id="wa" type="number" inputmode="numeric" value="${S.me.balance}">
     <label class="l" for="wd">${t('where')}</label><input id="wd" autocomplete="off">
     <button class="btn w" style="margin-top:14px" onclick="doWithdraw()">${t('send')}</button>`);
 }
@@ -1156,7 +1287,7 @@ async function doWithdraw() { try { await api('/api/withdraw', { amount: Number(
 /* ================= services ================= */
 async function viewServices() {
   $('#view').innerHTML = `<div class="page"><div class="h1">${t('services')}</div><p class="subt">${t('servicesSub')}</p>
-    ${S.me ? `<div class="pbal" style="margin-top:0"><div><small>${t('balanceYou').toUpperCase()}</small><b>${STAR}${S.me.balance}</b></div><button class="btn lime sm" onclick="openTopup()">${t('topup')}</button></div>` : ''}
+    ${S.me ? `<div class="pbal" style="margin-top:0"><div><small>${t('balanceYou').toUpperCase()}</small><b>${MS(S.me.balance)}</b></div><button class="btn lime sm" onclick="openTopup()">${t('topup')}</button></div>` : ''}
     <div class="gbanner"><h3>${t('tgGifts')}</h3><p>${t('tgGiftsP')}</p><span class="art">🧸</span></div>
     <div class="gcat" id="gcat">${'<div class="skel" style="aspect-ratio:.8"></div>'.repeat(6)}</div>
     <div class="cap">${t('premium')}</div><p class="subt" style="margin-top:-6px">${t('premiumP')}</p>
@@ -1165,22 +1296,22 @@ async function viewServices() {
   let d; try { d = await api('/api/services'); } catch (e) { return fail(e); }
   S.srv = d;
   if (!$('#gcat')) return;
-  $('#gcat').innerHTML = d.gifts.length ? d.gifts.map(g => `<button class="gi" onclick="openBuy('gift','${g.id}')"><img src="/gimg?id=${g.id}" alt="" loading="lazy"><b>${STAR}${g.price}</b>${g.left != null ? `<small>${g.left}/${g.total}</small>` : ''}</button>`).join('') : `<div class="empty" style="grid-column:1/-1">—</div>`;
-  $('#prem').innerHTML = d.premium.map(p => `<button class="prm" onclick="openBuy('premium',${p.months})"><b>${p.months}</b><small>${t('months')}</small><span>${STAR}${p.price}</span></button>`).join('');
+  $('#gcat').innerHTML = d.gifts.length ? d.gifts.map(g => `<button class="gi" onclick="openBuy('gift','${g.id}')"><img src="/gimg?id=${g.id}" alt="" loading="lazy"><b>${MS(g.price)}</b>${g.left != null ? `<small>${g.left}/${g.total}</small>` : ''}</button>`).join('') : `<div class="empty" style="grid-column:1/-1">—</div>`;
+  $('#prem').innerHTML = d.premium.map(p => `<button class="prm" onclick="openBuy('premium',${p.months})"><b>${p.months}</b><small>${t('months')}</small><span>${MS(p.price)}</span></button>`).join('');
 }
 function openBuy(kind, id) {
   if (!need()) return; haptic();
   const g = kind === 'gift' ? S.srv.gifts.find(x => x.id === id) : S.srv.premium.find(x => x.months === id);
   S.buy = { kind, id, price: g.price, friend: false };
-  openSheet(`<div style="text-align:center">${kind === 'gift' ? `<img src="/gimg?id=${g.id}" alt="" style="width:120px;height:120px;margin:0 auto">` : '<div style="font-size:72px;line-height:1.2">⭐</div>'}
+  openSheet(`<div style="text-align:center">${kind === 'gift' ? `<img src="/gimg?id=${g.id}" alt="" style="width:120px;height:120px;margin:0 auto">` : '<div style="font-size:72px;line-height:1.2">💎</div>'}
       <div class="ttl" style="margin-top:6px">${kind === 'gift' ? t('tgGifts') : `${t('premium')} · ${g.months} ${t('months')}`}</div>
-      <div style="display:flex;justify-content:center;align-items:center;gap:6px;font-family:var(--disp);font-size:28px;margin-top:6px">${STAR}${g.price}</div></div>
+      <div style="display:flex;justify-content:center;align-items:center;gap:6px;font-family:var(--disp);font-size:28px;margin-top:6px">${MS(g.price)}</div></div>
     <div class="seg" style="margin-top:16px"><button class="on" id="bMe" onclick="buyFor(false)">${t('forMe')}</button><button id="bFr" onclick="buyFor(true)">${t('forFriend')}</button></div>
     <div id="frBox" class="hidden"><label class="l" for="bTo">${t('recipient')}</label><input id="bTo" placeholder="@username" autocapitalize="off" autocomplete="off" spellcheck="false"><p style="color:var(--tx3);font-size:12.5px;margin-top:6px">${t('recipientP')}</p></div>
     <label class="l" for="bTx">${t('message')}</label><input id="bTx" maxlength="120">
-    <div class="bill"><div class="kv">${t('total')}<b>${g.price} ⭐</b></div><div class="kv">${t('balanceYou')}<b>${S.me.balance} ⭐</b></div>${S.me.balance < g.price ? `<div class="kv bad">${t('short')}<b>${g.price - S.me.balance} ⭐</b></div>` : ''}</div>
+    <div class="bill"><div class="kv">${t('total')}<b>${M(g.price)}</b></div><div class="kv">${t('balanceYou')}<b>${M(S.me.balance)}</b></div>${S.me.balance < g.price ? `<div class="kv bad">${t('short')}<b>${M(g.price - S.me.balance)}</b></div>` : ''}</div>
     ${S.me.balance < g.price ? `<button class="btn w" style="margin-top:14px" onclick="openTopup(${Math.max(g.price - S.me.balance, S.cfg.minTopup || 1)})">${t('topupFor').replace('{n}', Math.max(g.price - S.me.balance, S.cfg.minTopup || 1))}</button>`
-      : `<button class="btn w" id="buyBtn" style="margin-top:14px" onclick="doBuy()">${t('buy')} · ${g.price} ⭐</button>`}`);
+      : `<button class="btn w" id="buyBtn" style="margin-top:14px" onclick="doBuy()">${t('buy')} · ${M(g.price)}</button>`}`);
 }
 function buyFor(fr) { S.buy.friend = fr; $('#bMe').classList.toggle('on', !fr); $('#bFr').classList.toggle('on', fr); $('#frBox').classList.toggle('hidden', !fr); if (fr) $('#bTo').focus(); }
 async function doBuy() {
@@ -1232,12 +1363,12 @@ async function viewSeller() {
     const [arr, s] = await Promise.all([api('/api/my/listings'), api('/api/my/stats')]);
     S.mine = arr;
     const max = Math.max(1, ...s.series.map(x => x.amount));
-    $('#chart').innerHTML = s.series.map((x, i) => `<i class="${x.amount ? '' : 'z'}" title="${x.day}: ${x.amount} ⭐" style="height:${Math.max(3, x.amount / max * 100)}%;animation-delay:${i * 30}ms"></i>`).join('');
+    $('#chart').innerHTML = s.series.map((x, i) => `<i class="${x.amount ? '' : 'z'}" title="${x.day}: ${M(x.amount)}" style="height:${Math.max(3, x.amount / max * 100)}%;animation-delay:${i * 30}ms"></i>`).join('');
     $('#c0').textContent = s.series[0].day.slice(5); $('#c1').textContent = s.series[s.series.length - 1].day.slice(5);
-    $('#ct').innerHTML = STAR + s.total; $('#ca').textContent = s.active;
+    $('#ct').innerHTML = M(s.total); $('#ca').textContent = s.active;
     const cls = { active: 'active', rented: 'returning', lost: 'lost', draft: 'draft' };
     $('#ml').innerHTML = arr.length ? arr.map((l, i) => `<div class="row" style="cursor:pointer;animation-delay:${Math.min(i, 15) * 30}ms" onclick="editListing(${l.id})"><div class="th"><img src="${img(l)}" alt=""></div>
-      <div class="mid"><b>${esc(l.title)}</b><small>${l.price_per_day ? l.price_per_day + ' ⭐' + t('perDay') : '—'} · ${l.rent_count}×</small><div><span class="st ${cls[l.status] || ''}">${t(l.status)}</span></div></div>${ic('arrow')}</div>`).join('')
+      <div class="mid"><b>${esc(l.title)}</b><small>${l.price_per_day ? M(l.price_per_day) + t('perDay') : '—'} · ${l.rent_count}×</small><div><span class="st ${cls[l.status] || ''}">${t(l.status)}</span></div></div>${ic('arrow')}</div>`).join('')
       : `<div class="empty"><div class="e">📦</div>${t('noListings')}</div>`;
   } catch (e) { fail(e); }
 }
@@ -1253,36 +1384,105 @@ function editListing(id) {
       <label class="l">${t('kind')}</label><div class="seg" id="kindSeg"><button class="on" data-k="username">Username</button><button data-k="number">+888</button><button data-k="other">${t('other')}</button></div>
       <label class="l" for="et">${t('name')}</label><input id="et" placeholder="@username" autocapitalize="off" autocomplete="off" spellcheck="false">`}
     <label class="l" for="eds">${t('desc')}</label><textarea id="eds" rows="2">${esc(v('description', ''))}</textarea>
-    <div class="two"><div><label class="l" for="ep2">${t('price')} ⭐</label><input id="ep2" type="number" inputmode="numeric" value="${v('price_per_day', 0) || ''}"></div><div><label class="l" for="edp">${t('deposit')} ⭐</label><input id="edp" type="number" inputmode="numeric" value="${v('deposit', 0)}"></div></div>
-    <div class="two"><div><label class="l" for="emin">${t('minD')}</label><input id="emin" type="number" inputmode="numeric" value="${v('min_days', 1)}"></div><div><label class="l" for="emax">${t('maxD')}</label><input id="emax" type="number" inputmode="numeric" value="${v('max_days', 7)}"></div></div>
-    ${l && l.kind === 'gift' && l.transfer_cost ? `<div class="note warn">${t('fee')}: ${l.transfer_cost} ⭐</div>` : ''}
+    <div class="two"><div><label class="l" for="ep2">${M(t('price'))}</label><input id="ep2" type="number" inputmode="numeric" value="${v('price_per_day', 0) || ''}"></div><div><label class="l" for="edp">${M(t('deposit'))}</label><input id="edp" type="number" inputmode="numeric" value="${v('deposit', 0)}"></div></div>
+    <label class="l" for="emax">${t('maxD')}</label><input id="emax" type="number" inputmode="numeric" value="${v('max_days', 7)}">
+    <div class="note">${t('minNote')}</div>
+    ${l && l.kind === 'gift' && l.transfer_cost ? `<div class="note warn">${t('fee')}: ${M(l.transfer_cost)}</div>` : ''}
     <div class="two" style="margin-top:16px"><button class="btn" onclick="saveListing(${id || 0},'active')">${l && l.status === 'active' ? t('save') : t('activate')}</button><button class="btn sec" onclick="saveListing(${id || 0},'hidden')">${t('hide')}</button></div>`);
   const seg = $('#kindSeg');
   if (seg) { S.newKind = 'username'; seg.onclick = e => { const b = e.target.closest('button'); if (!b) return; S.newKind = b.dataset.k; seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); const et = $('#et'); et.placeholder = { username: '@username', number: '+888 0000 0000', other: t('name') }[S.newKind]; et.inputMode = S.newKind === 'number' ? 'tel' : 'text'; }; }
 }
 async function saveListing(id, status) {
-  const b = { price_per_day: Number($('#ep2').value), deposit: Number($('#edp').value || 0), min_days: Number($('#emin').value), max_days: Number($('#emax').value), description: $('#eds').value, status };
+  const b = { price_per_day: Number($('#ep2').value), deposit: Number($('#edp').value || 0), max_days: Number($('#emax').value), description: $('#eds').value, status };
   if (id) b.id = id; else { b.kind = S.newKind; b.title = $('#et').value; }
   try { await api('/api/my/listings', b); toast(t('saved')); closeSheet(); await loadKinds(); viewSeller(); } catch (e) { fail(e); }
 }
 
 /* ================= admin ================= */
-async function viewAdmin() {
-  let d; try { d = await api('/api/admin'); } catch (e) { return fail(e); }
-  const s = d.stats;
+const ATABS = [['overview', 'Umumiy'], ['users', 'Foydalanuvchilar'], ['rentals', 'Ijaralar'], ['listings', 'E\'lonlar'], ['orders', 'Buyurtmalar'], ['settings', 'Sozlamalar']];
+const who = u => u ? (u.username ? '@' + esc(u.username) : esc(u.first_name || '')) : '';
+async function viewAdmin(tab, arg) {
+  S.atab = tab || S.atab || 'overview';
   $('#view').innerHTML = `<div class="page"><div class="h1">${t('admin')}</div>
-    <div class="three"><div><b>${s.users}</b><small>Users</small></div><div><b>${s.listings}</b><small>${t('items')}</small></div><div><b>${s.active}</b><small>${t('activeNow')}</small></div></div>
-    <div class="box"><div class="kv">Komissiya<b>${s.revenue} ⭐</b></div><div class="kv">To'ldirishlar<b>${s.topups} ⭐</b></div><div class="kv">Balanslar<b>${s.balances} ⭐</b></div></div>
+    <div class="chips atabs">${ATABS.map(([k, n]) => `<button class="chip ${S.atab === k ? 'on' : ''}" onclick="viewAdmin('${k}')">${n}</button>`).join('')}</div>
+    <div id="ab"><div class="skel r"></div></div></div>`;
+  try { await ({ overview: admOverview, users: admUsers, rentals: admRentals, listings: admListings, orders: admOrders, settings: admSettings })[S.atab](arg); } catch (e) { fail(e); }
+}
+const tile = (v, l, c) => `<div class="tile ${c || ''}"><b>${v}</b><small>${l}</small></div>`;
+async function admOverview() {
+  const d = await api('/api/admin'), s = d.stats, m = S.ametric || 'turnover';
+  const max = Math.max(1, ...d.series.map(x => x[m]));
+  $('#ab').innerHTML = `<div class="tiles">${tile(s.users, 'Foydalanuvchilar')}${tile('+' + s.newUsers, 'Yangi (24 soat)', 'ok')}${tile(s.listings, 'Faol e\'lonlar')}${tile(s.active, 'Hozir ijarada')}
+      ${tile(MS(s.revenue), 'Komissiya daromadi', 'acc')}${tile(MS(s.topups), 'To\'ldirishlar')}${tile(MS(s.balances), 'Balanslar (qarz)')}${tile(MS(s.pendingWithdrawals), 'Yechish kutilmoqda', s.pendingWithdrawals ? 'warn' : '')}
+      ${tile(s.rentalsTotal, 'Jami ijaralar')}${tile(s.orders, 'Xizmat buyurtmalari')}${tile(s.failedOrders, 'Muvaffaqiyatsiz', s.failedOrders ? 'bad' : '')}</div>
+    <div class="box"><div class="seg" style="margin-bottom:0"><button class="${m === 'turnover' ? 'on' : ''}" onclick="S.ametric='turnover';admOverview()">Aylanma</button><button class="${m === 'revenue' ? 'on' : ''}" onclick="S.ametric='revenue';admOverview()">Komissiya</button><button class="${m === 'topups' ? 'on' : ''}" onclick="S.ametric='topups';admOverview()">To'ldirish</button></div>
+      <div class="chart">${d.series.map((x, i) => `<i class="${x[m] ? '' : 'z'}" title="${x.day}: ${M(x[m])}" style="height:${Math.max(3, x[m] / max * 100)}%;animation-delay:${i * 30}ms"></i>`).join('')}</div>
+      <div class="chartx"><span>${d.series[0].day.slice(5)}</span><span>${d.series[13].day.slice(5)}</span></div></div>
     <div class="cols"><div><div class="sect"><h2>${t('withdraw')}</h2></div>
-    ${d.withdrawals.map(w => `<div class="row"><div class="mid"><b>#${w.id} · ${w.amount} ⭐</b><small>${esc(w.first_name)} ${w.username ? '@' + esc(w.username) : ''} (${w.user_id})</small><div style="font-size:13px;word-break:break-all">${esc(w.details)}</div></div>
+    ${d.withdrawals.map(w => `<div class="row"><div class="mid"><b>#${w.id} · ${M(w.amount)}</b><small>${who(w)} (${w.user_id})</small><div style="font-size:13px;word-break:break-all">${esc(w.details)}</div></div>
       <div class="act"><button class="btn sm" onclick="adm('withdrawal',{id:${w.id},action:'paid'})">✓ To'landi</button><button class="btn sm sec" onclick="adm('withdrawal',{id:${w.id},action:'rejected'})">✕ Rad</button></div></div>`).join('') || '<div class="empty" style="padding:20px">—</div>'}</div>
     <div><div class="sect"><h2>Muammolar</h2></div>
-    ${d.problems.map(r => `<div class="row"><div class="mid"><b>#${r.id} ${esc(r.title)}</b><small>${r.renter_id} → ${r.owner_id}</small><div><span class="st ${r.status}">${st(r.status)}</span></div>${r.last_error ? `<small style="color:var(--bad)">${esc(r.last_error)}</small>` : ''}</div>
-      <div class="act">${['returning', 'overdue', 'active'].includes(r.status) ? `<button class="btn sm" onclick="adm('rental',{id:${r.id},action:'returned'})">Qaytdi</button>` : ''}${r.status === 'overdue' ? `<button class="btn sm sec" onclick="adm('rental',{id:${r.id},action:'forfeit'})">Garov → egasi</button>` : ''}${r.status === 'awaiting_owner' ? `<button class="btn sm sec" onclick="adm('rental',{id:${r.id},action:'cancel'})">Bekor</button>` : ''}</div></div>`).join('') || '<div class="empty" style="padding:20px">—</div>'}</div></div>
+    ${d.problems.map(r => `<div class="row"><div class="mid"><b>#${r.id} ${esc(r.title)}</b><small>${r.renter_id} → ${r.owner_id}</small><div><span class="st ${r.status}">${st(r.status)}</span></div>${r.last_error ? `<small style="color:var(--bad)">${esc(r.last_error)}</small>` : ''}</div>${admRentalActs(r)}</div>`).join('') || '<div class="empty" style="padding:20px">—</div>'}</div></div>
     <div class="sect"><h2>Balans ±</h2></div>
-    <div class="box"><div class="two"><input id="cu" placeholder="User ID" inputmode="numeric"><input id="cam" placeholder="± ⭐" inputmode="numeric"></div><input id="cm" placeholder="Izoh" style="margin-top:8px"><button class="btn w" style="margin-top:10px" onclick="adm('credit',{userId:+$('#cu').value,amount:+$('#cam').value,memo:$('#cm').value})">${t('save')}</button></div></div>`;
+    <div class="box"><div class="two"><input id="cu" placeholder="User ID" inputmode="numeric"><input id="cam" placeholder="± ${cur()}" inputmode="numeric"></div><input id="cm" placeholder="Izoh" style="margin-top:8px"><button class="btn w" style="margin-top:10px" onclick="adm('credit',{userId:+$('#cu').value,amount:+$('#cam').value,memo:$('#cm').value},'overview')">${t('save')}</button></div>
+    <div class="sect"><h2>Hammaga xabar</h2></div>
+    <div class="box"><textarea id="bc" rows="3" placeholder="Bot orqali barcha foydalanuvchilarga yuboriladi (HTML mumkin)"></textarea><button class="btn w" style="margin-top:10px" onclick="admBroadcast(this)">${ic('share')}Yuborish</button></div>`;
 }
-async function adm(what, body) { try { await api('/api/admin/' + what, body); toast('✓'); viewAdmin(); } catch (e) { fail(e); } }
+function admRentalActs(r) {
+  const a = [];
+  if (['returning', 'overdue', 'active'].includes(r.status)) a.push(`<button class="btn sm" onclick="adm('rental',{id:${r.id},action:'returned'},'${S.atab}')">Qaytdi</button>`);
+  if (r.status === 'overdue') a.push(`<button class="btn sm sec" onclick="adm('rental',{id:${r.id},action:'forfeit'},'${S.atab}')">Garov → egasi</button>`);
+  if (r.status === 'awaiting_owner') a.push(`<button class="btn sm sec" onclick="adm('rental',{id:${r.id},action:'cancel'},'${S.atab}')">Bekor</button>`);
+  return a.length ? `<div class="act">${a.join('')}</div>` : '';
+}
+async function admBroadcast(b) {
+  const text = $('#bc').value.trim(); if (text.length < 3 || !confirm('Barcha foydalanuvchilarga yuborilsinmi?')) return;
+  const h = b.innerHTML; b.disabled = true; b.innerHTML = '<span class="spin"></span>';
+  try { const r = await api('/api/admin/broadcast', { text }); toast(`✓ ${r.sent}/${r.total}`); $('#bc').value = ''; } catch (e) { fail(e); }
+  b.disabled = false; b.innerHTML = h;
+}
+const srch = (ph, fn) => `<input class="asearch" type="search" id="aq" placeholder="${ph}" value="${esc(S.aq || '')}" oninput="clearTimeout(S.at);S.at=setTimeout(()=>{S.aq=this.value;${fn}()},300)">`;
+async function admUsers() {
+  $('#ab').innerHTML = srch('Ism, @username yoki ID', 'admUsers') + '<div id="al"></div>';
+  const arr = await api('/api/admin/users?q=' + encodeURIComponent(S.aq || ''));
+  $('#al').innerHTML = arr.map((u, i) => `<div class="row" style="animation-delay:${Math.min(i, 12) * 25}ms"><div class="mid"><b>${who(u)} <small>#${u.id}</small></b><small>${M(u.balance)} · ${u.rented} ijara · ${u.listings} e'lon · ${fmtDate(u.created_at)}</small>${u.banned ? '<div><span class="st lost">Bloklangan</span></div>' : ''}</div>
+    <div class="act"><button class="btn sm sec" onclick="admLedger(${u.id})">Tarix</button><button class="btn sm sec" onclick="admCredit(${u.id})">± Balans</button><button class="btn sm ${u.banned ? '' : 'sec'}" onclick="adm('user',{id:${u.id},ban:${!u.banned}},'users')">${u.banned ? 'Ochish' : 'Bloklash'}</button></div></div>`).join('') || '<div class="empty">—</div>';
+}
+function admCredit(id) { openSheet(`<div class="h1" style="margin-top:4px">Balans ± · #${id}</div><input id="sa" placeholder="± ${cur()}" inputmode="numeric"><input id="sm" placeholder="Izoh" style="margin-top:8px"><button class="btn w" style="margin-top:12px" onclick="admDoCredit(${id})">${t('save')}</button>`); }
+async function admDoCredit(id) { try { await api('/api/admin/credit', { userId: id, amount: +$('#sa').value, memo: $('#sm').value }); toast('✓'); closeSheet(); admUsers(); } catch (e) { fail(e); } }
+async function admLedger(id) {
+  const arr = await api('/api/admin/ledger?user=' + id);
+  openSheet(`<div class="h1" style="margin-top:4px">Tarix · #${id}</div>${arr.map(x => `<div class="kv"><span>${esc(x.memo || x.kind)}<br><small style="color:var(--tx3)">${fmtDate(x.created_at)}</small></span><b style="color:${x.amount > 0 ? 'var(--ok)' : 'var(--tx)'}">${x.amount > 0 ? '+' : ''}${M(x.amount)}</b></div>`).join('') || '<div class="empty">—</div>'}`);
+}
+async function admRentals() {
+  const sts = ['', 'active', 'awaiting_owner', 'returning', 'overdue', 'returned', 'cancelled', 'lost'];
+  $('#ab').innerHTML = `<div class="chips">${sts.map(x => `<button class="chip f ${(S.ast || '') === x ? 'on' : ''}" onclick="S.ast='${x}';admRentals()">${x ? st(x) : t('all')}</button>`).join('')}</div><div id="al" style="margin-top:12px"></div>`;
+  const arr = await api('/api/admin/rentals?status=' + (S.ast || ''));
+  $('#al').innerHTML = arr.map((r, i) => `<div class="row" style="animation-delay:${Math.min(i, 12) * 25}ms"><div class="mid"><b>#${r.id} ${esc(r.title)}</b><small>${who({ username: r.renter_username, first_name: r.renter_name })} → ${who({ username: r.owner_username, first_name: r.owner_name })} · ${fmtDur(r.minutes)} · ${M(r.price)}</small>
+    <div><span class="st ${r.status}">${st(r.status)}</span></div>${r.last_error ? `<small style="color:var(--bad)">${esc(r.last_error)}</small>` : ''}</div>${admRentalActs(r)}</div>`).join('') || '<div class="empty">—</div>';
+}
+async function admListings() {
+  $('#ab').innerHTML = srch('Nomi yoki egasi', 'admListings') + '<div id="al"></div>';
+  const arr = await api('/api/admin/listings?q=' + encodeURIComponent(S.aq || ''));
+  $('#al').innerHTML = arr.map((l, i) => `<div class="row" style="animation-delay:${Math.min(i, 12) * 25}ms"><div class="th"><img src="${img(l)}" alt=""></div><div class="mid"><b>${esc(l.title)}</b><small>${t(l.kind)} · ${M(l.price_per_day)}${t('perDay')} · ${who({ username: l.owner_username, first_name: l.owner_name })}</small><div><span class="st ${l.status === 'active' ? 'active' : ''}">${t(l.status)}</span></div></div>
+    <div class="act">${l.status === 'rented' ? '' : `<button class="btn sm sec" onclick="adm('listing',{id:${l.id},action:'${l.status === 'active' ? 'hide' : 'show'}'},'listings')">${l.status === 'active' ? 'Yashirish' : 'Ko\'rsatish'}</button><button class="btn sm sec" onclick="confirm('O\'chirilsinmi?')&&adm('listing',{id:${l.id},action:'delete'},'listings')">O'chirish</button>`}</div></div>`).join('') || '<div class="empty">—</div>';
+}
+async function admOrders() {
+  const arr = await api('/api/admin/orders');
+  $('#ab').innerHTML = arr.map((o, i) => `<div class="row" style="animation-delay:${Math.min(i, 12) * 25}ms"><div class="mid"><b>#${o.id} ${o.kind === 'gift' ? '🎁 Telegram gift' : '💎 Premium ' + esc(o.item.replace('m', ' oy'))}</b><small>${who(o)} → ${o.target_id} · ${M(o.stars)} · ${fmtDate(o.created_at)}</small><div><span class="st ${o.status === 'done' ? 'active' : o.status === 'failed' ? 'lost' : ''}">${o.status}</span></div>${o.error ? `<small style="color:var(--bad)">${esc(o.error)}</small>` : ''}</div></div>`).join('') || '<div class="empty">—</div>';
+}
+async function admSettings() {
+  const c = (await api('/api/admin')).settings;
+  const f = (k, n, h) => `<label class="l" for="s_${k}">${n}</label><input id="s_${k}" type="number" inputmode="numeric" value="${c[k]}">${h ? `<p class="hint">${h}</p>` : ''}`;
+  $('#ab').innerHTML = `<div class="box">${f('commissionPct', 'Komissiya (%)', 'Har ijara narxidan platforma ulushi')}${f('starRate', '1 ⭐ = necha so\'m', 'Stars bilan to\'ldirishda va Telegram xizmatlari narxida ishlatiladi')}${f('servicePct', 'Telegram xizmatlari ustamasi (%)')}${f('refPct', 'Referal ulushi (%)', 'Komissiyadan taklif qilganga')}
+    ${f('minTopup', 'Minimal to\'ldirish (so\'m)')}${f('minWithdraw', 'Minimal yechish (so\'m)')}${f('minMinutes', 'Minimal ijara muddati (daqiqa)', 'Test uchun 10')}
+    <button class="btn w" style="margin-top:14px" onclick="admSave()">${t('save')}</button></div>`;
+}
+async function admSave() {
+  const b = {}; for (const k of ['commissionPct', 'starRate', 'servicePct', 'refPct', 'minTopup', 'minWithdraw', 'minMinutes']) b[k] = $('#s_' + k).value;
+  try { await api('/api/admin/settings', b); S.cfg = await api('/api/config'); toast('✓ ' + t('saved')); } catch (e) { fail(e); }
+}
+async function adm(what, body, tab) { try { await api('/api/admin/' + what, body); toast('✓'); viewAdmin(tab); } catch (e) { fail(e); } }
 
 /* ================= boot ================= */
 async function refreshMe() {
