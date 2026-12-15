@@ -33,7 +33,7 @@ function makeBot(svc, tg) {
     if (/^\/(start|app)\b/.test(msg.text || '')) {
       return tg.call('sendMessage', {
         chat_id: msg.chat.id, parse_mode: 'HTML', reply_markup: appButton('🎁 Bozorni ochish'),
-        text: `Salom, <b>${(msg.from.first_name || '').replace(/[<>&]/g, '')}</b>!\n\n🎁 <b>Narda</b> — NFT giftlar va usernamelarni ijaraga olish va berish.\n\n• Giftlar <b>avtomatik</b> beriladi va muddat tugaganda <b>avtomatik</b> qaytariladi.\n• To'lov Telegram Stars ⭐ orqali.\n\nGift ijarasi uchun botni Business hisobingizga ulang: Sozlamalar → Telegram Business → Chat-botlar → @${cfg.botUsername || 'bot'} → "Sovg'alar va yulduzlar" ruxsatlarini yoqing.`,
+        text: `Salom, <b>${(msg.from.first_name || '').replace(/[<>&]/g, '')}</b>!\n\n🎁 <b>Gift Arenda</b> — NFT giftlar va usernamelarni ijaraga olish va berish.\n\n• Giftlar <b>avtomatik</b> beriladi va muddat tugaganda <b>avtomatik</b> qaytariladi.\n• To'lov Telegram Stars ⭐ orqali.\n\nGift ijarasi uchun botni Business hisobingizga ulang: Sozlamalar → Telegram Business → Chat-botlar → @${cfg.botUsername || 'bot'} → "Sovg'alar va yulduzlar" ruxsatlarini yoqing.`,
       });
     }
     if (msg.text === '/help') return tg.call('sendMessage', { chat_id: msg.chat.id, text: 'Ilovani oching: /start', reply_markup: appButton('Ochish') });

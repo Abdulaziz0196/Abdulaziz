@@ -41,7 +41,7 @@ function seedDemo(db, svc, tg) {
     // Usernames and numbers first, so the newest-first market opens with gifts.
     svc.saveListing(101, { kind: 'username', title: 'crypto', price_per_day: 80, deposit: 300, max_days: 30 });
     svc.saveListing(102, { kind: 'username', title: 'tashkent', price_per_day: 60, deposit: 200, max_days: 30 });
-    svc.saveListing(101, { kind: 'username', title: 'narda', price_per_day: 120, deposit: 400, max_days: 30, description: 'Qisqa, esda qoladigan username' });
+    svc.saveListing(101, { kind: 'username', title: 'nftgift', price_per_day: 120, deposit: 400, max_days: 30, description: 'Qisqa, esda qoladigan username' });
     for (const o of owners) await svc.syncGifts(o.id);
     const prices = [35, 20, 50, 120, 40, 30, 15, 25];
     db.prepare(`SELECT id, owner_id FROM listings WHERE kind='gift' ORDER BY id`).all().forEach((l, i) =>

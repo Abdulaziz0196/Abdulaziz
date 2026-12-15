@@ -1,25 +1,25 @@
 #!/usr/bin/env bash
-# Gift Arenda'ni VPS'ga o'rnatadi: https://narda.gegonet.uz:8443
-#  - Avval FAQAT narda.gegonet.uz ga tegishli eski nginx sozlamalari, papkalar va xizmatlarni o'chiradi
-#    (hammasi /root/narda-backup-<sana>/ ga zaxiralanadi). Boshqa domen/subdomenlar, Marzban, Xray, gegovpn tegilmaydi.
+# Gift Arenda'ni VPS'ga o'rnatadi: https://nft.gegonet.uz:8443
+#  - Avval FAQAT nft.gegonet.uz ga tegishli eski nginx sozlamalari, papkalar va xizmatlarni o'chiradi
+#    (hammasi /root/nft-backup-<sana>/ ga zaxiralanadi). Boshqa domen/subdomenlar, Marzban, Xray, gegovpn tegilmaydi.
 #  - Node 22, systemd xizmati (gift-arenda), nginx (8443 SSL, Cloudflare orqali), kundalik zaxira.
 # Ishga tushirish (VPS'da, root):
-#   curl -fsSL https://raw.githubusercontent.com/Abdulaziz0196/Abdulaziz/claude/gifted-tesla-1be3ck/gift-arenda/deploy/narda.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/Abdulaziz0196/Abdulaziz/claude/gifted-tesla-1be3ck/gift-arenda/deploy/install.sh | bash
 # Qayta ishga tushirsangiz — kod yangilanadi, sozlamalar va baza saqlanadi.
 set -eu
 export DEBIAN_FRONTEND=noninteractive
 REF=${REF:-claude/gifted-tesla-1be3ck}
-DOM=${DOM:-narda.gegonet.uz}
+DOM=${DOM:-nft.gegonet.uz}
 PORT=${PORT:-8443}                 # Cloudflare qo'llaydigan HTTPS port (443 da Reality turibdi)
 APP_PORT=${APP_PORT:-3100}
 NGX=${NGX:-/etc/nginx}
 APP=/opt/gift-arenda; DATA=/var/lib/gift-arenda; ENVF=/etc/gift-arenda.env; CERTS=/etc/gift-arenda
-TS=$(date +%Y%m%d-%H%M%S); BK=/root/narda-backup-$TS
+TS=$(date +%Y%m%d-%H%M%S); BK=/root/nft-backup-$TS
 PROTECTED_UNITS='^(nginx|php.*|xray|marzban.*|docker|containerd|ssh|sshd|gift-arenda|systemd-.*|cron|ufw)\.service$'
 [ "$(id -u)" = 0 ] || { echo "root bilan ishga tushiring"; exit 1; }
 domre=$(printf '%s' "$DOM" | sed 's/\./\\./g')
 
-# ---------------------------------------------------------------- 1. eski narda.gegonet.uz ni tozalash
+# ---------------------------------------------------------------- 1. eski nft.gegonet.uz ni tozalash
 echo "1/7 Eski $DOM qoldiqlarini qidirish..."
 files=$(grep -rlE "server_name[^;]*[[:space:]]$domre([[:space:];]|$)" "$NGX/conf.d" "$NGX/sites-enabled" "$NGX/sites-available" 2>/dev/null | sort -u || true)
 own="$NGX/conf.d/gift-arenda.conf"
@@ -176,7 +176,7 @@ mkdir -p "$CERTS"
   -keyout "$CERTS/origin.key" -out "$CERTS/origin.crt" >/dev/null 2>&1
 chmod 600 "$CERTS/origin.key"
 cat > "$own" <<CONF
-# Gift Arenda — $DOM (deploy/narda.sh yaratgan)
+# Gift Arenda — $DOM (deploy/install.sh yaratgan)
 server {
     listen $PORT ssl;
     listen 80;
@@ -211,11 +211,11 @@ echo "7/7 Tekshiruv..."
 L=$(curl -sk --max-time 8 -H "Host: $DOM" "https://127.0.0.1:$PORT/api/config" | head -c 120)
 echo "   nginx: $L"
 IP=$(getent hosts "$DOM" | awk '{print $1}' | head -1)
-[ -n "$IP" ] || echo "   ⚠️  $DOM DNS'da topilmadi: Cloudflare → DNS → A yozuv 'narda' → VPS IP, Proxied (to'q sariq bulut)."
+[ -n "$IP" ] || echo "   ⚠️  $DOM DNS'da topilmadi: Cloudflare → DNS → A yozuv 'nft' → VPS IP, Proxied (to'q sariq bulut)."
 P=$(curl -s --max-time 12 "https://$DOM:$PORT/api/config" | head -c 120 || true)
 BOT=$(echo "$L" | sed -n 's/.*"bot":"\([^"]*\)".*/\1/p')
 if echo "$P" | grep -q commission; then echo "✅ Tayyor: https://$DOM:$PORT"; else
-  echo "⚠️  Ichkarida ishlayapti, lekin internetdan hali ochilmadi. Cloudflare'da: DNS 'narda' Proxied, SSL/TLS = Full."; fi
+  echo "⚠️  Ichkarida ishlayapti, lekin internetdan hali ochilmadi. Cloudflare'da: DNS 'nft' Proxied, SSL/TLS = Full."; fi
 echo
 echo "Oxirgi qadam — @BotFather'da:"
 echo "  1) /mybots → @${BOT:-sizning_bot} → Bot Settings → Configure Mini App → URL: https://$DOM:$PORT"
