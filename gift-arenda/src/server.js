@@ -164,7 +164,7 @@ if (require.main === module) {
       db.exec('DELETE FROM ledger; DELETE FROM rentals; DELETE FROM listings; DELETE FROM connections; DELETE FROM payments; DELETE FROM withdrawals; DELETE FROM users;');
       await seedDemo(db, svc, tg);
     } else await makeBot(svc, tg).setup();
-    createApp({ db, tg, svc }).listen(cfg.port, () => console.log(`Gift Arenda: http://localhost:${cfg.port} (${cfg.demo ? 'DEMO, Telegram yo\'q' : '@' + cfg.botUsername})`));
+    createApp({ db, tg, svc }).listen(cfg.port, () => console.log(`IjaragaOl: http://localhost:${cfg.port} (${cfg.demo ? 'DEMO, Telegram yo\'q' : '@' + cfg.botUsername})`));
     setInterval(() => svc.tick(), cfg.tickMs);
   })().catch(e => { console.error(e); process.exit(1); });
 }

@@ -392,7 +392,7 @@ function make(db, tg, now = () => Date.now()) {
   async function topupLink(userId, stars) {
     const n = int(stars, 'Miqdor', cfg.minTopup, cfg.maxTopup);
     return { link: await tg.call('createInvoiceLink', {
-      title: 'Balansni to\'ldirish', description: `Gift Arenda balansiga ${n} ⭐`,
+      title: 'Balansni to\'ldirish', description: `IjaragaOl balansiga ${n} ⭐`,
       payload: `topup:${userId}:${n}`, currency: 'XTR', prices: [{ label: `${n} ⭐`, amount: n }],
     }) };
   }

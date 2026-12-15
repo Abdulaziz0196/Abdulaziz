@@ -57,7 +57,7 @@ function fakeTg() {
   }
 
   const handlers = {
-    getMe: () => ({ id: 1, is_bot: true, username: 'GiftArendaDemoBot', first_name: 'Gift Arenda' }),
+    getMe: () => ({ id: 1, is_bot: true, username: 'IjaragaOl_bot', first_name: 'IjaragaOl' }),
     sendMessage: p => { const m = { message_id: ++seq, chat: { id: p.chat_id }, text: p.text, reply_markup: p.reply_markup }; sent.push(m); return m; },
     editMessageText: p => (sent.push({ edit: true, ...p }), true),
     answerCallbackQuery: () => true,
