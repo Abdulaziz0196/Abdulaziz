@@ -138,3 +138,14 @@ initData imzosi tekshiriladi.
 Standart rejimda e'lon qo'shish va giftlarni yuklash **faqat `ADMIN_IDS` dagi administratorga** ruxsat etilgan; boshqa foydalanuvchilar faqat ijaraga oladi
 ("E'lonlarim" bo'limi ularda ko'rinmaydi). Hammaga ochish uchun `OPEN_MARKET=1`. Admin botni o'z Telegram Business hisobiga ulaydi
 (giftlar shu hisobdan avtomatik topshiriladi), usernamelar/raqamlarni esa qo'lda qo'shadi.
+
+## Cloudflare Tunnel (eng ishonchli yo'l, port va Origin Rule kerak emas)
+
+Cloudflare Origin Rule/SSL bilan muammo bo'lsa yoki sayt provayderda ochilmasa:
+1. Cloudflare → DNS: `nft` **A yozuvini o'chiring** (tunnel o'zi CNAME yaratadi). Boshqa yozuvlarga tegmang.
+2. https://one.dash.cloudflare.com → Networks → Tunnels → **Create a tunnel** → Cloudflared → nom: `ijaraga` → ko'rsatilgan buyruqdagi **token**ni (`eyJ...`) nusxalang.
+3. VPS'da: `curl -fsSL https://raw.githubusercontent.com/Abdulaziz0196/Abdulaziz/claude/gifted-tesla-1be3ck/gift-arenda/deploy/tunnel.sh | CF_TUNNEL_TOKEN='eyJ...' bash`
+4. Tunnel sahifasida **Public Hostname**: Subdomain `nft`, Domain `gegonet.uz`, Type `HTTP`, URL `localhost:3100` → Save.
+5. `https://nft.gegonet.uz/healthz` → `{"ok":true}`. BotFather'dagi URL o'zgarmaydi.
+
+Skript Xray/nginx'ga tegmaydi; serverda boshqa cloudflared bo'lsa, uni o'zgartirmaydi.
