@@ -1,33 +1,209 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Icon } from './Icon';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Icon, IconName } from './Icon';
+import { BannerCard, BannerT, GRAD } from './Banner';
 import { api, fmtDate as dt, hasAdminToken, setAdminToken, som } from './api';
 
+type Row = Record<string, any>;
 const ad = <T = any,>(path: string, body?: unknown) => api<T>('/admin' + path, { admin: true, body, method: body !== undefined ? 'POST' : 'GET' });
 
+/* ---------- small building blocks ---------- */
 function Login({ onOk }: { onOk: () => void }) {
-  const [pw, setPw] = useState(''), [err, setErr] = useState('');
-  const go = async () => { try { const r = await api('/admin/login', { body: { password: pw } }); setAdminToken(r.token); onOk(); } catch (e: any) { setErr(e.message); } };
-  return (<div className="login"><img src="/logo.png" /><h1 style={{ fontSize: 22, margin: '0 0 14px' }}>IjaragaOl panel</h1>
+  const [pw, setPw] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const go = async () => { setBusy(true); try { const r = await api('/admin/login', { body: { password: pw } }); setAdminToken(r.token); onOk(); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } };
+  return (<div className="login"><img src="/logo.png" alt="" /><h1>IjaragaOl panel</h1>
     <input type="password" placeholder="Parol" value={pw} autoFocus onChange={e => setPw(e.target.value)} onKeyDown={e => e.key === 'Enter' && go()} />
-    {err && <p style={{ color: 'var(--red)', marginBottom: 8 }}>{err}</p>}<button className="btn full" onClick={go}>Kirish</button></div>);
+    {err && <p className="err">{err}</p>}<button className="btn full" disabled={busy || !pw} onClick={go}>Kirish</button></div>);
 }
 
-type Row = Record<string, any>;
-function Table({ cols, rows }: { cols: [string, (r: Row) => React.ReactNode][]; rows: Row[] }) {
-  return (<div className="scroll"><table><thead><tr>{cols.map(([h]) => <th key={h}>{h}</th>)}</tr></thead>
-    <tbody>{rows.map((r, i) => <tr key={r.id ?? i}>{cols.map(([h, f]) => <td key={h}>{f(r)}</td>)}</tr>)}{rows.length === 0 && <tr><td colSpan={cols.length} style={{ color: 'var(--mute)' }}>Bo'sh</td></tr>}</tbody></table></div>);
+const TONE: Record<string, [string, string]> = {
+  pending: ['Kutilmoqda', 'warn'], approved: ['Tasdiqlangan', 'ok'], rejected: ['Rad etilgan', 'bad'],
+  active: ['Faol', 'ok'], rented: ['Ijarada', 'info'], hidden: ['Yashirin', 'mute'],
+  ended: ['Muddat tugadi', 'warn'], returned: ['Qaytarildi', 'mute'], cancelled: ['Bekor', 'bad'],
+};
+const Badge = ({ s, text }: { s: string; text?: string }) => <span className={'bd ' + (TONE[s]?.[1] || 'mute')}>{text || TONE[s]?.[0] || s}</span>;
+const RENTAL_LABEL: Record<string, string> = { pending: 'Topshirilmagan', active: 'Ijarada', ended: 'Muddat tugadi', returned: 'Qaytarildi', cancelled: 'Bekor' };
+
+function Table({ cols, rows, empty = "Hozircha bo'sh" }: { cols: [string, (r: Row) => React.ReactNode][]; rows: Row[]; empty?: string }) {
+  if (!rows.length) return <div className="empty-a"><Icon n="list" size={28} sw={1.5} /><span>{empty}</span></div>;
+  return (<div className="scroll"><table><thead><tr>{cols.map(([h], i) => <th key={i}>{h}</th>)}</tr></thead>
+    <tbody>{rows.map((r, i) => <tr key={r.id ?? i}>{cols.map(([h, f], j) => <td key={j} data-label={h}>{f(r)}</td>)}</tr>)}</tbody></table></div>);
 }
 
+function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  useEffect(() => { const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
+  return createPortal(<div className="adm a-modal-bg" onMouseDown={e => e.target === e.currentTarget && onClose()}><div className="a-modal"><div className="a-modal-h"><b>{title}</b><button className="ib" onClick={onClose}><Icon n="x" size={18} /></button></div>{children}</div></div>, document.body);
+}
+
+const Field = ({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) => <div className="fl"><span>{label}</span>{children}{hint && <em>{hint}</em>}</div>;
+
+async function resize(file: File, maxW: number): Promise<string> {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, maxW / bmp.width), c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+  return file.type === 'image/png' ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.86);
+}
+
+function ImageField({ value, onChange, maxW = 1100 }: { value: string | null; onChange: (v: string | null) => void; maxW?: number }) {
+  const ref = useRef<HTMLInputElement>(null), [busy, setBusy] = useState(false), [err, setErr] = useState('');
+  const pick = async (f?: File) => {
+    if (!f) return;
+    setBusy(true); setErr('');
+    try { const r = await ad<{ url: string }>('/upload', { data: await resize(f, maxW) }); onChange(r.url); }
+    catch (e: any) { setErr(e.message || 'Yuklanmadi'); } finally { setBusy(false); if (ref.current) ref.current.value = ''; }
+  };
+  return (<div className="imgf">
+    {value ? <div className="imgp" style={{ backgroundImage: `url("${value}")` }} /> : <div className="imgp empty"><Icon n="image" size={26} sw={1.4} /></div>}
+    <div className="imgb">
+      <input ref={ref} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={e => pick(e.target.files?.[0])} />
+      <button type="button" className="b" disabled={busy} onClick={() => ref.current?.click()}><Icon n="upload" size={15} /> {busy ? 'Yuklanmoqda…' : value ? 'Almashtirish' : 'Rasm yuklash'}</button>
+      {value && <button type="button" className="b g" onClick={() => onChange(null)}><Icon n="trash" size={15} /> Olib tashlash</button>}
+      {err && <small className="err">{err}</small>}
+    </div></div>);
+}
+
+/* ---------- Dashboard ---------- */
+function Dashboard({ stats, go }: { stats: Row; go: (t: string) => void }) {
+  const cards: [string, any, IconName, string?][] = [
+    ['Foydalanuvchilar', stats.users, 'users'], ["Faol e'lonlar", stats.listings, 'tag'], ['Ochiq ijaralar', stats.activeRentals, 'clock'],
+    ['Aylanma', som(stats.turnover), 'trend'], ['Xizmat haqi daromadi', som(stats.fees), 'wallet'], ['Foydalanuvchi balanslari', som(stats.balances), 'wallet'],
+  ];
+  const todo: [string, number, string, IconName][] = [["To'lov so'rovlari kutmoqda", stats.pendingTopups, 'topups', 'wallet'], ['Topshirilmagan ijaralar', stats.pendingDelivery, 'rentals', 'clock']];
+  return (<>
+    <div className="todo">{todo.map(([t, n, tab, ic]) => <button key={tab} className={'td' + (n ? ' hot' : '')} onClick={() => go(tab)}><Icon n={ic} size={22} /><div><b>{n}</b><small>{t}</small></div><Icon n="up" size={16} className="rot" /></button>)}</div>
+    <div className="cards">{cards.map(([k, v, ic]) => <div className="c" key={k}><span className="ci"><Icon n={ic} size={18} /></span><small>{k}</small><b>{v}</b></div>)}</div>
+  </>);
+}
+
+/* ---------- Banners ---------- */
+const LINKS: [string, string][] = [['', "Bosilmaydi"], ['all', 'Hammasi'], ['username', 'Username'], ['number', 'Raqamlar'], ['gift', 'Giftlar'], ['other', 'Boshqa']];
+function BannerForm({ init, onClose, onSaved }: { init: Row | null; onClose: () => void; onSaved: () => void }) {
+  const [f, setF] = useState<Row>(init || { title: '', subtitle: '', image_url: null, color: 'blue', link_kind: '', active: 1 }), [err, setErr] = useState('');
+  const set = (k: string, v: any) => setF(s => ({ ...s, [k]: v }));
+  const save = async () => { try { await ad(init ? `/banners/${init.id}` : '/banners', { ...f, active: !!f.active }); onSaved(); } catch (e: any) { setErr(e.message); } };
+  return (<Modal title={init ? 'Bannerni tahrirlash' : 'Yangi banner'} onClose={onClose}>
+    <div className="bprev"><BannerCard b={f as BannerT} /></div>
+    <Field label="Rasm" hint="Tavsiya: keng rasm (masalan 1200×500). Rasm qo'ysangiz matn ustiga yoziladi."><ImageField value={f.image_url} onChange={v => set('image_url', v)} maxW={1200} /></Field>
+    <Field label="Sarlavha"><input value={f.title} maxLength={60} onChange={e => set('title', e.target.value)} placeholder="Masalan: Chegirma haftasi" /></Field>
+    <Field label="Qisqa matn"><input value={f.subtitle} maxLength={100} onChange={e => set('subtitle', e.target.value)} placeholder="Ixtiyoriy" /></Field>
+    {!f.image_url && <Field label="Rang"><div className="sw">{Object.entries(GRAD).map(([k, g]) => <button key={k} type="button" className={f.color === k ? 'on' : ''} style={{ background: g }} onClick={() => set('color', k)} />)}</div></Field>}
+    <Field label="Bosilganda"><select value={f.link_kind} onChange={e => set('link_kind', e.target.value)}>{LINKS.map(([k, n]) => <option key={k} value={k}>{k ? `${n} bo'limini ochadi` : n}</option>)}</select></Field>
+    <label className="chk"><input type="checkbox" checked={!!f.active} onChange={e => set('active', e.target.checked ? 1 : 0)} /> Foydalanuvchilarga ko'rsatilsin</label>
+    {err && <p className="err">{err}</p>}
+    <div className="a-modal-f"><button className="b g" onClick={onClose}>Bekor</button><button className="b" onClick={save}>Saqlash</button></div>
+  </Modal>);
+}
+
+function Banners({ data, reload }: { data: Row[]; reload: () => void }) {
+  const [edit, setEdit] = useState<Row | null | undefined>(undefined);
+  const call = (path: string, body: unknown = {}, c?: string) => async () => { if (c && !confirm(c)) return; await ad(path, body).catch(e => alert(e.message)); reload(); };
+  return (<>
+    <div className="bar"><p className="muted">Mini-ilovaning yuqorisidagi aylanadigan bannerlar. Tartibni o'q tugmalari bilan o'zgartiring.</p><button className="b" onClick={() => setEdit(null)}><Icon n="plus" size={15} sw={2.4} /> Yangi banner</button></div>
+    {data.length === 0 && <div className="empty-a"><Icon n="banner" size={28} sw={1.5} /><span>Bannerlar yo'q. Hozir standart 3 ta banner ko'rinyapti. O'zingiznikini qo'shing.</span></div>}
+    <div className="blist">{data.map((b, i) => (
+      <div className={'bi' + (b.active ? '' : ' off')} key={b.id}>
+        <div className="bprev sm"><BannerCard b={b as BannerT} /></div>
+        <div className="bact">
+          <Badge s={b.active ? 'active' : 'hidden'} text={b.active ? "Ko'rinadi" : 'Yashirin'} />
+          <button className="ib" disabled={i === 0} onClick={call(`/banners/${b.id}/move`, { dir: 'up' })} title="Yuqoriga"><Icon n="up" size={16} /></button>
+          <button className="ib" disabled={i === data.length - 1} onClick={call(`/banners/${b.id}/move`, { dir: 'down' })} title="Pastga"><Icon n="down" size={16} /></button>
+          <button className="ib" onClick={() => setEdit(b)} title="Tahrirlash"><Icon n="edit" size={16} /></button>
+          <button className="ib" onClick={call(`/banners/${b.id}`, { ...b, active: !b.active })} title="Ko'rsatish/yashirish"><Icon n={b.active ? 'eyeoff' : 'eye'} size={16} /></button>
+          <button className="ib bad" onClick={call(`/banners/${b.id}/delete`, {}, "Banner o'chirilsinmi?")} title="O'chirish"><Icon n="trash" size={16} /></button>
+        </div>
+      </div>))}</div>
+    {edit !== undefined && <BannerForm init={edit} onClose={() => setEdit(undefined)} onSaved={() => { setEdit(undefined); reload(); }} />}
+  </>);
+}
+
+/* ---------- Listings ---------- */
+const KINDS: [string, string][] = [['username', 'Username'], ['number', '+888 raqam'], ['gift', 'NFT gift'], ['other', 'Boshqa']];
+function ListingForm({ init, onClose, onSaved }: { init: Row | null; onClose: () => void; onSaved: () => void }) {
+  const meta = init ? (() => { try { return JSON.parse(init.meta); } catch { return {}; } })() : {};
+  const [f, setF] = useState<Row>(init ? { ...init, color: meta.color || '', nft_url: meta.nft_url || '' } : { kind: 'username', title: '', subtitle: '', price_per_day: '', min_days: 1, max_days: 30, image_url: null, color: '', nft_url: '', owner_id: '' });
+  const [err, setErr] = useState(''), set = (k: string, v: any) => setF(s => ({ ...s, [k]: v }));
+  const save = async () => {
+    try {
+      const body = { ...f, price_per_day: Number(f.price_per_day), min_days: Number(f.min_days), max_days: Number(f.max_days), image_url: f.image_url || '', subtitle: f.subtitle || KINDS.find(k => k[0] === f.kind)?.[1] };
+      await ad(init ? `/listings/${init.id}` : '/listings', init ? body : { ...body, owner_id: Number(f.owner_id) || undefined, meta: JSON.stringify({ ...(f.color && { color: f.color }), ...(f.nft_url && { nft_url: f.nft_url }) }) });
+      onSaved();
+    } catch (e: any) { setErr(e.message); }
+  };
+  return (<Modal title={init ? "E'lonni tahrirlash" : "Yangi e'lon"} onClose={onClose}>
+    {!init && <Field label="Turi"><div className="seg2">{KINDS.map(([k, n]) => <button key={k} type="button" className={f.kind === k ? 'on' : ''} onClick={() => set('kind', k)}>{n}</button>)}</div></Field>}
+    <Field label="Nomi" hint={f.kind === 'username' ? '@ bilan, masalan @rais_toga' : f.kind === 'number' ? '+888 0123 4567' : undefined}><input value={f.title} maxLength={80} onChange={e => set('title', e.target.value)} /></Field>
+    <div className="g3"><Field label="Narx / kun (so'm)"><input inputMode="numeric" value={f.price_per_day} onChange={e => set('price_per_day', e.target.value.replace(/\D/g, ''))} /></Field>
+      <Field label="Min kun"><input inputMode="numeric" value={f.min_days} onChange={e => set('min_days', e.target.value.replace(/\D/g, ''))} /></Field>
+      <Field label="Max kun"><input inputMode="numeric" value={f.max_days} onChange={e => set('max_days', e.target.value.replace(/\D/g, ''))} /></Field></div>
+    <Field label="Rasm" hint="Ixtiyoriy. Rasm bo'lmasa nom yoki ikonka ko'rsatiladi."><ImageField value={f.image_url} onChange={v => set('image_url', v)} maxW={900} /></Field>
+    <Field label="NFT havolasi" hint="Fragment yoki Getgems havolasi. Ijarachi 'NFT ni ko'rish' tugmasini ko'radi."><input value={f.nft_url} onChange={e => set('nft_url', e.target.value.trim())} placeholder="https://fragment.com/username/…" /></Field>
+    <div className="g3"><Field label="Fon rangi (ixtiyoriy)"><div className="clr"><input type="color" value={f.color || '#2b2f8f'} onChange={e => set('color', e.target.value)} />{f.color && <button type="button" className="b g" onClick={() => set('color', '')}>Tozalash</button>}</div></Field>
+      {!init && <Field label="Egasi (Telegram ID)" hint="Bo'sh = siz"><input inputMode="numeric" value={f.owner_id} onChange={e => set('owner_id', e.target.value.replace(/\D/g, ''))} /></Field>}</div>
+    {err && <p className="err">{err}</p>}
+    <div className="a-modal-f"><button className="b g" onClick={onClose}>Bekor</button><button className="b" onClick={save}>{init ? 'Saqlash' : "Qo'shish"}</button></div>
+  </Modal>);
+}
+
+function BulkForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+  const [f, setF] = useState({ kind: 'username', lines: '', min_days: '1', max_days: '30', owner_id: '' }), [res, setRes] = useState<Row | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const set = (k: string, v: string) => setF(s => ({ ...s, [k]: v }));
+  const n = f.lines.split('\n').filter(l => l.trim()).length;
+  const go = async () => { setBusy(true); try { const r = await ad('/listings/bulk', { ...f, owner_id: Number(f.owner_id) || undefined }); setRes(r); setErr(''); if (!r.errors.length) setTimeout(onSaved, 900); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } };
+  return (<Modal title="Ko'p qo'shish" onClose={res?.added ? onSaved : onClose}>
+    <Field label="Turi"><div className="seg2">{KINDS.map(([k, name]) => <button key={k} type="button" className={f.kind === k ? 'on' : ''} onClick={() => set('kind', k)}>{name}</button>)}</div></Field>
+    <Field label="Ro'yxat" hint="Har qatorda bitta: nom va narx (kuniga so'm). Masalan: @alpha - 5000"><textarea rows={8} value={f.lines} onChange={e => set('lines', e.target.value)} placeholder={'@alpha - 5000\n@beta - 7000\n+888 0123 4567 - 2500'} /></Field>
+    <div className="g3"><Field label="Min kun"><input inputMode="numeric" value={f.min_days} onChange={e => set('min_days', e.target.value.replace(/\D/g, ''))} /></Field>
+      <Field label="Max kun"><input inputMode="numeric" value={f.max_days} onChange={e => set('max_days', e.target.value.replace(/\D/g, ''))} /></Field>
+      <Field label="Egasi ID" hint="Bo'sh = siz"><input inputMode="numeric" value={f.owner_id} onChange={e => set('owner_id', e.target.value.replace(/\D/g, ''))} /></Field></div>
+    {res && <div className={'resbox' + (res.errors.length ? ' w' : '')}><b>{res.added} ta qo'shildi</b>{res.errors.map((e: string, i: number) => <div key={i}>{e}</div>)}</div>}
+    {err && <p className="err">{err}</p>}
+    <div className="a-modal-f"><button className="b g" onClick={res?.added ? onSaved : onClose}>{res ? 'Yopish' : 'Bekor'}</button><button className="b" disabled={busy || !n} onClick={go}>{busy ? 'Kuting…' : `${n} ta qo'shish`}</button></div>
+  </Modal>);
+}
+
+function Listings({ data, reload }: { data: Row[]; reload: () => void }) {
+  const [edit, setEdit] = useState<Row | null | undefined>(undefined), [bulk, setBulk] = useState(false), [q, setQ] = useState(''), [kind, setKind] = useState('');
+  const rows = data.filter(l => (!kind || l.kind === kind) && (!q || l.title.toLowerCase().includes(q.toLowerCase())));
+  const call = (path: string, body: unknown = {}, c?: string) => async () => { if (c && !confirm(c)) return; await ad(path, body).catch(e => alert(e.message)); reload(); };
+  return (<>
+    <div className="bar"><div className="filters"><label className="sbox"><Icon n="search" size={16} /><input placeholder="Qidirish…" value={q} onChange={e => setQ(e.target.value)} /></label>
+      <select value={kind} onChange={e => setKind(e.target.value)}><option value="">Hammasi</option>{KINDS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></div>
+      <div><button className="b g" onClick={() => setBulk(true)}><Icon n="list" size={15} /> Ko'p qo'shish</button><button className="b" onClick={() => setEdit(null)}><Icon n="plus" size={15} sw={2.4} /> Yangi e'lon</button></div></div>
+    <Table rows={rows} empty="E'lonlar yo'q. «Yangi e'lon» yoki «Ko'p qo'shish» ni bosing." cols={[
+      ['', r => r.image_url ? <img className="th" src={r.image_url} alt="" /> : <span className="th ph"><Icon n={r.kind === 'username' ? 'at' : r.kind === 'number' ? 'phone' : 'gift'} size={18} /></span>],
+      ['Nomi', r => <b>{r.title}</b>], ['Narx / kun', r => som(r.price_per_day)], ['Muddat', r => `${r.min_days}–${r.max_days} kun`], ['Egasi', r => r.owner_name], ['Holat', r => <Badge s={r.status} />],
+      ['', r => <div className="acts">
+        <button className="ib" onClick={() => setEdit(r)} title="Tahrirlash" disabled={r.status === 'rented'}><Icon n="edit" size={16} /></button>
+        {r.status !== 'rented' && <button className="ib" onClick={call(`/listings/${r.id}/hide`, { hidden: r.status !== 'hidden' })} title={r.status === 'hidden' ? "Ko'rsatish" : 'Yashirish'}><Icon n={r.status === 'hidden' ? 'eye' : 'eyeoff'} size={16} /></button>}
+        {r.status !== 'rented' && <button className="ib bad" onClick={call(`/listings/${r.id}/delete`, {}, `${r.title} o'chirilsinmi?`)} title="O'chirish"><Icon n="trash" size={16} /></button>}</div>]]} />
+    {edit !== undefined && <ListingForm init={edit} onClose={() => setEdit(undefined)} onSaved={() => { setEdit(undefined); reload(); }} />}
+    {bulk && <BulkForm onClose={() => setBulk(false)} onSaved={() => { setBulk(false); reload(); }} />}
+  </>);
+}
+
+/* ---------- Settings ---------- */
+function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
+  const [v, setV] = useState<Row>(s);
+  useEffect(() => setV(s), [s]);
+  const F = ({ k, label, hint }: { k: string; label: string; hint: string }) => <Field label={label} hint={hint}><input inputMode="numeric" value={v[k] ?? ''} onChange={e => setV({ ...v, [k]: e.target.value.replace(/\D/g, '') })} /></Field>;
+  return (<div className="card-a" style={{ maxWidth: 460 }}>
+    <F k="serviceFee" label="Xizmat haqi (so'm)" hint="Har bir ijaradan ijarachidan olinadi" />
+    <F k="commissionPct" label="Komissiya (%)" hint="Egasi daromadidan ushlab qolinadi" />
+    <F k="referralBonus" label="Referal bonusi (so'm)" hint="Taklif qilgan odamga, do'sti birinchi ijara qilganda" />
+    <button className="b" onClick={() => onSave(v)}>Saqlash</button><p className="muted" style={{ marginTop: 12 }}>O'zgarish faqat yangi ijaralarga ta'sir qiladi.</p></div>);
+}
+
+/* ---------- Shell ---------- */
 export default function Admin() {
-  const [authed, setAuthed] = useState(hasAdminToken()), [tab, setTab] = useState('topups'), [stats, setStats] = useState<Row | null>(null);
-  const [data, setData] = useState<Row[]>([]), [msg, setMsg] = useState(''), [search, setSearch] = useState('');
-  const [settings, setSettings] = useState<Row>({});
+  const [authed, setAuthed] = useState(hasAdminToken()), [tab, setTab] = useState('home'), [stats, setStats] = useState<Row | null>(null);
+  const [data, setData] = useState<Row[]>([]), [msg, setMsg] = useState(''), [search, setSearch] = useState(''), [settings, setSettings] = useState<Row>({});
 
   const load = useCallback(async () => {
     try {
       setStats(await ad('/stats'));
       if (tab === 'settings') setSettings(await ad('/settings'));
-      else setData(await ad(tab === 'users' ? `/users?search=${encodeURIComponent(search)}` : tab === 'topups' ? '/topups' : '/' + tab));
+      else if (tab !== 'home') setData(await ad(tab === 'users' ? `/users?search=${encodeURIComponent(search)}` : '/' + tab));
       setMsg('');
     } catch (e: any) { if (!hasAdminToken()) setAuthed(false); else setMsg(e.message); }
   }, [tab, search]);
@@ -38,52 +214,33 @@ export default function Admin() {
     if (confirmMsg && !confirm(confirmMsg)) return;
     try { await ad(path, body); await load(); } catch (e: any) { setMsg(e.message); }
   };
-  const B = ({ children, ...p }: { children: React.ReactNode; onClick: () => void; cls?: string }) => <button className={'b ' + (p.cls || '')} onClick={p.onClick}>{children}</button>;
+  const B = ({ children, cls = '', onClick }: { children: React.ReactNode; onClick: () => void; cls?: string }) => <button className={'b sm ' + cls} onClick={onClick}>{children}</button>;
+  const go = (t: string) => { setData([]); setTab(t); };
 
-  const tabs: [string, string][] = [['topups', "To'ldirishlar"], ['rentals', 'Ijaralar'], ['listings', "E'lonlar"], ['users', 'Foydalanuvchilar'], ['settings', 'Sozlamalar']];
+  const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
   return (<div className="adm">
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h1 style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Icon n="shield" size={24} /> IjaragaOl panel</h1><div><button className="b g" onClick={load}>Yangilash</button><button className="b g" onClick={() => { setAdminToken(''); setAuthed(false); }}>Chiqish</button></div></div>
-    {stats && <div className="cards">{([['Foydalanuvchilar', stats.users], ["Faol e'lonlar", stats.listings], ['Ochiq ijaralar', stats.activeRentals], ['Topshirilmagan', stats.pendingDelivery], ["Kutilayotgan to'lov", stats.pendingTopups], ['Aylanma', som(stats.turnover)], ['Xizmat haqi daromadi', som(stats.fees)], ['Foydalanuvchi balanslari', som(stats.balances)]] as [string, any][]).map(([k, v]) => <div className="c" key={k}><small>{k}</small><b>{v}</b></div>)}</div>}
-    <div className="tabs">{tabs.map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => { setData([]); setTab(k); }}>{n}</button>)}</div>
-    {msg && <p style={{ color: 'var(--red)', margin: '8px 0' }}>{msg}</p>}
+    <header className="ah"><div className="brand"><img src="/logo-192.png" alt="" /><div><b>IjaragaOl</b><small>Boshqaruv paneli</small></div></div>
+      <div><button className="ib" onClick={load} title="Yangilash"><Icon n="refresh" size={18} /></button><button className="ib" onClick={() => { setAdminToken(''); setAuthed(false); }} title="Chiqish"><Icon n="logout" size={18} /></button></div></header>
+    <nav className="tabs">{tabs.map(([k, n, ic, c]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => go(k)}><Icon n={ic} size={17} />{n}{!!c && <i className="cnt">{c}</i>}</button>)}</nav>
+    {msg && <p className="err" style={{ margin: '10px 0' }}>{msg}</p>}
+    <main className="am" key={tab}>
+      {tab === 'home' && stats && <Dashboard stats={stats} go={go} />}
 
-    {tab === 'topups' && <Table rows={data} cols={[['#', r => r.id], ['Kim', r => <>{r.first_name} {r.username && '@' + r.username}</>], ['Summa', r => som(r.amount)], ['Holat', r => r.status], ['Vaqt', r => dt(r.created_at)],
-      ['', r => r.status === 'pending' && <><B onClick={act(`/topups/${r.id}/approve`, {}, `${som(r.amount)} ni ${r.first_name} balansiga qo'shilsinmi? To'lov kelganini tekshirdingizmi?`)}>Tasdiqlash</B><B cls="r" onClick={act(`/topups/${r.id}/reject`)}>Rad</B></>]]} />}
+      {tab === 'topups' && <Table rows={data} empty="To'lov so'rovlari yo'q" cols={[['#', r => r.id], ['Kim', r => <>{r.first_name} {r.username && <span className="muted">@{r.username}</span>}</>], ['Summa', r => <b>{som(r.amount)}</b>], ['Holat', r => <Badge s={r.status} />], ['Vaqt', r => dt(r.created_at)],
+        ['', r => r.status === 'pending' && <div className="acts"><B onClick={act(`/topups/${r.id}/approve`, {}, `${som(r.amount)} ni ${r.first_name} balansiga qo'shilsinmi? To'lov kelganini tekshirdingizmi?`)}><Icon n="check" size={14} sw={2.4} /> Tasdiqlash</B><B cls="r" onClick={act(`/topups/${r.id}/reject`)}>Rad</B></div>]]} />}
 
-    {tab === 'rentals' && <Table rows={data} cols={[['#', r => r.id], ['Narsa', r => r.title], ['Ijarachi', r => r.renter_name], ['Egasi', r => r.owner_name], ['Kun', r => r.days], ['Jami', r => som(r.total)], ['Holat', r => r.status], ['Tugaydi', r => dt(r.ends_at)],
-      ['', r => <>{r.status === 'pending' && <><B onClick={act(`/rentals/${r.id}/delivered`)}>Topshirildi</B><B cls="r" onClick={act(`/rentals/${r.id}/cancel`, {}, 'Bekor qilinib, pul qaytarilsinmi?')}>Bekor</B></>}{(r.status === 'active' || r.status === 'ended') && <B onClick={act(`/rentals/${r.id}/returned`, {}, 'Qaytdi deb belgilansinmi? Egasiga pul to\'lanadi.')}>Qaytdi</B>}</>]]} />}
+      {tab === 'rentals' && <Table rows={data} empty="Ijaralar yo'q" cols={[['#', r => r.id], ['Narsa', r => <b>{r.title}</b>], ['Ijarachi', r => r.renter_name], ['Egasi', r => r.owner_name], ['Kun', r => r.days], ['Jami', r => som(r.total)], ['Holat', r => <Badge s={r.status} text={RENTAL_LABEL[r.status]} />], ['Tugaydi', r => dt(r.ends_at)],
+        ['', r => <div className="acts">{r.status === 'pending' && <><B onClick={act(`/rentals/${r.id}/delivered`)}>Topshirildi</B><B cls="r" onClick={act(`/rentals/${r.id}/cancel`, {}, 'Bekor qilinib, pul qaytarilsinmi?')}>Bekor</B></>}{(r.status === 'active' || r.status === 'ended') && <B onClick={act(`/rentals/${r.id}/returned`, {}, "Qaytdi deb belgilansinmi? Egasiga pul to'lanadi.")}>Qaytdi</B>}</div>]]} />}
 
-    {tab === 'listings' && <>
-      <NewListing onDone={load} />
-      <Table rows={data} cols={[['#', r => r.id], ['Tur', r => r.kind], ['Nomi', r => r.title], ['Narx/kun', r => som(r.price_per_day)], ['Kun', r => `${r.min_days}–${r.max_days}`], ['Egasi', r => r.owner_name], ['Holat', r => r.status],
-        ['', r => r.status !== 'rented' && <B cls="g" onClick={act(`/listings/${r.id}/hide`, { hidden: r.status !== 'hidden' })}>{r.status === 'hidden' ? 'Ko\'rsatish' : 'Yashirish'}</B>]]} /></>}
+      {tab === 'listings' && <Listings data={data} reload={load} />}
+      {tab === 'banners' && <Banners data={data} reload={load} />}
 
-    {tab === 'users' && <>
-      <input placeholder="Qidirish (ism, @username, id)" value={search} onChange={e => setSearch(e.target.value)} style={{ width: 280 }} />
-      <Table rows={data} cols={[['ID', r => r.id], ['Ism', r => r.first_name], ['@', r => r.username], ['Balans', r => som(r.balance)], ['Holat', r => r.banned ? 'bloklangan' : ''],
-        ['', r => <><B onClick={async () => { const a = prompt(`${r.first_name}: balansga qo'shish (manfiy = ayirish), so'm:`); if (a) act(`/users/${r.id}/balance`, { amount: Number(a), note: 'Admin' })(); }}>± Balans</B><B cls={r.banned ? 'g' : 'r'} onClick={act(`/users/${r.id}/ban`, { banned: !r.banned })}>{r.banned ? 'Blokdan chiqarish' : 'Bloklash'}</B></>]]} /></>}
+      {tab === 'users' && <>
+        <div className="bar"><label className="sbox"><Icon n="search" size={16} /><input placeholder="Ism, @username yoki ID" value={search} onChange={e => setSearch(e.target.value)} /></label></div>
+        <Table rows={data} empty="Hech kim topilmadi" cols={[['ID', r => r.id], ['Ism', r => <b>{r.first_name}</b>], ['@', r => r.username ? '@' + r.username : ''], ['Balans', r => som(r.balance)], ['Holat', r => r.banned ? <Badge s="cancelled" text="Bloklangan" /> : ''],
+          ['', r => <div className="acts"><B onClick={async () => { const a = prompt(`${r.first_name}: balansga qo'shish (manfiy = ayirish), so'm:`); if (a) act(`/users/${r.id}/balance`, { amount: Number(a), note: 'Admin' })(); }}>± Balans</B><B cls={r.banned ? 'g' : 'r'} onClick={act(`/users/${r.id}/ban`, { banned: !r.banned })}>{r.banned ? 'Blokdan chiqarish' : 'Bloklash'}</B></div>]]} /></>}
 
-    {tab === 'settings' && <Settings s={settings} onSave={async v => { try { setSettings(await ad('/settings', v)); setMsg(''); } catch (e: any) { setMsg(e.message); } }} />}
+      {tab === 'settings' && <Settings s={settings} onSave={async v => { try { setSettings(await ad('/settings', v)); setMsg(''); } catch (e: any) { setMsg(e.message); } }} />}
+    </main>
   </div>);
-}
-
-function NewListing({ onDone }: { onDone: () => void }) {
-  const [f, setF] = useState({ owner_id: '', kind: 'username', title: '', price_per_day: '', min_days: '1', max_days: '30' }), [err, setErr] = useState('');
-  const set = (k: string, v: string) => setF(s => ({ ...s, [k]: v }));
-  const add = async () => { try { await ad('/listings', { ...f, owner_id: Number(f.owner_id) || undefined, price_per_day: Number(f.price_per_day), min_days: Number(f.min_days), max_days: Number(f.max_days), subtitle: f.kind }); setErr(''); setF(s => ({ ...s, title: '', price_per_day: '' })); onDone(); } catch (e: any) { setErr(e.message); } };
-  return (<div style={{ margin: '10px 0' }}>
-    <input placeholder="Egasi Telegram ID" value={f.owner_id} onChange={e => set('owner_id', e.target.value)} style={{ width: 150 }} />
-    <select value={f.kind} onChange={e => set('kind', e.target.value)}>{['username', 'number', 'gift', 'other'].map(k => <option key={k}>{k}</option>)}</select>
-    <input placeholder="Nomi" value={f.title} onChange={e => set('title', e.target.value)} />
-    <input placeholder="Narx/kun" value={f.price_per_day} onChange={e => set('price_per_day', e.target.value)} style={{ width: 100 }} />
-    <input placeholder="min" value={f.min_days} onChange={e => set('min_days', e.target.value)} style={{ width: 60 }} /><input placeholder="max" value={f.max_days} onChange={e => set('max_days', e.target.value)} style={{ width: 60 }} />
-    <button className="b" onClick={add}>＋ Qo'shish</button>{err && <span style={{ color: 'var(--red)' }}> {err}</span>}</div>);
-}
-
-function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
-  const [v, setV] = useState<Row>(s);
-  useEffect(() => setV(s), [s]);
-  const F = ({ k, label }: { k: string; label: string }) => <p style={{ margin: '10px 0' }}><label style={{ display: 'inline-block', width: 260 }}>{label}</label><input value={v[k] ?? ''} onChange={e => setV({ ...v, [k]: e.target.value })} style={{ width: 120 }} /></p>;
-  return (<div><F k="serviceFee" label="Xizmat haqi (so'm, har ijaraga)" /><F k="commissionPct" label="Egasi daromadidan komissiya (%)" /><F k="referralBonus" label="Referal bonusi (so'm)" />
-    <button className="b" onClick={() => onSave(v)}>Saqlash</button><p style={{ color: 'var(--mute)', marginTop: 12 }}>O'zgarish faqat yangi ijaralarga ta'sir qiladi.</p></div>);
 }

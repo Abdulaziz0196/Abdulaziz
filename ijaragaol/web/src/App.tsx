@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, fmtDate, som, tg } from './api';
 import { Icon, IconName, giftIcon } from './Icon';
+import { BannerCard, BannerT, DEFAULT_BANNERS } from './Banner';
 
 type Kind = 'gift' | 'username' | 'number' | 'other';
-interface Listing { id: number; owner_id: number; kind: Kind; title: string; subtitle: string; price_per_day: number; min_days: number; max_days: number; status: string; meta: Record<string, string>; created_at: number }
+interface Listing { id: number; owner_id: number; kind: Kind; title: string; subtitle: string; image_url: string | null; price_per_day: number; min_days: number; max_days: number; status: string; meta: Record<string, string>; created_at: number }
 interface Me { user: { id: number; first_name: string; username: string | null; photo_url: string | null; balance: number }; fees: { serviceFee: number; commissionPct: number; referralBonus: number }; activeRentals: number; isAdmin: boolean }
 type Tab = 'market' | 'rentals' | 'top' | 'profile';
 
@@ -23,7 +24,8 @@ function Art({ l }: { l: Listing }) {
   const c = l.meta?.color || (l.kind === 'username' ? '#2b2f8f' : l.kind === 'number' ? '#0f4c9c' : '#5b3a8c');
   return (
     <div className="art" style={{ ['--c1' as any]: `linear-gradient(145deg, ${c}, #0b0e22)` }}>
-      {l.kind === 'gift' ? <span className="em"><Icon n={giftIcon(l.title)} size={64} sw={1.5} /></span> : <span className="nm" style={{ fontSize: l.title.length > 12 ? 15 : l.title.length > 8 ? 19 : 24 }}>{l.title}</span>}
+      {l.image_url && <img className="pic" src={l.image_url} alt="" loading="lazy" />}
+      {l.image_url ? null : l.kind === 'gift' ? <span className="em"><Icon n={giftIcon(l.title)} size={64} sw={1.5} /></span> : <span className="nm" style={{ fontSize: l.title.length > 12 ? 15 : l.title.length > 8 ? 19 : 24 }}>{l.title}</span>}
       {l.status !== 'active' && <span className="badge r">Ijarada</span>}
       {l.status === 'active' && Date.now() / 1000 - l.created_at < 3 * 86400 && <span className="badge">Yangi</span>}
       <span className="tag"><Icon n={l.kind === 'username' ? 'at' : l.kind === 'number' ? 'hash' : 'gift'} size={16} sw={2.2} /></span>
@@ -36,15 +38,11 @@ function Sheet({ onClose, children }: { onClose: () => void; children: React.Rea
 }
 
 /* ---------------- Market ---------------- */
-const BANNERS = [
-  { t: 'Anonim raqamlar', s: '+888 raqamlar bir bosishda', e: 'phone', bg: 'linear-gradient(120deg,#0b3a8f,#1d6fe0)' },
-  { t: 'Username', s: 'Noyob nomni hoziroq oling', e: 'at', bg: 'linear-gradient(120deg,#3b1d9e,#8b3df0)' },
-  { t: 'NFT gift ijarasi', s: 'Eng chiroyli giftlar sizniki', e: 'gift', bg: 'linear-gradient(120deg,#7a1d6e,#d946ef)' },
-];
 
 function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
   const [kind, setKind] = useState('all'), [search, setSearch] = useState(''), [sort, setSort] = useState('new');
-  const [items, setItems] = useState<Listing[] | null>(null);
+  const [items, setItems] = useState<Listing[] | null>(null), [banners, setBanners] = useState<BannerT[]>(DEFAULT_BANNERS);
+  useEffect(() => { api<BannerT[]>('/banners').then(b => b.length && setBanners(b)).catch(() => {}); }, []);
   useEffect(() => {
     const t = setTimeout(() => {
       const q = new URLSearchParams({ sort, ...(kind !== 'all' && { kind }), ...(search && { search }) });
@@ -53,7 +51,7 @@ function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
     return () => clearTimeout(t);
   }, [kind, search, sort]);
   return (<>
-    <div className="banners">{BANNERS.map(b => (<div key={b.t} className="banner" style={{ background: b.bg }}><h2>{b.t}</h2><p>{b.s}</p><span className="big"><Icon n={b.e as IconName} size={96} sw={1.2} /></span></div>))}</div>
+    <div className="banners">{banners.map((b, i) => <BannerCard key={b.id ?? i} b={b} onClick={() => setKind(b.link_kind)} />)}</div>
     <div className="cats">{Object.keys(KIND_LABEL).map(k => (<button key={k} className={'cat' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}><span><Icon n={KIND_ICON[k]} size={24} /></span>{KIND_LABEL[k]}</button>))}</div>
     <div className="tools"><label className="search"><Icon n="search" size={18} /><input placeholder="Qidirish…" value={search} onChange={e => setSearch(e.target.value)} /></label></div>
     <div className="chips">{[['new', 'Yangilari'], ['cheap', 'Arzonlari'], ['expensive', 'Qimmatlari']].map(([k, n]) => (<button key={k} className={'chip' + (sort === k ? ' on' : '')} onClick={() => setSort(k)}>{n}</button>))}</div>
@@ -90,6 +88,7 @@ function ListingSheet({ l, me, onClose, onTopup, onDone }: { l: Listing; me: Me;
     <div className="price">{som(l.price_per_day).replace(" so'm", '')} <small>so'm / kun</small></div>
     <p className="sub">Muddat: {l.min_days}–{l.max_days} kun</p>
     {props.length > 0 && <div className="props">{props.map(([k, v]) => <div key={k}><small>{k}</small><b>{v}</b></div>)}</div>}
+    {l.meta.nft_url && <a className="btn full alt" href={l.meta.nft_url} target="_blank" rel="noreferrer" style={{ margin: '0 0 12px', textDecoration: 'none' }}><Icon n="link" size={16} /> NFT ni ko'rish</a>}
     <label className="sub">Necha kunga? ({l.min_days}–{l.max_days})</label>
     <input className="field" inputMode="numeric" value={days} onChange={e => setDays(e.target.value.replace(/\D/g, '').slice(0, 3))} />
     {err && <p className="sub" style={{ color: 'var(--red)' }}>{err}</p>}

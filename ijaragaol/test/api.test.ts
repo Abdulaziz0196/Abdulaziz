@@ -5,6 +5,9 @@ import { openDb } from '../server/db.ts';
 import { makeService } from '../server/service.ts';
 import { buildApi } from '../server/api.ts';
 import { signInitData } from '../server/auth.ts';
+import { mkdtempSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 config.botToken = '111:TEST';
 config.adminPassword = 'pw123';
@@ -70,4 +73,55 @@ test('validation: bad listing and non-owner edit', async () => {
   const ok = (await app.inject({ method: 'POST', url: '/api/my/listings', headers: as(1), payload: { kind: 'gift', title: 'Gift', price_per_day: 100 } })).json();
   const steal = await app.inject({ method: 'PATCH', url: `/api/my/listings/${ok.id}`, headers: as(2), payload: { price_per_day: 1 } });
   assert.equal(steal.statusCode, 404);
+});
+
+test('admin: banners, image upload, listing edit/delete, bulk import', async () => {
+  const svc = makeService(openDb(':memory:'));
+  const dir = mkdtempSync(join(tmpdir(), 'up-'));
+  const app = buildApi(svc, '/nonexistent', dir);
+  const as = (id: number) => ({ 'x-init-data': signInitData({ id, first_name: 'U' + id }, config.botToken) });
+  await app.inject({ url: '/api/me', headers: as(1) });
+  const tok = (await app.inject({ method: 'POST', url: '/api/admin/login', payload: { password: 'pw123' } })).json().token;
+  const H = { authorization: 'Bearer ' + tok };
+  const post = (url: string, payload: unknown) => app.inject({ method: 'POST', url: '/api/admin' + url, headers: H, payload: payload as any });
+
+  // upload: real 1x1 PNG accepted, junk rejected
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+  const up = await post('/upload', { data: png + 'A'.repeat(200) });
+  assert.equal(up.statusCode, 400);
+  const bad = await post('/upload', { data: 'data:image/png;base64,' + Buffer.alloc(300, 1).toString('base64') });
+  assert.equal(bad.statusCode, 400);
+  const big = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(300, 1)]).toString('base64');
+  const ok = await post('/upload', { data: 'data:image/png;base64,' + big });
+  assert.equal(ok.statusCode, 200);
+  const url = ok.json().url as string;
+  assert.match(url, /^\/uploads\/[a-f0-9]+\.png$/);
+  assert.equal((await app.inject({ url })).statusCode, 200);
+
+  // banners: public sees only active, ordered; validation
+  assert.equal((await post('/banners', { title: '' })).statusCode, 400);
+  assert.equal((await post('/banners', { title: 'x', image_url: 'javascript:alert(1)' })).statusCode, 400);
+  const b1 = (await post('/banners', { title: 'Birinchi', subtitle: 'a', color: 'pink', link_kind: 'gift', image_url: url })).json();
+  const b2 = (await post('/banners', { title: 'Ikkinchi' })).json();
+  await post(`/banners/${b2.id}/move`, { dir: 'up' });
+  let pub = (await app.inject({ url: '/api/banners', headers: as(2) })).json();
+  assert.deepEqual(pub.map((b: any) => b.title), ['Ikkinchi', 'Birinchi']);
+  await post(`/banners/${b2.id}`, { title: 'Ikkinchi', active: false });
+  pub = (await app.inject({ url: '/api/banners', headers: as(2) })).json();
+  assert.deepEqual(pub.map((b: any) => b.title), ['Birinchi']);
+  assert.equal((await app.inject({ url: '/api/admin/banners' })).statusCode, 401);
+  await post(`/banners/${b1.id}/delete`, {});
+
+  // bulk import + edit + delete
+  const bulk = (await post('/listings/bulk', { kind: 'username', lines: '@alpha - 5000\n@beta 7 000\nbad line\n@gamma|1200' })).json();
+  assert.equal(bulk.added, 3); assert.equal(bulk.errors.length, 1);
+  const list = (await app.inject({ url: '/api/admin/listings', headers: H })).json();
+  const a = list.find((l: any) => l.title === '@beta'); assert.equal(a.price_per_day, 7000);
+  const ed = await post(`/listings/${a.id}`, { price_per_day: 9000, color: '#112233', nft_url: 'https://fragment.com/username/beta', image_url: url });
+  assert.equal(ed.statusCode, 200);
+  assert.equal(ed.json().price_per_day, 9000); assert.equal(ed.json().image_url, url);
+  assert.equal(JSON.parse(ed.json().meta).nft_url, 'https://fragment.com/username/beta');
+  assert.equal((await post(`/listings/${a.id}`, { nft_url: 'javascript:1' })).statusCode, 400);
+  assert.equal((await post(`/listings/${a.id}/delete`, {})).statusCode, 200);
+  assert.equal(existsSync(dir), true);
 });

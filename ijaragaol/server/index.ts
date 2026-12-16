@@ -17,7 +17,7 @@ const svc = makeService(db, (u, t) => notify(u, t));
 const realBot = config.botToken ? makeBot(svc, root) : null;
 notify = makeNotifier(realBot);
 
-const app = buildApi(svc, join(root, 'web', 'dist'));
+const app = buildApi(svc, join(root, 'web', 'dist'), join(dirname(config.dbFile), 'uploads'));
 await app.listen({ port: config.port, host: '0.0.0.0' });
 console.log(`IjaragaOl http://localhost:${config.port}${config.devMode ? '  (DEV_MODE)' : ''}`);
 

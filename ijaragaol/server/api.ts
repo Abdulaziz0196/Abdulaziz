@@ -1,8 +1,8 @@
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { timingSafeEqual } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { config } from './config.ts';
 import { validateInitData, signToken, verifyToken, type TgUser } from './auth.ts';
 import { AppError, type Service } from './service.ts';
@@ -10,7 +10,7 @@ import { providers } from './payments.ts';
 
 declare module 'fastify' { interface FastifyRequest { uid: number } }
 
-export function buildApi(svc: Service, webDir: string) {
+export function buildApi(svc: Service, webDir: string, uploadsDir?: string) {
   const app = Fastify({ logger: false, bodyLimit: 64 * 1024, trustProxy: true });
 
   app.setErrorHandler((err: any, _req, reply) => {
@@ -52,6 +52,8 @@ export function buildApi(svc: Service, webDir: string) {
       const mine = svc.rentalsOf(req.uid, 'renter');
       return { user: u, fees: svc.fees(), activeRentals: mine.filter(r => ['pending', 'active', 'ended'].includes(r.status)).length, isAdmin: config.adminIds.includes(req.uid) };
     });
+
+    api.get('/banners', async () => svc.all('SELECT id,title,subtitle,image_url,color,link_kind FROM banners WHERE active=1 ORDER BY sort, id'));
 
     api.get('/listings', async req => {
       const q = req.query as Record<string, string>;
@@ -123,11 +125,20 @@ export function buildApi(svc: Service, webDir: string) {
     });
 
     adm.get('/listings', async () => svc.all('SELECT l.*, u.first_name AS owner_name FROM listings l JOIN users u ON u.id=l.owner_id ORDER BY l.id DESC LIMIT 300'));
+    const imgOk = (v: unknown) => v === null || v === '' || (typeof v === 'string' && v.length < 500 && (/^\/uploads\/[a-f0-9]+\.(jpg|png|webp)$/.test(v) || /^https:\/\/[^\s"'<>]+$/.test(v)));
+    // meta (fill colour / NFT link) is built server-side from validated fields
+    const applyMeta = (meta: Record<string, any>, b: any) => {
+      if (b?.color !== undefined) { if (/^#[0-9a-fA-F]{6}$/.test(b.color)) meta.color = b.color; else delete meta.color; }
+      if (b?.nft_url !== undefined) { if (b.nft_url && !/^https:\/\/[^\s"'<>]{1,300}$/.test(b.nft_url)) throw new AppError('NFT havolasi noto\'g\'ri'); if (b.nft_url) meta.nft_url = b.nft_url; else delete meta.nft_url; }
+      return meta;
+    };
     adm.post('/listings', async req => {
       const b = req.body as any;
       const owner = int(b?.owner_id) || config.adminIds[0];
+      if (owner && !svc.user(owner) && config.adminIds.includes(owner)) svc.upsertUser({ id: owner, first_name: 'Admin' });
       if (!owner || !svc.user(owner)) throw new AppError('Egasi (Telegram id) topilmadi: u botga kamida bir marta kirgan bo\'lishi kerak');
-      return svc.saveListing(owner, b);
+      if (b?.image_url !== undefined && !imgOk(b.image_url)) throw new AppError('Rasm havolasi noto\'g\'ri');
+      return svc.saveListing(owner, { ...b, image_url: b?.image_url || null, meta: JSON.stringify(applyMeta({}, b)) });
     });
     adm.post('/listings/:id/hide', async req => {
       const id = int((req.params as any).id), hide = (req.body as any)?.hidden !== false;
@@ -136,6 +147,89 @@ export function buildApi(svc: Service, webDir: string) {
       if (l.status === 'rented') throw new AppError('Ijarada turgan e\'lonni yashirib bo\'lmaydi');
       svc.run('UPDATE listings SET status=? WHERE id=?', hide ? 'hidden' : 'active', id);
       return { ok: true };
+    });
+
+
+    // ---- image upload (client sends a downscaled data URL)
+    adm.post('/upload', { bodyLimit: 6 * 1024 * 1024 }, async req => {
+      if (!uploadsDir) throw new AppError('Yuklash o\'chirilgan');
+      const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String((req.body as any)?.data ?? ''));
+      if (!m) throw new AppError('Rasm formati noto\'g\'ri (JPG, PNG yoki WEBP)');
+      const buf = Buffer.from(m[2], 'base64');
+      if (buf.length < 100 || buf.length > 4 * 1024 * 1024) throw new AppError('Rasm hajmi 4 MB dan oshmasin');
+      const ok = (m[1] === 'jpeg' && buf[0] === 0xff && buf[1] === 0xd8) || (m[1] === 'png' && buf.subarray(1, 4).toString() === 'PNG') || (m[1] === 'webp' && buf.subarray(0, 4).toString() === 'RIFF' && buf.subarray(8, 12).toString() === 'WEBP');
+      if (!ok) throw new AppError('Rasm buzilgan yoki formati mos emas');
+      mkdirSync(uploadsDir, { recursive: true });
+      const name = randomBytes(12).toString('hex') + '.' + (m[1] === 'jpeg' ? 'jpg' : m[1]);
+      writeFileSync(join(uploadsDir, name), buf);
+      return { url: '/uploads/' + name };
+    });
+
+    // ---- banners
+    const COLORS = ['blue', 'violet', 'pink', 'gold', 'green'], LINKS = ['', 'all', 'username', 'number', 'gift', 'other'];
+    const bannerData = (b: any) => {
+      const title = String(b?.title ?? '').trim().slice(0, 60), subtitle = String(b?.subtitle ?? '').trim().slice(0, 100);
+      const color = COLORS.includes(b?.color) ? b.color : 'blue', link = LINKS.includes(b?.link_kind) ? b.link_kind : '';
+      if (b?.image_url !== undefined && !imgOk(b.image_url)) throw new AppError('Rasm havolasi noto\'g\'ri');
+      const image = b?.image_url ? String(b.image_url) : null;
+      if (!title && !image) throw new AppError('Sarlavha yoki rasm kerak');
+      return { title, subtitle, color, link, image, active: b?.active === false || b?.active === 0 ? 0 : 1 };
+    };
+    adm.get('/banners', async () => svc.all('SELECT * FROM banners ORDER BY sort, id'));
+    adm.post('/banners', async req => {
+      const d = bannerData(req.body);
+      const next = (svc.get<{ m: number | null }>('SELECT MAX(sort) AS m FROM banners')?.m ?? 0) + 1;
+      const r = svc.run('INSERT INTO banners(title,subtitle,image_url,color,link_kind,sort,active,created_at) VALUES(?,?,?,?,?,?,?,?)', d.title, d.subtitle, d.image, d.color, d.link, next, d.active, Math.floor(Date.now() / 1000));
+      return svc.get('SELECT * FROM banners WHERE id=?', Number(r.lastInsertRowid));
+    });
+    adm.post('/banners/:id', async req => {
+      const id = int((req.params as any).id);
+      if (!svc.get('SELECT id FROM banners WHERE id=?', id)) throw new AppError('Topilmadi', 404);
+      const d = bannerData(req.body);
+      svc.run('UPDATE banners SET title=?,subtitle=?,image_url=?,color=?,link_kind=?,active=? WHERE id=?', d.title, d.subtitle, d.image, d.color, d.link, d.active, id);
+      return svc.get('SELECT * FROM banners WHERE id=?', id);
+    });
+    adm.post('/banners/:id/move', async req => {
+      const id = int((req.params as any).id), dir = (req.body as any)?.dir === 'up' ? -1 : 1;
+      const rows = svc.all<{ id: number }>('SELECT id FROM banners ORDER BY sort, id'), i = rows.findIndex(r => r.id === id), j = i + dir;
+      if (i < 0 || j < 0 || j >= rows.length) return { ok: true };
+      [rows[i], rows[j]] = [rows[j], rows[i]];
+      rows.forEach((r, k) => svc.run('UPDATE banners SET sort=? WHERE id=?', k + 1, r.id));
+      return { ok: true };
+    });
+    adm.post('/banners/:id/delete', async req => { svc.run('DELETE FROM banners WHERE id=?', int((req.params as any).id)); return { ok: true }; });
+
+    // ---- listings: edit / delete / bulk
+    adm.post('/listings/:id', async req => {
+      const id = int((req.params as any).id), b = req.body as any;
+      const l = svc.get<any>('SELECT * FROM listings WHERE id=?', id);
+      if (!l) throw new AppError('Topilmadi', 404);
+      if (b?.image_url !== undefined && !imgOk(b.image_url)) throw new AppError('Rasm havolasi noto\'g\'ri');
+      const meta = applyMeta(safeJson(l.meta), b);
+      svc.saveListing(l.owner_id, { ...b, min_days: b?.min_days ?? l.min_days, max_days: b?.max_days ?? l.max_days, image_url: b?.image_url === '' ? null : b?.image_url, status: undefined }, id);
+      if (b?.image_url === '') svc.run('UPDATE listings SET image_url=NULL WHERE id=?', id);
+      svc.run('UPDATE listings SET meta=? WHERE id=?', JSON.stringify(meta), id);
+      return svc.get('SELECT * FROM listings WHERE id=?', id);
+    });
+    adm.post('/listings/:id/delete', async req => {
+      const id = int((req.params as any).id);
+      if (svc.get('SELECT id FROM rentals WHERE listing_id=? LIMIT 1', id)) throw new AppError('Ijara tarixi bor: o\'chirish o\'rniga yashiring');
+      svc.run('DELETE FROM listings WHERE id=?', id);
+      return { ok: true };
+    });
+    adm.post('/listings/bulk', async req => {
+      const b = req.body as any, owner = int(b?.owner_id) || config.adminIds[0];
+      if (owner && !svc.user(owner) && config.adminIds.includes(owner)) svc.upsertUser({ id: owner, first_name: 'Admin' });
+      if (!owner || !svc.user(owner)) throw new AppError('Egasi topilmadi: u botga kamida bir marta kirgan bo\'lishi kerak');
+      const out = { added: 0, errors: [] as string[] };
+      for (const raw of String(b?.lines ?? '').split('\n').slice(0, 300)) {
+        const line = raw.trim(); if (!line) continue;
+        const m = /^(.+?)[\s|,;:=-]+([\d\s.]+)$/.exec(line), price = m ? Number(m[2].replace(/[\s.]/g, '')) : NaN;
+        if (!m || !(price >= 1)) { out.errors.push(`${line} — narx topilmadi`); continue; }
+        try { svc.saveListing(owner, { kind: b?.kind, title: m[1].trim(), price_per_day: price, min_days: int(b?.min_days, 1), max_days: int(b?.max_days, 30), subtitle: String(b?.subtitle ?? '') }); out.added++; }
+        catch (e: any) { out.errors.push(`${line} — ${e.message}`); }
+      }
+      return out;
     });
 
     adm.get('/rentals', async req => {
@@ -168,6 +262,12 @@ export function buildApi(svc: Service, webDir: string) {
       return svc.fees();
     });
   }, { prefix: '/api/admin' });
+
+  // ---------- uploaded images ----------
+  if (uploadsDir) {
+    mkdirSync(uploadsDir, { recursive: true });
+    app.register(fastifyStatic, { root: uploadsDir, prefix: '/uploads/', decorateReply: false, index: false, maxAge: '30d', immutable: true });
+  }
 
   // ---------- static Mini App + admin (SPA) ----------
   if (existsSync(webDir)) {
