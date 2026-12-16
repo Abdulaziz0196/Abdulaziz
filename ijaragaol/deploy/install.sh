@@ -63,25 +63,39 @@ echo "Ilova ishlayapti."
 say "4/6 nginx"
 command -v nginx >/dev/null 2>&1 || die "nginx topilmadi"
 CONF="/etc/nginx/sites-available/${DOMAIN}"
-if [ -f "$CONF" ] && grep -q ssl_certificate "$CONF"; then
-  echo "nginx sozlamasi allaqachon bor (HTTPS bilan), tegilmadi."
-else
-  cat > "$CONF" <<EOF
-server {
-    listen 80;
-    server_name ${DOMAIN};
-    client_max_body_size 1m;
+WEBROOT="/var/www/ijaragaol-acme"
+mkdir -p "$WEBROOT"
+proxy_block() {
+cat <<EOP
     location / {
         proxy_pass http://127.0.0.1:${PORT_LOCAL};
         proxy_set_header Host \$host;
         proxy_set_header X-Forwarded-For \$remote_addr;
         proxy_set_header X-Forwarded-Proto \$scheme;
     }
+EOP
 }
-EOF
+if [ -f "$CONF" ] && grep -q ssl_certificate "$CONF"; then
+  echo "nginx sozlamasi allaqachon bor (HTTPS bilan), tegilmadi."
+else
+  {
+    echo "server {"
+    echo "    listen 80;"
+    echo "    server_name ${DOMAIN};"
+    echo "    client_max_body_size 1m;"
+    echo "    location /.well-known/acme-challenge/ { root ${WEBROOT}; }"
+    proxy_block
+    echo "}"
+  } > "$CONF"
   ln -sf "$CONF" "/etc/nginx/sites-enabled/${DOMAIN}"
 fi
 nginx -t
+# Is this domain declared by more than one nginx file? (then nginx ignores ours)
+DUPS="$(nginx -T 2>/dev/null | awk -v d="$DOMAIN" '/^# configuration file /{f=$4; sub(":","",f)} $1=="server_name" && index($0,d){print f}' | sort | uniq -c)"
+if [ "$(echo "$DUPS" | grep -c .)" -gt 1 ] || echo "$DUPS" | grep -qE '^ *[2-9] '; then
+  echo "$DUPS"
+  die "${DOMAIN} nginx'da bir necha marta e'lon qilingan (yuqoridagi fayllar). Eskisini o'chiring yoki nomini o'zgartiring, keyin buyruqni qayta ishga tushiring"
+fi
 systemctl reload nginx
 
 say "5/6 HTTPS"
@@ -94,10 +108,35 @@ else
     echo "DIQQAT: ${DOMAIN} hali DNS'da yo'q. Domen panelida A yozuv qo'shing: nft -> ${MYIP:-VPS IP}."
     echo "DNS ishlagach shu buyruqni qayta ishga tushiring."; exit 0
   fi
-  [ -z "$MYIP" ] || [ "$DOMIP" = "$MYIP" ] || echo "OGOHLANTIRISH: ${DOMAIN} -> ${DOMIP}, lekin bu server ${MYIP}. HTTPS olinmasligi mumkin."
-  command -v certbot >/dev/null 2>&1 || { apt-get update -qq && apt-get install -y -qq certbot python3-certbot-nginx; }
-  certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos --register-unsafely-without-email --redirect \
-    || die "certbot muvaffaqiyatsiz. DNS to'g'ri ekanini tekshirib, buyruqni qayta ishga tushiring"
+  if [ -n "$MYIP" ] && [ "$DOMIP" != "$MYIP" ]; then
+    echo "OGOHLANTIRISH: ${DOMAIN} -> ${DOMIP}, lekin bu server ${MYIP}."
+    echo "Agar bu Cloudflare bo'lsa: DNS yozuvini 'DNS only' (kulrang bulut) qiling, so'ng buyruqni qayta ishga tushiring."
+  fi
+  command -v certbot >/dev/null 2>&1 || { apt-get update -qq && apt-get install -y -qq certbot; }
+  certbot certonly --webroot -w "$WEBROOT" -d "$DOMAIN" --non-interactive --agree-tos --register-unsafely-without-email \
+    || die "sertifikat olinmadi. DNS ${DOMAIN} -> ${MYIP:-bu server} ekanini (Cloudflare bo'lsa 'DNS only') tekshirib, buyruqni qayta ishga tushiring"
+  # nginx may bind 443 to one specific IP (other services use 127.0.0.1:443): reuse nginx's own address
+  L443="$(ss -tlnpH 2>/dev/null | grep nginx | awk '{print $4}' | grep ':443$' | grep -v '^\[' | head -1 || true)"
+  [ -n "$L443" ] || L443="443"
+  {
+    echo "server {"
+    echo "    listen 80;"
+    echo "    server_name ${DOMAIN};"
+    echo "    location /.well-known/acme-challenge/ { root ${WEBROOT}; }"
+    echo "    location / { return 301 https://\$host\$request_uri; }"
+    echo "}"
+    echo "server {"
+    echo "    listen ${L443} ssl;"
+    echo "    server_name ${DOMAIN};"
+    echo "    ssl_certificate /etc/letsencrypt/live/${DOMAIN}/fullchain.pem;"
+    echo "    ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;"
+    echo "    ssl_protocols TLSv1.2 TLSv1.3;"
+    echo "    client_max_body_size 1m;"
+    proxy_block
+    echo "}"
+  } > "$CONF"
+  nginx -t || die "nginx sozlamasi xato (yuqoridagi xabarga qarang)"
+  systemctl reload nginx
 fi
 
 say "6/6 Tekshiruv"
