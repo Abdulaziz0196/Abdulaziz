@@ -48,11 +48,22 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     const w = env.MARKETAPP_WALLET === 'v4' ? WalletContractV4.create({ publicKey: kp.publicKey, workchain: 0 }) : WalletContractV5R1.create({ publicKey: kp.publicKey, workchain: 0 });
     const client = new TonClient({ endpoint: API, apiKey: env.TONCENTER_API_KEY });
     const c = client.open(w as any) as any;
-    const seqno = await c.getSeqno();
-    await c.sendTransfer({
+    // toncenter (kalitsiz) soniyasiga 1 ta so'rov beradi: 429 bo'lsa kutib qayta uriniladi (so'rov qabul qilinmagan bo'ladi)
+    const retry = async <T,>(fn: () => Promise<T>): Promise<T> => {
+      for (let i = 0; ; i++) {
+        try { return await fn(); } catch (e: any) {
+          const st = e?.response?.status ?? e?.status;
+          if (i >= 5 || !(st === 429 || st >= 500 || /429/.test(String(e?.message)))) throw e;
+          await new Promise(r => setTimeout(r, 1500 * (i + 1)));
+        }
+      }
+    };
+    const seqno = await retry(() => c.getSeqno());
+    await new Promise(r => setTimeout(r, 1200));
+    await retry(() => c.sendTransfer({
       seqno, secretKey: kp.secretKey, sendMode: SendMode.PAY_GAS_SEPARATELY + SendMode.IGNORE_ERRORS,
       messages: tx.messages.map(m => internal({ to: m.address, value: BigInt(m.amount), bounce: true, body: m.payload ? Cell.fromBase64(m.payload) : undefined })),
-    });
+    }));
   }
 
   /** Called right after a customer rents a Marketapp-sourced listing. Never throws. */
@@ -74,8 +85,11 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
       tell(`✅ Ijara #${rentalId} «${r.title}»: Marketapp'ga ${ton.toFixed(3)} TON yuborildi.`);
       notify(r.renter_id, `✅ «${r.title}» tayyor! Ilovada «Ijaralar» bo'limini oching va «Kirish ma'lumotini olish» tugmasini bosing.`);
     } catch (e: any) {
-      tell(`⚠️ Ijara #${rentalId} «${r.title}» avtomatik bajarilmadi: ${e?.message || e}\nMijozga pul qaytariladi.`);
-      try { svc.cancelRental(rentalId, 'admin', '(Marketapp to\'lovi bajarilmadi)'); } catch (e2) { console.error('marketpay cancel', e2); }
+      const msg = String(e?.message || e);
+      const taken = /^Marketapp (400|404|409|410|422)/.test(msg); // Marketapp: narsa endi mavjud emas (boshqa kimdir olgan)
+      tell(`⚠️ Ijara #${rentalId} «${r.title}» avtomatik bajarilmadi: ${msg}\nMijozga pul qaytariladi.${taken ? '\nNarsa Marketapp\'da band bo\'lgan, bozordan yashirildi.' : ''}`);
+      try { svc.cancelRental(rentalId, 'admin', taken ? '(bu narsa hozirgina boshqa mijoz tomonidan olindi)' : '(vaqtinchalik texnik xatolik, birozdan keyin qayta urinib ko\'ring)'); } catch (e2) { console.error('marketpay cancel', e2); }
+      if (taken) { try { svc.run("UPDATE listings SET status='hidden' WHERE id=?", r.listing_id); } catch { /* ignore */ } }
     }
   }
 

@@ -87,3 +87,19 @@ test('gift picture url from the gift name', async () => {
   assert.equal(giftImage('Plush Pepe #2445'), 'https://nft.fragment.com/gift/plushpepe-2445.medium.jpg');
   assert.equal(giftImage('@username'), null);
 });
+
+test('item already taken on Marketapp: customer refunded, listing hidden', async () => {
+  const { svc, sync, msgs, ma } = setup(() => [item('A', 1)]);
+  await sync.sync();
+  svc.adjustBalance(2, 1_000_000, 'test');
+  const l = svc.get<any>("SELECT id FROM listings LIMIT 1")!;
+  const before = svc.user(2)!.balance;
+  const rental = svc.rent(2, l.id, 2);
+  const f = (async () => new Response('already rented', { status: 409 })) as any;
+  const pay = makeMarketPay(svc, ma, (u, t) => msgs.push([u, t]), [1], { MARKETAPP_TOKEN: 'tok', MARKETAPP_MNEMONIC: 'a b c d e f g h i j k l' } as any, f);
+  await pay.fulfil(rental.id);
+  assert.equal(svc.get<any>('SELECT status s FROM rentals WHERE id=?', rental.id)!.s, 'cancelled');
+  assert.equal(svc.user(2)!.balance, before);
+  assert.equal(svc.get<any>('SELECT status s FROM listings WHERE id=?', l.id)!.s, 'hidden');
+  assert.ok(msgs.some(([u, t]) => u === 2 && /boshqa mijoz/.test(t)));
+});
