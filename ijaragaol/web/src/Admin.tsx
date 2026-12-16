@@ -122,7 +122,7 @@ function Banners({ data, reload }: { data: Row[]; reload: () => void }) {
 const KINDS: [string, string][] = [['username', 'Username'], ['number', '+888 raqam'], ['gift', 'NFT gift'], ['other', 'Boshqa']];
 function ListingForm({ init, onClose, onSaved }: { init: Row | null; onClose: () => void; onSaved: () => void }) {
   const meta = init ? (() => { try { return JSON.parse(init.meta); } catch { return {}; } })() : {};
-  const [f, setF] = useState<Row>(init ? { ...init, color: meta.color || '', nft_url: meta.nft_url || '', auto: !!meta.auto, test_minutes: meta.test_minutes || '', deposit: meta.deposit || '' } : { kind: 'username', title: '', subtitle: '', price_per_day: '', min_days: 1, max_days: 30, image_url: null, color: '', nft_url: '', owner_id: '', auto: false, test_minutes: '', deposit: '' });
+  const [f, setF] = useState<Row>(init ? { ...init, color: meta.color || '', nft_url: meta.nft_url || '', auto: !!meta.auto, test_minutes: meta.test_minutes || '', deposit: meta.deposit || '', model: meta.model || '', backdrop: meta.backdrop || '', symbol: meta.symbol || '' } : { kind: 'username', title: '', subtitle: '', price_per_day: '', min_days: 1, max_days: 30, image_url: null, color: '', nft_url: '', owner_id: '', auto: false, test_minutes: '', deposit: '', model: '', backdrop: '', symbol: '' });
   const [err, setErr] = useState(''), set = (k: string, v: any) => setF(s => ({ ...s, [k]: v }));
   const save = async () => {
     try {
@@ -144,6 +144,11 @@ function ListingForm({ init, onClose, onSaved }: { init: Row | null; onClose: ()
     <label className="chk"><input type="checkbox" checked={!!f.auto} onChange={e => set('auto', e.target.checked)} /> Avtomatik ulash (TON hamyon): username mening TON hamyonimda turadi</label>
     <Field label="Test ijara (daqiqa)" hint="Masalan 10: ijara 10 daqiqa davom etadi, narx 'Kunlik narx' maydonidagi summa, xizmat haqi odatdagidek olinadi. Oddiy e'lon uchun bo'sh qoldiring."><input inputMode="numeric" value={f.test_minutes} onChange={e => set('test_minutes', e.target.value.replace(/\D/g, ''))} placeholder="10" /></Field>
     <Field label="Garov (so'm)" hint="Narsa qo'lda topshiriladigan (masalan gift) bo'lsa tavsiya etiladi: ijarachi bu summani ham to'laydi, narsa qaytsa unga qaytariladi, qaytmasa — egasiga beriladi. Bo'sh = garovsiz."><input inputMode="numeric" value={f.deposit} onChange={e => set('deposit', e.target.value.replace(/\D/g, ''))} placeholder="masalan 50000" /></Field>
+    {f.kind === 'gift' && <div className="g3">
+      <Field label="Model (ixtiyoriy)"><input value={f.model} maxLength={40} onChange={e => set('model', e.target.value)} placeholder="masalan Sprinkles" /></Field>
+      <Field label="Fon (ixtiyoriy)"><input value={f.backdrop} maxLength={40} onChange={e => set('backdrop', e.target.value)} placeholder="masalan Blue" /></Field>
+      <Field label="Belgi (ixtiyoriy)"><input value={f.symbol} maxLength={40} onChange={e => set('symbol', e.target.value)} placeholder="masalan Star" /></Field>
+    </div>}
     {err && <p className="err">{err}</p>}
     <div className="a-modal-f"><button className="b g" onClick={onClose}>Bekor</button><button className="b" onClick={save}>{init ? 'Saqlash' : "Qo'shish"}</button></div>
   </Modal>);

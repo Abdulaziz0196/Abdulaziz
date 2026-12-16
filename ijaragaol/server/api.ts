@@ -241,6 +241,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       if (b?.test_minutes !== undefined) { const n = Math.floor(Number(b.test_minutes)); if (n >= 1 && n <= 1440) meta.test_minutes = n; else delete meta.test_minutes; }
       if (b?.auto !== undefined) { if (b.auto) meta.auto = true; else delete meta.auto; }
       if (b?.deposit !== undefined) { const n = Math.round(Number(b.deposit)); if (n > 0 && n <= 50_000_000) meta.deposit = n; else delete meta.deposit; }
+      for (const k of ['model', 'backdrop', 'symbol'] as const) { if (b?.[k] !== undefined) { const v = String(b[k]).trim().slice(0, 40); if (v) meta[k] = v; else delete meta[k]; } }
       return meta;
     };
     adm.post('/listings', async req => {

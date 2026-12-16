@@ -252,3 +252,17 @@ test('admin: listing deposit (garov) flows through quote/rent, and admin can for
   assert.equal(closed.status, 'returned');
   assert.equal(svc.user(1)!.balance, before + Math.floor(200 * 0.6) + 15000);
 });
+
+test('admin: gift listing model/backdrop/symbol are stored and editable, and show up for shoppers to filter by', async () => {
+  const { app, as } = setup();
+  await app.inject({ url: '/api/me', headers: as(1) });
+  const tok = (await app.inject({ method: 'POST', url: '/api/admin/login', payload: { password: 'pw123' } })).json().token;
+  const H = { authorization: `Bearer ${tok}` };
+  const l = (await app.inject({ method: 'POST', url: '/api/admin/listings', headers: H, payload: { kind: 'gift', title: 'Wreath', price_per_day: 100, min_days: 1, max_days: 10, owner_id: 1, model: 'Sprinkles', backdrop: 'Blue', symbol: 'Star' } })).json();
+  assert.deepEqual(JSON.parse(l.meta), { model: 'Sprinkles', backdrop: 'Blue', symbol: 'Star' });
+  const found = (await app.inject({ url: '/api/listings', headers: as(1) })).json().find((x: any) => x.id === l.id);
+  assert.deepEqual(found.meta, { model: 'Sprinkles', backdrop: 'Blue', symbol: 'Star' });
+  const edited = (await app.inject({ method: 'POST', url: `/api/admin/listings/${l.id}`, headers: H, payload: { model: '' } })).json();
+  assert.equal(JSON.parse(edited.meta).model, undefined);
+  assert.equal(JSON.parse(edited.meta).backdrop, 'Blue');
+});
