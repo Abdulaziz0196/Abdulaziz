@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon, IconName } from './Icon';
 import { BannerCard, BannerT, DEFAULT_BANNERS, GRAD } from './Banner';
+import { Analytics, Broadcast, UserCard, downloadCsv } from './AdminStats';
 import { api, fmtDate as dt, hasAdminToken, setAdminToken, som } from './api';
 
 type Row = Record<string, any>;
-const ad = <T = any,>(path: string, body?: unknown) => api<T>('/admin' + path, { admin: true, body, method: body !== undefined ? 'POST' : 'GET' });
+export const ad = <T = any,>(path: string, body?: unknown) => api<T>('/admin' + path, { admin: true, body, method: body !== undefined ? 'POST' : 'GET' });
 
 /* ---------- small building blocks ---------- */
 function Login({ onOk }: { onOk: () => void }) {
@@ -21,8 +22,8 @@ const TONE: Record<string, [string, string]> = {
   active: ['Faol', 'ok'], rented: ['Ijarada', 'info'], hidden: ['Yashirin', 'mute'],
   ended: ['Muddat tugadi', 'warn'], returned: ['Qaytarildi', 'mute'], cancelled: ['Bekor', 'bad'],
 };
-const Badge = ({ s, text }: { s: string; text?: string }) => <span className={'bd ' + (TONE[s]?.[1] || 'mute')}>{text || TONE[s]?.[0] || s}</span>;
-const RENTAL_LABEL: Record<string, string> = { pending: 'Topshirilmagan', active: 'Ijarada', ended: 'Muddat tugadi', returned: 'Qaytarildi', cancelled: 'Bekor' };
+export const Badge = ({ s, text }: { s: string; text?: string }) => <span className={'bd ' + (TONE[s]?.[1] || 'mute')}>{text || TONE[s]?.[0] || s}</span>;
+export const RENTAL_LABEL: Record<string, string> = { pending: 'Topshirilmagan', active: 'Ijarada', ended: 'Muddat tugadi', returned: 'Qaytarildi', cancelled: 'Bekor' };
 
 function Table({ cols, rows, empty = "Hozircha bo'sh" }: { cols: [string, (r: Row) => React.ReactNode][]; rows: Row[]; empty?: string }) {
   if (!rows.length) return <div className="empty-a"><Icon n="list" size={28} sw={1.5} /><span>{empty}</span></div>;
@@ -30,7 +31,7 @@ function Table({ cols, rows, empty = "Hozircha bo'sh" }: { cols: [string, (r: Ro
     <tbody>{rows.map((r, i) => <tr key={r.id ?? i}>{cols.map(([h, f], j) => <td key={j} data-label={h}>{f(r)}</td>)}</tr>)}</tbody></table></div>);
 }
 
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   useEffect(() => { const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
   return createPortal(<div className="adm a-modal-bg" onMouseDown={e => e.target === e.currentTarget && onClose()}><div className="a-modal"><div className="a-modal-h"><b>{title}</b><button className="ib" onClick={onClose}><Icon n="x" size={18} /></button></div>{children}</div></div>, document.body);
 }
@@ -268,14 +269,15 @@ function TonTab({ t, reload }: { t: Row; reload: () => void }) {
 /* ---------- Shell ---------- */
 export default function Admin() {
   const [authed, setAuthed] = useState(hasAdminToken()), [tab, setTab] = useState('home'), [stats, setStats] = useState<Row | null>(null);
-  const [data, setData] = useState<Row[]>([]), [msg, setMsg] = useState(''), [search, setSearch] = useState(''), [settings, setSettings] = useState<Row>({});
+  const [data, setData] = useState<Row[]>([]), [an, setAn] = useState<Row | null>(null), [rf, setRf] = useState(''), [rq, setRq] = useState(''), [uid, setUid] = useState<number | null>(null), [msg, setMsg] = useState(''), [search, setSearch] = useState(''), [settings, setSettings] = useState<Row>({});
 
   const load = useCallback(async () => {
     try {
       setStats(await ad('/stats'));
       if (tab === 'settings') setSettings(await ad('/settings'));
       else if (tab === 'ton') setSettings(await ad('/ton'));
-      else if (tab !== 'home') setData(await ad(tab === 'users' ? `/users?search=${encodeURIComponent(search)}` : '/' + tab));
+      else if (tab === 'analytics' || tab === 'home') setAn(await ad('/analytics'));
+      else if (tab !== 'broadcast') setData(await ad(tab === 'users' ? `/users?search=${encodeURIComponent(search)}` : '/' + tab));
       setMsg('');
     } catch (e: any) { if (!hasAdminToken()) setAuthed(false); else setMsg(e.message); }
   }, [tab, search]);
@@ -288,29 +290,37 @@ export default function Admin() {
   };
   const go = (t: string) => { setData([]); setTab(t); };
 
-  const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['ton', 'TON hamyon', 'lock'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
+  const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['analytics', 'Tahlil', 'trend'], ['broadcast', 'Xabar', 'rocket'], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['ton', 'TON hamyon', 'lock'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
   return (<div className="adm">
     <header className="ah"><div className="brand"><img src="/logo-192.png" alt="" /><div><b>IjaragaOl</b><small>Boshqaruv paneli</small></div></div>
       <div><button className="ib" onClick={load} title="Yangilash"><Icon n="refresh" size={18} /></button><button className="ib" onClick={() => { setAdminToken(''); setAuthed(false); }} title="Chiqish"><Icon n="logout" size={18} /></button></div></header>
     <nav className="tabs">{tabs.map(([k, n, ic, c]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => go(k)}><Icon n={ic} size={17} />{n}{!!c && <i className="cnt">{c}</i>}</button>)}</nav>
     {msg && <p className="err" style={{ margin: '10px 0' }}>{msg}</p>}
     <main className="am" key={tab}>
-      {tab === 'home' && stats && <Dashboard stats={stats} go={go} />}
+      {tab === 'home' && stats && <>
+        {an && <div className="kpis" style={{ marginBottom: 14 }}>{[['Bugun daromad', som(an.periods.today.income)], ['Bugun ijaralar', an.periods.today.rentals + ' ta'], ['7 kun daromad', som(an.periods.d7.income)], ['Prognoz (7 kun)', som(an.forecast.income7)]].map(([k, v]) => <div className="kpi" key={k}><small>{k}</small><b>{v}</b></div>)}</div>}
+        <Dashboard stats={stats} go={go} /></>}
+      {tab === 'analytics' && <Analytics an={an} />}
+      {tab === 'broadcast' && <Broadcast />}
 
       {tab === 'topups' && <Table rows={data} empty="To'lov so'rovlari yo'q" cols={[['#', r => r.id], ['Kim', r => <>{r.first_name} {r.username && <span className="muted">@{r.username}</span>}</>], ['Summa', r => <b>{som(r.amount)}</b>], ['Holat', r => <Badge s={r.status} />], ['Vaqt', r => dt(r.created_at)],
         ['', r => r.status === 'pending' && <div className="acts"><B onClick={act(`/topups/${r.id}/approve`, {}, `${som(r.amount)} ni ${r.first_name} balansiga qo'shilsinmi? To'lov kelganini tekshirdingizmi?`)}><Icon n="check" size={14} sw={2.4} /> Tasdiqlash</B><B cls="r" onClick={act(`/topups/${r.id}/reject`)}>Rad</B></div>]]} />}
 
-      {tab === 'rentals' && <Table rows={data} empty="Ijaralar yo'q" cols={[['#', r => r.id], ['Narsa', r => <b>{r.title}</b>], ['Ijarachi', r => r.renter_name], ['Egasi', r => r.owner_name], ['Kun', r => r.days], ['Jami', r => som(r.total)], ['Holat', r => <Badge s={r.status} text={RENTAL_LABEL[r.status]} />], ['Tugaydi', r => dt(r.ends_at)],
-        ['', r => <div className="acts">{r.status === 'pending' && <><B onClick={act(`/rentals/${r.id}/delivered`)}>Topshirildi</B><B cls="r" onClick={act(`/rentals/${r.id}/cancel`, {}, 'Bekor qilinib, pul qaytarilsinmi?')}>Bekor</B></>}{(r.status === 'active' || r.status === 'ended') && <B onClick={act(`/rentals/${r.id}/returned`, {}, "Qaytdi deb belgilansinmi? Egasiga pul to'lanadi.")}>Qaytdi</B>}</div>]]} />}
+      {tab === 'rentals' && <>
+        <div className="bar"><label className="sbox"><Icon n="search" size={16} /><input placeholder="Narsa yoki ism" value={rq} onChange={e => setRq(e.target.value)} /></label><button className="b sm g" onClick={() => downloadCsv('ijaralar', ['ID', 'Narsa', 'Ijarachi', 'Egasi', 'Kun', 'Jami', 'Holat', 'Yaratilgan'], data.map(r => [r.id, r.title, r.renter_name, r.owner_name, r.days, r.total, RENTAL_LABEL[r.status], dt(r.created_at)]))}>CSV</button></div>
+        <div className="seg">{[['', 'Hammasi'], ['pending', 'Topshirilmagan'], ['active', 'Ijarada'], ['ended', 'Tugagan'], ['returned', 'Qaytarilgan'], ['cancelled', 'Bekor']].map(([k, n]) => <button key={k} className={rf === k ? 'on' : ''} onClick={() => setRf(k)}>{n}</button>)}</div>
+        <Table rows={data.filter(r => (!rf || r.status === rf) && (!rq || (r.title + ' ' + r.renter_name + ' ' + r.owner_name).toLowerCase().includes(rq.toLowerCase())))} empty="Ijaralar yo'q" cols={[['#', r => r.id], ['Narsa', r => <b>{r.title}</b>], ['Ijarachi', r => r.renter_name], ['Egasi', r => r.owner_name], ['Kun', r => r.days], ['Jami', r => som(r.total)], ['Holat', r => <Badge s={r.status} text={RENTAL_LABEL[r.status]} />], ['Tugaydi', r => dt(r.ends_at)],
+        ['', r => <div className="acts">{r.status === 'pending' && <><B onClick={act(`/rentals/${r.id}/delivered`)}>Topshirildi</B><B cls="r" onClick={act(`/rentals/${r.id}/cancel`, {}, 'Bekor qilinib, pul qaytarilsinmi?')}>Bekor</B></>}{(r.status === 'active' || r.status === 'ended') && <B onClick={act(`/rentals/${r.id}/returned`, {}, "Qaytdi deb belgilansinmi? Egasiga pul to'lanadi.")}>Qaytdi</B>}</div>]]} /></>}
 
       {tab === 'listings' && <Listings data={data} reload={load} />}
       {tab === 'banners' && <Banners data={data} reload={load} />}
 
       {tab === 'users' && <>
-        <div className="bar"><label className="sbox"><Icon n="search" size={16} /><input placeholder="Ism, @username yoki ID" value={search} onChange={e => setSearch(e.target.value)} /></label></div>
+        <div className="bar"><label className="sbox"><Icon n="search" size={16} /><input placeholder="Ism, @username yoki ID" value={search} onChange={e => setSearch(e.target.value)} /></label><button className="b sm g" onClick={() => downloadCsv('foydalanuvchilar', ['ID', 'Ism', 'Username', 'Balans', 'Bloklangan'], data.map(r => [r.id, r.first_name, r.username, r.balance, r.banned ? 'ha' : '']))}>CSV</button></div>
         <Table rows={data} empty="Hech kim topilmadi" cols={[['ID', r => r.id], ['Ism', r => <b>{r.first_name}</b>], ['@', r => r.username ? '@' + r.username : ''], ['Balans', r => som(r.balance)], ['Holat', r => r.banned ? <Badge s="cancelled" text="Bloklangan" /> : ''],
-          ['', r => <div className="acts"><B onClick={async () => { const a = prompt(`${r.first_name}: balansga qo'shish (manfiy = ayirish), so'm:`); if (a) act(`/users/${r.id}/balance`, { amount: Number(a), note: 'Admin' })(); }}>± Balans</B><B cls={r.banned ? 'g' : 'r'} onClick={act(`/users/${r.id}/ban`, { banned: !r.banned })}>{r.banned ? 'Blokdan chiqarish' : 'Bloklash'}</B></div>]]} /></>}
+          ['', r => <div className="acts"><B onClick={() => setUid(r.id)}>Ko'rish</B><B onClick={async () => { const a = prompt(`${r.first_name}: balansga qo'shish (manfiy = ayirish), so'm:`); if (a) act(`/users/${r.id}/balance`, { amount: Number(a), note: 'Admin' })(); }}>± Balans</B><B cls={r.banned ? 'g' : 'r'} onClick={act(`/users/${r.id}/ban`, { banned: !r.banned })}>{r.banned ? 'Blokdan chiqarish' : 'Bloklash'}</B></div>]]} /></>}
 
+      {uid !== null && <UserCard id={uid} onClose={() => setUid(null)} />}
       {tab === 'ton' && <TonTab t={settings} reload={load} />}
       {tab === 'settings' && <Settings s={settings} onSave={async v => { try { setSettings(await ad('/settings', v)); setMsg(''); } catch (e: any) { setMsg(e.message); } }} />}
     </main>

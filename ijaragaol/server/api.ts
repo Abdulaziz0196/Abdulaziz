@@ -152,6 +152,21 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const s = `%${q(req).search || ''}%`;
       return svc.all('SELECT * FROM users WHERE first_name LIKE ? OR username LIKE ? OR CAST(id AS TEXT) LIKE ? ORDER BY created_at DESC LIMIT 200', s, s, s);
     });
+    adm.get('/analytics', async () => svc.analytics());
+    adm.get('/users/:id', async req => svc.userCard(int((req.params as any).id)));
+    // Broadcast through the bot: sequential (Telegram rate limits), one at a time; "test" sends to the admins only.
+    let casting = false;
+    adm.post('/broadcast', async req => {
+      const b = req.body as { text?: string; audience?: string; test?: boolean };
+      const text = String(b?.text ?? '').trim();
+      if (text.length < 2 || text.length > 3500) throw new AppError("Matn 2–3500 belgi bo'lishi kerak");
+      if (casting) throw new AppError('Oldingi xabar hali yuborilmoqda. Biroz kuting');
+      const aud = b?.audience === 'renters' || b?.audience === 'owners' ? b.audience : 'all';
+      const ids = b?.test ? [...config.adminIds] : svc.audience(aud);
+      casting = true;
+      (async () => { try { for (const id of ids) { try { svc.notify(id, text); } catch { /* user blocked the bot */ } await new Promise(r => setTimeout(r, 60)); } } finally { casting = false; } })();
+      return { queued: ids.length };
+    });
     adm.post('/users/:id/balance', async req => {
       const b = req.body as { amount?: number; note?: string };
       return svc.adjustBalance(int((req.params as any).id), int(b?.amount), String(b?.note ?? '').slice(0, 100));

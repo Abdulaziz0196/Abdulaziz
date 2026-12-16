@@ -155,3 +155,27 @@ test('only admins may add listings unless the admin switches user_listings on', 
   assert.equal((await app.inject({ method: 'POST', url: '/api/my/listings', headers: as(2), payload: body })).statusCode, 200);
   assert.equal((await app.inject({ method: 'POST', url: '/api/my/listings', headers: as(1), payload: { ...body, title: '@adm' } })).statusCode, 200);
 });
+
+test('admin: analytics, user card and broadcast (validation, audience, test mode)', async () => {
+  const sent: [number, string][] = [];
+  const svc = makeService(openDb(':memory:'), (u, t) => sent.push([u, t]));
+  const app = buildApi(svc, '/nonexistent');
+  const as = (id: number) => ({ 'x-init-data': signInitData({ id, first_name: 'U' + id }, config.botToken) });
+  await app.inject({ url: '/api/me', headers: as(2) }); await app.inject({ url: '/api/me', headers: as(3) });
+  assert.equal((await app.inject({ url: '/api/admin/analytics' })).statusCode, 401);
+  const tok = (await app.inject({ method: 'POST', url: '/api/admin/login', payload: { password: 'pw123' } })).json().token;
+  const H = { authorization: `Bearer ${tok}` };
+  const an = (await app.inject({ url: '/api/admin/analytics', headers: H })).json();
+  assert.equal(an.series.length, 30); assert.equal(an.periods.d7.users, 2);
+  assert.equal((await app.inject({ url: '/api/admin/users/2', headers: H })).json().user.id, 2);
+  assert.equal((await app.inject({ url: '/api/admin/users/999', headers: H })).statusCode, 404);
+  assert.equal((await app.inject({ method: 'POST', url: '/api/admin/broadcast', headers: H, payload: { text: 'x' } })).statusCode, 400);
+  const t = await app.inject({ method: 'POST', url: '/api/admin/broadcast', headers: H, payload: { text: 'Salom test', test: true } });
+  assert.equal(t.json().queued, 1);
+  await new Promise(r => setTimeout(r, 200));
+  assert.deepEqual(sent, [[1, 'Salom test']]);
+  const all = await app.inject({ method: 'POST', url: '/api/admin/broadcast', headers: H, payload: { text: 'Hammaga salom', audience: 'all' } });
+  assert.equal(all.json().queued, 2);
+  await new Promise(r => setTimeout(r, 300));
+  assert.equal(sent.filter(s => s[1] === 'Hammaga salom').length, 2);
+});

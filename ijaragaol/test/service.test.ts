@@ -145,3 +145,35 @@ test('test listing: flat price + normal service fee, ends after the given minute
   const a = svc.confirmDelivered(r.id, 'admin');
   assert.equal(a.ends_at! - a.starts_at!, 600);
 });
+
+test('analytics: periods, income, forecast, tops and audiences', () => {
+  const { svc, listing } = setup();
+  const l2 = svc.saveListing(1, { kind: 'gift', title: 'Gift', price_per_day: 1000, min_days: 1, max_days: 10 });
+  svc.adjustBalance(2, 100000, 't'); svc.adjustBalance(1, 100000, 't');
+  const r1 = svc.rent(2, listing.id, 2);              // rent 946, fee 1800
+  svc.rent(2, l2.id, 1);                               // rent 1000, fee 1800
+  svc.cancelRental(svc.get<any>('SELECT id FROM rentals WHERE listing_id=?', l2.id).id, 'admin'); // cancelled ones do not count
+  const a = svc.analytics();
+  assert.equal(a.periods.d7.rentals, 1);
+  assert.equal(a.periods.today.rentals, 1);
+  assert.equal(a.periods.d7.turnover, 946 + 1800);
+  assert.equal(a.periods.d7.income, 1800 + Math.floor(946 * 10 / 100));
+  assert.equal(a.series.length, 30);
+  assert.equal(a.series.at(-1)!.rentals, 1);
+  assert.equal(a.topListings[0].id, listing.id);
+  assert.equal(a.kinds[0].kind, 'username');
+  assert.equal(a.weekdays.reduce((x, y) => x + y, 0), 1);
+  assert.equal(a.forecast.reliable, false, 'less than 7 days of data');
+  assert.equal(a.forecast.daysOfData, 1);
+  assert.equal(a.forecast.income30, Math.round(a.periods.d7.income / 1 * 30) /* 1 day of data: avg = all income */);
+  assert.equal(a.utilization.total, 2);
+  assert.deepEqual(svc.audience('renters'), [2]);
+  assert.deepEqual(svc.audience('owners'), [1]);
+  assert.equal(svc.audience('all').length, 2);
+  svc.run('UPDATE users SET banned=1 WHERE id=2');
+  assert.deepEqual(svc.audience('renters'), []);
+  const card = svc.userCard(2);
+  assert.equal(card.asRenter.length, 2); assert.equal(card.spent, 946 + 1800);
+  assert.throws(() => svc.userCard(999), /Topilmadi/);
+  void r1;
+});

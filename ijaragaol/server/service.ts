@@ -282,7 +282,70 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     };
   }
 
-  return { get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, requestTopup, decideTopup, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  /** Business analytics for the admin: daily series, 7/30-day periods with the previous period, a simple forecast and tops. */
+  function analytics(t = now()) {
+    const TZ = 5 * 3600; // Uzbekistan (UTC+5): days start at local midnight
+    const today0 = Math.floor((t + TZ) / DAY) * DAY - TZ;
+    const from = today0 - 59 * DAY;
+    const pct = fees().commissionPct;
+    const rows = all<{ id: number; listing_id: number; renter_id: number; created_at: number; rent: number; fee: number; total: number; days: number; kind: string; title: string }>(
+      `SELECT r.id, r.listing_id, r.renter_id, r.created_at, r.rent, r.fee, r.total, r.days, l.kind, l.title FROM rentals r JOIN listings l ON l.id=r.listing_id
+       WHERE r.status!='cancelled' AND r.created_at>=? ORDER BY r.created_at`, from);
+    const income = (r: { rent: number; fee: number }) => r.fee + Math.floor(r.rent * pct / 100);
+    const users = all<{ created_at: number }>('SELECT created_at FROM users WHERE created_at>=?', from);
+    const idx = (ts: number) => Math.floor((ts - from) / DAY);
+    const series = Array.from({ length: 60 }, (_, i) => ({ d: from + i * DAY, rentals: 0, turnover: 0, income: 0, users: 0 }));
+    for (const r of rows) { const s = series[idx(r.created_at)]; if (s) { s.rentals++; s.turnover += r.total; s.income += income(r); } }
+    for (const u of users) { const s = series[idx(u.created_at)]; if (s) s.users++; }
+    const sum = (a: number, b: number) => series.slice(a, b).reduce((x, s) => ({ rentals: x.rentals + s.rentals, turnover: x.turnover + s.turnover, income: x.income + s.income, users: x.users + s.users }), { rentals: 0, turnover: 0, income: 0, users: 0 });
+    const periods = {
+      today: { ...sum(59, 60), prev: sum(58, 59) },
+      d7: { ...sum(53, 60), prev: sum(46, 53) },
+      d30: { ...sum(30, 60), prev: sum(0, 30) },
+    };
+    // forecast: average of the last 14 days, scaled; trend compares the last 7 days with the 7 before
+    const last14 = sum(46, 60), firstDay = all<{ m: number | null }>('SELECT MIN(created_at) m FROM rentals')[0]?.m ?? null;
+    const daysOfData = firstDay ? Math.min(60, Math.max(1, Math.floor((today0 - (Math.floor((firstDay + TZ) / DAY) * DAY - TZ)) / DAY) + 1)) : 0;
+    const span = Math.max(1, Math.min(14, daysOfData));
+    const avgIncome = last14.income / span, avgRentals = last14.rentals / span;
+    const trendPct = periods.d7.prev.income > 0 ? Math.round((periods.d7.income - periods.d7.prev.income) / periods.d7.prev.income * 100) : null;
+    const forecast = { daysOfData, avgIncome: Math.round(avgIncome), avgRentals: Math.round(avgRentals * 10) / 10, income7: Math.round(avgIncome * 7), income30: Math.round(avgIncome * 30), rentals7: Math.round(avgRentals * 7), rentals30: Math.round(avgRentals * 30), trendPct, reliable: daysOfData >= 7 };
+    // tops (last 30 days)
+    const recent = rows.filter(r => r.created_at >= today0 - 29 * DAY);
+    const by = <K extends string | number>(key: (r: typeof rows[number]) => K) => {
+      const m = new Map<K, { rentals: number; turnover: number; days: number; r: typeof rows[number] }>();
+      for (const r of recent) { const e = m.get(key(r)) ?? { rentals: 0, turnover: 0, days: 0, r }; e.rentals++; e.turnover += r.total; e.days += r.days; m.set(key(r), e); }
+      return [...m.entries()];
+    };
+    const topListings = by(r => r.listing_id).map(([id, e]) => ({ id, title: e.r.title, kind: e.r.kind, rentals: e.rentals, turnover: e.turnover, days: e.days })).sort((a, b) => b.rentals - a.rentals || b.turnover - a.turnover).slice(0, 10);
+    const kinds = by(r => r.kind).map(([kind, e]) => ({ kind, rentals: e.rentals, turnover: e.turnover })).sort((a, b) => b.rentals - a.rentals);
+    const names = new Map(all<{ id: number; first_name: string; username: string | null }>('SELECT id, first_name, username FROM users').map(u => [u.id, u]));
+    const topRenters = by(r => r.renter_id).map(([id, e]) => ({ id, name: names.get(id)?.first_name ?? String(id), username: names.get(id)?.username ?? null, rentals: e.rentals, spent: e.turnover })).sort((a, b) => b.spent - a.spent).slice(0, 5);
+    const weekdays = [0, 0, 0, 0, 0, 0, 0]; // Mon..Sun, rentals in the last 60 days
+    for (const r of rows) weekdays[(Math.floor((r.created_at + TZ) / DAY) + 3) % 7]++;
+    const total = get<{ c: number }>("SELECT COUNT(*) c FROM listings WHERE status!='hidden'")!.c, rented = get<{ c: number }>("SELECT COUNT(*) c FROM listings WHERE status='rented'")!.c;
+    return { series: series.slice(30), periods, forecast, topListings, kinds, topRenters, weekdays, utilization: { rented, total }, commissionPct: pct };
+  }
+
+  /** One user with history, for the admin user card. */
+  function userCard(id: number) {
+    const u = user(id); if (!u) throw new AppError('Topilmadi', 404);
+    const rentalsAs = (role: 'renter_id' | 'owner_id') => all(`SELECT r.id, r.status, r.days, r.total, r.created_at, l.title FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.${role}=? ORDER BY r.id DESC LIMIT 20`, id);
+    return {
+      user: u, asRenter: rentalsAs('renter_id'), asOwner: rentalsAs('owner_id'), ledger: all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 30', id),
+      spent: get<{ c: number | null }>("SELECT SUM(total) c FROM rentals WHERE renter_id=? AND status!='cancelled'", id)?.c ?? 0,
+      referrals: get<{ c: number }>('SELECT COUNT(*) c FROM users WHERE referrer_id=?', id)?.c ?? 0,
+    };
+  }
+
+  /** Telegram ids a broadcast should reach. */
+  function audience(kind: 'all' | 'renters' | 'owners'): number[] {
+    const sql = kind === 'renters' ? 'SELECT DISTINCT u.id FROM users u JOIN rentals r ON r.renter_id=u.id WHERE u.banned=0'
+      : kind === 'owners' ? 'SELECT DISTINCT u.id FROM users u JOIN listings l ON l.owner_id=u.id WHERE u.banned=0' : 'SELECT id FROM users WHERE banned=0';
+    return all<{ id: number }>(sql).map(r => r.id);
+  }
+
+  return { notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, requestTopup, decideTopup, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;
