@@ -118,7 +118,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     api.get('/my/deposit', async req => { if (!ton || !canList(req.uid)) throw new AppError("Hozircha e'lon qo'shib bo'lmaydi", 403); return { address: ton.address }; });
     api.post('/my/listings/nft', async req => {
       if (!ton || !canList(req.uid)) throw new AppError("Hozircha e'lon qo'shib bo'lmaydi", 403);
-      const b = (req.body ?? {}) as { nft?: string; kind?: string; title?: string; price_per_day?: number; subtitle?: string };
+      const b = (req.body ?? {}) as { nft?: string; kind?: string; title?: string; price_per_day?: number; subtitle?: string; deposit?: number };
       const nft = String(b.nft ?? '').trim();
       const info = await ton.nftInfo(nft);
       if (!ton.sameAddress(info.owner)) throw new AppError("Bu NFT hali bot hamyonida emas. Avval uni ko'rsatilgan manzilga yuboring, 1–2 daqiqadan so'ng qayta tekshiring", 409);
@@ -126,7 +126,8 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const dup = svc.all<{ meta: string }>("SELECT meta FROM listings WHERE status!='hidden' OR meta LIKE '%\"nft_address\"%'").some(l => safeJson(l.meta).nft_address === key && !safeJson(l.meta).withdrawn);
       if (dup) throw new AppError("Bu NFT allaqachon e'lon qilingan", 409);
       const kind = String(b.kind ?? 'username');
-      const meta = { nft_address: key, deposited_by: req.uid, ...(kind === 'username' ? { auto: true } : {}) };
+      const dep = Math.round(Number(b.deposit));
+      const meta = { nft_address: key, deposited_by: req.uid, ...(kind === 'username' ? { auto: true } : {}), ...(dep > 0 && dep <= 50_000_000 ? { deposit: dep } : {}) };
       const l = svc.saveListing(req.uid, { kind: kind as any, title: String(b.title || info.name || '').trim(), subtitle: String(b.subtitle ?? ''), price_per_day: Number(b.price_per_day), min_days: 1, max_days: 30, meta: JSON.stringify(meta) } as any);
       for (const a of config.adminIds) svc.notify(a, `📥 Yangi e'lon: «${l.title}» (${kind}), egasi ID ${req.uid}. NFT bot hamyoniga tushgan.`);
       return l;
@@ -239,6 +240,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       if (b?.nft_url !== undefined) { if (b.nft_url && !/^https:\/\/[^\s"'<>]{1,300}$/.test(b.nft_url)) throw new AppError('NFT havolasi noto\'g\'ri'); if (b.nft_url) meta.nft_url = b.nft_url; else delete meta.nft_url; }
       if (b?.test_minutes !== undefined) { const n = Math.floor(Number(b.test_minutes)); if (n >= 1 && n <= 1440) meta.test_minutes = n; else delete meta.test_minutes; }
       if (b?.auto !== undefined) { if (b.auto) meta.auto = true; else delete meta.auto; }
+      if (b?.deposit !== undefined) { const n = Math.round(Number(b.deposit)); if (n > 0 && n <= 50_000_000) meta.deposit = n; else delete meta.deposit; }
       return meta;
     };
     adm.post('/listings', async req => {
@@ -350,6 +352,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     });
     adm.post('/rentals/:id/delivered', async req => svc.confirmDelivered(int((req.params as any).id), 'admin'));
     adm.post('/rentals/:id/returned', async req => svc.confirmReturned(int((req.params as any).id), 'admin'));
+    adm.post('/rentals/:id/forfeit-deposit', async req => svc.forfeitDeposit(int((req.params as any).id), 'admin'));
     adm.post('/rentals/:id/cancel', async req => svc.cancelRental(int((req.params as any).id), 'admin', '(admin)'));
 
     adm.get('/topups', async req => {

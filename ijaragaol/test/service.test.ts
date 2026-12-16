@@ -215,3 +215,50 @@ test('VAT (QQS) is paid off the top, then the net profit is split 60/40; price h
   assert.equal(h.suggested, 500); assert.equal(h.ownerPct, 60); assert.equal(h.vatPct, 12);
   assert.deepEqual(svc.priceHint('gift').options, [2100, 3000, 4500]);
 });
+
+test('deposit (garov): held on top of rent+fee, refunded on return, kept by owner if the item is not returned', () => {
+  const { svc, owner, renter } = setup();
+  const gift = svc.saveListing(1, { kind: 'gift', title: 'Teddy bear', price_per_day: 100, min_days: 1, max_days: 10, meta: JSON.stringify({ deposit: 20000 }) });
+  svc.adjustBalance(renter.id, 100000, 't');
+  const q = svc.quote(renter.id, gift.id, 3);
+  assert.deepEqual([q.rent, q.fee, q.deposit, q.total], [300, 1800, 20000, 22100]);
+  // normal return: deposit comes back to the renter, owner gets the usual payout
+  const r = svc.rent(renter.id, gift.id, 3);
+  assert.equal(r.deposit, 20000);
+  svc.confirmDelivered(r.id, owner.id);
+  const beforeOwner = svc.user(owner.id)!.balance, beforeRenter = svc.user(renter.id)!.balance;
+  svc.confirmReturned(r.id, owner.id);
+  assert.equal(svc.user(owner.id)!.balance, beforeOwner + Math.floor(300 * 0.6));
+  assert.equal(svc.user(renter.id)!.balance, beforeRenter + 20000);
+
+  // not returned: admin forfeits the deposit to the owner; renter gets nothing back
+  const r2 = svc.rent(renter.id, gift.id, 3);
+  svc.confirmDelivered(r2.id, 'admin');
+  const beforeOwner2 = svc.user(owner.id)!.balance, beforeRenter2 = svc.user(renter.id)!.balance;
+  const closed = svc.forfeitDeposit(r2.id, 'admin');
+  assert.equal(closed.status, 'returned');
+  assert.equal(svc.user(owner.id)!.balance, beforeOwner2 + Math.floor(300 * 0.6) + 20000);
+  assert.equal(svc.user(renter.id)!.balance, beforeRenter2); // no refund
+  assert.throws(() => svc.forfeitDeposit(r2.id, 'admin'), /holati/);
+});
+
+test('deposit: forfeit requires an active/ended rental with a deposit, and is admin-only in effect', () => {
+  const { svc, owner, renter } = setup();
+  const gift = svc.saveListing(1, { kind: 'gift', title: 'Teddy', price_per_day: 100, min_days: 1, max_days: 10, meta: JSON.stringify({ deposit: 5000 }) });
+  svc.adjustBalance(renter.id, 50000, 't');
+  const r = svc.rent(renter.id, gift.id, 2);
+  assert.throws(() => svc.forfeitDeposit(r.id, 'admin'), /holati/); // still pending
+  svc.confirmDelivered(r.id, owner.id);
+  const beforeOwner = svc.user(owner.id)!.balance;
+  const closed = svc.forfeitDeposit(r.id, 'admin');
+  assert.equal(closed.status, 'returned');
+  assert.equal(svc.user(owner.id)!.balance, beforeOwner + Math.floor(200 * 0.6) + 5000);
+  assert.equal(svc.user(renter.id)!.balance, 50000 - (200 + 1800 + 5000)); // no deposit refund
+  assert.throws(() => svc.forfeitDeposit(r.id, 'admin'), /holati/);
+  // a listing with no deposit cannot be forfeited
+  const plain = svc.saveListing(1, { kind: 'gift', title: 'Plain', price_per_day: 100, min_days: 1, max_days: 10 });
+  svc.adjustBalance(renter.id, 50000, 't');
+  const r2 = svc.rent(renter.id, plain.id, 1);
+  svc.confirmDelivered(r2.id, owner.id);
+  assert.throws(() => svc.forfeitDeposit(r2.id, 'admin'), /garov/);
+});

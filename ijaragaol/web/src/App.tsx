@@ -108,6 +108,7 @@ function ListingSheet({ l, me, onClose, onTopup, onDone }: { l: Listing; me: Me;
     {q && <div className="sum">
       <div>{tm ? `Ijara: ${tm} daqiqa` : `Ijara: ${som(q.price_per_day).replace(" so'm", '')} × ${q.days} kun`}<b>{som(q.rent)}</b></div>
       {q.fee > 0 && <div>Xizmat haqi<b>{som(q.fee)}</b></div>}
+      {q.deposit > 0 && <div>Garov <small className="muted">(qaytariladi)</small><b>{som(q.deposit)}</b></div>}
       <div>Jami<b>{som(q.total)}</b></div>
       <div>Balansingiz<b>{som(q.balance)}</b></div>
       {q.shortfall > 0 && <div className="bad">Yetmaydi<b>{som(q.shortfall)}</b></div>}
@@ -199,6 +200,7 @@ function Rentals({ goMarket, canList, me }: { goMarket: () => void; canList: boo
       <div style={{ display: 'flex', width: '100%', gap: 10, alignItems: 'center' }}><div className="mid"><b>{r.title}</b><small>#{r.id} · {r.days} kun · {som(role === 'renter' ? r.total : r.rent)} · {role === 'renter' ? 'Egasi' : 'Ijarachi'}: {r.other_name}</small></div><span className={'status s-' + r.status}>{STATUS[r.status]}</span></div>
       {role === 'renter' && <Steps status={r.status} />}
       {role === 'renter' && (r.status === 'pending' || r.status === 'active') && /"auto":true/.test(r.lmeta || '') && <ConnectPanel id={r.id} onDone={load} />}
+      {r.deposit > 0 && (r.status === 'pending' || r.status === 'active' || r.status === 'ended') && <small style={{ color: 'var(--mute)' }}>Garov: {som(r.deposit)} {role === 'renter' ? '(narsa qaytsa sizga qaytariladi)' : '(narsa qaytmasa sizga beriladi)'}</small>}
       {r.ends_at && <small style={{ color: 'var(--mute)' }}>Tugaydi: {fmtDate(r.ends_at)}</small>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {role === 'owner' && r.status === 'pending' && <button className="btn sm" onClick={() => act(r.id, 'delivered')}><Icon n="check" size={16} sw={2.4} /> Topshirdim</button>}
@@ -217,7 +219,7 @@ function Rentals({ goMarket, canList, me }: { goMarket: () => void; canList: boo
 }
 
 function AddListing({ onClose, onDone, me }: { onClose: () => void; onDone: () => void; me: Me }) {
-  const [f, setF] = useState({ kind: 'username', nft: '', title: '', price: '' }), [busy, setBusy] = useState(false), [hint, setHint] = useState<any>(null), [dep, setDep] = useState(''), [copied, setCopied] = useState(false);
+  const [f, setF] = useState({ kind: 'username', nft: '', title: '', price: '', garov: '' }), [busy, setBusy] = useState(false), [hint, setHint] = useState<any>(null), [dep, setDep] = useState(''), [copied, setCopied] = useState(false);
   const set = (k: string, v: string) => setF(s => ({ ...s, [k]: v }));
   useEffect(() => { api<any>('/my/deposit').then(d => setDep(d.address || '')).catch(fail); }, []);
   useEffect(() => { api<any>('/my/price-hint?kind=' + f.kind).then(h => { setHint(h); setF(s => s.price ? s : { ...s, price: String(h.suggested) }); }).catch(() => {}); }, [f.kind]);
@@ -225,7 +227,7 @@ function AddListing({ onClose, onDone, me }: { onClose: () => void; onDone: () =
   const vat = hint ? Math.floor(price * hint.vatPct / 100) : 0, net = price - vat, mine = hint ? net - Math.floor(net * hint.platformPct / 100) : 0;
   const submit = async () => {
     setBusy(true);
-    try { await api('/my/listings/nft', { body: { nft: f.nft.trim(), kind: f.kind, title: f.title.trim(), price_per_day: price } }); toast("E'lon bozorga qo'yildi!"); onDone(); } catch (e) { fail(e); } finally { setBusy(false); }
+    try { await api('/my/listings/nft', { body: { nft: f.nft.trim(), kind: f.kind, title: f.title.trim(), price_per_day: price, deposit: Number(f.garov) || undefined } }); toast("E'lon bozorga qo'yildi!"); onDone(); } catch (e) { fail(e); } finally { setBusy(false); }
   };
   return (<Sheet onClose={onClose}>
     <h2>Narsangizni ijaraga qo'ying</h2>
@@ -239,6 +241,8 @@ function AddListing({ onClose, onDone, me }: { onClose: () => void; onDone: () =
     {hint && <><div className="chips">{hint.options.map((o: number, i: number) => <button key={o + '-' + i} className={'chip' + (price === o ? ' on' : '')} onClick={() => set('price', String(o))}>{['Arzon', 'Tavsiya', 'Qimmat'][i]} · {som(o)}</button>)}</div>
       <p className="sub">{hint.count ? `Shu turdagi ${hint.count} ta e'lon asosida tavsiya: ${som(hint.suggested)}/kun.` : `Tavsiya: ${som(hint.suggested)}/kun.`}</p>
       {price > 0 && <div className="sum"><div>Kunlik narx<b>{som(price)}</b></div>{vat > 0 && <div>QQS ({hint.vatPct}%)<b>−{som(vat)}</b></div>}<div>Sof foyda taqsimi<b>{hint.ownerPct}% sizga · {hint.platformPct}% bot</b></div><div className="tot">Sizga har kuniga<b>{som(mine)}</b></div></div>}</>}
+    {f.kind !== 'username' && <><input className="field" inputMode="numeric" placeholder="Garov, so'm (ixtiyoriy)" value={f.garov} onChange={e => set('garov', e.target.value.replace(/\D/g, ''))} />
+      <p className="sub" style={{ marginTop: -8 }}>Narsani qo'lda topshirasiz, shuning uchun garov tavsiya etiladi: ijarachi bu summani ham to'laydi, narsa o'z vaqtida qaytsa unga qaytariladi, qaytmasa — sizga beriladi.</p></>}
     <button className="btn full" disabled={busy || !f.nft || price < 1} onClick={submit}>{busy ? 'Tekshirilmoqda…' : 'Tekshirish va e\'lonni joylash'}</button>
   </Sheet>);
 }

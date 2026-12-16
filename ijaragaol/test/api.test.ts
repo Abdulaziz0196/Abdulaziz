@@ -231,3 +231,24 @@ test('admin: reset needs the one-time code', async () => {
   assert.equal(svc.user(2)!.balance, 0);
   assert.equal((await post('/reset/confirm', { code })).statusCode, 400);
 });
+
+test('admin: listing deposit (garov) flows through quote/rent, and admin can forfeit it on dispute', async () => {
+  const { app, as, svc } = setup();
+  await app.inject({ url: '/api/me', headers: as(1) }); // owner (admin)
+  await app.inject({ url: '/api/me', headers: as(2) }); // renter
+  const tok = (await app.inject({ method: 'POST', url: '/api/admin/login', payload: { password: 'pw123' } })).json().token;
+  const H = { authorization: `Bearer ${tok}` };
+  const l = (await app.inject({ method: 'POST', url: '/api/admin/listings', headers: H, payload: { kind: 'gift', title: 'Bear', price_per_day: 100, min_days: 1, max_days: 10, owner_id: 1, deposit: 15000 } })).json();
+  assert.equal(JSON.parse(l.meta).deposit, 15000);
+  svc.adjustBalance(2, 100000, 't');
+  const q = (await app.inject({ url: `/api/quote?listing=${l.id}&days=2`, headers: as(2) })).json();
+  assert.equal(q.deposit, 15000);
+  const r = (await app.inject({ method: 'POST', url: '/api/rent', headers: as(2), payload: { listing: l.id, days: 2 } })).json();
+  assert.equal(r.deposit, 15000);
+  assert.equal((await app.inject({ method: 'POST', url: `/api/admin/rentals/${r.id}/forfeit-deposit`, headers: H })).statusCode, 400); // still pending
+  await app.inject({ method: 'POST', url: `/api/rentals/${r.id}/delivered`, headers: as(1) });
+  const before = svc.user(1)!.balance;
+  const closed = (await app.inject({ method: 'POST', url: `/api/admin/rentals/${r.id}/forfeit-deposit`, headers: H })).json();
+  assert.equal(closed.status, 'returned');
+  assert.equal(svc.user(1)!.balance, before + Math.floor(200 * 0.6) + 15000);
+});

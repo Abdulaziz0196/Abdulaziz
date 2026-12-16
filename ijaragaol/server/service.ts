@@ -13,7 +13,7 @@ export interface Listing {
 }
 export interface Rental {
   id: number; listing_id: number; renter_id: number; owner_id: number; days: number; rent: number; fee: number; total: number;
-  status: 'pending' | 'active' | 'ended' | 'returned' | 'cancelled'; created_at: number; starts_at: number | null; ends_at: number | null; closed_at: number | null; minutes?: number;
+  status: 'pending' | 'active' | 'ended' | 'returned' | 'cancelled'; created_at: number; starts_at: number | null; ends_at: number | null; closed_at: number | null; minutes?: number; deposit: number;
 }
 export interface User {
   id: number; first_name: string; username: string | null; photo_url: string | null; balance: number;
@@ -103,6 +103,8 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   // ---------- pricing ----------
   /** Test listings (meta.test_minutes): a short rental; priced and charged exactly like a daily one. */
   const testMinutes = (meta: string | null | undefined): number => { try { const n = Math.floor(Number(JSON.parse(meta || '{}').test_minutes)); return n >= 1 && n <= 1440 ? n : 0; } catch { return 0; } };
+  /** Refundable deposit an owner can require on a listing (e.g. a gift that must be handed over manually): returned to the renter when the item comes back, kept by the owner if it is not. */
+  const listingDeposit = (meta: string | null | undefined): number => { try { const n = Math.round(Number(JSON.parse(meta || '{}').deposit)); return n > 0 && n <= 50_000_000 ? n : 0; } catch { return 0; } };
   function quote(userId: number, listingId: number, days: number, short = false) {
     const l = get<Listing>('SELECT * FROM listings WHERE id=?', listingId);
     if (!l || l.status === 'hidden') throw new AppError('E\'lon topilmadi', 404);
@@ -114,9 +116,10 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     if (!Number.isFinite(days) || days < l.min_days || days > l.max_days) throw new AppError(`Muddat ${l.min_days}–${l.max_days} kun bo'lishi kerak`);
     const rent = useShort ? f.shortPrice : l.price_per_day * days;
     const fee = f.serviceFee;
-    const total = rent + fee;
+    const deposit = listingDeposit(l.meta);
+    const total = rent + fee + deposit;
     const balance = user(userId)?.balance ?? 0;
-    return { listing_id: l.id, minutes: tm, short: useShort, days, price_per_day: l.price_per_day, rent, fee, total, balance, shortfall: Math.max(0, total - balance), available: l.status === 'active' };
+    return { listing_id: l.id, minutes: tm, short: useShort, days, price_per_day: l.price_per_day, rent, fee, deposit, total, balance, shortfall: Math.max(0, total - balance), available: l.status === 'active' };
   }
 
   // ---------- rentals ----------
@@ -130,8 +133,8 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       if (l.status !== 'active') throw new AppError('Bu e\'lon hozir ijarada');
       if (l.owner_id === renterId) throw new AppError('O\'z e\'loningizni ijaraga ololmaysiz');
       if (q.shortfall > 0) throw new AppError(`Balans yetmaydi: ${q.shortfall} so'm kerak`, 402);
-      const r = run('INSERT INTO rentals(listing_id,renter_id,owner_id,days,rent,fee,total,status,created_at,minutes) VALUES(?,?,?,?,?,?,?,?,?,?)',
-        l.id, renterId, l.owner_id, q.days, q.rent, q.fee, q.total, 'pending', now(), q.short ? q.minutes : 0);
+      const r = run('INSERT INTO rentals(listing_id,renter_id,owner_id,days,rent,fee,total,status,created_at,minutes,deposit) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+        l.id, renterId, l.owner_id, q.days, q.rent, q.fee, q.total, 'pending', now(), q.short ? q.minutes : 0, q.deposit);
       const id = Number(r.lastInsertRowid);
       ledger(renterId, -q.total, 'rent_hold', id, `Ijara #${id}: ${l.title}`);
       run("UPDATE listings SET status='rented' WHERE id=?", l.id);
@@ -142,6 +145,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
         if (bonus > 0) { ledger(u.referrer_id, bonus, 'referral', id, `Referal bonusi: ${u.first_name}`); notify(u.referrer_id, `🎉 Taklif qilgan do'stingiz birinchi ijarasini qildi. Balansingizga ${bonus} so'm qo'shildi.`); }
       }
       const auto = (() => { try { return !!JSON.parse(l.meta).auto; } catch { return false; } })();
+      if (q.deposit > 0) notify(renterId, `ℹ️ Ushbu ijarada ${q.deposit} so'm garov ham olindi: narsani vaqtida qaytarsangiz, u sizga qaytariladi.`);
       if (auto) notify(renterId, `✅ To'lov qabul qilindi (ijara #${id}). Endi ilovada «Ijaralar» bo'limini oching va «Ulash» qadamini bajaring.`);
       else if (heldByBot(l.meta)) for (const a of config.adminIds) notify(a, `🔔 Yangi ijara #${id}: «${l.title}» (bot hamyonida turibdi). Uni ijarachiga qo'lda topshiring va panelda «Topshirildi» ni bosing.`);
       else notify(l.owner_id, `🔔 Yangi ijara #${id}: «${l.title}» ${q.short ? q.minutes + ' daqiqaga' : q.days + ' kunga'}. Egasi sifatida uni ijarachiga topshiring va ilovada "Topshirdim" tugmasini bosing (${config.deliveryTimeoutHours} soat ichida).`);
@@ -177,12 +181,29 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       const r = loadRental(rentalId);
       if (actorId !== 'admin' && r.owner_id !== actorId) throw new AppError('Ruxsat yo\'q', 403);
       if (r.status !== 'active' && r.status !== 'ended') throw new AppError('Ijara holati mos emas');
-      const payout = split(r.rent).owner;
+const payout = split(r.rent).owner;
       ledger(r.owner_id, payout, 'rent_payout', r.id, `Ijara #${r.id} daromadi`);
+      if (r.deposit > 0) ledger(r.renter_id, r.deposit, 'deposit_refund', r.id, `Ijara #${r.id}: garov qaytarildi`);
       run("UPDATE rentals SET status='returned', closed_at=? WHERE id=?", now(), r.id);
       run("UPDATE listings SET status='active' WHERE id=? AND status='rented'", r.listing_id);
       notify(r.owner_id, `💰 Ijara #${r.id} yopildi. Balansingizga ${payout} so'm qo'shildi.`);
-      notify(r.renter_id, `Ijara #${r.id} yakunlandi. Rahmat!`);
+      notify(r.renter_id, `Ijara #${r.id} yakunlandi. Rahmat!${r.deposit > 0 ? ` Garov (${r.deposit} so'm) balansingizga qaytarildi.` : ''}`);
+      return loadRental(r.id);
+    });
+  }
+
+  /** Admin-only: the item was NOT returned. Owner keeps the normal payout plus the whole deposit; the renter gets nothing back. Used to resolve a dispute. */
+  function forfeitDeposit(rentalId: number, actorId: 'admin'): Rental {
+    return tx(db, () => {
+      const r = loadRental(rentalId);
+      if (r.status !== 'active' && r.status !== 'ended') throw new AppError('Ijara holati mos emas');
+      if (r.deposit <= 0) throw new AppError('Bu ijarada garov yo\'q');
+      const payout = split(r.rent).owner + r.deposit;
+      ledger(r.owner_id, payout, 'rent_payout', r.id, `Ijara #${r.id}: narsa qaytarilmadi, garov egasiga berildi`);
+      run("UPDATE rentals SET status='returned', closed_at=? WHERE id=?", now(), r.id);
+      run("UPDATE listings SET status='active' WHERE id=? AND status='rented'", r.listing_id);
+      notify(r.owner_id, `⚠️ Ijara #${r.id}: narsa qaytarilmadi. Garov (${r.deposit} so'm) kompensatsiya sifatida balansingizga qo'shildi.`);
+      notify(r.renter_id, `⚠️ Ijara #${r.id} bo'yicha garov (${r.deposit} so'm) qaytarilmadi: narsa o'z vaqtida qaytarilmagan.`);
       return loadRental(r.id);
     });
   }
@@ -378,7 +399,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     return { kind, count: rows.length, min: rows[0]?.p ?? null, max: rows.at(-1)?.p ?? null, suggested: round(median), options: [round(median * 0.7), round(median), round(median * 1.5)], ownerPct: 100 - f.commissionPct, platformPct: f.commissionPct, vatPct: f.vatPct };
   }
 
-  return { priceHint, split, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, requestTopup, decideTopup, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, requestTopup, decideTopup, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;
