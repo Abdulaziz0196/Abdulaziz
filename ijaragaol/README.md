@@ -40,7 +40,7 @@ Frontend ustida ishlash: `npm run dev:server` + `npm run dev:web`.
 
 **Bitta buyruq bilan (nginx bor VPS, root sifatida):**
 ```
-git clone -b BRANCH https://github.com/Abdulaziz0196/Abdulaziz.git /opt/ijaragaol-src || git -C /opt/ijaragaol-src pull; bash /opt/ijaragaol-src/ijaragaol/deploy/install.sh
+git clone -b claude/nginx-deploy-1797397061 https://github.com/Abdulaziz0196/Abdulaziz.git /opt/ijaragaol-src || git -C /opt/ijaragaol-src pull; bash /opt/ijaragaol-src/ijaragaol/deploy/install.sh
 ```
 `DOMAIN=boshqa.uz bash .../install.sh` bilan boshqa domen beriladi (standart `nft.gegonet.uz`). Skript Docker, `.env`, nginx va HTTPS ni o'zi sozlaydi; qayta ishga tushirsangiz yangilaydi.
 
