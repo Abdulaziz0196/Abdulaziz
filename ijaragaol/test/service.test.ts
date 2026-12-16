@@ -319,3 +319,23 @@ test('withdrawal: only earnings, min 5000, reject refunds, paid keeps debit', ()
   assert.equal(svc.user(1)!.balance, before - 5000);
   assert.throws(() => svc.decideWithdraw(w2.id, false), /allaqachon/);
 });
+
+test('weekly contest: ranking, min points, prizes paid once, nothing retroactive', () => {
+  const { svc, listing } = setup();
+  svc.adjustBalance(2, 500000, 't');
+  svc.rent(2, listing.id, 77); // ~36 000+ points for user 2
+  svc.run("INSERT INTO settings(key,value) VALUES('prize_min','1000')");
+  svc.run("INSERT INTO settings(key,value) VALUES('prize_pool','90000')");
+  svc.run("INSERT INTO settings(key,value) VALUES('prize_winners','3')");
+  const c = svc.contest(2);
+  assert.equal(c.me!.rank, 1);
+  assert.equal(c.rows[0].prize, 45000); // 3/6 of the pool
+  assert.equal(svc.contest(1).me, null);
+  const t = Math.floor(Date.now() / 1000);
+  assert.deepEqual(svc.payPrizes(t), []); // first run only records the week
+  const before = svc.user(2)!.balance;
+  const paid = svc.payPrizes(t + 7 * 86400);
+  assert.equal(paid.length, 1);
+  assert.equal(svc.user(2)!.balance, before + 45000);
+  assert.deepEqual(svc.payPrizes(t + 7 * 86400), []); // once only
+});

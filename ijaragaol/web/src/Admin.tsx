@@ -223,6 +223,10 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <h3 style={{ margin: '18px 0 8px' }}>Qisqa ijara</h3>
     <F k="shortMinutes" label="Qisqa ijara muddati (daqiqa)" hint="Har qanday e'londa, istalgan odam cheksiz marta ola oladi. 0 = o'chiq" />
     <F k="shortPrice" label="Qisqa ijara narxi (so'm)" hint="Xizmat haqi (yuqorida) ustiga qo'shiladi" />
+    <h3 style={{ margin: '18px 0 8px' }}>Haftalik reyting mukofoti</h3>
+    <F k="prizePool" label="Mukofot jamg'armasi (so'm)" hint="Har hafta g'oliblar o'rtasida bo'linadi (balansga tushadi). 0 = mukofotsiz" />
+    <F k="prizeWinners" label="G'oliblar soni (1–10)" hint="Yuqori o'rin ko'proq oladi" />
+    <F k="prizeMin" label="Minimal ball" hint="Mukofot olish uchun hafta davomida kamida shuncha so'm sarflash kerak (1 so'm = 1 ball)" />
     <h3 style={{ margin: '18px 0 8px' }}>To'lov va obuna</h3>
     <Field label="Karta raqami" hint="Mijozlar shu kartaga pul o'tkazadi"><input inputMode="numeric" value={v.card_number ?? ''} onChange={e => setV({ ...v, card_number: e.target.value })} placeholder="8600 0000 0000 0000" /></Field>
     <Field label="Karta egasi" hint="Ism familiya (ixtiyoriy)"><input value={v.card_holder ?? ''} onChange={e => setV({ ...v, card_holder: e.target.value })} /></Field>

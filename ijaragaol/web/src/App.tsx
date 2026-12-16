@@ -300,20 +300,45 @@ function AddListing({ onClose, onDone, me }: { onClose: () => void; onDone: () =
 }
 
 /* ---------------- Top ---------------- */
+function Countdown({ secs }: { secs: number }) {
+  const [left, setLeft] = useState(secs);
+  useEffect(() => { setLeft(secs); const t = setInterval(() => setLeft(v => Math.max(0, v - 1)), 1000); return () => clearInterval(t); }, [secs]);
+  const d = Math.floor(left / 86400), h = Math.floor(left % 86400 / 3600), m = Math.floor(left % 3600 / 60), sec = left % 60, p = (n: number) => String(n).padStart(2, '0');
+  return <>{d > 0 ? d + ' kun ' : ''}{p(h)}:{p(m)}:{p(sec)}</>;
+}
+const pts = (n: number) => new Intl.NumberFormat('fr-FR').format(n).replace(/\s/g, ' ');
 function Top() {
   const [period, setPeriod] = useState<'week' | 'month'>('week');
-  const [d, setD] = useState<any>(null);
-  useEffect(() => { api('/top?period=' + period).then(setD).catch(fail); }, [period]);
-  const rows: any[] = d?.rows || [];
+  const [d, setD] = useState<any>(null), [c, setC] = useState<any>(null), [help, setHelp] = useState(false);
+  useEffect(() => { api('/top?period=month').then(setD).catch(fail); api('/contest').then(setC).catch(fail); }, []);
   const Ava = ({ r }: { r: any }) => <div className="ava">{r.photo_url ? <img src={r.photo_url} /> : (r.first_name || '?')[0]}</div>;
-  const pod = (r: any, first = false) => r ? <div className={'pod' + (first ? ' first' : '')}>{first && <div className="crown"><Icon n="crown" size={30} sw={1.8} /></div>}<Ava r={r} /><b>{r.first_name}</b><div className="am">{som(r.spent).replace(" so'm", '')}</div><small style={{ color: 'var(--mute)' }}>so'm · {r.cnt} ta xarid</small></div> : <div />;
+  const wk = period === 'week';
+  const rows: any[] = (wk ? c?.rows : d?.rows) || [];
+  const val = (r: any) => wk ? pts(r.spent) : som(r.spent);
+  const pod = (r: any, first = false) => r ? <div className={'pod' + (first ? ' first' : '')}>{first && <div className="crown"><Icon n="crown" size={30} sw={1.8} /></div>}<Ava r={r} /><b>{r.first_name}</b><div className="am">{wk ? pts(r.spent) + ' ball' : som(r.spent).replace(" so'm", '')}</div>{wk && r.prize > 0 && <small style={{ color: 'var(--green)' }}>+{som(r.prize)}</small>}</div> : <div className="pod" />;
   return (<>
-    <h1>Top reyting</h1><p className="sub">Eng ko'p sarflaganlar: ijara bo'yicha</p>
-    <div className="seg"><button className={period === 'week' ? 'on' : ''} onClick={() => setPeriod('week')}>Haftalik</button><button className={period === 'month' ? 'on' : ''} onClick={() => setPeriod('month')}>Oylik</button></div>
-    {d && (d.me ? <div className="note">Siz <b>{d.me}-o'rindasiz</b></div> : <div className="note">Siz hali reytingda yo'qsiz{d.needToEnter ? <> · Top 10 ga kirish uchun <b>{som(d.needToEnter)}</b> dan sarflang</> : <> · Birinchi bo'lib reytingga kiring!</>}</div>)}
-    {rows.length === 0 && d && <div className="empty"><div className="ic"><Icon n="trophy" size={38} sw={1.6} /></div><b>Reyting hozircha bo'sh</b></div>}
+    <h1>Reyting</h1>
+    <div className="seg"><button className={wk ? 'on' : ''} onClick={() => setPeriod('week')}>Haftalik</button><button className={!wk ? 'on' : ''} onClick={() => setPeriod('month')}>Oylik</button></div>
+    {wk && c && <>
+      <div className="card" style={{ background: 'linear-gradient(160deg,#241659,#0f1224)', marginBottom: 12 }}>
+        <div className="row" style={{ justifyContent: 'space-between' }}><b style={{ fontSize: 20 }}>Haftalik reyting</b><button className="chip" onClick={() => setHelp(v => !v)}>?</button></div>
+        <small style={{ whiteSpace: 'normal' }}>Ko'proq ijara qiling, hafta g'oliblari sovrin oladi!</small>
+        {help && <div className="note" style={{ marginTop: 8 }}>1 so'm sarf = 1 ball. Hafta dushanba 00:00 da yangilanadi. Eng ko'p ball to'plaganlar sovrinni balansiga oladi (sovrin uchun kamida {pts(c.min)} ball kerak). Bekor qilingan ijaralar hisoblanmaydi.</div>}
+        <div className="grid" style={{ marginTop: 10 }}>
+          <div className="card"><small className="sub">TUGASHIGA</small><b style={{ fontSize: 18 }}><Countdown secs={c.secondsLeft} /></b></div>
+          <div className="card"><small className="sub">SOVRIN JAMG'ARMASI</small><b style={{ fontSize: 18 }}>{c.pool > 0 ? som(c.pool) : '—'}</b><small>{c.winners} ta g'olib · {c.participants} ishtirokchi</small></div>
+        </div>
+        {c.pool > 0 && <div className="note" style={{ marginTop: 10 }}>🎯 Sovrin uchun kamida {pts(c.min)} ball</div>}
+      </div>
+      <div className="card" style={{ marginBottom: 12 }}>
+        <div className="row" style={{ justifyContent: 'space-between' }}><div><small className="sub">SIZNING O'RNINGIZ</small><div style={{ fontSize: 22, fontWeight: 800 }}>{c.me ? c.me.rank + '-o\'rin' : '—'}</div></div><div style={{ textAlign: 'right' }}><small className="sub">BALL</small><div style={{ fontSize: 22, fontWeight: 800 }}>{pts(c.me?.points ?? 0)}</div></div></div>
+        {c.pool > 0 && <small style={{ whiteSpace: 'normal' }}>{c.need > 0 ? `Sovrin olish uchun yana ${pts(c.need)} ball kerak` : c.me?.prize > 0 ? `Hozirgi sovringiz: ${som(c.me.prize)}` : "Sovrin olish uchun g'oliblar qatoriga kiring"}</small>}
+      </div>
+    </>}
+    {!wk && d && (d.me ? <div className="note">Siz <b>{d.me}-o'rindasiz</b></div> : <div className="note">Siz hali reytingda yo'qsiz{d.needToEnter ? <> · Top 10 ga kirish uchun <b>{som(d.needToEnter)}</b> dan sarflang</> : <> · Birinchi bo'lib reytingga kiring!</>}</div>)}
+    {rows.length === 0 && (wk ? c : d) && <div className="empty"><div className="ic"><Icon n="trophy" size={38} sw={1.6} /></div><b>Reyting hozircha bo'sh</b></div>}
     {rows.length > 0 && <div className="podium">{pod(rows[1])}{pod(rows[0], true)}{pod(rows[2])}</div>}
-    {rows.slice(3).map(r => <div className="row" key={r.id}><div className="rank">{r.rank}</div><Ava r={r} /><div className="mid"><b>{r.first_name}</b><small>{r.cnt} ta xarid</small></div><b>{som(r.spent)}</b></div>)}
+    {rows.slice(3).map(r => <div className="row" key={r.id}><div className="rank">{r.rank}</div><Ava r={r} /><div className="mid"><b>{r.first_name}</b><small>{r.cnt} ta xarid{wk && r.prize > 0 ? ' · sovrin ' + som(r.prize) : ''}</small></div><b>{val(r)}</b></div>)}
   </>);
 }
 

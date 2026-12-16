@@ -227,6 +227,7 @@ const payout = split(r.rent).owner;
   /** Periodic maintenance: expire undelivered rentals, flag ended ones. Returns counts. */
   function sweep(t = now()) {
     let cancelled = 0, ended = 0;
+    try { payPrizes(t); } catch (e) { console.error('prizes', e); }
     const stale = all<Rental>("SELECT * FROM rentals WHERE status='pending' AND created_at<?", t - config.deliveryTimeoutHours * 3600);
     for (const r of stale) { try { cancelRental(r.id, 'admin', '(topshirilmadi)'); cancelled++; } catch { /* already handled */ } }
     const due = all<Rental & { lmeta: string | null }>(
@@ -264,6 +265,47 @@ const payout = split(r.rent).owner;
     const me = userId ? rows.findIndex(r => r.id === userId) : -1;
     const tenth = rows.length >= 10 ? rows[9].spent : 0;
     return { rows: rows.map((r, i) => ({ rank: i + 1, ...r })), me: me >= 0 ? me + 1 : null, needToEnter: me >= 0 ? 0 : tenth + 1 };
+  }
+
+  // ---------- weekly contest (Mon 00:00 Tashkent -> next Mon): points = so'm spent on rentals ----------
+  const TZ = 5 * 3600;
+  const weekStart = (t: number) => { const l = t + TZ; const d = Math.floor(l / DAY); const dow = (d + 3) % 7; /* 0 = Monday */ return (d - dow) * DAY - TZ; };
+  const prizeCfg = () => ({ pool: setting('prize_pool', 100000), winners: Math.min(10, Math.max(1, setting('prize_winners', 5))), min: setting('prize_min', 50000) });
+  const prizeShares = (n: number, pool: number) => { const tot = (n * (n + 1)) / 2; return Array.from({ length: n }, (_, i) => Math.floor(pool * (n - i) / tot)); };
+  const weekScores = (from: number, to: number) => all<{ id: number; first_name: string; username: string | null; photo_url: string | null; spent: number; cnt: number }>(
+    `SELECT u.id,u.first_name,u.username,u.photo_url,SUM(r.total) AS spent,COUNT(*) AS cnt FROM rentals r JOIN users u ON u.id=r.renter_id
+     WHERE r.status!='cancelled' AND r.created_at>=? AND r.created_at<? GROUP BY u.id ORDER BY spent DESC, MIN(r.created_at) ASC`, from, to);
+  function contest(userId?: number, t = now()) {
+    const start = weekStart(t), end = start + 7 * DAY, c = prizeCfg();
+    const all_ = weekScores(start, end);
+    const shares = prizeShares(c.winners, c.pool);
+    const eligible = (spent: number) => spent >= c.min;
+    const rows = all_.slice(0, 10).map((r, i) => ({ rank: i + 1, ...r, prize: i < c.winners && eligible(r.spent) ? shares[i] : 0 }));
+    const idx = userId ? all_.findIndex(r => r.id === userId) : -1;
+    const mine = idx >= 0 ? { rank: idx + 1, points: all_[idx].spent, prize: idx < c.winners && eligible(all_[idx].spent) ? shares[idx] : 0 } : null;
+    return { secondsLeft: end - t, pool: c.pool, winners: c.winners, min: c.min, participants: all_.length, rows, me: mine, need: Math.max(0, c.min - (mine?.points ?? 0)) };
+  }
+  /** Pays last week's prizes once (first run only records the week, so nothing is paid retroactively). */
+  function payPrizes(t = now()) {
+    const cur = weekStart(t), prev = cur - 7 * DAY, c = prizeCfg();
+    const done = get<{ value: string }>("SELECT value FROM settings WHERE key='prize_paid_week'");
+    const save = () => run("INSERT INTO settings(key,value) VALUES('prize_paid_week',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", String(prev));
+    if (!done) { save(); return []; }
+    if (Number(done.value) >= prev) return [];
+    const paid: { id: number; amount: number }[] = [];
+    tx(db, () => {
+      save();
+      if (c.pool <= 0) return;
+      const shares = prizeShares(c.winners, c.pool);
+      weekScores(prev, cur).slice(0, c.winners).forEach((r, i) => {
+        if (r.spent < c.min || shares[i] <= 0) return;
+        ledger(r.id, shares[i], 'prize', prev, `Haftalik reyting: ${i + 1}-o'rin mukofoti`);
+        paid.push({ id: r.id, amount: shares[i] });
+        notify(r.id, `🏆 Haftalik reytingda ${i + 1}-o'rin! Balansingizga ${shares[i]} so'm mukofot qo'shildi.`);
+      });
+    });
+    if (paid.length) for (const a of config.adminIds) notify(a, `🏆 Haftalik mukofotlar berildi: ${paid.length} ta g'olib, jami ${paid.reduce((x, y) => x + y.amount, 0)} so'm.`);
+    return paid;
   }
 
   // ---------- balance ----------
@@ -450,7 +492,7 @@ const payout = split(r.rent).owner;
     return { kind, count: rows.length, min: rows[0]?.p ?? null, max: rows.at(-1)?.p ?? null, suggested: round(median), options: [round(median * 0.7), round(median), round(median * 1.5)], ownerPct: 100 - f.commissionPct, platformPct: f.commissionPct, vatPct: f.vatPct };
   }
 
-  return { priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;
