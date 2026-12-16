@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Base64, SessionCrypto, hexToByteArray } from '@tonconnect/protocol';
 import { mnemonicNew, mnemonicToPrivateKey, sign } from '@ton/crypto';
-import { Address, beginCell, Cell, external, internal, loadStateInit, SendMode, storeMessage, storeStateInit, TonClient, WalletContractV4 } from '@ton/ton';
+import { Address, beginCell, Cell, external, internal, loadStateInit, SendMode, storeMessage, storeStateInit, TonClient, WalletContractV5R1 } from '@ton/ton';
 import type { Service } from './service.ts';
 import { AppError } from './service.ts';
 
@@ -60,13 +60,13 @@ interface Session { rentalId: number; crypto: SessionCrypto; clientId: string; d
 
 export function makeTon(svc: Service, dataDir: string, notifyAdmin: (t: string) => void) {
   const dir = join(dataDir, 'ton'); mkdirSync(dir, { recursive: true });
-  let wallet: WalletContractV4, secretKey: Buffer, publicKey: Buffer;
+  let wallet: WalletContractV5R1, secretKey: Buffer, publicKey: Buffer;
   const walletFile = join(dir, 'wallet.json');
   const fromEnv = !!process.env.TON_MNEMONIC;
   const load = async (words: string[]) => {
     const kp = await mnemonicToPrivateKey(words);
     secretKey = kp.secretKey; publicKey = kp.publicKey;
-    wallet = WalletContractV4.create({ workchain: 0, publicKey });
+    wallet = WalletContractV5R1.create({ workchain: 0, publicKey });
   };
   const savedWords = (): string[] => process.env.TON_MNEMONIC ? process.env.TON_MNEMONIC.trim().split(/\s+/) : JSON.parse(readFileSync(walletFile, 'utf8')).mnemonic;
   const ready = (async () => {
