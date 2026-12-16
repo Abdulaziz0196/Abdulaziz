@@ -1,6 +1,6 @@
 /**
  * Fulfilment of Marketapp-sourced rentals: pays Marketapp from a dedicated hot wallet and gives the renter access.
- * SAFE BY DEFAULT: MARKETAPP_DRY_RUN is on unless set to 0, per-payment and per-day TON caps apply, and the wallet seed
+ * SAFE BY DEFAULT: no MARKETAPP_MNEMONIC (or MARKETAPP_DRY_RUN=1) means dry-run, per-payment and per-day TON caps apply, and the wallet seed
  * (MARKETAPP_MNEMONIC) is read from the server environment only. Use a SEPARATE wallet holding a few TON, never your main one.
  */
 import { mnemonicToPrivateKey } from '@ton/crypto';
@@ -13,7 +13,8 @@ const BASE = process.env.MARKETAPP_BASE || 'https://api.marketapp.org';
 const meta = (s: string | null | undefined): any => { try { return JSON.parse(s || '{}'); } catch { return {}; } };
 
 export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t: string) => void, adminIds: number[], env = process.env, fetcher: typeof fetch = fetch, getToken: () => string = () => '') {
-  const dry = () => env.MARKETAPP_DRY_RUN !== '0';
+  // Seed bo'lsa va MARKETAPP_DRY_RUN=1 deb majburlanmagan bo'lsa — haqiqiy to'lov (seed qo'yish = rozilik).
+  const dry = () => env.MARKETAPP_DRY_RUN === '1' || !(env.MARKETAPP_MNEMONIC || '').trim();
   const maxTon = () => Number(env.MARKETAPP_MAX_TON || 5);
   const dailyTon = () => Number(env.MARKETAPP_DAILY_TON || 20);
   const tell = (t: string) => adminIds.forEach(a => notify(a, t));
@@ -26,6 +27,18 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     const txt = await r.text();
     if (!r.ok) throw new AppError(`Marketapp ${r.status}: ${txt.slice(0, 160)}`, 502);
     try { return JSON.parse(txt); } catch { return {}; }
+  }
+
+  async function wallet() {
+    const words = (env.MARKETAPP_MNEMONIC || '').trim().split(/\s+/);
+    if (words.length < 12) throw new AppError('MARKETAPP_MNEMONIC kiritilmagan', 503);
+    const kp = await mnemonicToPrivateKey(words);
+    const w = env.MARKETAPP_WALLET === 'v4' ? WalletContractV4.create({ publicKey: kp.publicKey, workchain: 0 }) : WalletContractV5R1.create({ publicKey: kp.publicKey, workchain: 0 });
+    return { kp, w };
+  }
+  /** Bot hamyonining manzili (UQ…), admin panelda token olingan hamyon bilan solishtirish uchun. */
+  async function address(): Promise<string | null> {
+    try { return (await wallet()).w.address.toString({ bounceable: false }); } catch { return null; }
   }
 
   async function sendTx(tx: { validUntil?: number; messages: { address: string; amount: string; payload?: string | null; stateInit?: string | null }[] }) {
@@ -52,7 +65,7 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
       if (ton > maxTon()) throw new AppError(`Bir to'lov limiti oshdi (${ton.toFixed(2)} TON)`);
       const spent = svc.setting(today(), 0) / 1000;
       if (spent + ton > dailyTon()) throw new AppError(`Kunlik limit oshdi (${(spent + ton).toFixed(2)} TON)`);
-      if (dry()) { tell(`🧪 SINOV (dry-run): ijara #${rentalId} «${r.title}» uchun Marketapp'ga ${ton.toFixed(3)} TON to'lanardi. Haqiqiy to'lov o'chirilgan (MARKETAPP_DRY_RUN=0 qilinsa yoqiladi). Ijarani qo'lda bajaring.`); return; }
+      if (dry()) { tell(`🧪 SINOV (dry-run): ijara #${rentalId} «${r.title}» uchun Marketapp'ga ${ton.toFixed(3)} TON to'lanardi. Hamyon seed'i (MARKETAPP_MNEMONIC) kiritilmagani uchun haqiqiy to'lov o'chiq. Ijarani qo'lda bajaring.`); return; }
       const sent = await raw(`/v1/rent/${m.nft_address}/pay/`, { duration: r.days * 86400, price_per_day: String(m.nano_per_day), sale_during_rent: !!m.sellable });
       await sendTx(sent.transaction);
       svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', today(), String(Math.round((spent + ton) * 1000)));
@@ -81,6 +94,6 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     if (!/^(tc|https):\/\//.test(link)) throw new AppError("Havola noto'g'ri");
     return raw(`/v1/rent/${m.nft_address}/tonconnect/`, { tonconnect_url: link });
   }
-  return { fulfil, access, dry };
+  return { fulfil, access, dry, address };
 }
 export type MarketPay = ReturnType<typeof makeMarketPay>;
