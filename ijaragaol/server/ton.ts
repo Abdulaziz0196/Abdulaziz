@@ -16,7 +16,12 @@ import { Address, beginCell, Cell, external, internal, loadStateInit, SendMode, 
 import type { Service } from './service.ts';
 import { AppError } from './service.ts';
 
-const BRIDGE = (process.env.TON_BRIDGE_URL || 'https://bridge.tonapi.io/bridge').replace(/\/$/, '');
+// A dApp listens only on the bridges of the wallets it lists, so the reply goes to several well-known ones
+// (the payload is end-to-end encrypted for the dApp). TON_BRIDGE_URL (comma separated) overrides the list.
+const BRIDGES = (process.env.TON_BRIDGE_URL || [
+  'https://bridge.tonapi.io/bridge', 'https://tonconnectbridge.mytonwallet.org/bridge', 'https://connect.tonhubapi.com/tonconnect',
+  'https://walletbot.me/tonconnect-bridge/bridge', 'https://tonconnect.openmask.app/bridge', 'https://ton-connect-bridge.bgwapi.io/bridge',
+].join(',')).split(',').map(s => s.trim().replace(/\/$/, '')).filter(Boolean);
 const API = process.env.TON_API_ENDPOINT || 'https://toncenter.com/api/v2/jsonRPC';
 const MAX_TX_NANO = BigInt(Math.round(Number(process.env.TON_MAX_TX_TON || '0.5') * 1e9));
 const ALLOWED_MANIFEST_HOST = /(^|\.)fragment\.com$/;
@@ -56,7 +61,7 @@ export function decideTx(tx: any, whitelist: string[], autosign: boolean, nowSec
   } catch { return { ok: false, reason: 'noto\'g\'ri format', total: 0n }; }
 }
 
-interface Session { rentalId: number; crypto: SessionCrypto; clientId: string; domain: string; abort: AbortController; until: number; last?: string }
+interface Session { rentalId: number; crypto: SessionCrypto; clientId: string; domain: string; abort: AbortController; until: number; last: Record<string, string> }
 
 export function makeTon(svc: Service, dataDir: string, notifyAdmin: (t: string) => void) {
   const dir = join(dataDir, 'ton'); mkdirSync(dir, { recursive: true });
@@ -79,10 +84,18 @@ export function makeTon(svc: Service, dataDir: string, notifyAdmin: (t: string) 
   const log = (rentalId: number | null, kind: string, status: string, data: unknown) =>
     svc.run('INSERT INTO ton_log(rental_id,kind,status,data,created_at) VALUES(?,?,?,?,?)', rentalId, kind, status, JSON.stringify(data).slice(0, 6000), Math.floor(Date.now() / 1000));
 
-  async function send(s: Session, msg: object) {
+  /** Posts the encrypted message to every bridge; returns the hosts that accepted it (throws if none did). */
+  async function send(s: Session, msg: object): Promise<string[]> {
     const enc = s.crypto.encrypt(JSON.stringify(msg), hexToByteArray(s.clientId));
-    const res = await fetch(`${BRIDGE}/message?client_id=${s.crypto.sessionId}&to=${s.clientId}&ttl=300`, { method: 'POST', body: Base64.encode(enc), signal: AbortSignal.timeout(10_000) });
-    if (!res.ok) throw new Error('bridge ' + res.status);
+    const body = Base64.encode(enc);
+    const res = await Promise.allSettled(BRIDGES.map(async b => {
+      const r = await fetch(`${b}/message?client_id=${s.crypto.sessionId}&to=${s.clientId}&ttl=300`, { method: 'POST', body, signal: AbortSignal.timeout(10_000) });
+      if (!r.ok) throw new Error('bridge ' + r.status);
+      return new URL(b).host;
+    }));
+    const ok = res.flatMap(r => r.status === 'fulfilled' ? [r.value] : []);
+    if (!ok.length) throw new Error('bridge: ' + res.map(r => r.status === 'rejected' ? String(r.reason?.message || r.reason) : '').join('; '));
+    return ok;
   }
 
   function connectItems(parsed: ParsedLink) {
@@ -144,11 +157,12 @@ export function makeTon(svc: Service, dataDir: string, notifyAdmin: (t: string) 
     }
   }
 
-  async function listen(s: Session) {
+  async function listen(s: Session) { await Promise.all(BRIDGES.map(b => listenOne(s, b))); }
+  async function listenOne(s: Session, bridge: string) {
     let wait = 1000;
     while (!s.abort.signal.aborted && Date.now() < s.until) {
       try {
-        const res = await fetch(`${BRIDGE}/events?client_id=${s.crypto.sessionId}${s.last ? '&last_event_id=' + s.last : ''}`, { headers: { accept: 'text/event-stream' }, signal: s.abort.signal });
+        const res = await fetch(`${bridge}/events?client_id=${s.crypto.sessionId}${s.last[bridge] ? '&last_event_id=' + s.last[bridge] : ''}`, { headers: { accept: 'text/event-stream' }, signal: s.abort.signal });
         if (!res.ok || !res.body) throw new Error('events ' + res.status);
         wait = 1000;
         const dec = new TextDecoder(); let buf = '';
@@ -158,7 +172,7 @@ export function makeTon(svc: Service, dataDir: string, notifyAdmin: (t: string) 
           while ((i = buf.indexOf('\n\n')) >= 0) {
             const block = buf.slice(0, i); buf = buf.slice(i + 2);
             let data = '';
-            for (const line of block.split('\n')) { if (line.startsWith('id:')) s.last = line.slice(3).trim(); else if (line.startsWith('data:')) data += line.slice(5).trim(); }
+            for (const line of block.split('\n')) { if (line.startsWith('id:')) s.last[bridge] = line.slice(3).trim(); else if (line.startsWith('data:')) data += line.slice(5).trim(); }
             if (!data) continue;
             try {
               const m = JSON.parse(data);
@@ -183,12 +197,13 @@ export function makeTon(svc: Service, dataDir: string, notifyAdmin: (t: string) 
       await ready;
       const parsed = parseLink(link);
       close(rentalId);
-      const s: Session = { rentalId, crypto: new SessionCrypto(), clientId: parsed.clientId, domain: parsed.domain, abort: new AbortController(), until: Date.now() + hours * 3600_000 };
+      const s: Session = { rentalId, crypto: new SessionCrypto(), clientId: parsed.clientId, domain: parsed.domain, abort: new AbortController(), until: Date.now() + hours * 3600_000, last: {} };
       sessions.set(rentalId, s);
+      let okHosts: string[];
       try {
-        await send(s, { event: 'connect', id: 0, payload: { items: connectItems(parsed), device: { platform: 'linux', appName: 'ijaragaol', appVersion: '1.0.0', maxProtocolVersion: 2, features: [{ name: 'SendTransaction', maxMessages: 4 }] } } });
+        okHosts = await send(s, { event: 'connect', id: 0, payload: { items: connectItems(parsed), device: { platform: 'linux', appName: 'ijaragaol', appVersion: '1.0.0', maxProtocolVersion: 2, features: [{ name: 'SendTransaction', maxMessages: 4 }] } } });
       } catch (e: any) { close(rentalId); log(rentalId, 'connect', 'error', { error: String(e?.message || e) }); throw new AppError('Ulanib bo\'lmadi. Havola eskirgan bo\'lishi mumkin: Fragment\'da yangi «Copy Link» oling'); }
-      log(rentalId, 'connect', 'sent', { domain: parsed.domain });
+      log(rentalId, 'connect', 'sent', { domain: parsed.domain, bridges: okHosts, proof: parsed.items.some(i => i.name === 'ton_proof') });
       listen(s).catch(() => {});
     },
     disconnect(rentalId: number) { const s = sessions.get(rentalId); if (!s) return; send(s, { event: 'disconnect', id: 1, payload: {} }).catch(() => {}).finally(() => close(rentalId)); },
@@ -229,6 +244,7 @@ export function makeTon(svc: Service, dataDir: string, notifyAdmin: (t: string) 
       await client.sendFile(boc);
       log(null, 'wallet', 'withdraw', { to: dest.toString({ bounceable: false }) });
     },
+    clearLog() { svc.run('DELETE FROM ton_log'); },
     async balance() { await ready; try { return Number(await client.getBalance(wallet.address)) / 1e9; } catch { return null; } },
     active: () => sessions.size,
   };

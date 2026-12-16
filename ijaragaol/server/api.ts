@@ -337,6 +337,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       await ton.transferNft(String(b?.nft ?? '').trim(), String(b?.to ?? '').trim());
       return { ok: true };
     });
+    adm.post('/ton/log/clear', async () => { if (!ton) throw new AppError('TON yoqilmagan', 503); ton.clearLog(); return { ok: true }; });
     adm.post('/ton/settings', async req => {
       const b = req.body as { autosign?: boolean; allow?: string; remove?: string };
       const cur = svc.textSetting('ton_whitelist').split(/[\s,]+/).filter(Boolean);
