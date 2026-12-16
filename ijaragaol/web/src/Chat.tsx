@@ -44,7 +44,7 @@ export function ChatView({ load, send, mine, title, online, toast, onBack, warn 
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return toast('Bu qurilmada ovoz yozib bo\'lmaydi');
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find(m => MediaRecorder.isTypeSupported(m));
+      const mime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'].find(m => MediaRecorder.isTypeSupported(m));
       const r = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined), chunks: Blob[] = [];
       const h = { r, chunks, stream, cancel: false }; mr.current = h;
       r.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
@@ -62,7 +62,7 @@ export function ChatView({ load, send, mine, title, online, toast, onBack, warn 
 
   const bubble = (m: Msg) => (<div key={m.id} className={'msg ' + (mine(m) ? 'me' : 'them')}>
     {m.kind === 'image' && m.media_url && <a href={m.media_url} target="_blank" rel="noreferrer"><img src={m.media_url} loading="lazy" alt="" /></a>}
-    {m.kind === 'voice' && m.media_url && <audio controls preload="none" src={m.media_url} />}
+    {m.kind === 'voice' && m.media_url && <audio controls preload="metadata" src={m.media_url} />}
     {m.kind === 'video' && m.media_url && <video controls playsInline preload="metadata" src={m.media_url} />}
     {m.body && <p>{m.body}</p>}<small>{hm(m.created_at)}</small></div>);
 

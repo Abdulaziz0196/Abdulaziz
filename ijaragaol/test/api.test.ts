@@ -356,3 +356,21 @@ test('chat: photos, voice and video are forwarded to Telegram as real media (bot
   assert.deepEqual([sent[1].uid, sent[1].kind, sent[1].exists], [2, 'video', true]);
   assert.ok(sent[1].caption.includes('mana'));
 });
+
+test('chat: a WebM voice message is converted to a universally playable .m4a when ffmpeg is installed', async t => {
+  const { spawnSync } = await import('node:child_process');
+  const dir = mkdtempSync(join(tmpdir(), 'ff-')), webm = join(dir, 's.webm');
+  const mk = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1', '-c:a', 'libopus', webm]);
+  if (mk.status !== 0) return t.skip('ffmpeg yo\'q');
+  const { readFileSync } = await import('node:fs');
+  const svc = makeService(openDb(':memory:'));
+  const app = buildApi(svc, '/nonexistent', dir);
+  const as = (id: number) => ({ 'x-init-data': signInitData({ id, first_name: 'U' + id }, config.botToken) });
+  const r = await app.inject({ method: 'POST', url: '/api/chat', headers: as(2), payload: { mime: 'audio/webm;codecs=opus', data: readFileSync(webm).toString('base64') } });
+  assert.equal(r.statusCode, 200);
+  const m = r.json().messages.at(-1);
+  assert.ok(m.media_url.endsWith('.m4a'), m.media_url);
+  const file = join(dir, m.media_url.slice('/uploads/'.length));
+  assert.ok(existsSync(file) && !existsSync(file.replace(/\.m4a$/, '.webm')), 'original removed, converted kept');
+  assert.equal(readFileSync(file).subarray(4, 8).toString(), 'ftyp', 'a real MP4/M4A container');
+});

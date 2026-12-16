@@ -3,6 +3,8 @@ import fastifyStatic from '@fastify/static';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { unlinkSync } from 'node:fs';
 import { config } from './config.ts';
 import { validateInitData, signToken, verifyToken, type TgUser } from './auth.ts';
 import { AppError, type Service } from './service.ts';
@@ -79,7 +81,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     'video/mp4': { kind: 'video', ext: 'mp4', max: 12 << 20 }, 'video/webm': { kind: 'video', ext: 'webm', max: 12 << 20 }, 'video/quicktime': { kind: 'video', ext: 'mov', max: 12 << 20 },
   };
   /** Validates an incoming chat payload and stores its media. Returns the row fields to insert. */
-  const chatPayload = (b: any): { kind: string; body: string; media: string | null } => {
+  const chatPayload = async (b: any): Promise<{ kind: string; body: string; media: string | null }> => {
     const body = String(b?.text ?? '').trim().slice(0, 1000);
     if (!b?.data) { if (!body) throw new AppError('Xabar bo\'sh'); return { kind: 'text', body, media: null }; }
     if (!uploadsDir) throw new AppError('Fayl yuklash o\'chirilgan');
@@ -95,6 +97,12 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     mkdirSync(uploadsDir, { recursive: true });
     const name = randomBytes(12).toString('hex') + '.' + m.ext;
     writeFileSync(join(uploadsDir, name), buf);
+    // Voice: iPhone cannot play WebM/OGG, so convert to AAC (.m4a) when ffmpeg is there; otherwise keep the original.
+    if (m.kind === 'voice' && !['m4a', 'mp3'].includes(m.ext)) {
+      const out = name.replace(/\.\w+$/, '.m4a');
+      const ok = await new Promise<boolean>(res => execFile('ffmpeg', ['-y', '-loglevel', 'error', '-i', join(uploadsDir, name), '-vn', '-c:a', 'aac', '-b:a', '64k', join(uploadsDir, out)], { timeout: 20_000 }, err => res(!err)));
+      if (ok) { try { unlinkSync(join(uploadsDir, name)); } catch { /* keep going */ } return { kind: m.kind, body, media: '/uploads/' + out }; }
+    }
     return { kind: m.kind, body, media: '/uploads/' + name };
   };
   const KIND_NOTE: Record<string, string> = { image: '📷 Rasm', voice: '🎤 Ovozli xabar', video: '🎥 Video' };
@@ -140,7 +148,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     api.post('/chat', { bodyLimit: 18 * 1024 * 1024 }, async req => {
       const recent = svc.get<{ n: number }>('SELECT COUNT(*) n FROM messages WHERE user_id=? AND from_admin=0 AND created_at>?', req.uid, Math.floor(Date.now() / 1000) - 60)!.n;
       if (recent >= 20) throw new AppError('Juda tez yozyapsiz, biroz kuting', 429);
-      const p = chatPayload(req.body);
+      const p = await chatPayload(req.body);
       addMsg(req.uid, false, p);
       const u = svc.user(req.uid)!, who = `${u.first_name}${u.username ? ' @' + u.username : ''}`;
       for (const a of config.adminIds) {
@@ -244,7 +252,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     });
     const q = (req: FastifyRequest) => req.query as Record<string, string>;
 
-    adm.get('/chat', async () => svc.all(`SELECT u.id, u.first_name, u.username, m.kind, m.body, m.from_admin, m.created_at,
+    adm.get('/chat', async () => svc.all(`SELECT u.id, u.first_name, u.username, u.photo_url, m.kind, m.body, m.from_admin, m.created_at,
         (SELECT COUNT(*) FROM messages x WHERE x.user_id=u.id AND x.from_admin=0 AND x.read=0) AS unread
       FROM users u JOIN messages m ON m.id=(SELECT MAX(id) FROM messages WHERE user_id=u.id) ORDER BY m.id DESC LIMIT 100`));
     adm.get('/chat/:uid', async req => {
@@ -256,7 +264,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.post('/chat/:uid', { bodyLimit: 18 * 1024 * 1024 }, async req => {
       const uid = int((req.params as any).uid);
       if (!svc.user(uid)) throw new AppError('Foydalanuvchi topilmadi', 404);
-      const p = chatPayload(req.body);
+      const p = await chatPayload(req.body);
       addMsg(uid, true, p);
       if (p.media && sendMedia && uploadsDir) sendMedia(uid, p.kind, join(uploadsDir, p.media.slice('/uploads/'.length)), `💬 Admin${p.body ? ': ' + p.body : ''}\nJavob: ilova → Chat`).catch(() => {});
       else svc.notify(uid, `💬 Admin javob berdi: ${preview(p)}\nIlovani oching → Chat`);

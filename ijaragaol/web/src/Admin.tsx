@@ -308,11 +308,14 @@ function ChatAdmin({ threads, reload, toast }: { threads: Row[]; reload: () => v
   if (sel) return (<><button className="btn sm alt" onClick={() => { setSel(null); reload(); }}>← Orqaga</button>
     <ChatView key={sel.id} load={load} send={send} mine={(m: Msg) => !!m.from_admin} toast={toast} online title={`${sel.first_name}${sel.username ? ' @' + sel.username : ''}`} /></>);
   const note = (r: Row) => r.kind === 'text' ? r.body : ({ image: '📷 Rasm', voice: '🎤 Ovozli xabar', video: '🎥 Video' } as Row)[r.kind];
-  return <Table rows={threads} empty="Hozircha xabarlar yo'q" cols={[
-    ['Kim', r => <b>{r.first_name} {r.username && <span className="muted">@{r.username}</span>}</b>],
-    ['Oxirgi xabar', r => <>{r.from_admin ? <span className="muted">Siz: </span> : null}{String(note(r) || '').slice(0, 60)}</>],
-    ['Vaqt', r => dt(r.created_at)],
-    ['', r => <div className="acts">{r.unread > 0 && <span className="bd bad">{r.unread} yangi</span>}<B onClick={() => setSel(r)}>Ochish</B></div>]]} />;
+  if (!threads.length) return <div className="empty-a"><Icon n="chat" size={28} sw={1.5} /><span>Hozircha xabarlar yo'q</span></div>;
+  return (<div className="tlist">{threads.map(r => (
+    <button key={r.id} className="trow" onClick={() => setSel(r)}>
+      <div className="cava sm">{r.photo_url ? <img src={r.photo_url} alt="" /> : <span>{String(r.first_name || '?')[0]}</span>}</div>
+      <div className="tmid"><b>{r.first_name} {r.username && <span className="muted">@{r.username}</span>}</b>
+        <small>{r.from_admin ? 'Siz: ' : ''}{String(note(r) || '').slice(0, 70)}</small></div>
+      <div className="tright"><small>{dt(r.created_at)}</small>{r.unread > 0 && <i className="cnt2">{r.unread}</i>}</div>
+    </button>))}</div>);
 }
 
 /* ---------- Shell ---------- */
