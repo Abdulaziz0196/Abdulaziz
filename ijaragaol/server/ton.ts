@@ -22,6 +22,9 @@ const BRIDGES = (process.env.TON_BRIDGE_URL || [
   'https://bridge.tonapi.io/bridge', 'https://tonconnectbridge.mytonwallet.org/bridge', 'https://connect.tonhubapi.com/tonconnect',
   'https://walletbot.me/tonconnect-bridge/bridge', 'https://tonconnect.openmask.app/bridge', 'https://ton-connect-bridge.bgwapi.io/bridge',
 ].join(',')).split(',').map(s => s.trim().replace(/\/$/, '')).filter(Boolean);
+// dApps (Fragment) look the connected wallet up by appName in the official TonConnect wallets list and drop the
+// connection if it is unknown, so the wallet must announce a listed name. TON_APP_NAME overrides it.
+const APP_NAME = process.env.TON_APP_NAME || 'tonkeeper';
 const API = process.env.TON_API_ENDPOINT || 'https://toncenter.com/api/v2/jsonRPC';
 const MAX_TX_NANO = BigInt(Math.round(Number(process.env.TON_MAX_TX_TON || '0.5') * 1e9));
 const ALLOWED_MANIFEST_HOST = /(^|\.)fragment\.com$/;
@@ -201,7 +204,7 @@ export function makeTon(svc: Service, dataDir: string, notifyAdmin: (t: string) 
       sessions.set(rentalId, s);
       let okHosts: string[];
       try {
-        okHosts = await send(s, { event: 'connect', id: 0, payload: { items: connectItems(parsed), device: { platform: 'linux', appName: 'ijaragaol', appVersion: '1.0.0', maxProtocolVersion: 2, features: [{ name: 'SendTransaction', maxMessages: 4 }] } } });
+        okHosts = await send(s, { event: 'connect', id: 0, payload: { items: connectItems(parsed), device: { platform: 'linux', appName: APP_NAME, appVersion: '1.0.0', maxProtocolVersion: 2, features: [{ name: 'SendTransaction', maxMessages: 4 }] } } });
       } catch (e: any) { close(rentalId); log(rentalId, 'connect', 'error', { error: String(e?.message || e) }); throw new AppError('Ulanib bo\'lmadi. Havola eskirgan bo\'lishi mumkin: Fragment\'da yangi «Copy Link» oling'); }
       log(rentalId, 'connect', 'sent', { domain: parsed.domain, bridges: okHosts, proof: parsed.items.some(i => i.name === 'ton_proof') });
       listen(s).catch(() => {});
