@@ -77,6 +77,23 @@ test('sweep cancels stale pending rentals and flags ended ones', () => {
   void r;
 });
 
+test('sweep auto-closes and relists Fragment-connected (auto) username rentals without owner confirmation', () => {
+  const { svc, owner, renter } = setup();
+  const auto = svc.saveListing(1, { kind: 'username', title: '@autouser', price_per_day: 100, min_days: 1, max_days: 10, meta: JSON.stringify({ auto: true }) });
+  svc.adjustBalance(renter.id, 50000, 't');
+  const r = svc.rent(renter.id, auto.id, 2);
+  svc.confirmDelivered(r.id, 'admin');
+  const beforeOwner = svc.user(owner.id)!.balance;
+  const future = Math.floor(Date.now() / 1000) + 3 * 86400;
+  const res = svc.sweep(future);
+  assert.deepEqual(res.endedIds, [r.id]);
+  assert.equal(svc.get<any>('SELECT status FROM rentals WHERE id=?', r.id).status, 'returned');
+  assert.equal(svc.get<any>('SELECT status FROM listings WHERE id=?', auto.id).status, 'active');
+  assert.equal(svc.user(owner.id)!.balance, beforeOwner + Math.floor(200 * 0.6));
+  const r2 = svc.rent(renter.id, auto.id, 1);
+  assert.equal(r2.status, 'pending');
+});
+
 test('referral bonus is paid once, on first rental of the invited user', () => {
   const { svc, listing } = setup();
   svc.upsertUser({ id: 3, first_name: 'Invited' }, 1);

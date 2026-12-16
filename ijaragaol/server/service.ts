@@ -227,9 +227,17 @@ const payout = split(r.rent).owner;
     let cancelled = 0, ended = 0;
     const stale = all<Rental>("SELECT * FROM rentals WHERE status='pending' AND created_at<?", t - config.deliveryTimeoutHours * 3600);
     for (const r of stale) { try { cancelRental(r.id, 'admin', '(topshirilmadi)'); cancelled++; } catch { /* already handled */ } }
-    const due = all<Rental>("SELECT * FROM rentals WHERE status='active' AND ends_at<=?", t);
+    const due = all<Rental & { lmeta: string | null }>(
+      `SELECT r.*, l.meta AS lmeta FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.status='active' AND r.ends_at<=?`, t);
     const endedIds: number[] = [];
     for (const r of due) {
+      const auto = (() => { try { return !!JSON.parse(r.lmeta || '{}').auto; } catch { return false; } })();
+      if (auto) {
+        // Fragment-ulangan (username) ijaralar: fizik qaytarish yo'q, shuning uchun egasi tasdig'ini kutmasdan
+        // darhol hisob-kitob qilib, e'lonni qaytadan sotuvga chiqaramiz (kimdir olguncha eski ijarachi foydalanishda davom etadi).
+        try { confirmReturned(r.id, 'admin'); endedIds.push(r.id); ended++; } catch { /* allaqachon yopilgan */ }
+        continue;
+      }
       run("UPDATE rentals SET status='ended' WHERE id=?", r.id);
       endedIds.push(r.id);
       notify(r.owner_id, `⏰ Ijara #${r.id} muddati tugadi. Narsani qaytarib oling va ilovada "Qaytib oldim" ni bosing.`);
