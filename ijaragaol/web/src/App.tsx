@@ -285,6 +285,7 @@ const NAVI: Record<string, IconName> = { market: 'market', rentals: 'clock', top
 const Ic = ({ k }: { k: string }) => <Icon n={NAVI[k]} size={22} sw={1.8} />;
 
 export default function App() {
+  useEffect(() => { document.body.classList.add('winter'); return () => document.body.classList.remove('winter'); }, []);
   const [tab, setTab] = useState<Tab>('market'), [me, setMe] = useState<Me | null>(null), [sheet, setSheet] = useState<Listing | null>(null);
   const [topup, setTopup] = useState<number | null>(null), [splash, setSplash] = useState(true), [fail401, setFail401] = useState('');
   const [rev, setRev] = useState(0), [gate, setGate] = useState<{ ok: boolean; channels: { name: string; url: string }[] } | null>(null), [gateBusy, setGateBusy] = useState(false);
