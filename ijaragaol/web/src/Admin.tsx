@@ -239,6 +239,18 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <ResetBox /></div>);
 }
 
+function MarketappTab() {
+  const [kind, setKind] = useState('gifts'), [d, setD] = useState<any>(null), [err, setErr] = useState('');
+  useEffect(() => { setD(null); ad(`/marketapp?kind=${kind}`).then(x => { setD(x); setErr(''); }).catch((e: any) => setErr(e.message)); }, [kind]);
+  return (<>
+    <div className="seg" style={{ maxWidth: 360, marginBottom: 12 }}>{[['gifts', 'Giftlar'], ['usernames', 'Usernamelar'], ['numbers', 'Raqamlar']].map(([k, n]) => <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{n}</button>)}</div>
+    {err && <p className="muted" style={{ color: 'var(--red)' }}>{err}</p>}
+    {d && !d.enabled && <div className="note">Marketapp ulanmagan. Tokenni VPS dagi <b>.env</b> fayliga <code>MARKETAPP_TOKEN=...</code> qilib qo'ying va qayta ishga tushiring.</div>}
+    {d?.enabled && <p className="muted">1 TON = {som(d.rate)} · arzondan qimmatga (birinchi 30 ta)</p>}
+    {d?.enabled && <Table rows={d.items} empty="Bo'sh" cols={[['Nomi', r => <><b>{r.name}</b><br /><span className="muted">{r.attrs.join(' · ')}</span></>], ['Kuniga', r => <><b>{r.ton_per_day.toFixed(3)} TON</b><br /><span className="muted">{som(r.som_per_day)}</span></>], ['Muddat', r => `${r.min_days}–${r.max_days} kun`]]} />}
+  </>);
+}
+
 function BuyTab() {
   const [f, setF] = useState({ ton: '', day: '', occ: '50' }), [r, setR] = useState<any>(null), [err, setErr] = useState('');
   useEffect(() => { const t = setTimeout(() => { ad(`/gift-calc?ton=${f.ton || 0}&day=${f.day || 0}&occ=${f.occ || 50}`).then(x => { setR(x); setErr(''); }).catch((e: any) => setErr(e.message)); }, 300); return () => clearTimeout(t); }, [f]);
@@ -406,7 +418,7 @@ export default function Admin() {
   };
   const go = (t: string) => { setData([]); setTab(t); setMore(false); window.scrollTo(0, 0); };
 
-  const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['chat', 'Chat', 'chat', stats?.unreadChat], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['withdrawals', 'Yechish', 'wallet', stats?.pendingWithdrawals], ['promos', 'Promokod', 'gift'], ['buy', 'Sotib olish', 'market'], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['analytics', 'Tahlil', 'trend'], ['broadcast', 'Xabar', 'rocket'], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['ton', 'TON hamyon', 'lock'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
+  const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['chat', 'Chat', 'chat', stats?.unreadChat], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['withdrawals', 'Yechish', 'wallet', stats?.pendingWithdrawals], ['promos', 'Promokod', 'gift'], ['buy', 'Sotib olish', 'market'], ['marketapp', 'Marketapp', 'market'], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['analytics', 'Tahlil', 'trend'], ['broadcast', 'Xabar', 'rocket'], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['ton', 'TON hamyon', 'lock'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
   return (<div className="adm">
     <header className="ah"><div className="brand"><img src="/logo-192.png" alt="" /><div><b>IjaragaOl</b><small>Boshqaruv paneli</small></div></div>
       <div><button className="ib" onClick={load} title="Yangilash"><Icon n="refresh" size={18} /></button><button className="ib" onClick={() => { setAdminToken(''); setAuthed(false); }} title="Chiqish"><Icon n="logout" size={18} /></button></div></header>
@@ -423,6 +435,7 @@ export default function Admin() {
         ['', r => r.status === 'pending' && <div className="acts"><B onClick={act(`/topups/${r.id}/approve`, {}, `${som(r.amount)} ni ${r.first_name} balansiga qo'shilsinmi? To'lov kelganini tekshirdingizmi?`)}><Icon n="check" size={14} sw={2.4} /> Tasdiqlash</B><B cls="r" onClick={act(`/topups/${r.id}/reject`)}>Rad</B></div>]]} />}
 
       {tab === 'buy' && <BuyTab />}
+      {tab === 'marketapp' && <MarketappTab />}
       {tab === 'promos' && <PromoTab rows={data} reload={load} setMsg={setMsg} />}
 
       {tab === 'withdrawals' && <Table rows={data} empty="Yechish so'rovlari yo'q" cols={[['#', r => r.id], ['Kim', r => <>{r.first_name} {r.username && <span className="muted">@{r.username}</span>}</>], ['Summa', r => <b>{som(r.amount)}</b>], ['Karta', r => <b className="copy" onClick={() => { navigator.clipboard?.writeText(r.card); setMsg('Karta nusxalandi'); }}>{r.card.replace(/(.{4})/g, '$1 ').trim()}</b>], ['Holat', r => <Badge s={r.status} />], ['Vaqt', r => dt(r.created_at)],

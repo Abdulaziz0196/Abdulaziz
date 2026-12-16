@@ -10,6 +10,7 @@ import { validateInitData, signToken, verifyToken, type TgUser } from './auth.ts
 import { AppError, type Service } from './service.ts';
 import { Address } from '@ton/core';
 import { providers } from './payments.ts';
+import { makeMarketapp, type RentKind } from './marketapp.ts';
 import type { Ton } from './ton.ts';
 
 declare module 'fastify' { interface FastifyRequest { uid: number } }
@@ -482,6 +483,17 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const ton = Math.max(0, Number(b.ton) || 0), day = Math.max(0, int(b.day)), occ = Math.min(100, Math.max(1, int(b.occ, 50)));
       const cost = Math.round(ton * rate), per = svc.split(day).owner, perDay = Math.round(per * occ / 100);
       return { rate: Math.round(rate), cost, ownerPerRent: per, perDayAvg: perDay, breakEvenDays: perDay > 0 && cost > 0 ? Math.ceil(cost / perDay) : null, monthly: perDay * 30 };
+    });
+    const marketapp = makeMarketapp();
+    adm.get('/marketapp', async req => {
+      const b = q(req); const kind = (['gifts', 'usernames', 'numbers'].includes(b.kind) ? b.kind : 'gifts') as RentKind;
+      if (!marketapp.enabled) return { enabled: false, items: [], cursor: null, rate: 0 };
+      const [page, rate] = await Promise.all([marketapp.list(kind, { cursor: b.cursor || undefined, limit: 30, sort_by: b.sort_by || undefined }), tonRate()]);
+      const items = page.items.map(i => {
+        const ton = Number(i.price_per_day) / 1e9;
+        return { nft_address: i.nft_address, name: i.nft_name, ton_per_day: ton, som_per_day: Math.round(ton * rate), min_days: Math.ceil(i.min_duration / 86400), max_days: Math.floor(i.max_duration / 86400), attrs: (i.attributes || []).slice(0, 4).map(a => `${a.trait_type ?? ''}: ${a.value ?? ''}`) };
+      }).sort((a, b) => a.ton_per_day - b.ton_per_day);
+      return { enabled: true, items, cursor: page.cursor, rate: Math.round(rate) };
     });
     adm.get('/promos', async () => svc.all('SELECT * FROM promo_codes ORDER BY id DESC LIMIT 300'));
     adm.post('/promos', async req => {

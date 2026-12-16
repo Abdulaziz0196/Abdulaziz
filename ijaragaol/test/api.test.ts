@@ -374,3 +374,15 @@ test('chat: a WebM voice message is converted to a universally playable .m4a whe
   assert.ok(existsSync(file) && !existsSync(file.replace(/\.m4a$/, '.webm')), 'original removed, converted kept');
   assert.equal(readFileSync(file).subarray(4, 8).toString(), 'ftyp', 'a real MP4/M4A container');
 });
+
+test('marketapp client: sends raw token header, parses list, errors without token', async () => {
+  const { makeMarketapp } = await import('../server/marketapp.ts');
+  let seen: any;
+  const f = (async (url: string, init: any) => { seen = { url, auth: init.headers.Authorization }; return new Response(JSON.stringify({ cursor: null, items: [{ nft_address: 'EQx', nft_name: 'Gift #1', owner: 'o', attributes: [], min_duration: 86400, max_duration: 864000, price_per_day: '1500000000' }] }), { status: 200 }); }) as any;
+  const m = makeMarketapp('tok123', f);
+  const p = await m.list('gifts', { limit: 5, sort_by: 'price' });
+  assert.equal(seen.auth, 'tok123'); // no "Bearer " prefix, per the API docs
+  assert.match(seen.url, /\/v1\/rent\/gifts\/\?limit=5&sort_by=price$/);
+  assert.equal(p.items[0].nft_name, 'Gift #1');
+  await assert.rejects(makeMarketapp('', f).list('gifts'), /MARKETAPP_TOKEN/);
+});
