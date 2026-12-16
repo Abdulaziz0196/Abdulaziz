@@ -50,6 +50,12 @@ EOF
   [ -n "$GENERATED" ] && echo "Admin paroli: ${PASS}   (shuni saqlab qo'ying!)"
 fi
 
+# keep BASE_URL in step with the chosen domain (the bot uses it for the Mini App button)
+if ! grep -q "^BASE_URL='https://${DOMAIN}'$" .env; then
+  sed -i "s|^BASE_URL=.*|BASE_URL='https://${DOMAIN}'|" .env
+  echo "BASE_URL yangilandi: https://${DOMAIN}"
+fi
+
 say "3/6 Ilovani yig'ish va ishga tushirish (bir necha daqiqa)"
 docker compose -f deploy/docker-compose.nginx.yml up -d --build
 for i in $(seq 1 40); do
