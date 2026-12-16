@@ -8,6 +8,7 @@ import { signInitData } from '../server/auth.ts';
 import { mkdtempSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Address } from '@ton/core';
 
 config.botToken = '111:TEST';
 config.adminPassword = 'pw123';
@@ -145,15 +146,45 @@ test('channel gate blocks rent/topup until subscribed; admin settings save card 
   assert.equal(t.card.number, '8600 1234 5678 9012'); assert.equal(t.amount, 5000 + t.tail);
 });
 
-test('only admins may add listings unless the admin switches user_listings on', async () => {
-  const { app, as, svc } = setup();
-  await app.inject({ url: '/api/me', headers: as(2) });
-  const body = { kind: 'username', title: '@mine', price_per_day: 500, min_days: 1, max_days: 5 };
-  assert.equal((await app.inject({ method: 'POST', url: '/api/my/listings', headers: as(2), payload: body })).statusCode, 403);
+test('users list items by sending the NFT to the bot wallet; owner can take it back', async () => {
+  const MY = '0:' + '1'.repeat(64), NFT = '0:' + '2'.repeat(64), SENT: any[] = [];
+  const owners: Record<string, string> = { [NFT]: '0:' + '9'.repeat(64) };
+  const ton: any = {
+    address: 'UQBot', sameAddress: (a: string) => a === MY,
+    nftInfo: async (n: string) => ({ owner: owners[Address.parse(n).toRawString()], name: '@nftuser' }),
+    transferNft: async (n: string, to: string) => { SENT.push([n, to]); },
+  };
+  const svc = makeService(openDb(':memory:'));
+  const app = buildApi(svc, '/nonexistent', undefined, undefined, ton);
+  const as = (id: number) => ({ 'x-init-data': signInitData({ id, first_name: 'U' + id }, config.botToken) });
+  const post = (url: string, id: number, payload: any) => app.inject({ method: 'POST', url: '/api' + url, headers: as(id), payload });
+  assert.equal((await app.inject({ url: '/api/me', headers: as(2) })).json().canList, true);
+  assert.equal((await post('/my/listings', 2, { kind: 'username', title: '@x', price_per_day: 500 })).statusCode, 403); // no manual listing for users
+  assert.equal((await app.inject({ url: '/api/my/deposit', headers: as(2) })).json().address, 'UQBot');
+  const hint = (await app.inject({ url: '/api/my/price-hint?kind=username', headers: as(2) })).json();
+  assert.equal(hint.ownerPct, 60);
+  const addr = Address.parse(NFT).toString();
+  const body = { nft: addr, kind: 'username', price_per_day: hint.suggested };
+  assert.equal((await post('/my/listings/nft', 2, body)).statusCode, 409); // still owned by somebody else
+  owners[NFT] = MY; // the user sent it to the bot wallet
+  const ok = await post('/my/listings/nft', 2, body);
+  assert.equal(ok.statusCode, 200);
+  const l = ok.json(); assert.equal(l.owner_id, 2); assert.equal(l.title, '@nftuser'); assert.equal(JSON.parse(l.meta).auto, true);
+  assert.equal((await post('/my/listings/nft', 3, body)).statusCode, 409); // same NFT cannot be listed twice
+  // cannot take it back while rented
+  svc.upsertUser({ id: 3, first_name: 'R' }); svc.adjustBalance(3, 100000, 't');
+  const r = svc.rent(3, l.id, 1);
+  assert.equal((await post(`/my/listings/${l.id}/withdraw`, 2, { to: addr })).statusCode, 400);
+  svc.cancelRental(r.id, 'admin');
+  assert.equal((await post(`/my/listings/${l.id}/withdraw`, 3, { to: addr })).statusCode, 404); // not the owner
+  assert.equal((await post(`/my/listings/${l.id}/withdraw`, 2, { to: 'bad' })).statusCode, 400);
+  assert.equal((await post(`/my/listings/${l.id}/withdraw`, 2, { to: addr })).statusCode, 200);
+  assert.equal(SENT.length, 1); assert.equal(svc.get<any>('SELECT status FROM listings WHERE id=?', l.id).status, 'hidden');
+  assert.equal((await app.inject({ method: 'PATCH', url: `/api/my/listings/${l.id}`, headers: as(2), payload: { status: 'active' } })).statusCode, 400);
+  // admin can switch user listings off
+  svc.run("INSERT INTO settings(key,value) VALUES('user_listings','0')");
   assert.equal((await app.inject({ url: '/api/me', headers: as(2) })).json().canList, false);
-  svc.run("INSERT INTO settings(key,value) VALUES('user_listings','1')");
-  assert.equal((await app.inject({ method: 'POST', url: '/api/my/listings', headers: as(2), payload: body })).statusCode, 200);
-  assert.equal((await app.inject({ method: 'POST', url: '/api/my/listings', headers: as(1), payload: { ...body, title: '@adm' } })).statusCode, 200);
+  assert.equal((await post('/my/listings/nft', 2, body)).statusCode, 403);
 });
 
 test('admin: analytics, user card and broadcast (validation, audience, test mode)', async () => {

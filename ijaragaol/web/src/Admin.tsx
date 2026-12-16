@@ -210,7 +210,8 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
   const F = ({ k, label, hint }: { k: string; label: string; hint: string }) => <Field label={label} hint={hint}><input inputMode="numeric" value={v[k] ?? ''} onChange={e => setV({ ...v, [k]: e.target.value.replace(/\D/g, '') })} /></Field>;
   return (<div className="card-a" style={{ maxWidth: 460 }}>
     <F k="serviceFee" label="Xizmat haqi (so'm)" hint="Har bir ijaradan ijarachidan olinadi" />
-    <F k="commissionPct" label="Komissiya (%)" hint="Egasi daromadidan ushlab qolinadi" />
+    <F k="commissionPct" label="Bot ulushi (%)" hint="Sof foydadan bot oladi (40 = egasiga 60, botga 40)" />
+    <F k="vatPct" label="QQS (%)" hint="Ijara narxidan avval ayiriladi, qolgan sof foyda taqsimlanadi. 0 = QQS yo'q" />
     <F k="referralBonus" label="Referal bonusi (so'm)" hint="Taklif qilgan odamga, do'sti birinchi ijara qilganda" />
     <h3 style={{ margin: '18px 0 8px' }}>Qisqa ijara</h3>
     <F k="shortMinutes" label="Qisqa ijara muddati (daqiqa)" hint="Har qanday e'londa, istalgan odam cheksiz marta ola oladi. 0 = o'chiq" />
@@ -219,7 +220,7 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <Field label="Karta raqami" hint="Mijozlar shu kartaga pul o'tkazadi"><input inputMode="numeric" value={v.card_number ?? ''} onChange={e => setV({ ...v, card_number: e.target.value })} placeholder="8600 0000 0000 0000" /></Field>
     <Field label="Karta egasi" hint="Ism familiya (ixtiyoriy)"><input value={v.card_holder ?? ''} onChange={e => setV({ ...v, card_holder: e.target.value })} /></Field>
     <Field label="Majburiy kanallar" hint="Vergul bilan: @kanal1, @kanal2. Bot kanalda admin bo'lishi kerak. Bo'sh qoldirsangiz obuna so'ralmaydi."><input value={v.required_channels ?? ''} onChange={e => setV({ ...v, required_channels: e.target.value })} placeholder="@mening_kanalim" /></Field>
-    <label className="chk" style={{ margin: '10px 0' }}><input type="checkbox" checked={v.user_listings === '1'} onChange={e => setV({ ...v, user_listings: e.target.checked ? '1' : '0' })} /> Foydalanuvchilar o'z e'lonini qo'sha olsin (hozircha o'chiq tavsiya etiladi)</label>
+    <label className="chk" style={{ margin: '10px 0' }}><input type="checkbox" checked={v.user_listings !== '0'} onChange={e => setV({ ...v, user_listings: e.target.checked ? '1' : '0' })} /> Foydalanuvchilar o'z narsasini ijaraga qo'ya olsin (NFT ni bot hamyoniga yuboradi)</label>
     <button className="b" onClick={() => onSave(v)}>Saqlash</button><p className="muted" style={{ marginTop: 12 }}>O'zgarish faqat yangi ijaralarga ta'sir qiladi.</p>
     <ResetBox /></div>);
 }

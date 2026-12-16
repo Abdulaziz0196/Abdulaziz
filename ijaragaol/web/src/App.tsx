@@ -4,7 +4,7 @@ import { Icon, IconName, giftIcon } from './Icon';
 import { Carousel, BannerT, fillBanners } from './Banner';
 
 type Kind = 'gift' | 'username' | 'number' | 'other';
-interface Listing { id: number; owner_id: number; kind: Kind; title: string; subtitle: string; image_url: string | null; price_per_day: number; min_days: number; max_days: number; status: string; meta: Record<string, string>; created_at: number }
+interface Listing { id: number; owner_id: number; kind: Kind; title: string; subtitle: string; image_url: string | null; price_per_day: number; min_days: number; max_days: number; status: string; meta: Record<string, any>; created_at: number }
 interface Me { user: { id: number; first_name: string; username: string | null; photo_url: string | null; balance: number }; fees: { serviceFee: number; commissionPct: number; referralBonus: number; shortMinutes?: number; shortPrice?: number }; activeRentals: number; isAdmin: boolean; canList: boolean }
 type Tab = 'market' | 'rentals' | 'top' | 'profile';
 
@@ -12,6 +12,14 @@ const KIND_ICON: Record<string, IconName> = { all: 'grid', username: 'at', numbe
 const KIND_LABEL: Record<string, string> = { all: 'Hammasi', username: 'Username', number: 'Raqam', gift: 'Gift', other: 'Boshqa' };
 
 let toastTimer: number;
+async function copyText(text: string): Promise<boolean> {
+  try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; } } catch { /* fall through */ }
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px';
+  document.body.appendChild(ta); ta.focus(); ta.select(); ta.setSelectionRange(0, text.length);
+  let ok = false; try { ok = document.execCommand('copy'); } catch { ok = false; }
+  document.body.removeChild(ta); return ok;
+}
 function toast(msg: string, err = false) {
   const el = document.getElementById('toast')!;
   el.textContent = msg; el.className = 'on' + (err ? ' err' : '');
@@ -175,7 +183,7 @@ function Steps({ status }: { status: string }) {
 }
 const STATUS: Record<string, string> = { pending: 'Topshirilishi kutilmoqda', active: 'Faol', ended: 'Muddat tugadi', returned: 'Yakunlangan', cancelled: 'Bekor qilingan' };
 
-function Rentals({ goMarket, canList }: { goMarket: () => void; canList: boolean }) {
+function Rentals({ goMarket, canList, me }: { goMarket: () => void; canList: boolean; me: Me }) {
   const [role, setRole] = useState<'renter' | 'owner'>('renter');
   const [data, setData] = useState<{ asRenter: any[]; asOwner: any[] } | null>(null);
   const [mine, setMine] = useState<Listing[]>([]), [adding, setAdding] = useState(false);
@@ -200,27 +208,38 @@ function Rentals({ goMarket, canList }: { goMarket: () => void; canList: boolean
     {role === 'owner' && <>
       <h1 style={{ fontSize: 22 }}>Mening e'lonlarim</h1>
       {mine.map(l => (<div className="row" key={l.id}><div className="mid"><b>{l.title}</b><small>{KIND_LABEL[l.kind]} · {som(l.price_per_day)}/kun</small></div><span className="status">{l.status === 'active' ? 'Faol' : l.status === 'rented' ? 'Ijarada' : 'Yashirin'}</span>
-        {l.status !== 'rented' && <button className="chip" onClick={async () => { try { await api(`/my/listings/${l.id}`, { method: 'PATCH', body: { status: l.status === 'active' ? 'hidden' : 'active' } }); load(); } catch (e) { fail(e); } }}>{l.status === 'active' ? 'Yashirish' : 'Faollashtirish'}</button>}</div>))}
-      {canList ? <button className="btn full" onClick={() => setAdding(true)}><Icon n="plus" size={16} sw={2.4} /> E'lon qo'shish</button> : <p className="sub">Hozircha e'lonlarni faqat admin qo'shadi.</p>}
+        {l.status !== 'rented' && <button className="chip" onClick={async () => { try { await api(`/my/listings/${l.id}`, { method: 'PATCH', body: { status: l.status === 'active' ? 'hidden' : 'active' } }); load(); } catch (e) { fail(e); } }}>{l.status === 'active' ? 'Yashirish' : 'Faollashtirish'}</button>}
+        {l.status === 'active' && l.meta?.nft_address && l.meta?.deposited_by === me.user.id && <button className="chip" onClick={async () => { const to = prompt("NFT ni qaytarib olish uchun o'z TON hamyoningiz manzilini kiriting (UQ…):"); if (!to) return; try { await api(`/my/listings/${l.id}/withdraw`, { body: { to: to.trim() } }); toast('Yuborildi. Bir necha daqiqada hamyoningizga tushadi'); load(); } catch (e) { fail(e); } }}>Qaytarib olish</button>}</div>))}
+      {canList ? <button className="btn full" onClick={() => setAdding(true)}><Icon n="plus" size={16} sw={2.4} /> E'lon qo'shish</button> : <p className="sub">Hozircha e'lon qo'shish yopiq.</p>}
     </>}
-    {adding && <AddListing onClose={() => setAdding(false)} onDone={() => { setAdding(false); load(); }} />}
+    {adding && <AddListing me={me} onClose={() => setAdding(false)} onDone={() => { setAdding(false); load(); }} />}
   </>);
 }
 
-function AddListing({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const [f, setF] = useState({ kind: 'username', title: '', price_per_day: '', min_days: '1', max_days: '30' }), [busy, setBusy] = useState(false);
+function AddListing({ onClose, onDone, me }: { onClose: () => void; onDone: () => void; me: Me }) {
+  const [f, setF] = useState({ kind: 'username', nft: '', title: '', price: '' }), [busy, setBusy] = useState(false), [hint, setHint] = useState<any>(null), [dep, setDep] = useState(''), [copied, setCopied] = useState(false);
   const set = (k: string, v: string) => setF(s => ({ ...s, [k]: v }));
+  useEffect(() => { api<any>('/my/deposit').then(d => setDep(d.address || '')).catch(fail); }, []);
+  useEffect(() => { api<any>('/my/price-hint?kind=' + f.kind).then(h => { setHint(h); setF(s => s.price ? s : { ...s, price: String(h.suggested) }); }).catch(() => {}); }, [f.kind]);
+  const price = Number(f.price) || 0;
+  const vat = hint ? Math.floor(price * hint.vatPct / 100) : 0, net = price - vat, mine = hint ? net - Math.floor(net * hint.platformPct / 100) : 0;
   const submit = async () => {
     setBusy(true);
-    try { await api('/my/listings', { body: { ...f, price_per_day: Number(f.price_per_day), min_days: Number(f.min_days), max_days: Number(f.max_days), subtitle: KIND_LABEL[f.kind] } }); toast("E'lon qo'shildi"); onDone(); } catch (e) { fail(e); } finally { setBusy(false); }
+    try { await api('/my/listings/nft', { body: { nft: f.nft.trim(), kind: f.kind, title: f.title.trim(), price_per_day: price } }); toast("E'lon bozorga qo'yildi!"); onDone(); } catch (e) { fail(e); } finally { setBusy(false); }
   };
   return (<Sheet onClose={onClose}>
-    <h2>Yangi e'lon</h2><p className="sub" style={{ marginTop: 6 }}>Ijara boshlanganda narsani ijarachiga o'zingiz topshirasiz, bot esa pulni ushlab turadi.</p>
-    <div className="chips">{(['username', 'number', 'gift', 'other'] as const).map(k => <button key={k} className={'chip' + (f.kind === k ? ' on' : '')} onClick={() => set('kind', k)}>{KIND_LABEL[k]}</button>)}</div>
-    <input className="field" placeholder={f.kind === 'username' ? '@nom' : f.kind === 'number' ? '+888 …' : 'Nomi'} value={f.title} onChange={e => set('title', e.target.value)} />
-    <input className="field" inputMode="numeric" placeholder="Kunlik narx (so'm)" value={f.price_per_day} onChange={e => set('price_per_day', e.target.value.replace(/\D/g, ''))} />
-    <div style={{ display: 'flex', gap: 10 }}><input className="field" inputMode="numeric" placeholder="Min kun" value={f.min_days} onChange={e => set('min_days', e.target.value.replace(/\D/g, ''))} /><input className="field" inputMode="numeric" placeholder="Max kun" value={f.max_days} onChange={e => set('max_days', e.target.value.replace(/\D/g, ''))} /></div>
-    <button className="btn full" disabled={busy || f.title.length < 2 || !f.price_per_day} onClick={submit}>{busy ? 'Kuting…' : "E'lonni joylash"}</button>
+    <h2>Narsangizni ijaraga qo'ying</h2>
+    <p className="sub" style={{ marginTop: 6 }}>1) Narsani pastdagi manzilga yuboring. 2) NFT manzilini kiriting. Bot egaligini tekshirib, e'lonni o'zi joylaydi. Xohlasangiz, ijarada bo'lmaganda uni qaytarib olasiz.</p>
+    <div className="chips">{(['username', 'number', 'gift', 'other'] as const).map(k => <button key={k} className={'chip' + (f.kind === k ? ' on' : '')} onClick={() => { set('kind', k); set('price', ''); }}>{KIND_LABEL[k]}</button>)}</div>
+    <div className="note"><small>Bot hamyoni manzili:</small><div style={{ wordBreak: 'break-all', fontWeight: 700, margin: '4px 0 8px' }}>{dep || '…'}</div>
+      <button className="chip" onClick={async () => { setCopied(await copyText(dep)); }}>{copied ? 'Nusxalandi ✓' : 'Manzilni nusxalash'}</button></div>
+    <input className="field" placeholder="NFT manzili (EQ… yoki UQ…): Fragment/Getgems'dan" value={f.nft} onChange={e => set('nft', e.target.value.trim())} />
+    <input className="field" placeholder="Nomi (bo'sh qolsa NFT nomi olinadi)" value={f.title} onChange={e => set('title', e.target.value)} />
+    <input className="field" inputMode="numeric" placeholder="Kunlik narx (so'm)" value={f.price} onChange={e => set('price', e.target.value.replace(/\D/g, ''))} />
+    {hint && <><div className="chips">{hint.options.map((o: number, i: number) => <button key={o + '-' + i} className={'chip' + (price === o ? ' on' : '')} onClick={() => set('price', String(o))}>{['Arzon', 'Tavsiya', 'Qimmat'][i]} · {som(o)}</button>)}</div>
+      <p className="sub">{hint.count ? `Shu turdagi ${hint.count} ta e'lon asosida tavsiya: ${som(hint.suggested)}/kun.` : `Tavsiya: ${som(hint.suggested)}/kun.`}</p>
+      {price > 0 && <div className="sum"><div>Kunlik narx<b>{som(price)}</b></div>{vat > 0 && <div>QQS ({hint.vatPct}%)<b>−{som(vat)}</b></div>}<div>Sof foyda taqsimi<b>{hint.ownerPct}% sizga · {hint.platformPct}% bot</b></div><div className="tot">Sizga har kuniga<b>{som(mine)}</b></div></div>}</>}
+    <button className="btn full" disabled={busy || !f.nft || price < 1} onClick={submit}>{busy ? 'Tekshirilmoqda…' : 'Tekshirish va e\'lonni joylash'}</button>
   </Sheet>);
 }
 
@@ -288,7 +307,7 @@ export default function App() {
         <div className="bal" onClick={() => setTopup(0)}>{new Intl.NumberFormat('fr-FR').format(u.balance).replace(/\s/g, ' ')}<i><Icon n="plus" size={18} sw={2.4} /></i></div>
       </div>
       {tab === 'market' && <Market onOpen={setSheet} />}
-      {tab === 'rentals' && <Rentals goMarket={() => setTab('market')} canList={me.canList} />}
+      {tab === 'rentals' && <Rentals goMarket={() => setTab('market')} canList={me.canList} me={me} />}
       {tab === 'top' && <Top />}
       {tab === 'profile' && <Profile me={me} onTopup={() => setTopup(0)} />}
     </div>

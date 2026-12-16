@@ -69,7 +69,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     api.get('/me', async req => {
       const u = svc.user(req.uid)!;
       const mine = svc.rentalsOf(req.uid, 'renter');
-      return { user: u, fees: svc.fees(), activeRentals: mine.filter(r => ['pending', 'active', 'ended'].includes(r.status)).length, isAdmin: config.adminIds.includes(req.uid), canList: config.adminIds.includes(req.uid) || svc.textSetting('user_listings') === '1' };
+      return { user: u, fees: svc.fees(), activeRentals: mine.filter(r => ['pending', 'active', 'ended'].includes(r.status)).length, isAdmin: config.adminIds.includes(req.uid), canList: config.adminIds.includes(req.uid) || (!!ton && svc.textSetting('user_listings') !== '0') };
     });
 
     api.get('/gate', async req => { const m = await missing(req.uid); return { ok: m.length === 0, channels: m.map(c => ({ name: c, url: 'https://t.me/' + c.slice(1) })) }; });
@@ -111,9 +111,46 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
 
     api.get('/my/listings', async req => svc.all('SELECT * FROM listings WHERE owner_id=? ORDER BY id DESC', req.uid));
     // Users may list their own items only when the admin has switched "user_listings" on (default: admins only).
-    const canList = (uid: number) => config.adminIds.includes(uid) || svc.textSetting('user_listings') === '1';
-    api.post('/my/listings', async req => { if (!canList(req.uid)) throw new AppError("Hozircha e'lonlarni faqat admin qo'shadi", 403); return svc.saveListing(req.uid, req.body as any); });
-    api.patch('/my/listings/:id', async req => svc.saveListing(req.uid, req.body as any, int((req.params as any).id)));
+    const canList = (uid: number) => config.adminIds.includes(uid) || (!!ton && svc.textSetting('user_listings') !== '0');
+    // Admins add listings by hand; everybody else lists an NFT they have already sent to the bot wallet (see /my/listings/nft).
+    api.post('/my/listings', async req => { if (!config.adminIds.includes(req.uid)) throw new AppError("E'lon qo'shish uchun narsani bot hamyoniga yuboring", 403); return svc.saveListing(req.uid, req.body as any); });
+    api.get('/my/price-hint', async req => svc.priceHint(String((req.query as any).kind || 'username')));
+    api.get('/my/deposit', async req => { if (!ton || !canList(req.uid)) throw new AppError("Hozircha e'lon qo'shib bo'lmaydi", 403); return { address: ton.address }; });
+    api.post('/my/listings/nft', async req => {
+      if (!ton || !canList(req.uid)) throw new AppError("Hozircha e'lon qo'shib bo'lmaydi", 403);
+      const b = (req.body ?? {}) as { nft?: string; kind?: string; title?: string; price_per_day?: number; subtitle?: string };
+      const nft = String(b.nft ?? '').trim();
+      const info = await ton.nftInfo(nft);
+      if (!ton.sameAddress(info.owner)) throw new AppError("Bu NFT hali bot hamyonida emas. Avval uni ko'rsatilgan manzilga yuboring, 1–2 daqiqadan so'ng qayta tekshiring", 409);
+      const key = Address.parse(nft).toRawString();
+      const dup = svc.all<{ meta: string }>("SELECT meta FROM listings WHERE status!='hidden' OR meta LIKE '%\"nft_address\"%'").some(l => safeJson(l.meta).nft_address === key && !safeJson(l.meta).withdrawn);
+      if (dup) throw new AppError("Bu NFT allaqachon e'lon qilingan", 409);
+      const kind = String(b.kind ?? 'username');
+      const meta = { nft_address: key, deposited_by: req.uid, ...(kind === 'username' ? { auto: true } : {}) };
+      const l = svc.saveListing(req.uid, { kind: kind as any, title: String(b.title || info.name || '').trim(), subtitle: String(b.subtitle ?? ''), price_per_day: Number(b.price_per_day), min_days: 1, max_days: 30, meta: JSON.stringify(meta) } as any);
+      for (const a of config.adminIds) svc.notify(a, `📥 Yangi e'lon: «${l.title}» (${kind}), egasi ID ${req.uid}. NFT bot hamyoniga tushgan.`);
+      return l;
+    });
+    // The owner takes his item back: only while it is not rented. The bot sends the NFT to his TON address.
+    api.post('/my/listings/:id/withdraw', async req => {
+      if (!ton) throw new AppError('TON yoqilmagan', 503);
+      const id = int((req.params as any).id), to = String((req.body as any)?.to ?? '').trim();
+      const l = svc.get<any>('SELECT * FROM listings WHERE id=?', id);
+      const m = l ? safeJson(l.meta) : {};
+      if (!l || l.owner_id !== req.uid || m.deposited_by !== req.uid || !m.nft_address || m.withdrawn) throw new AppError('Topilmadi', 404);
+      if (l.status === 'rented' || svc.get("SELECT 1 FROM rentals WHERE listing_id=? AND status IN ('pending','active','ended')", id)) throw new AppError("Ijarada turgan narsani olib bo'lmaydi. Ijara tugashini kuting");
+      try { Address.parse(to); } catch { throw new AppError("TON manzili noto'g'ri"); }
+      svc.run("UPDATE listings SET status='hidden', meta=? WHERE id=?", JSON.stringify({ ...m, withdrawn: true }), id);
+      try { await ton.transferNft(m.nft_address, to); }
+      catch (e) { svc.run('UPDATE listings SET status=?, meta=? WHERE id=?', l.status, l.meta, id); throw e; }
+      for (const a of config.adminIds) svc.notify(a, `📤 «${l.title}» egasiga (ID ${req.uid}) qaytarildi.`);
+      return { ok: true };
+    });
+    api.patch('/my/listings/:id', async req => {
+      const cur = svc.get<any>('SELECT meta FROM listings WHERE id=?', int((req.params as any).id));
+      if (cur && safeJson(cur.meta).withdrawn) throw new AppError("Bu e'lon bekor qilingan", 400);
+      return svc.saveListing(req.uid, req.body as any, int((req.params as any).id));
+    });
 
     api.get('/top', async req => svc.top((req.query as any).period === 'month' ? 'month' : 'week', req.uid));
     api.get('/referral', async req => svc.referralInfo(req.uid));
@@ -390,11 +427,11 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.get('/settings', async () => allSettings());
     adm.post('/settings', async req => {
       const b = req.body as Record<string, number>;
-      const map: Record<string, string> = { serviceFee: 'service_fee', commissionPct: 'owner_commission_pct', referralBonus: 'referral_bonus', shortMinutes: 'short_minutes', shortPrice: 'short_price' };
+      const map: Record<string, string> = { serviceFee: 'service_fee', commissionPct: 'owner_commission_pct', referralBonus: 'referral_bonus', vatPct: 'vat_pct', shortMinutes: 'short_minutes', shortPrice: 'short_price' };
       for (const [k, key] of Object.entries(map)) {
         if (b[k] === undefined) continue;
         const v = Math.round(Number(b[k]));
-        if (!(v >= 0) || (k === 'commissionPct' && v > 100)) throw new AppError(`${k} noto'g'ri`);
+        if (!(v >= 0) || ((k === 'commissionPct' || k === 'vatPct') && v > 100)) throw new AppError(`${k} noto'g'ri`);
         svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, String(v));
       }
       for (const k of TEXT_KEYS) {

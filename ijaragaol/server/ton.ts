@@ -247,6 +247,16 @@ export function makeTon(svc: Service, dataDir: string, notifyAdmin: (t: string) 
       await client.sendFile(boc);
       log(null, 'wallet', 'withdraw', { to: dest.toString({ bounceable: false }) });
     },
+    /** Reads an NFT from tonapi: who owns it now and its name. Used to confirm a user really sent the item to the bot wallet. */
+    async nftInfo(nft: string): Promise<{ owner: string | null; name: string }> {
+      let a: Address; try { a = Address.parse(nft); } catch { throw new AppError("NFT manzili noto'g'ri"); }
+      const r = await fetch(`https://tonapi.io/v2/nfts/${a.toRawString()}`, { headers: process.env.TON_API_KEY ? { authorization: 'Bearer ' + process.env.TON_API_KEY } : {}, signal: AbortSignal.timeout(10_000) }).catch(() => null);
+      if (!r || r.status === 404) throw new AppError('NFT topilmadi. Manzilni tekshiring');
+      if (!r.ok) throw new AppError("TON tarmog'iga ulanib bo'lmadi, birozdan so'ng urinib ko'ring", 503);
+      const j: any = await r.json();
+      return { owner: j.owner?.address ? Address.parse(j.owner.address).toRawString() : null, name: String(j.metadata?.name || '') };
+    },
+    sameAddress(a: string | undefined | null) { try { return !!a && !!wallet && Address.parse(a).toRawString() === wallet.address.toRawString(); } catch { return false; } },
     clearLog() { svc.run('DELETE FROM ton_log'); },
     async balance() { await ready; try { return Number(await client.getBalance(wallet.address)) / 1e9; } catch { return null; } },
     active: () => sessions.size,

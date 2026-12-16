@@ -46,7 +46,7 @@ test('full cycle: deliver -> return pays owner minus commission, service fee sta
   assert.throws(() => svc.confirmDelivered(r.id, 2), /Ruxsat/); // renter cannot confirm
   assert.equal(svc.confirmDelivered(r.id, 1).status, 'active');
   assert.equal(svc.confirmReturned(r.id, 1).status, 'returned');
-  assert.equal(svc.user(1)!.balance, 1419 - Math.floor(1419 * 0.1));
+  assert.equal(svc.user(1)!.balance, 1419 - Math.floor(1419 * 0.4)); // 60/40 split of the net profit
   assert.equal(svc.get<any>('SELECT status FROM listings WHERE id=?', listing.id).status, 'active');
   assert.throws(() => svc.confirmReturned(r.id, 1), /holati/);
 });
@@ -157,7 +157,7 @@ test('analytics: periods, income, forecast, tops and audiences', () => {
   assert.equal(a.periods.d7.rentals, 1);
   assert.equal(a.periods.today.rentals, 1);
   assert.equal(a.periods.d7.turnover, 946 + 1800);
-  assert.equal(a.periods.d7.income, 1800 + Math.floor(946 * 10 / 100));
+  assert.equal(a.periods.d7.income, 1800 + Math.floor(946 * 40 / 100));
   assert.equal(a.series.length, 30);
   assert.equal(a.series.at(-1)!.rentals, 1);
   assert.equal(a.topListings[0].id, listing.id);
@@ -191,7 +191,7 @@ test('short rental (10 min) works on any listing, repeatedly by anyone; fee char
     assert.equal(svc.get<any>('SELECT status FROM listings WHERE id=?', listing.id).status, 'active');
   }
   assert.equal(svc.user(2)!.balance, 20000 - 3 * 2800);
-  assert.equal(svc.user(1)!.balance, 3 * 900);
+  assert.equal(svc.user(1)!.balance, 3 * 600);
   // regular days quote unaffected
   assert.equal(svc.quote(2, listing.id, 3).rent, 1419);
   assert.ok(msgs.length > 0);
@@ -201,4 +201,17 @@ test('short rental (10 min) works on any listing, repeatedly by anyone; fee char
   assert.equal(svc.get<any>('SELECT COUNT(*) c FROM ledger').c, 0);
   assert.equal(svc.get<any>('SELECT COUNT(*) c FROM listings').c, 1);
   assert.equal(svc.get<any>('SELECT COUNT(*) c FROM users').c, 2);
+});
+
+test('VAT (QQS) is paid off the top, then the net profit is split 60/40; price hint uses the market median', () => {
+  const { svc, listing } = setup();
+  svc.run("INSERT INTO settings(key,value) VALUES('vat_pct','12')");
+  assert.deepEqual(svc.split(1000), { vat: 120, net: 880, platform: 352, owner: 528 });
+  svc.adjustBalance(2, 50000, 't');
+  const r = svc.rent(2, listing.id, 3);
+  svc.confirmDelivered(r.id, 1); svc.confirmReturned(r.id, 1);
+  assert.equal(svc.user(1)!.balance, svc.split(1419).owner);
+  const h = svc.priceHint('username');
+  assert.equal(h.suggested, 500); assert.equal(h.ownerPct, 60); assert.equal(h.vatPct, 12);
+  assert.deepEqual(svc.priceHint('gift').options, [2100, 3000, 4500]);
 });

@@ -34,7 +34,16 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     return r ? Number(r.value) : fallback;
   };
   const textSetting = (key: string, fallback = ''): string => get<{ value: string }>('SELECT value FROM settings WHERE key=?', key)?.value ?? fallback;
-  const fees = () => ({ serviceFee: setting('service_fee', config.serviceFee), commissionPct: setting('owner_commission_pct', config.ownerCommissionPct), referralBonus: setting('referral_bonus', config.referralBonus), shortMinutes: setting('short_minutes', 10), shortPrice: setting('short_price', 1000) });
+  const fees = () => ({ serviceFee: setting('service_fee', config.serviceFee), commissionPct: setting('owner_commission_pct', config.ownerCommissionPct), referralBonus: setting('referral_bonus', config.referralBonus), vatPct: setting('vat_pct', config.vatPct), shortMinutes: setting('short_minutes', 10), shortPrice: setting('short_price', 1000) });
+
+  /** Splits a rent: VAT comes off the top, the rest is shared between the platform (commissionPct) and the owner. */
+  function split(rent: number) {
+    const f = fees();
+    const vat = Math.floor(rent * f.vatPct / 100);
+    const net = rent - vat;
+    const platform = Math.floor(net * f.commissionPct / 100);
+    return { vat, net, platform, owner: net - platform };
+  }
 
   function ledger(userId: number, amount: number, kind: string, ref: number | null, note = '') {
     run('UPDATE users SET balance=balance+? WHERE id=?', amount, userId);
@@ -134,10 +143,13 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       }
       const auto = (() => { try { return !!JSON.parse(l.meta).auto; } catch { return false; } })();
       if (auto) notify(renterId, `✅ To'lov qabul qilindi (ijara #${id}). Endi ilovada «Ijaralar» bo'limini oching va «Ulash» qadamini bajaring.`);
+      else if (heldByBot(l.meta)) for (const a of config.adminIds) notify(a, `🔔 Yangi ijara #${id}: «${l.title}» (bot hamyonida turibdi). Uni ijarachiga qo'lda topshiring va panelda «Topshirildi» ni bosing.`);
       else notify(l.owner_id, `🔔 Yangi ijara #${id}: «${l.title}» ${q.short ? q.minutes + ' daqiqaga' : q.days + ' kunga'}. Egasi sifatida uni ijarachiga topshiring va ilovada "Topshirdim" tugmasini bosing (${config.deliveryTimeoutHours} soat ichida).`);
       return get<Rental>('SELECT * FROM rentals WHERE id=?', id)!;
     });
   }
+
+  const heldByBot = (meta: string | null | undefined): boolean => { try { const m = JSON.parse(meta || '{}'); return !!m.nft_address && !m.auto; } catch { return false; } };
 
   function loadRental(id: number): Rental {
     const r = get<Rental>('SELECT * FROM rentals WHERE id=?', id);
@@ -165,7 +177,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       const r = loadRental(rentalId);
       if (actorId !== 'admin' && r.owner_id !== actorId) throw new AppError('Ruxsat yo\'q', 403);
       if (r.status !== 'active' && r.status !== 'ended') throw new AppError('Ijara holati mos emas');
-      const payout = r.rent - Math.floor(r.rent * fees().commissionPct / 100);
+      const payout = split(r.rent).owner;
       ledger(r.owner_id, payout, 'rent_payout', r.id, `Ijara #${r.id} daromadi`);
       run("UPDATE rentals SET status='returned', closed_at=? WHERE id=?", now(), r.id);
       run("UPDATE listings SET status='active' WHERE id=? AND status='rented'", r.listing_id);
@@ -290,11 +302,10 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     const TZ = 5 * 3600; // Uzbekistan (UTC+5): days start at local midnight
     const today0 = Math.floor((t + TZ) / DAY) * DAY - TZ;
     const from = today0 - 59 * DAY;
-    const pct = fees().commissionPct;
     const rows = all<{ id: number; listing_id: number; renter_id: number; created_at: number; rent: number; fee: number; total: number; days: number; kind: string; title: string }>(
       `SELECT r.id, r.listing_id, r.renter_id, r.created_at, r.rent, r.fee, r.total, r.days, l.kind, l.title FROM rentals r JOIN listings l ON l.id=r.listing_id
        WHERE r.status!='cancelled' AND r.created_at>=? ORDER BY r.created_at`, from);
-    const income = (r: { rent: number; fee: number }) => r.fee + Math.floor(r.rent * pct / 100);
+    const income = (r: { rent: number; fee: number }) => r.fee + split(r.rent).platform;
     const users = all<{ created_at: number }>('SELECT created_at FROM users WHERE created_at>=?', from);
     const idx = (ts: number) => Math.floor((ts - from) / DAY);
     const series = Array.from({ length: 60 }, (_, i) => ({ d: from + i * DAY, rentals: 0, turnover: 0, income: 0, users: 0 }));
@@ -327,7 +338,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     const weekdays = [0, 0, 0, 0, 0, 0, 0]; // Mon..Sun, rentals in the last 60 days
     for (const r of rows) weekdays[(Math.floor((r.created_at + TZ) / DAY) + 3) % 7]++;
     const total = get<{ c: number }>("SELECT COUNT(*) c FROM listings WHERE status!='hidden'")!.c, rented = get<{ c: number }>("SELECT COUNT(*) c FROM listings WHERE status='rented'")!.c;
-    return { series: series.slice(30), periods, forecast, topListings, kinds, topRenters, weekdays, utilization: { rented, total }, commissionPct: pct };
+    return { series: series.slice(30), periods, forecast, topListings, kinds, topRenters, weekdays, utilization: { rented, total }, commissionPct: fees().commissionPct };
   }
 
   /** One user with history, for the admin user card. */
@@ -357,7 +368,17 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     });
   }
 
-  return { reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, requestTopup, decideTopup, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  /** Price hint for new listings: median of the active listings of the same kind (fallback defaults). */
+  function priceHint(kind: string) {
+    const rows = all<{ p: number }>("SELECT price_per_day p FROM listings WHERE kind=? AND status!='hidden' ORDER BY price_per_day", kind);
+    const def: Record<string, number> = { username: 5000, gift: 3000, number: 4000, other: 2000 };
+    const median = rows.length ? rows[Math.floor(rows.length / 2)].p : (def[kind] ?? 3000);
+    const round = (n: number) => Math.max(100, Math.round(n / 100) * 100);
+    const f = fees();
+    return { kind, count: rows.length, min: rows[0]?.p ?? null, max: rows.at(-1)?.p ?? null, suggested: round(median), options: [round(median * 0.7), round(median), round(median * 1.5)], ownerPct: 100 - f.commissionPct, platformPct: f.commissionPct, vatPct: f.vatPct };
+  }
+
+  return { priceHint, split, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, requestTopup, decideTopup, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;
