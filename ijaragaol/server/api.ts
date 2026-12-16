@@ -11,7 +11,7 @@ import { providers } from './payments.ts';
 declare module 'fastify' { interface FastifyRequest { uid: number } }
 
 export function buildApi(svc: Service, webDir: string) {
-  const app = Fastify({ logger: false, bodyLimit: 64 * 1024 });
+  const app = Fastify({ logger: false, bodyLimit: 64 * 1024, trustProxy: true });
 
   app.setErrorHandler((err: any, _req, reply) => {
     if (err instanceof AppError) return reply.code(err.status).send({ error: err.message });
