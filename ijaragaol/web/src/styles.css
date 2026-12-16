@@ -95,3 +95,45 @@ h1{font-size:30px;margin:14px 0 4px}.sub{color:var(--mute);margin-bottom:14px}
 .adm input,.adm select{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin:0 6px 6px 0;min-width:0}
 .adm .b{background:var(--violet);border-radius:10px;padding:7px 12px;font-weight:600;font-size:13px;margin-right:4px}.adm .b.g{background:var(--card2);border:1px solid var(--line)}.adm .b.r{background:#9f1239}
 .login{max-width:340px;margin:18vh auto;padding:0 16px;text-align:center}.login img{width:120px;border-radius:50%;margin-bottom:16px}.login input{width:100%;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+/* icons */
+.ico{flex:none;display:block}
+.cat span .ico{color:#c4b5fd}.cat.on span .ico{color:#fff}
+.search .ico{color:var(--mute)}
+.tag .ico{color:#fff}
+.art .em{display:grid;place-items:center;color:#fff;animation:float 3.6s ease-in-out infinite}
+.banner .big{color:#ffffff40;display:block;animation:bob 4s ease-in-out infinite}
+.empty .ic{color:#c4b5fd}
+.bal i .ico{color:#fff}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.full{display:flex}
+.h4i{display:flex;align-items:center;gap:7px}
+.noteI{display:flex;gap:12px;align-items:flex-start}.noteI .ico{color:var(--gold);margin-top:1px}
+.crown{color:var(--gold);display:grid;place-items:center;margin-bottom:2px;animation:float 3s ease-in-out infinite;filter:drop-shadow(0 4px 12px #f5c46b66)}
+.sheet .x{display:grid;place-items:center}
+/* animations */
+@keyframes rise{from{opacity:0;transform:translateY(18px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes slideup{from{transform:translateY(100%)}to{transform:none}}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@keyframes bob{0%,100%{transform:translateY(-50%) rotate(8deg)}50%{transform:translateY(-56%) rotate(2deg)}}
+@keyframes ring{0%{transform:scale(.9);opacity:.7}100%{transform:scale(1.6);opacity:0}}
+@keyframes shine{from{background-position:-200% 0}to{background-position:200% 0}}
+.wrap{animation:rise .45s cubic-bezier(.2,.8,.2,1) both}
+.top{animation:rise .5s cubic-bezier(.2,.8,.2,1) both}
+.banner{animation:rise .6s cubic-bezier(.2,.8,.2,1) both}.banner:nth-child(2){animation-delay:.08s}.banner:nth-child(3){animation-delay:.16s}
+.cat{animation:rise .5s cubic-bezier(.2,.8,.2,1) both}
+.cat:nth-child(1){animation-delay:.05s}.cat:nth-child(2){animation-delay:.1s}.cat:nth-child(3){animation-delay:.15s}.cat:nth-child(4){animation-delay:.2s}.cat:nth-child(5){animation-delay:.25s}
+.card{animation:rise .5s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0)*60ms + 150ms)}
+.row,.pod{animation:rise .45s cubic-bezier(.2,.8,.2,1) both}
+.sheet-bg{animation:fade .25s both}.sheet{animation:slideup .35s cubic-bezier(.2,.9,.25,1) both}
+.cat span,.buy,.btn,.chip,.dock button,.round,.bal,.pill{transition:transform .18s,background .25s,box-shadow .25s,border-color .25s,color .25s}
+.cat:active span,.buy:active,.btn:active,.chip:active,.round:active,.bal:active,.pill:active{transform:scale(.94)}
+.dock button:active{transform:scale(.92)}
+.dock button.on svg{animation:pop2 .4s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop2{from{transform:scale(.6)}}
+.buy:not(:disabled){background-size:200% 100%;background-image:linear-gradient(110deg,#2f6fe8 30%,#6aa3ff 50%,#2f6fe8 70%);animation:shine 3.5s linear infinite}
+.splash img{box-shadow:0 0 60px #6366f177}
+.splash::before{content:"";position:absolute;width:200px;height:200px;border-radius:50%;border:2px solid #6366f1;animation:ring 1.4s ease-out infinite}
+.splash{overflow:hidden}
+.login img{animation:pop .7s cubic-bezier(.2,1.4,.4,1) both}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

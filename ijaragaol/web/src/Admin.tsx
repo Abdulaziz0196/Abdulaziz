@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Icon } from './Icon';
 import { api, fmtDate as dt, hasAdminToken, setAdminToken, som } from './api';
 
 const ad = <T = any,>(path: string, body?: unknown) => api<T>('/admin' + path, { admin: true, body, method: body !== undefined ? 'POST' : 'GET' });
@@ -41,7 +42,7 @@ export default function Admin() {
 
   const tabs: [string, string][] = [['topups', "To'ldirishlar"], ['rentals', 'Ijaralar'], ['listings', "E'lonlar"], ['users', 'Foydalanuvchilar'], ['settings', 'Sozlamalar']];
   return (<div className="adm">
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h1>🛡 IjaragaOl panel</h1><div><button className="b g" onClick={load}>Yangilash</button><button className="b g" onClick={() => { setAdminToken(''); setAuthed(false); }}>Chiqish</button></div></div>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h1 style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Icon n="shield" size={24} /> IjaragaOl panel</h1><div><button className="b g" onClick={load}>Yangilash</button><button className="b g" onClick={() => { setAdminToken(''); setAuthed(false); }}>Chiqish</button></div></div>
     {stats && <div className="cards">{([['Foydalanuvchilar', stats.users], ["Faol e'lonlar", stats.listings], ['Ochiq ijaralar', stats.activeRentals], ['Topshirilmagan', stats.pendingDelivery], ["Kutilayotgan to'lov", stats.pendingTopups], ['Aylanma', som(stats.turnover)], ['Xizmat haqi daromadi', som(stats.fees)], ['Foydalanuvchi balanslari', som(stats.balances)]] as [string, any][]).map(([k, v]) => <div className="c" key={k}><small>{k}</small><b>{v}</b></div>)}</div>}
     <div className="tabs">{tabs.map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => { setData([]); setTab(k); }}>{n}</button>)}</div>
     {msg && <p style={{ color: 'var(--red)', margin: '8px 0' }}>{msg}</p>}
@@ -59,7 +60,7 @@ export default function Admin() {
 
     {tab === 'users' && <>
       <input placeholder="Qidirish (ism, @username, id)" value={search} onChange={e => setSearch(e.target.value)} style={{ width: 280 }} />
-      <Table rows={data} cols={[['ID', r => r.id], ['Ism', r => r.first_name], ['@', r => r.username], ['Balans', r => som(r.balance)], ['Holat', r => r.banned ? '🚫 bloklangan' : ''],
+      <Table rows={data} cols={[['ID', r => r.id], ['Ism', r => r.first_name], ['@', r => r.username], ['Balans', r => som(r.balance)], ['Holat', r => r.banned ? 'bloklangan' : ''],
         ['', r => <><B onClick={async () => { const a = prompt(`${r.first_name}: balansga qo'shish (manfiy = ayirish), so'm:`); if (a) act(`/users/${r.id}/balance`, { amount: Number(a), note: 'Admin' })(); }}>± Balans</B><B cls={r.banned ? 'g' : 'r'} onClick={act(`/users/${r.id}/ban`, { banned: !r.banned })}>{r.banned ? 'Blokdan chiqarish' : 'Bloklash'}</B></>]]} /></>}
 
     {tab === 'settings' && <Settings s={settings} onSave={async v => { try { setSettings(await ad('/settings', v)); setMsg(''); } catch (e: any) { setMsg(e.message); } }} />}
