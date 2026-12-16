@@ -12,7 +12,7 @@ import type { Ton } from './ton.ts';
 
 declare module 'fastify' { interface FastifyRequest { uid: number } }
 
-export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>, ton?: Ton | null) {
+export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>, ton?: Ton | null, sendMedia?: (userId: number, kind: string, file: string, caption: string) => Promise<void>) {
   const app = Fastify({ logger: false, bodyLimit: 64 * 1024, trustProxy: true });
 
   app.setErrorHandler((err: any, _req, reply) => {
@@ -141,11 +141,11 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const recent = svc.get<{ n: number }>('SELECT COUNT(*) n FROM messages WHERE user_id=? AND from_admin=0 AND created_at>?', req.uid, Math.floor(Date.now() / 1000) - 60)!.n;
       if (recent >= 20) throw new AppError('Juda tez yozyapsiz, biroz kuting', 429);
       const p = chatPayload(req.body);
-      const last = svc.get<{ created_at: number }>('SELECT created_at FROM messages WHERE user_id=? AND from_admin=0 ORDER BY id DESC LIMIT 1', req.uid);
       addMsg(req.uid, false, p);
-      if (!last || Date.now() / 1000 - last.created_at > 60) {
-        const u = svc.user(req.uid)!;
-        config.adminIds.forEach(a => svc.notify(a, `💬 ${u.first_name}${u.username ? ' @' + u.username : ''}: ${preview(p)}\nAdmin panel → Chat`));
+      const u = svc.user(req.uid)!, who = `${u.first_name}${u.username ? ' @' + u.username : ''}`;
+      for (const a of config.adminIds) {
+        if (p.media && sendMedia && uploadsDir) sendMedia(a, p.kind, join(uploadsDir, p.media.slice('/uploads/'.length)), `💬 ${who}${p.body ? ': ' + p.body : ''}\nJavob: Admin panel → Chat`).catch(() => {});
+        else svc.notify(a, `💬 ${who}: ${preview(p)}\nAdmin panel → Chat`);
       }
       return { messages: threadMsgs(req.uid), adminOnline: adminOnline(), admin: adminInfo() };
     });
@@ -258,7 +258,8 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       if (!svc.user(uid)) throw new AppError('Foydalanuvchi topilmadi', 404);
       const p = chatPayload(req.body);
       addMsg(uid, true, p);
-      svc.notify(uid, `💬 Admin javob berdi: ${preview(p)}\nIlovani oching → Chat`);
+      if (p.media && sendMedia && uploadsDir) sendMedia(uid, p.kind, join(uploadsDir, p.media.slice('/uploads/'.length)), `💬 Admin${p.body ? ': ' + p.body : ''}\nJavob: ilova → Chat`).catch(() => {});
+      else svc.notify(uid, `💬 Admin javob berdi: ${preview(p)}\nIlovani oching → Chat`);
       return { messages: threadMsgs(uid), adminOnline: true };
     });
     adm.get('/stats', async () => ({ ...svc.stats(), unreadChat: svc.get<{ n: number }>('SELECT COUNT(DISTINCT user_id) n FROM messages WHERE from_admin=0 AND read=0')!.n }));

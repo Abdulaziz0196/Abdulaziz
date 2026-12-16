@@ -37,3 +37,17 @@ export function makeBot(svc: Service, root: string) {
 export function makeNotifier(bot: Bot | null) {
   return (userId: number, text: string) => { bot?.api.sendMessage(userId, text).catch(() => {}); };
 }
+
+/** Sends a stored chat file to a Telegram user as a real photo / voice / video message (documents as fallback). */
+export function makeMediaSender(bot: Bot | null) {
+  return async (userId: number, kind: string, file: string, caption: string) => {
+    if (!bot) return;
+    const o = { caption: caption.slice(0, 1000) }, ext = file.split('.').pop() || '';
+    try {
+      if (kind === 'image') await bot.api.sendPhoto(userId, new InputFile(file), o);
+      else if (kind === 'voice' && ['ogg', 'm4a', 'mp3'].includes(ext)) await bot.api.sendVoice(userId, new InputFile(file), o);
+      else if (kind === 'video' && ['mp4', 'mov'].includes(ext)) await bot.api.sendVideo(userId, new InputFile(file), o);
+      else await bot.api.sendDocument(userId, new InputFile(file), o);
+    } catch { await bot.api.sendDocument(userId, new InputFile(file), o).catch(() => {}); }
+  };
+}

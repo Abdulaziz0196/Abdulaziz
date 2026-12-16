@@ -330,3 +330,29 @@ test('chat: admin profile (name, avatar) from settings and last-seen reach the u
   assert.ok(Math.abs(after.admin.seen - Date.now() / 1000) < 5, 'last seen is when the admin last touched the panel');
   assert.ok(Number(svc.textSetting('admin_seen')) > 0, 'last seen survives a restart');
 });
+
+test('chat: photos, voice and video are forwarded to Telegram as real media (both directions)', async () => {
+  const sent: any[] = [], notes: string[] = [];
+  const svc = makeService(openDb(':memory:'), (u, t) => notes.push(u + ':' + t));
+  const dir = mkdtempSync(join(tmpdir(), 'chat-'));
+  const app = buildApi(svc, '/nonexistent', dir, undefined, undefined, async (uid, kind, file, caption) => { sent.push({ uid, kind, file, caption, exists: existsSync(file) }); });
+  const as = (id: number) => ({ 'x-init-data': signInitData({ id, first_name: 'U' + id }, config.botToken) });
+  const H = { authorization: 'Bearer ' + (await app.inject({ method: 'POST', url: '/api/admin/login', payload: { password: 'pw123' } })).json().token };
+  await app.inject({ url: '/api/me', headers: as(2) });
+  const b64 = Buffer.alloc(2000, 7).toString('base64');
+
+  await app.inject({ method: 'POST', url: '/api/chat', headers: as(2), payload: { mime: 'audio/mp4', data: b64 } });
+  assert.equal(sent.length, 1);
+  assert.deepEqual([sent[0].uid, sent[0].kind, sent[0].exists], [1, 'voice', true]);
+  assert.ok(sent[0].file.startsWith(dir) && sent[0].file.endsWith('.m4a'));
+  assert.ok(sent[0].caption.includes('U2'));
+  assert.equal(notes.length, 0, 'media goes as media, not as a text note');
+
+  await app.inject({ method: 'POST', url: '/api/chat', headers: as(2), payload: { text: 'matn' } });
+  assert.equal(sent.length, 1);
+  assert.ok(notes.some(n => n.includes('matn')), 'plain text stays a text note');
+
+  await app.inject({ method: 'POST', url: '/api/admin/chat/2', headers: H, payload: { mime: 'video/mp4', data: b64, text: 'mana' } });
+  assert.deepEqual([sent[1].uid, sent[1].kind, sent[1].exists], [2, 'video', true]);
+  assert.ok(sent[1].caption.includes('mana'));
+});
