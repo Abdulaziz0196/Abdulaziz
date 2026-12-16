@@ -286,14 +286,15 @@ function ConnectPanel({ id, onDone }: { id: number; onDone: () => void }) {
 }
 function MaAccess({ id, kind }: { id: number; kind: string }) {
   const [res, setRes] = useState<any>(null), [busy, setBusy] = useState(false), [link, setLink] = useState('');
-  const go = async (quiet = false) => { if (!quiet) setBusy(true); try { setRes(await api(`/rentals/${id}/access`, { body: { link } })); } catch (e) { if (!quiet) fail(e); } finally { setBusy(false); } };
+  const [stop, setStop] = useState(false);
+  const go = async (quiet = false) => { if (!quiet) setBusy(true); try { const r: any = await api(`/rentals/${id}/access`, { body: { link, poll: quiet } }); setRes((o: any) => ({ ...r, link: r?.link ?? o?.link })); setStop(false); } catch (e) { if (quiet) setStop(true); else fail(e); } finally { setBusy(false); } };
   const done = res && (res.status === 'confirmed' || res.status === 'ready');
   // gift: Marketapp Telegram login holati o'zgarishini kuzatamiz (waiting -> consumed -> confirmed)
   useEffect(() => {
-    if (kind !== 'gift' || !res || done) return;
-    const t = setInterval(() => go(true), 4000);
+    if (kind !== 'gift' || !res || done || stop) return;
+    const t = setInterval(() => go(true), 6000);
     return () => clearInterval(t);
-  }, [kind, res, done]);
+  }, [kind, !!res, done, stop]);
   const openTg = (url: string) => { try { if (/^https:\/\/t\.me\//.test(url) && (tg as any)?.openTelegramLink) (tg as any).openTelegramLink(url); else if (tg?.openLink) tg.openLink(url); else window.open(url); } catch { window.open(url); } };
   const val = res && (res.code ?? res.login_code);
   return (<div className="conn">

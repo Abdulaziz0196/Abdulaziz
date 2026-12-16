@@ -25,6 +25,7 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     if (!token) throw new AppError('MARKETAPP_TOKEN kiritilmagan', 503);
     const r = await fetcher(BASE + path, { method: body === undefined ? 'GET' : 'POST', headers: { Authorization: token, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(20000) });
     const txt = await r.text();
+    if (r.status === 429) throw new AppError("Juda ko'p urinish bo'ldi. 5–10 daqiqadan keyin qayta urinib ko'ring", 429);
     if (!r.ok) throw new AppError(`Marketapp ${r.status}: ${txt.slice(0, 160)}`, 502);
     try { return JSON.parse(txt); } catch { return {}; }
   }
@@ -94,7 +95,7 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
   }
 
   /** Access data for the renter: numbers -> login code, gifts -> Telegram login link, usernames -> TonConnect. */
-  async function access(userId: number, rentalId: number, body: { link?: string } = {}) {
+  async function access(userId: number, rentalId: number, body: { link?: string; poll?: boolean } = {}) {
     const r = svc.get<any>('SELECT r.*, l.meta lmeta, l.kind FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=?', rentalId);
     const m = meta(r?.lmeta).marketapp;
     if (!r || r.renter_id !== userId || !m) throw new AppError('Ijara topilmadi', 404);
@@ -103,7 +104,7 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
       await raw(`/v1/rent/${m.nft_address}/toggle-login-code/`, { can_receive: 1 });
       return raw(`/v1/rent/${m.nft_address}/login-code/`, {});
     }
-    if (m.kind === 'gifts') return raw('/v1/rent/tg/connect/', { customer_id: String(userId) });
+    if (m.kind === 'gifts') return body.poll ? raw(`/v1/rent/tg/status/?customer_id=${encodeURIComponent(String(userId))}`) : raw('/v1/rent/tg/connect/', { customer_id: String(userId) });
     const link = String(body.link ?? '').trim();
     if (!/^(tc|https):\/\//.test(link)) throw new AppError("Havola noto'g'ri");
     return raw(`/v1/rent/${m.nft_address}/tonconnect/`, { tonconnect_url: link });
