@@ -30,13 +30,19 @@ function toast(msg: string, err = false) {
 }
 const fail = (e: any) => toast(e?.message || 'Xatolik', true);
 
-function Art({ l }: { l: Listing }) {
+const nameSize = (t: string) => { const n = t.replace(/^@/, '').length; return n <= 6 ? 30 : n <= 9 ? 24 : n <= 12 ? 19 : n <= 16 ? 15 : 12; };
+const fmtNum = (t: string) => { const d = t.replace(/\D/g, '').replace(/^888/, ''); return d.length >= 7 ? d.replace(/(\d{4})(?=\d)/g, '$1 ').trim() : t; };
+function Art({ l, cheap = false }: { l: Listing; cheap?: boolean }) {
   const [bad, setBad] = useState(false);
   const c = l.meta?.color || (l.kind === 'username' ? '#2b2f8f' : l.kind === 'number' ? '#0f4c9c' : '#5b3a8c');
   return (
     <div className="art" style={{ ['--c1' as any]: `linear-gradient(145deg, ${c}, #0b0e22)` }}>
       {l.image_url && !bad && <img className="pic" src={l.image_url} alt="" loading="lazy" onError={() => setBad(true)} />}
-      {l.image_url && !bad ? null : l.kind === 'gift' ? <span className="em"><Icon n={giftIcon(l.title)} size={64} sw={1.5} /></span> : <span className="nm" style={{ fontSize: l.title.length > 12 ? 15 : l.title.length > 8 ? 19 : 24 }}>{l.title}</span>}
+      {l.image_url && !bad ? null : l.kind === 'gift' ? <span className="em"><Icon n={giftIcon(l.title)} size={64} sw={1.5} /></span> : l.kind === 'username'
+        ? <span className="uname"><i>@</i><b style={{ fontSize: nameSize(l.title) }}>{l.title.replace(/^@/, '')}</b></span>
+        : l.kind === 'number' ? <span className="unum"><small>+888</small><b>{fmtNum(l.title)}</b></span>
+        : <span className="nm" style={{ fontSize: l.title.length > 12 ? 15 : l.title.length > 8 ? 19 : 24 }}>{l.title}</span>}
+      {cheap && l.status === 'active' && <span className="badge cheap">💰 {t('Arzon')}</span>}
       {l.status !== 'active' && <span className="badge r">Ijarada</span>}
       {l.status === 'active' && Date.now() / 1000 - l.created_at < 3 * 86400 && <span className="badge">Yangi</span>}
       <span className="tag"><Icon n={l.kind === 'username' ? 'at' : l.kind === 'number' ? 'hash' : 'gift'} size={16} sw={2.2} /></span>
@@ -50,7 +56,7 @@ function Sheet({ onClose, children }: { onClose: () => void; children: React.Rea
 
 /* ---------------- Market ---------------- */
 
-const SORT_LABEL: Record<string, string> = { new: 'Yangilari', cheap: 'Arzonlari', expensive: 'Qimmatlari' };
+const SORT_LABEL: Record<string, string> = { new: 'Yangilari', cheap: 'Arzonlari', expensive: 'Qimmatlari', short_cheap: 'Qisqa nom · arzoni tepada', short_exp: 'Qisqa nom · qimmati tepada', short: 'Eng qisqa nomlar' };
 function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
   const [kind, setKind] = useState('all'), [search, setSearch] = useState(''), [sort, setSort] = useState('new');
   const [sortOpen, setSortOpen] = useState(false), [rented, setRented] = useState(false);
@@ -88,6 +94,12 @@ function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
     tick(); const t = setInterval(tick, 60000);
     return () => { alive = false; clearInterval(t); };
   }, [kind, search, sort]);
+  const cheapIds = useMemo(() => {
+    const ids = new Set<number>(); const by: Record<string, Listing[]> = {};
+    (items || []).filter(l => l.status === 'active').forEach(l => (by[l.kind] ||= []).push(l));
+    for (const arr of Object.values(by)) { if (arr.length < 6) continue; const sorted = arr.map(l => l.price_per_day).sort((a, b) => a - b); const lim = sorted[Math.floor(sorted.length * 0.2)]; arr.forEach(l => { if (l.price_per_day <= lim) ids.add(l.id); }); }
+    return ids;
+  }, [items]);
   const hot = (items || []).filter(l => l.meta?.hot && l.status === 'active');
   return (<>
     {pop && <div className="newpop" onClick={() => setPop(null)}><div onClick={e => e.stopPropagation()}><div className="big">🆕</div><h3>{pop.n} ta yangi narsa qo'shildi!</h3><p>{pop.txt}</p><button className="btn full" onClick={() => setPop(null)}>Ko'rish</button></div></div>}
@@ -114,7 +126,7 @@ function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
     {items === null ? <p className="sub">{t('Yuklanmoqda…')}</p> : shown.length === 0 ? <div className="empty"><div className="ic"><Icon n="search" size={38} sw={1.6} /></div><b>{t('Hech narsa topilmadi')}</b></div> :
       <div className="grid">{shown.map((l, i) => (
         <div key={l.id} className={'card' + (l.status !== 'active' ? ' off' : '')} style={{ ['--i' as any]: i }}>
-          <Art l={l} /><h4>{l.title}</h4><small>{l.subtitle}</small>
+          <Art l={l} cheap={cheapIds.has(l.id)} /><h4>{l.title}</h4><small>{l.subtitle}</small>
           {l.status !== 'active' && l.free_at && <small className="muted">{t("Bo'shaydi:")} {fmtDate(l.free_at)}</small>}
           <button className="buy" disabled={l.status !== 'active'} onClick={() => onOpen(l)}>{l.status === 'active' ? som(l.price_per_day) : t('Ijarada')}</button>
         </div>))}</div>}

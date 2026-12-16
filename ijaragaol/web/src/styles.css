@@ -341,3 +341,11 @@ textarea.field{font-size:13px;font-weight:500;word-break:break-all;line-height:1
 .hot{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 10px;scrollbar-width:none}.hot::-webkit-scrollbar{display:none}
 .hot .card{flex:0 0 150px}
 .sec{font-size:17px;font-weight:700;margin:14px 2px 8px}
+
+.art .uname{display:flex;flex-direction:column;align-items:center;gap:2px;max-width:100%;padding:0 10px}
+.art .uname i{font-style:normal;font-size:46px;line-height:1;font-weight:800;background:linear-gradient(135deg,#a78bfa,#38bdf8);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 12px #6d5df655)}
+.art .uname b{font-weight:800;color:#fff;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-shadow:0 2px 14px #0009;letter-spacing:.2px}
+.art .unum{display:flex;flex-direction:column;align-items:center;gap:4px}
+.art .unum small{font-size:13px;font-weight:700;letter-spacing:2px;color:#7dd3fc;background:#0b1b3a99;border:1px solid #38bdf855;border-radius:99px;padding:2px 10px}
+.art .unum b{font-size:21px;font-weight:800;color:#fff;font-variant-numeric:tabular-nums;letter-spacing:1px;text-shadow:0 2px 14px #0009}
+.badge.cheap{background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff;left:auto;right:10px;top:10px;bottom:auto}

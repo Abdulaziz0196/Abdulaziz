@@ -71,7 +71,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     if (q.search) { where.push('(title LIKE ? OR subtitle LIKE ?)'); p.push(`%${q.search}%`, `%${q.search}%`); }
     if (q.minPrice) { where.push('price_per_day>=?'); p.push(q.minPrice); }
     if (q.maxPrice) { where.push('price_per_day<=?'); p.push(q.maxPrice); }
-    const order = { cheap: 'price_per_day ASC', expensive: 'price_per_day DESC', new: 'id DESC' }[q.sort || 'new'] || 'id DESC';
+    const order = { cheap: 'price_per_day ASC', expensive: 'price_per_day DESC', new: 'id DESC', short: 'LENGTH(title) ASC, price_per_day ASC', short_cheap: 'LENGTH(title) ASC, price_per_day ASC', short_exp: 'LENGTH(title) ASC, price_per_day DESC' }[q.sort || 'new'] || 'id DESC';
     p.push(Math.min(q.limit || 40, 100), q.offset || 0);
     // available listings first, rented ones after; rented ones carry the active rental's end time (free_at)
     return all<Listing & { free_at: number | null }>(
