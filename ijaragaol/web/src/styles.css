@@ -287,40 +287,28 @@ textarea.field{font-size:13px;font-weight:500;word-break:break-all;line-height:1
 .mgrid button.on{background:linear-gradient(135deg,#4f46e5,#9333ea);color:#fff;border-color:transparent}
 .danger{margin-top:22px;border:1px solid rgba(255,90,90,.4);border-radius:14px;padding:12px}.danger h3{margin:0 0 6px;color:#ff6b6b}
 
-/* ===== Qishki mavzu (faqat Mini App) ===== */
-body.winter{--bg:#040d24;--card:#0a1a3d;--card2:#10285a;--line:#1f4a9a66;--mute:#8fb0e6;background:radial-gradient(120% 55% at 50% -8%,#1d4fb0 0,#0a2260 38%,transparent 70%),linear-gradient(#071a45,#040d24 60%)}
-body.winter::before,body.winter::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;background-repeat:repeat;opacity:.85}
-body.winter::before{background-image:radial-gradient(2px 2px at 12px 18px,#fff 45%,transparent 55%),radial-gradient(1.5px 1.5px at 48px 70px,#fff 45%,transparent 55%),radial-gradient(2.5px 2.5px at 80px 30px,#fff 45%,transparent 55%),radial-gradient(1.5px 1.5px at 130px 90px,#fff 45%,transparent 55%),radial-gradient(2px 2px at 170px 10px,#fff 45%,transparent 55%),radial-gradient(1.5px 1.5px at 210px 60px,#fff 45%,transparent 55%),radial-gradient(2.5px 2.5px at 250px 100px,#fff 45%,transparent 55%),radial-gradient(1.5px 1.5px at 30px 140px,#fff 45%,transparent 55%),radial-gradient(2px 2px at 100px 170px,#fff 45%,transparent 55%),radial-gradient(1.5px 1.5px at 160px 130px,#fff 45%,transparent 55%),radial-gradient(2.5px 2.5px at 220px 180px,#fff 45%,transparent 55%),radial-gradient(1.5px 1.5px at 270px 150px,#fff 45%,transparent 55%),radial-gradient(2px 2px at 60px 230px,#fff 45%,transparent 55%),radial-gradient(1.5px 1.5px at 140px 250px,#fff 45%,transparent 55%),radial-gradient(2.5px 2.5px at 200px 230px,#fff 45%,transparent 55%),radial-gradient(1.5px 1.5px at 260px 270px,#fff 45%,transparent 55%),radial-gradient(2px 2px at 20px 280px,#fff 45%,transparent 55%),radial-gradient(1.5px 1.5px at 90px 100px,#fff 45%,transparent 55%),radial-gradient(2.5px 2.5px at 240px 20px,#fff 45%,transparent 55%),radial-gradient(1.5px 1.5px at 180px 200px,#fff 45%,transparent 55%);background-size:300px 300px;animation:snowA 14s linear infinite}
-body.winter::after{background-image:radial-gradient(1.2px 1.2px at 12px 18px,#fff 45%,transparent 55%),radial-gradient(1px 1px at 48px 70px,#fff 45%,transparent 55%),radial-gradient(1.4px 1.4px at 80px 30px,#fff 45%,transparent 55%),radial-gradient(0.9px 0.9px at 130px 90px,#fff 45%,transparent 55%),radial-gradient(1.2px 1.2px at 170px 10px,#fff 45%,transparent 55%),radial-gradient(1px 1px at 210px 60px,#fff 45%,transparent 55%),radial-gradient(1.4px 1.4px at 250px 100px,#fff 45%,transparent 55%),radial-gradient(0.9px 0.9px at 30px 140px,#fff 45%,transparent 55%),radial-gradient(1.2px 1.2px at 100px 170px,#fff 45%,transparent 55%),radial-gradient(1px 1px at 160px 130px,#fff 45%,transparent 55%),radial-gradient(1.4px 1.4px at 220px 180px,#fff 45%,transparent 55%),radial-gradient(0.9px 0.9px at 270px 150px,#fff 45%,transparent 55%),radial-gradient(1.2px 1.2px at 60px 230px,#fff 45%,transparent 55%),radial-gradient(1px 1px at 140px 250px,#fff 45%,transparent 55%),radial-gradient(1.4px 1.4px at 200px 230px,#fff 45%,transparent 55%),radial-gradient(0.9px 0.9px at 260px 270px,#fff 45%,transparent 55%),radial-gradient(1.2px 1.2px at 20px 280px,#fff 45%,transparent 55%),radial-gradient(1px 1px at 90px 100px,#fff 45%,transparent 55%),radial-gradient(1.4px 1.4px at 240px 20px,#fff 45%,transparent 55%),radial-gradient(0.9px 0.9px at 180px 200px,#fff 45%,transparent 55%);background-size:200px 200px;opacity:.55;animation:snowB 9s linear infinite}
-@keyframes snowA{to{background-position:40px 300px}}
-@keyframes snowB{to{background-position:-30px 200px}}
-@media (prefers-reduced-motion:reduce){body.winter::before,body.winter::after{animation:none}}
-body.winter .wrap{position:relative;z-index:1;padding-top:56px}
-body.winter .wrap::before{content:"";position:absolute;top:0;left:50%;transform:translateX(-50%);width:100vw;max-width:560px;height:170px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 560 140' preserveAspectRatio='xMidYMax slice'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%232f6bd6'/%3E%3Cstop offset='1' stop-color='%230c2257'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpolygon points='0,140 0,78 70,34 120,70 190,22 270,78 330,40 410,84 470,30 560,76 560,140' fill='url(%23g)' opacity='.9'/%3E%3Cpolygon points='190,22 168,44 182,40 190,48 200,38 212,44' fill='%23e8f2ff'/%3E%3Cpolygon points='70,34 52,52 64,48 72,56 82,46 90,52' fill='%23e8f2ff'/%3E%3Cpolygon points='470,30 450,50 462,46 470,54 480,44 492,50' fill='%23e8f2ff'/%3E%3Cg fill='%230e3a47'%3E%3Cpolygon points='20,118 34,84 48,118'/%3E%3Cpolygon points='28,104 34,90 40,104' fill='%23eaf6ff'/%3E%3Cpolygon points='510,120 526,80 542,120'/%3E%3Cpolygon points='518,102 526,86 534,102' fill='%23eaf6ff'/%3E%3Cpolygon points='540,112 550,88 560,112'/%3E%3C/g%3E%3Crect x='392' y='96' width='44' height='28' rx='3' fill='%237a4a2a'/%3E%3Cpolygon points='386,98 414,72 442,98' fill='%23f4f9ff'/%3E%3Crect x='404' y='106' width='9' height='9' fill='%23ffd36a'/%3E%3Crect x='420' y='106' width='9' height='9' fill='%23ffd36a'/%3E%3Cpath d='M0,140 L0,122 Q140,104 280,118 T560,110 L560,140Z' fill='%23e9f3ff'/%3E%3C/svg%3E") center bottom/cover no-repeat;pointer-events:none;z-index:-1;-webkit-mask-image:linear-gradient(#000 78%,transparent);mask-image:linear-gradient(#000 78%,transparent)}
-body.winter .top{margin-top:44px;position:relative}
-body.winter .pill,body.winter .bal{background:#0a1a3dcc;border-color:#3a74d8aa;backdrop-filter:blur(10px);box-shadow:0 0 18px #2f6bd633}
-body.winter .pill{position:relative}
-body.winter .pill::before{content:"";position:absolute;left:-2px;top:-17px;width:46px;height:38px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 50'%3E%3Cpath d='M6 38 Q10 8 38 6 Q34 20 48 36 Z' fill='%23e11d2e'/%3E%3Crect x='2' y='33' width='50' height='11' rx='5.5' fill='%23fff'/%3E%3Ccircle cx='40' cy='7' r='6' fill='%23fff'/%3E%3C/svg%3E") center/contain no-repeat;transform:rotate(-10deg);pointer-events:none}
-body.winter .bal i{background:linear-gradient(180deg,#5ea0ff,#2f6fe8)}
-body.winter .cats{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid #2a5fbf55;margin-top:6px}
-body.winter .cats::-webkit-scrollbar{display:none}
-body.winter .cat{flex:none;padding:12px 14px;font-size:16px;position:relative}
-body.winter .cat span{display:none}
-body.winter .cat.on::after{content:"";position:absolute;left:8px;right:8px;bottom:-1px;height:3px;border-radius:3px;background:linear-gradient(90deg,#5ea0ff,#9ad0ff);box-shadow:0 0 12px #5ea0ff}
-body.winter .cat.on{color:#fff}
-body.winter .search,body.winter .chip{background:#0a1a3dcc;border-color:#2a5fbf88}
-body.winter .chip.on{background:#1b4cb0;border-color:#6aa8ff;box-shadow:0 0 14px #3b82f655}
-body.winter .card{background:linear-gradient(180deg,#0e2250cc,#091a40cc);border:1.5px solid #3a74d88c;box-shadow:0 0 22px #2f6bd633,inset 0 0 18px #3b82f61a;position:relative}
-body.winter .card::after{content:"";position:absolute;left:14px;right:14px;top:-3px;height:7px;border-radius:7px;background:linear-gradient(#fff,#cfe3ff);opacity:.9;filter:blur(.3px)}
-body.winter .art{border-radius:20px}
-body.winter .buy,body.winter .btn{background:linear-gradient(180deg,#5aa0ff,#2f6fe8);box-shadow:0 6px 22px #2f6fe888}
-body.winter .btn.alt{background:linear-gradient(180deg,#e3f0ff,#a8cdfb);color:#06214f}
-body.winter .seg button.on{background:linear-gradient(180deg,#5aa0ff,#2f6fe8);color:#fff}
-body.winter .row,body.winter .pod,body.winter .sum,body.winter .props div,body.winter .empty{border-color:#2a5fbf88}
-body.winter .row,body.winter .pod{background:#0a1a3dcc}
-body.winter .sheet{background:linear-gradient(#0b2054,#060f2a);border-top:1.5px solid #4a86e8aa}
-body.winter .dock{background:#071638dd;border:1.5px solid #3a74d8;box-shadow:0 0 26px #2f6bd655,0 12px 40px #000a}
-body.winter .dock button{text-transform:uppercase;letter-spacing:.04em;font-size:11px}
-body.winter .dock button.on{background:#1b4cb033;color:#fff;box-shadow:inset 0 0 0 1.5px #6aa8ff,0 0 16px #3b82f677}
-body.winter .round{background:#071638dd;border-color:#6aa8ff99}
-body.winter .banner{box-shadow:0 0 0 1.5px #5b95ee88,0 0 26px #2f6bd644}
+/* ===== Zamonaviy mavzu (faqat Mini App) ===== */
+body.modern{--bg:#07080f;--card:#10131f;--card2:#171b2c;--line:#ffffff14;--mute:#8d93ad;background:radial-gradient(70% 40% at 12% -5%,#3b2a8a55 0,transparent 70%),radial-gradient(60% 40% at 100% 5%,#0e7490444 0,transparent 70%),var(--bg);background-attachment:fixed}
+body.modern .wrap{padding-top:16px}
+body.modern .pill,body.modern .bal{background:#ffffff0d;border:1px solid #ffffff1a;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+body.modern .bal i{background:linear-gradient(135deg,#7c5cff,#22d3ee)}
+body.modern .banner{border-radius:26px;box-shadow:0 14px 40px #0008}
+body.modern .cats{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:4px -14px 0;padding:0 14px}
+body.modern .cats::-webkit-scrollbar{display:none}
+body.modern .cat{flex:none;flex-direction:row;gap:0;padding:10px 18px;border-radius:999px;background:#ffffff0a;border:1px solid #ffffff14;font-size:14px;color:var(--mute)}
+body.modern .cat span{display:none}
+body.modern .cat.on{background:linear-gradient(135deg,#6d5dfc,#3b82f6);border-color:transparent;color:#fff;box-shadow:0 8px 24px #4f46e555}
+body.modern .search,body.modern .chip{background:#ffffff0a;border:1px solid #ffffff14}
+body.modern .chip.on{background:#ffffff1f;border-color:#ffffff40}
+body.modern .card{background:linear-gradient(180deg,#141829,#0d101c);border:1px solid #ffffff14;border-radius:24px;box-shadow:0 10px 30px #0006;transition:transform .2s}
+body.modern .card:active{transform:scale(.98)}
+body.modern .art{border-radius:18px}
+body.modern .buy,body.modern .btn{background:linear-gradient(135deg,#6d5dfc,#3b82f6);box-shadow:0 8px 24px #4f46e566}
+body.modern .btn.alt{background:#ffffff14;color:#fff;box-shadow:none;border:1px solid #ffffff22}
+body.modern .seg{background:#ffffff0a;border-color:#ffffff14}
+body.modern .seg button.on{background:linear-gradient(135deg,#6d5dfc,#3b82f6);color:#fff}
+body.modern .row,body.modern .pod,body.modern .empty{background:#10131fcc;border-color:#ffffff14}
+body.modern .sheet{background:linear-gradient(#141829,#0a0c16);border-top:1px solid #ffffff1f}
+body.modern .dock{background:#0c0f1acc;border:1px solid #ffffff1f;box-shadow:0 14px 40px #000a}
+body.modern .dock button.on{background:linear-gradient(135deg,#6d5dfc,#3b82f6);color:#fff;box-shadow:0 6px 18px #4f46e566}
+body.modern .round{background:#0c0f1acc;border:1px solid #ffffff2a}
