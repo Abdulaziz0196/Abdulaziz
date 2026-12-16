@@ -191,6 +191,10 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <F k="serviceFee" label="Xizmat haqi (so'm)" hint="Har bir ijaradan ijarachidan olinadi" />
     <F k="commissionPct" label="Komissiya (%)" hint="Egasi daromadidan ushlab qolinadi" />
     <F k="referralBonus" label="Referal bonusi (so'm)" hint="Taklif qilgan odamga, do'sti birinchi ijara qilganda" />
+    <h3 style={{ margin: '18px 0 8px' }}>To'lov va obuna</h3>
+    <Field label="Karta raqami" hint="Mijozlar shu kartaga pul o'tkazadi"><input inputMode="numeric" value={v.card_number ?? ''} onChange={e => setV({ ...v, card_number: e.target.value })} placeholder="8600 0000 0000 0000" /></Field>
+    <Field label="Karta egasi" hint="Ism familiya (ixtiyoriy)"><input value={v.card_holder ?? ''} onChange={e => setV({ ...v, card_holder: e.target.value })} /></Field>
+    <Field label="Majburiy kanallar" hint="Vergul bilan: @kanal1, @kanal2. Bot kanalda admin bo'lishi kerak. Bo'sh qoldirsangiz obuna so'ralmaydi."><input value={v.required_channels ?? ''} onChange={e => setV({ ...v, required_channels: e.target.value })} placeholder="@mening_kanalim" /></Field>
     <button className="b" onClick={() => onSave(v)}>Saqlash</button><p className="muted" style={{ marginTop: 12 }}>O'zgarish faqat yangi ijaralarga ta'sir qiladi.</p></div>);
 }
 

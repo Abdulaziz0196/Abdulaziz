@@ -10,7 +10,7 @@ import { providers } from './payments.ts';
 
 declare module 'fastify' { interface FastifyRequest { uid: number } }
 
-export function buildApi(svc: Service, webDir: string, uploadsDir?: string) {
+export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>) {
   const app = Fastify({ logger: false, bodyLimit: 64 * 1024, trustProxy: true });
 
   app.setErrorHandler((err: any, _req, reply) => {
@@ -40,6 +40,23 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string) {
     req.uid = u.id;
   };
 
+  // Required channel subscription ("Kanalga obuna bo'ling"). Channels come from the admin setting, comma separated @names.
+  const channels = () => svc.textSetting('required_channels').split(/[\s,]+/).map(c => c.trim()).filter(Boolean).map(c => (c.startsWith('@') ? c : '@' + c));
+  const memo = new Map<string, { ok: boolean; t: number }>();
+  const missing = async (uid: number): Promise<string[]> => {
+    if (!isMember || config.adminIds.includes(uid)) return [];
+    const out: string[] = [];
+    for (const c of channels()) {
+      const k = uid + c, m = memo.get(k);
+      let ok: boolean;
+      if (m && Date.now() - m.t < (m.ok ? 120_000 : 3_000)) ok = m.ok;
+      else { ok = await isMember(uid, c).catch(() => true); memo.set(k, { ok, t: Date.now() }); }
+      if (!ok) out.push(c);
+    }
+    return out;
+  };
+  const needSub = async (uid: number) => { if ((await missing(uid)).length) throw new AppError('Avval kanalga obuna bo\'ling', 403); };
+
   const int = (v: unknown, d = 0) => { const n = Math.floor(Number(v)); return Number.isFinite(n) ? n : d; };
   const withMeta = <T extends { meta: string }>(l: T) => ({ ...l, meta: safeJson(l.meta) });
   const safeJson = (s: string) => { try { return JSON.parse(s); } catch { return {}; } };
@@ -52,6 +69,8 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string) {
       const mine = svc.rentalsOf(req.uid, 'renter');
       return { user: u, fees: svc.fees(), activeRentals: mine.filter(r => ['pending', 'active', 'ended'].includes(r.status)).length, isAdmin: config.adminIds.includes(req.uid) };
     });
+
+    api.get('/gate', async req => { const m = await missing(req.uid); return { ok: m.length === 0, channels: m.map(c => ({ name: c, url: 'https://t.me/' + c.slice(1) })) }; });
 
     api.get('/banners', async () => svc.all('SELECT id,title,subtitle,image_url,color,link_kind FROM banners WHERE active=1 ORDER BY sort, id'));
 
@@ -67,6 +86,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string) {
 
     api.post('/rent', async req => {
       const b = req.body as { listing?: number; days?: number };
+      await needSub(req.uid);
       return svc.rent(req.uid, int(b?.listing), int(b?.days));
     });
 
@@ -85,10 +105,12 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string) {
 
     api.post('/topup', async req => {
       const b = req.body as { amount?: number };
+      await needSub(req.uid);
       const t = svc.requestTopup(req.uid, int(b?.amount));
       const p = providers[t.provider];
       const payUrl = p ? (await p.createInvoice(t.id, t.amount, req.uid)).payUrl : null;
-      return { ...t, payUrl };
+      const card = { number: svc.textSetting('card_number'), holder: svc.textSetting('card_holder') };
+      return { ...t, payUrl, card: card.number ? card : null };
     });
   }, { prefix: '/api' });
 
@@ -249,7 +271,9 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string) {
     adm.post('/topups/:id/approve', async req => svc.decideTopup(int((req.params as any).id), true));
     adm.post('/topups/:id/reject', async req => svc.decideTopup(int((req.params as any).id), false));
 
-    adm.get('/settings', async () => svc.fees());
+    const TEXT_KEYS = ['card_number', 'card_holder', 'required_channels'];
+    const allSettings = () => ({ ...svc.fees(), ...Object.fromEntries(TEXT_KEYS.map(k => [k, svc.textSetting(k)])) });
+    adm.get('/settings', async () => allSettings());
     adm.post('/settings', async req => {
       const b = req.body as Record<string, number>;
       const map: Record<string, string> = { serviceFee: 'service_fee', commissionPct: 'owner_commission_pct', referralBonus: 'referral_bonus' };
@@ -259,7 +283,15 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string) {
         if (!(v >= 0) || (k === 'commissionPct' && v > 100)) throw new AppError(`${k} noto'g'ri`);
         svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, String(v));
       }
-      return svc.fees();
+      for (const k of TEXT_KEYS) {
+        const v = (b as any)[k];
+        if (v === undefined) continue;
+        const t = String(v).trim().slice(0, 300);
+        if (k === 'card_number' && t && !/^[0-9 ]{12,25}$/.test(t)) throw new AppError('Karta raqami noto\'g\'ri');
+        if (k === 'required_channels' && t && !/^[@A-Za-z0-9_,\s]+$/.test(t)) throw new AppError('Kanal nomlari noto\'g\'ri');
+        svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, t);
+      }
+      return allSettings();
     });
   }, { prefix: '/api/admin' });
 

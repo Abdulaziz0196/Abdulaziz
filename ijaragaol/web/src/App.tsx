@@ -90,7 +90,8 @@ function ListingSheet({ l, me, onClose, onTopup, onDone }: { l: Listing; me: Me;
     {props.length > 0 && <div className="props">{props.map(([k, v]) => <div key={k}><small>{k}</small><b>{v}</b></div>)}</div>}
     {l.meta.nft_url && <a className="btn full alt" href={l.meta.nft_url} target="_blank" rel="noreferrer" style={{ margin: '0 0 12px', textDecoration: 'none' }}><Icon n="link" size={16} /> NFT ni ko'rish</a>}
     <label className="sub">Necha kunga? ({l.min_days}–{l.max_days})</label>
-    <input className="field" inputMode="numeric" value={days} onChange={e => setDays(e.target.value.replace(/\D/g, '').slice(0, 3))} />
+    <div className="stepper"><button disabled={Number(days) <= l.min_days} onClick={() => setDays(String(Math.max(l.min_days, Number(days) - 1)))}><Icon n="minus" size={20} sw={2.4} /></button><div><b>{days || '–'}</b><small>kun</small></div><button disabled={Number(days) >= l.max_days} onClick={() => setDays(String(Math.min(l.max_days, Number(days) + 1)))}><Icon n="plus" size={20} sw={2.4} /></button></div>
+    <div className="chips">{[1, 3, 7, 14, 30].filter(d => d >= l.min_days && d <= l.max_days).map(d => <button key={d} className={'chip' + (Number(days) === d ? ' on' : '')} onClick={() => setDays(String(d))}>{d} kun</button>)}</div>
     {err && <p className="sub" style={{ color: 'var(--red)' }}>{err}</p>}
     {q && <div className="sum">
       <div>Ijara: {som(q.price_per_day).replace(" so'm", '')} × {q.days} kun<b>{som(q.rent)}</b></div>
@@ -115,7 +116,14 @@ function TopupSheet({ preset, onClose }: { preset: number; onClose: () => void }
   };
   return (<Sheet onClose={onClose}>
     <h2>Balansni to'ldirish</h2>
-    {res ? <><div className="note" style={{ margin: '16px 0' }}><b>So'rov #{res.id} qabul qilindi — {som(res.amount)}.</b><br />To'lov usuli hali ulanmagan: administrator to'lovni tasdiqlagach balansingizga tushadi va sizga xabar keladi.</div><button className="btn full" onClick={onClose}>Yopish</button></> : <>
+    {res ? <><div className="note" style={{ margin: '16px 0' }}><b>So'rov #{res.id}</b></div>
+      {res.card ? <div className="sum">
+        <div>Karta<b className="copy" onClick={() => { navigator.clipboard?.writeText(res.card.number.replace(/\s/g, '')); toast('Karta raqami nusxalandi'); }}>{res.card.number} <Icon n="copy" size={15} /></b></div>
+        {res.card.holder && <div>Egasi<b>{res.card.holder}</b></div>}
+        <div>Aniq summa<b className="copy" onClick={() => { navigator.clipboard?.writeText(String(res.amount)); toast('Summa nusxalandi'); }}>{som(res.amount)} <Icon n="copy" size={15} /></b></div>
+      </div> : <p className="sub">To'lov rekvizitlari hali kiritilmagan, administrator siz bilan bog'lanadi.</p>}
+      <div className="note" style={{ marginBottom: 14 }}>Kartaga aynan <b>{som(res.amount)}</b> o'tkazing. Oxirgi <b>+{res.tail} so'm</b> to'lovni sizniki ekanini aniqlash uchun qo'shildi va balansingizga to'liq tushadi. To'lov tasdiqlangach xabar keladi.</div>
+      <button className="btn full" onClick={onClose}>Tushunarli</button></> : <>
       <p className="sub">Summani kiriting</p>
       <input className="field" inputMode="numeric" value={amount} onChange={e => setAmount(e.target.value.replace(/\D/g, '').slice(0, 8))} />
       <div className="chips">{[5000, 10000, 25000, 50000, 100000].map(a => <button key={a} className="chip" onClick={() => setAmount(String(a))}>{som(a)}</button>)}</div>
@@ -125,6 +133,12 @@ function TopupSheet({ preset, onClose }: { preset: number; onClose: () => void }
 }
 
 /* ---------------- Rentals ---------------- */
+const STEPS = ["To'lov", 'Tekshiruv', 'Ijara', 'Ulash', 'Faol'];
+function Steps({ status }: { status: string }) {
+  const cur = status === 'pending' ? 3 : status === 'cancelled' ? 0 : 5; // 1-based step in progress (5 = all done)
+  if (status === 'cancelled') return null;
+  return <div className="steps">{STEPS.map((n, i) => <div key={n} className={i + 1 < cur || (status !== 'pending' && i < 5) ? 'done' : i + 1 === cur ? 'now' : ''}><i>{i + 1 < cur || status !== 'pending' ? <Icon n="check" size={14} sw={3} /> : i + 1}</i><small>{n}</small></div>)}</div>;
+}
 const STATUS: Record<string, string> = { pending: 'Topshirilishi kutilmoqda', active: 'Faol', ended: 'Muddat tugadi', returned: 'Yakunlangan', cancelled: 'Bekor qilingan' };
 
 function Rentals({ goMarket }: { goMarket: () => void }) {
@@ -141,6 +155,7 @@ function Rentals({ goMarket }: { goMarket: () => void }) {
     {list.length === 0 && data && <div className="empty"><div className="ic"><Icon n="gift" size={38} sw={1.6} /></div><b>Hali ijara yo'q</b><p className="sub">{role === 'renter' ? "Bozordan tanlang — bir necha daqiqada sizniki bo'ladi." : "E'lon qo'shing va daromad qiling."}</p>{role === 'renter' && <button className="btn" onClick={goMarket}>Bozorga o'tish</button>}</div>}
     {list.map(r => (<div className="row" key={r.id} style={{ alignItems: 'flex-start', flexDirection: 'column' }}>
       <div style={{ display: 'flex', width: '100%', gap: 10, alignItems: 'center' }}><div className="mid"><b>{r.title}</b><small>#{r.id} · {r.days} kun · {som(role === 'renter' ? r.total : r.rent)} · {role === 'renter' ? 'Egasi' : 'Ijarachi'}: {r.other_name}</small></div><span className={'status s-' + r.status}>{STATUS[r.status]}</span></div>
+      {role === 'renter' && <Steps status={r.status} />}
       {r.ends_at && <small style={{ color: 'var(--mute)' }}>Tugaydi: {fmtDate(r.ends_at)}</small>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {role === 'owner' && r.status === 'pending' && <button className="btn sm" onClick={() => act(r.id, 'delivered')}><Icon n="check" size={16} sw={2.4} /> Topshirdim</button>}
@@ -218,12 +233,17 @@ const Ic = ({ k }: { k: string }) => <Icon n={NAVI[k]} size={22} sw={1.8} />;
 export default function App() {
   const [tab, setTab] = useState<Tab>('market'), [me, setMe] = useState<Me | null>(null), [sheet, setSheet] = useState<Listing | null>(null);
   const [topup, setTopup] = useState<number | null>(null), [splash, setSplash] = useState(true), [fail401, setFail401] = useState('');
-  const [rev, setRev] = useState(0);
+  const [rev, setRev] = useState(0), [gate, setGate] = useState<{ ok: boolean; channels: { name: string; url: string }[] } | null>(null), [gateBusy, setGateBusy] = useState(false);
+  const loadGate = useCallback(() => api<any>('/gate').then(setGate).catch(() => setGate({ ok: true, channels: [] })), []);
+  useEffect(() => { loadGate(); }, [loadGate]);
   const loadMe = useCallback(() => api<Me>('/me').then(setMe).catch(e => setFail401(e.message)), []);
   useEffect(() => { loadMe(); const t = setTimeout(() => setSplash(false), 900); return () => clearTimeout(t); }, [loadMe]);
   if (fail401) return <div className="wrap"><div className="empty"><div className="ic"><Icon n="lock" size={38} sw={1.6} /></div><b>{fail401}</b><p className="sub">Bu ilova Telegram ichida, @IjaragaOl_bot orqali ochiladi.</p></div></div>;
   if (!me) return <div className="splash"><img src="/logo.png" alt="IjaragaOl" /></div>;
   const u = me.user;
+  if (gate && !gate.ok) return (<div className="wrap"><div className="gate"><div className="ic"><Icon n="shield" size={44} sw={1.6} /></div><h2>Kanalga obuna bo'ling</h2><p className="sub">Botdan foydalanish uchun quyidagi kanallarga obuna bo'ling, so'ng «Tekshirish» tugmasini bosing.</p>
+    {gate.channels.map(c => <a key={c.name} className="row" href={c.url} onClick={e => { e.preventDefault(); tg?.openTelegramLink ? tg.openTelegramLink(c.url) : window.open(c.url); }}><div className="mid"><b>{c.name}</b></div><span className="btn sm">Obuna bo'lish</span></a>)}
+    <button className="btn full" disabled={gateBusy} onClick={async () => { setGateBusy(true); await loadGate(); setGateBusy(false); }}>{gateBusy ? 'Kuting…' : 'Obunani tekshirish'}</button></div></div>);
   return (<>
     <div className={'splash' + (splash ? '' : ' hide')}><img src="/logo.png" alt="" /></div>
     <div id="toast" />

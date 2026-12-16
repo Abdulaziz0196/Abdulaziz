@@ -99,8 +99,10 @@ test('self-referral and unknown referrer are ignored', () => {
 test('topup approval credits balance exactly once', () => {
   const { svc } = setup();
   const t = svc.requestTopup(2, 10000);
+  assert.ok(t.tail >= 1 && t.tail <= 99 && t.amount === 10000 + t.tail);
+  assert.notEqual(svc.requestTopup(3, 10000).amount, t.amount, 'pending requests get distinct exact amounts');
   svc.decideTopup(t.id, true);
-  assert.equal(svc.user(2)!.balance, 10000);
+  assert.equal(svc.user(2)!.balance, t.amount);
   assert.throws(() => svc.decideTopup(t.id, true), /ko'rilgan/);
   assert.throws(() => svc.requestTopup(2, 10), /Summa/);
 });

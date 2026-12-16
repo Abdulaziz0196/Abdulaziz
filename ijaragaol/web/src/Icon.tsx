@@ -41,6 +41,8 @@ const P: Record<string, JSX.Element> = {
   down: <path d="M12 5v14M19 12l-7 7-7-7" />,
   link: <path d="M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7" />,
   list: <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />,
+  minus: <path d="M5 12h14" />,
+  copy: <><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 012-2h10" /></>,
   trend: <path d="M23 6l-9.5 9.5-5-5L1 18M17 6h6v6" />,
   clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
 };

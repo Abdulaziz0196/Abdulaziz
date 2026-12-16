@@ -33,6 +33,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     const r = get<{ value: string }>('SELECT value FROM settings WHERE key=?', key);
     return r ? Number(r.value) : fallback;
   };
+  const textSetting = (key: string, fallback = ''): string => get<{ value: string }>('SELECT value FROM settings WHERE key=?', key)?.value ?? fallback;
   const fees = () => ({ serviceFee: setting('service_fee', config.serviceFee), commissionPct: setting('owner_commission_pct', config.ownerCommissionPct), referralBonus: setting('referral_bonus', config.referralBonus) });
 
   function ledger(userId: number, amount: number, kind: string, ref: number | null, note = '') {
@@ -215,8 +216,16 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   function requestTopup(userId: number, amount: number, provider = 'manual') {
     amount = Math.round(Number(amount));
     if (!(amount >= 1000) || amount > 50_000_000) throw new AppError('Summa 1 000 dan 50 000 000 so\'mgacha bo\'lishi kerak');
-    const r = run('INSERT INTO topups(user_id,amount,provider,created_at) VALUES(?,?,?,?)', userId, amount, provider, now());
-    return get<any>('SELECT * FROM topups WHERE id=?', Number(r.lastInsertRowid));
+    // Card transfers are matched by a unique "tail" (1..99 so'm) added to the amount, so each pending request has its own exact sum.
+    let tail = 0;
+    if (provider === 'manual') {
+      const used = new Set(all<{ amount: number }>("SELECT amount FROM topups WHERE status='pending'").map(r => r.amount));
+      const free = Array.from({ length: 99 }, (_, i) => i + 1).filter(t => !used.has(amount + t));
+      if (!free.length) throw new AppError('Hozir band, birozdan keyin urinib ko\'ring');
+      tail = free[Math.floor(Math.random() * free.length)];
+    }
+    const r = run('INSERT INTO topups(user_id,amount,provider,created_at) VALUES(?,?,?,?)', userId, amount + tail, provider, now());
+    return { ...get<any>('SELECT * FROM topups WHERE id=?', Number(r.lastInsertRowid)), base: amount, tail };
   }
 
   function decideTopup(id: number, approve: boolean) {
@@ -264,7 +273,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     };
   }
 
-  return { get, all, run, fees, setting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, requestTopup, decideTopup, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, requestTopup, decideTopup, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;

@@ -55,7 +55,7 @@ test('user flow over HTTP: listing, quote, topup, admin approve, rent, deliver, 
 
   const st = (await app.inject({ url: '/api/admin/stats', headers: H })).json();
   assert.equal(st.turnover, 3219);
-  assert.equal(svc.user(2)!.balance, 5000 - 3219);
+  assert.equal(svc.user(2)!.balance, tu.amount - 3219);
   const me = (await app.inject({ url: '/api/me', headers: as(1) })).json();
   assert.equal(me.isAdmin, true);
 });
@@ -124,4 +124,23 @@ test('admin: banners, image upload, listing edit/delete, bulk import', async () 
   assert.equal((await post(`/listings/${a.id}`, { nft_url: 'javascript:1' })).statusCode, 400);
   assert.equal((await post(`/listings/${a.id}/delete`, {})).statusCode, 200);
   assert.equal(existsSync(dir), true);
+});
+
+test('channel gate blocks rent/topup until subscribed; admin settings save card and channels', async () => {
+  const { svc, as } = setup();
+  let member = false;
+  const app = buildApi(svc, '/nonexistent', undefined, async () => member);
+  const tok = (await app.inject({ method: 'POST', url: '/api/admin/login', payload: { password: 'pw123' } })).json().token;
+  const H = { authorization: `Bearer ${tok}` };
+  assert.equal((await app.inject({ url: '/api/gate', headers: as(2) })).json().ok, true, 'no channels configured -> open');
+  const st = await app.inject({ method: 'POST', url: '/api/admin/settings', headers: H, payload: { required_channels: 'chan_one, @chan_two', card_number: '8600 1234 5678 9012', card_holder: 'Test' } });
+  assert.equal(st.json().required_channels, 'chan_one, @chan_two');
+  assert.equal((await app.inject({ method: 'POST', url: '/api/admin/settings', headers: H, payload: { card_number: 'abc' } })).statusCode, 400);
+  const g = (await app.inject({ url: '/api/gate', headers: as(2) })).json();
+  assert.equal(g.ok, false); assert.deepEqual(g.channels.map((c: any) => c.name), ['@chan_one', '@chan_two']);
+  assert.equal((await app.inject({ method: 'POST', url: '/api/topup', headers: as(2), payload: { amount: 5000 } })).statusCode, 403);
+  member = true;
+  await new Promise(r => setTimeout(r, 3100)); // negative cache expires
+  const t = (await app.inject({ method: 'POST', url: '/api/topup', headers: as(2), payload: { amount: 5000 } })).json();
+  assert.equal(t.card.number, '8600 1234 5678 9012'); assert.equal(t.amount, 5000 + t.tail);
 });
