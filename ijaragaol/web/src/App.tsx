@@ -47,8 +47,10 @@ function Sheet({ onClose, children }: { onClose: () => void; children: React.Rea
 
 /* ---------------- Market ---------------- */
 
+const SORT_LABEL: Record<string, string> = { new: 'Yangilari', cheap: 'Arzonlari', expensive: 'Qimmatlari' };
 function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
   const [kind, setKind] = useState('all'), [search, setSearch] = useState(''), [sort, setSort] = useState('new');
+  const [sortOpen, setSortOpen] = useState(false);
   const [items, setItems] = useState<Listing[] | null>(null), [banners, setBanners] = useState<BannerT[]>(fillBanners([]));
   useEffect(() => { api<BannerT[]>('/banners').then(b => setBanners(fillBanners(b))).catch(() => {}); }, []);
   useEffect(() => {
@@ -61,8 +63,17 @@ function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
   return (<>
     <Carousel items={banners} onPick={b => b.link_kind && setKind(b.link_kind)} />
     <div className="cats">{Object.keys(KIND_LABEL).map(k => (<button key={k} className={'cat' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}><span><Icon n={KIND_ICON[k]} size={24} /></span>{KIND_LABEL[k]}</button>))}</div>
-    <div className="tools"><label className="search"><Icon n="search" size={18} /><input placeholder="Qidirish…" value={search} onChange={e => setSearch(e.target.value)} /></label></div>
-    <div className="chips">{[['new', 'Yangilari'], ['cheap', 'Arzonlari'], ['expensive', 'Qimmatlari']].map(([k, n]) => (<button key={k} className={'chip' + (sort === k ? ' on' : '')} onClick={() => setSort(k)}>{n}</button>))}</div>
+    <div className="tools"><label className="search"><Icon n="search" size={18} /><input placeholder="Qidirish…" value={search} onChange={e => setSearch(e.target.value)} /></label>
+      <button className="ib" onClick={() => setSortOpen(true)} title="Saralash"><Icon n="sliders" size={18} /></button></div>
+    <div className="chips">{Object.entries(SORT_LABEL).map(([k, n]) => (<button key={k} className={'chip' + (sort === k ? ' on' : '')} onClick={() => setSort(k)}>{n}</button>))}</div>
+    {sortOpen && <Sheet onClose={() => setSortOpen(false)}>
+      <h2>Saralash</h2>
+      {Object.entries(SORT_LABEL).map(([k, n]) => (
+        <button key={k} className="row" style={{ width: '100%', background: 'none', border: 'none', textAlign: 'left' }} onClick={() => { setSort(k); setSortOpen(false); }}>
+          <span style={{ flex: 1 }}>{n}</span>
+          <span className={'radio' + (sort === k ? ' on' : '')} />
+        </button>))}
+    </Sheet>}
     {items === null ? <p className="sub">Yuklanmoqda…</p> : items.length === 0 ? <div className="empty"><div className="ic"><Icon n="search" size={38} sw={1.6} /></div><b>Hech narsa topilmadi</b></div> :
       <div className="grid">{items.map((l, i) => (
         <div key={l.id} className={'card' + (l.status !== 'active' ? ' off' : '')} style={{ ['--i' as any]: i }}>

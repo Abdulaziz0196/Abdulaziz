@@ -22,6 +22,7 @@ input{font:inherit;color:inherit}
 .cat span{width:100%;aspect-ratio:1;border-radius:20px;background:var(--card);border:1px solid var(--line);display:grid;place-items:center;font-size:26px}
 .cat.on{color:#fff}.cat.on span{background:var(--card2);border-color:#4b52a0;box-shadow:0 0 24px #6366f133}
 .tools{display:flex;gap:8px;margin:16px 0 10px}
+.radio{width:20px;height:20px;border-radius:50%;border:2px solid var(--line);flex-shrink:0}.radio.on{border-color:#4b52a0;background:radial-gradient(circle,#4b52a0 0 40%,transparent 44%)}
 .search{flex:1;display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:0 16px;min-width:0}
 .search input{background:none;border:0;outline:0;flex:1;padding:13px 0;min-width:0}
 .chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-bottom:12px}.chips::-webkit-scrollbar{display:none}
