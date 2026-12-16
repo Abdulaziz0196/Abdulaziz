@@ -72,3 +72,13 @@ initData imzosi tekshiriladi.
 - `src/auth.js` — Mini App `initData` imzosini tekshirish
 - `src/server.js` — HTTP API, rasm/sticker proksi (token brauzerga chiqmaydi), demo ma'lumotlar
 - `web/index.html` — Mini App: animatsiyali ochilish, bozor, ijaralar, top, profil, e'lonlarim, admin
+
+## VPS'ga o'rnatish (Docker + avtomatik HTTPS)
+Domenning A yozuvi VPS IP'siga qaralgan bo'lishi kerak (Mini App uchun https shart).
+```bash
+git clone https://github.com/Abdulaziz0196/Abdulaziz.git && cd Abdulaziz/gift-arenda/deploy
+cp .env.example .env && nano .env     # DOMAIN, BOT_TOKEN, BASE_URL, ADMIN_IDS
+docker compose --env-file .env up -d --build
+docker compose logs -f app            # "@IjaragaOl_bot" chiqsa — ishlayapti
+```
+Yangilash: `git pull && docker compose --env-file .env up -d --build`. Ma'lumotlar `data` volume'da saqlanadi.
