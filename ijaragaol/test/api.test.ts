@@ -374,3 +374,23 @@ test('chat: a WebM voice message is converted to a universally playable .m4a whe
   assert.ok(existsSync(file) && !existsSync(file.replace(/\.m4a$/, '.webm')), 'original removed, converted kept');
   assert.equal(readFileSync(file).subarray(4, 8).toString(), 'ftyp', 'a real MP4/M4A container');
 });
+
+test('partner API: key creation, listing as partner, approval gate, revoke', async () => {
+  const { app, as, svc } = setup();
+  await app.inject({ url: '/api/me', headers: as(5) });
+  const tok = (await app.inject({ method: 'POST', url: '/api/admin/login', payload: { password: 'pw123' } })).json().token;
+  const adm = { authorization: 'Bearer ' + tok };
+  assert.equal((await app.inject({ method: 'POST', url: '/api/admin/api-keys', headers: adm, payload: { user_id: 999 } })).statusCode, 404);
+  const { key } = (await app.inject({ method: 'POST', url: '/api/admin/api-keys', headers: adm, payload: { user_id: 5, name: 'Ali' } })).json();
+  const h = { authorization: 'Bearer ' + key };
+  assert.equal((await app.inject({ url: '/api/partner/listings', headers: { authorization: 'Bearer bad' } })).statusCode, 401);
+  const c = await app.inject({ method: 'POST', url: '/api/partner/listings', headers: h, payload: { kind: 'username', title: '@partner1', price_per_day: 1000 } });
+  assert.equal(c.statusCode, 200);
+  assert.equal(c.json().status, 'hidden'); // needs admin approval
+  assert.equal((await app.inject({ method: 'PATCH', url: `/api/partner/listings/${c.json().id}`, headers: h, payload: { status: 'active' } })).statusCode, 403);
+  assert.equal(svc.get<any>('SELECT owner_id FROM listings WHERE id=?', c.json().id).owner_id, 5);
+  assert.equal((await app.inject({ url: '/api/partner/listings', headers: h })).json().length, 1);
+  const kid = (await app.inject({ url: '/api/admin/api-keys', headers: adm })).json()[0].id;
+  await app.inject({ method: 'POST', url: `/api/admin/api-keys/${kid}/revoke`, headers: adm, payload: {} });
+  assert.equal((await app.inject({ url: '/api/partner/listings', headers: h })).statusCode, 401);
+});

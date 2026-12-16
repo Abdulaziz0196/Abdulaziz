@@ -2,7 +2,7 @@ import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { unlinkSync } from 'node:fs';
 import { config } from './config.ts';
@@ -250,6 +250,43 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     return { token: signToken({ admin: true }, config.sessionSecret, 30 * 24 * 3600) };
   });
 
+  // ---- Partner API: owners/bots list their own items with an API key (Authorization: Bearer ijk_...) ----
+  const keyHash = (k: string) => createHash('sha256').update(k).digest('hex');
+  app.register(async pa => {
+    const hits = new Map<number, { n: number; t: number }>();
+    pa.addHook('preHandler', async (req, reply) => {
+      const k = String(req.headers.authorization || '').replace(/^Bearer /, '');
+      const row = k ? svc.get<{ id: number; user_id: number; auto_publish: number }>('SELECT id,user_id,auto_publish FROM api_keys WHERE key_hash=? AND active=1', keyHash(k)) : undefined;
+      if (!row) return reply.code(401).send({ error: 'API kalit noto\'g\'ri' });
+      const h = hits.get(row.id); const t = Date.now();
+      if (!h || t - h.t > 60_000) hits.set(row.id, { n: 1, t }); else if (++h.n > 60) return reply.code(429).send({ error: 'Juda ko\'p so\'rov (daqiqasiga 60 ta)' });
+      svc.run('UPDATE api_keys SET last_used=? WHERE id=?', Math.floor(t / 1000), row.id);
+      (req as any).pk = row;
+    });
+    const pk = (req: FastifyRequest) => (req as any).pk as { user_id: number; auto_publish: number };
+    pa.get('/listings', async req => svc.all('SELECT id,kind,title,subtitle,image_url,price_per_day,min_days,max_days,status,meta FROM listings WHERE owner_id=? ORDER BY id DESC LIMIT 500', pk(req).user_id));
+    pa.post('/listings', async req => {
+      const b = (req.body ?? {}) as any;
+      const l = svc.saveListing(pk(req).user_id, { kind: b.kind, title: b.title, subtitle: b.subtitle, image_url: typeof b.image_url === 'string' && b.image_url.length < 500 && /^https:\/\/[^\s"'<>]+$/.test(b.image_url) ? b.image_url : undefined, price_per_day: b.price_per_day, min_days: b.min_days, max_days: b.max_days });
+      if (!pk(req).auto_publish) svc.run("UPDATE listings SET status='hidden' WHERE id=?", l.id);
+      return svc.get('SELECT id,kind,title,price_per_day,status FROM listings WHERE id=?', l.id);
+    });
+    pa.patch('/listings/:id', async req => {
+      const b = (req.body ?? {}) as any;
+      const id = int((req.params as any).id);
+      if (b.status === 'active' && !pk(req).auto_publish) throw new AppError('Faollashtirishni admin qiladi', 403);
+      return svc.saveListing(pk(req).user_id, { title: b.title, subtitle: b.subtitle, price_per_day: b.price_per_day, min_days: b.min_days, max_days: b.max_days, status: b.status }, id);
+    });
+    pa.delete('/listings/:id', async req => {
+      const id = int((req.params as any).id);
+      const l = svc.get<{ status: string }>('SELECT status FROM listings WHERE id=? AND owner_id=?', id, pk(req).user_id);
+      if (!l) throw new AppError('Topilmadi', 404);
+      if (l.status === 'rented') throw new AppError('Ijarada turgan e\'lonni o\'chirib bo\'lmaydi');
+      svc.run("UPDATE listings SET status='hidden' WHERE id=?", id);
+      return { ok: true };
+    });
+  }, { prefix: '/api/partner' });
+
   app.register(async adm => {
     adm.addHook('preHandler', async (req, reply) => {
       const tok = String(req.headers.authorization || '').replace(/^Bearer /, '');
@@ -451,6 +488,16 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const st = q(req).status;
       return svc.all(`SELECT t.*, u.first_name, u.username FROM topups t JOIN users u ON u.id=t.user_id ${st ? 'WHERE t.status=?' : ''} ORDER BY t.id DESC LIMIT 300`, ...(st ? [st] : []));
     });
+    adm.get('/api-keys', async () => svc.all('SELECT k.id,k.user_id,k.name,k.auto_publish,k.active,k.created_at,k.last_used,u.first_name FROM api_keys k LEFT JOIN users u ON u.id=k.user_id ORDER BY k.id DESC'));
+    adm.post('/api-keys', async req => {
+      const b = (req.body ?? {}) as any;
+      const uid = int(b.user_id);
+      if (!svc.user(uid)) throw new AppError('Bu ID bilan foydalanuvchi topilmadi (u botni ochgan bo\'lishi kerak)', 404);
+      const key = 'ijk_' + randomBytes(24).toString('hex');
+      svc.run('INSERT INTO api_keys(user_id,name,key_hash,auto_publish,created_at) VALUES(?,?,?,?,?)', uid, String(b.name ?? '').slice(0, 60), keyHash(key), b.auto_publish ? 1 : 0, Math.floor(Date.now() / 1000));
+      return { key };
+    });
+    adm.post('/api-keys/:id/revoke', async req => { svc.run('UPDATE api_keys SET active=0 WHERE id=?', int((req.params as any).id)); return { ok: true }; });
     adm.get('/withdrawals', async req => {
       const st = q(req).status;
       return svc.all(`SELECT w.*, u.first_name, u.username FROM withdrawals w JOIN users u ON u.id=w.user_id ${st ? 'WHERE w.status=?' : ''} ORDER BY w.id DESC LIMIT 300`, ...(st ? [st] : []));
