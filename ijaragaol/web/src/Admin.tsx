@@ -141,7 +141,7 @@ function ListingForm({ init, onClose, onSaved }: { init: Row | null; onClose: ()
     <div className="g3"><Field label="Fon rangi (ixtiyoriy)"><div className="clr"><input type="color" value={f.color || '#2b2f8f'} onChange={e => set('color', e.target.value)} />{f.color && <button type="button" className="b g" onClick={() => set('color', '')}>Tozalash</button>}</div></Field>
       {!init && <Field label="Egasi (Telegram ID)" hint="Bo'sh = siz"><input inputMode="numeric" value={f.owner_id} onChange={e => set('owner_id', e.target.value.replace(/\D/g, ''))} /></Field>}</div>
     <label className="chk"><input type="checkbox" checked={!!f.auto} onChange={e => set('auto', e.target.checked)} /> Avtomatik ulash (TON hamyon): username mening TON hamyonimda turadi</label>
-    <Field label="Test ijara (daqiqa)" hint="Masalan 10: ijara 10 daqiqa davom etadi, narx 'Kunlik narx' maydonidagi summa, xizmat haqi olinmaydi. Oddiy e'lon uchun bo'sh qoldiring."><input inputMode="numeric" value={f.test_minutes} onChange={e => set('test_minutes', e.target.value.replace(/\D/g, ''))} placeholder="10" /></Field>
+    <Field label="Test ijara (daqiqa)" hint="Masalan 10: ijara 10 daqiqa davom etadi, narx 'Kunlik narx' maydonidagi summa, xizmat haqi odatdagidek olinadi. Oddiy e'lon uchun bo'sh qoldiring."><input inputMode="numeric" value={f.test_minutes} onChange={e => set('test_minutes', e.target.value.replace(/\D/g, ''))} placeholder="10" /></Field>
     {err && <p className="err">{err}</p>}
     <div className="a-modal-f"><button className="b g" onClick={onClose}>Bekor</button><button className="b" onClick={save}>{init ? 'Saqlash' : "Qo'shish"}</button></div>
   </Modal>);

@@ -27,7 +27,7 @@ const app = buildApi(svc, join(root, 'web', 'dist'), join(dirname(config.dbFile)
 await app.listen({ port: config.port, host: '0.0.0.0' });
 console.log(`IjaragaOl http://localhost:${config.port}${config.devMode ? '  (DEV_MODE)' : ''}`);
 
-setInterval(() => { try { const r = svc.sweep(); r.endedIds.forEach(id => { ton?.disconnect(id); const m = svc.get<{ meta: string }>('SELECT l.meta FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=?', id)?.meta || '{}'; if (m.includes('"auto":true')) config.adminIds.forEach(a => notify(a, `⏰ Ijara #${id} tugadi. Usernameni ijarachidan qaytarib oling (Fragment), so'ng admin panelda «Qaytib oldim» bosing.`)); }); } catch (e) { console.error('sweep', e); } }, 60_000).unref();
+setInterval(() => { try { const r = svc.sweep(); r.endedIds.forEach(id => { ton?.disconnect(id); const m = svc.get<{ meta: string }>('SELECT l.meta FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=?', id)?.meta || '{}'; if (m.includes('"auto":true')) { try { svc.confirmReturned(id, 'admin'); } catch (e) { console.error('auto return', e); } config.adminIds.forEach(a => notify(a, `⏰ Ijara #${id} tugadi, e'lon avtomatik bozorga qaytdi. Usernameni ijarachining profilidan olib tashlash kerak bo'lsa, Fragment'da bajaring.`)); } }); } catch (e) { console.error('sweep', e); } }, 60_000).unref();
 
 if (realBot) {
   await realBot.api.setMyCommands([{ command: 'start', description: 'Bozorni ochish' }, { command: 'help', description: 'Yordam' }]).catch(() => {});

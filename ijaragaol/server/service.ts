@@ -92,7 +92,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   }
 
   // ---------- pricing ----------
-  /** Test listings (meta.test_minutes): a short flat-price rental, no service fee. */
+  /** Test listings (meta.test_minutes): a short rental; priced and charged exactly like a daily one. */
   const testMinutes = (meta: string | null | undefined): number => { try { const n = Math.floor(Number(JSON.parse(meta || '{}').test_minutes)); return n >= 1 && n <= 1440 ? n : 0; } catch { return 0; } };
   function quote(userId: number, listingId: number, days: number) {
     const l = get<Listing>('SELECT * FROM listings WHERE id=?', listingId);
@@ -102,7 +102,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     days = Math.floor(Number(days));
     if (!Number.isFinite(days) || days < l.min_days || days > l.max_days) throw new AppError(`Muddat ${l.min_days}–${l.max_days} kun bo'lishi kerak`);
     const rent = l.price_per_day * days;
-    const fee = tm ? 0 : fees().serviceFee;
+    const fee = fees().serviceFee;
     const total = rent + fee;
     const balance = user(userId)?.balance ?? 0;
     return { listing_id: l.id, minutes: tm, days, price_per_day: l.price_per_day, rent, fee, total, balance, shortfall: Math.max(0, total - balance), available: l.status === 'active' };

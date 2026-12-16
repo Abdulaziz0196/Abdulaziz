@@ -73,7 +73,7 @@ h1{font-size:30px;margin:14px 0 4px}.sub{color:var(--mute);margin-bottom:14px}
 .sheet .x{position:absolute;right:14px;top:14px;width:42px;height:42px;border-radius:50%;background:#000a;font-size:20px;z-index:2}
 .sheet .art{margin:-6px -4px 14px;aspect-ratio:2/1.1}
 .sheet h2{font-size:26px}.price{font-size:42px;font-weight:800;margin:6px 0 2px}.price small{font-size:16px;color:var(--mute);font-weight:500}
-.field{width:100%;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;font-size:20px;font-weight:700;margin:6px 0 14px}
+.field{color:var(--tx);width:100%;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;font-size:20px;font-weight:700;margin:6px 0 14px}
 .sum{border:1.5px dashed var(--line);border-radius:22px;padding:6px 16px;margin-bottom:14px}
 .sum div{display:flex;justify-content:space-between;padding:13px 0;border-bottom:1px solid var(--line);color:var(--mute)}.sum div:last-child{border:0}.sum b{color:#fff}
 .sum .bad,.sum .bad b{color:var(--red)}
@@ -249,3 +249,4 @@ h1{font-size:30px;margin:14px 0 4px}.sub{color:var(--mute);margin-bottom:14px}
 @keyframes hlp{50%{box-shadow:0 0 0 5px #fbbf2433}}
 .conn .warn{color:#fbbf24;display:block;margin-top:6px}
 .adm .wordline{width:100%;box-sizing:border-box;background:#ffffff0d;border:1px solid #ffffff22;border-radius:12px;color:inherit;padding:12px;font-size:16px;line-height:1.5;resize:none}
+textarea.field{font-size:13px;font-weight:500;word-break:break-all;line-height:1.35}

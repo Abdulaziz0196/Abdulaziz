@@ -135,12 +135,12 @@ test('initData signature validation and admin tokens', () => {
   assert.equal(verifyToken(signToken({ a: 1 }, 's', -10), 's'), null);
 });
 
-test('test listing: flat price, no fee, ends after the given minutes', () => {
+test('test listing: flat price + normal service fee, ends after the given minutes', () => {
   const { svc } = setup();
   const l = svc.saveListing(1, { kind: 'username', title: '@test', price_per_day: 1000, min_days: 1, max_days: 30, meta: JSON.stringify({ test_minutes: 10 }) });
   const q = svc.quote(2, l.id, 7);
-  assert.deepEqual([q.days, q.rent, q.fee, q.total, q.minutes], [1, 1000, 0, 1000, 10]);
-  svc.adjustBalance(2, 1000, 't');
+  assert.deepEqual([q.days, q.rent, q.fee, q.total, q.minutes], [1, 1000, 1800, 2800, 10]);
+  svc.adjustBalance(2, 2800, 't');
   const r = svc.rent(2, l.id, 7);
   const a = svc.confirmDelivered(r.id, 'admin');
   assert.equal(a.ends_at! - a.starts_at!, 600);
