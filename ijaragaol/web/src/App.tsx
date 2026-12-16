@@ -303,7 +303,8 @@ function MaAccess({ id, kind }: { id: number; kind: string }) {
     {!(kind === 'gift' && res) && <button className="btn full" disabled={busy || (kind === 'username' && link.length < 20)} onClick={() => go()}>{kind === 'number' ? 'Kodni olish' : kind === 'gift' ? 'Boshlash' : 'Ulash'}</button>}
     {kind === 'gift' && res && !done && res.link && <>
       <button className="btn full" onClick={() => openTg(res.link)}>Telegram'da tasdiqlash</button>
-      <p className="sub">{res.status === 'consumed' ? 'Tasdiq kutilmoqda… Telegram so\'rovini «Tasdiqlash» (Confirm) qiling.' : 'Havola Telegram ichida ochiladi. Bu sahifa o\'zi yangilanadi.'}</p></>}
+      <button className="btn sm alt" disabled={busy} onClick={() => go()}>Yangi havola olish</button>
+      <p className="sub">[{res.status}] {res.status === 'consumed' ? 'Tasdiq kutilmoqda… Telegram so\'rovini «Tasdiqlash» (Confirm) qiling.' : 'Havola Telegram ichida ochiladi. Bu sahifa o\'zi yangilanadi.'}</p></>}
     {kind === 'gift' && done && <p className="sub">✅ Ulandi! Giftingiz profilingizda.</p>}
     {kind === 'number' && val && <p className="sub"><b style={{ fontSize: 28 }}>{String(val)}</b></p>}
     {kind === 'username' && res && <p className="sub">✅ Yuborildi. Fragment sahifasini yangilab tekshiring.</p>}
