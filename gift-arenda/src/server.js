@@ -1,5 +1,6 @@
 'use strict';
 const http = require('node:http');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const cfg = require('./config');
@@ -61,6 +62,25 @@ function createApp({ db, tg, svc = make(db, tg) }) {
     cache.set(fileId, f);
     return f;
   }
+  // Web panel (/admin): password login -> short-lived signed token (no Telegram needed).
+  const sign = exp => crypto.createHmac('sha256', 'panel:' + cfg.adminPassword + cfg.botToken).update(String(exp)).digest('hex');
+  const newToken = () => { const exp = Date.now() + 12 * 3600e3; return `${exp}.${sign(exp)}`; };
+  const okToken = t => {
+    if (!cfg.adminPassword || !t) return false;
+    const [exp, sig] = String(t).split('.');
+    if (!(Number(exp) > Date.now()) || !sig) return false;
+    const a = Buffer.from(sig), b = Buffer.from(sign(exp));
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  };
+  const failed = new Map(); // ip -> failed login count (cleared every 15 min)
+  setInterval(() => failed.clear(), 15 * 60e3).unref();
+  const panelPage = path.join(__dirname, '..', 'web', 'admin.html');
+  const panelData = () => ({
+    ...svc.admin(),
+    users: db.prepare('SELECT id, username, first_name, balance, created_at FROM users ORDER BY created_at DESC LIMIT 200').all(),
+    listings: db.prepare(`SELECT l.id, l.kind, l.title, l.status, l.price_per_day, l.deposit, l.rent_count, l.owner_id, u.username AS owner FROM listings l JOIN users u ON u.id=l.owner_id ORDER BY l.id DESC LIMIT 200`).all(),
+    rentals: db.prepare(`SELECT r.id, r.status, r.days, r.price, r.fee, r.deposit, r.renter_id, r.owner_id, r.end_at, r.created_at, l.title FROM rentals r JOIN listings l ON l.id=r.listing_id ORDER BY r.id DESC LIMIT 200`).all(),
+  });
   const admin = u => { if (!svc.isAdmin(u.id)) throw new HttpError(403, 'Faqat administrator'); };
   const routes = {
     'GET /api/config': { open: true, h: () => ({ demo: cfg.demo, bot: cfg.botUsername || null, commission: cfg.commissionPct, minTopup: cfg.minTopup, minWithdraw: cfg.minWithdraw, graceHours: cfg.returnGraceMs / 3600e3 }) },
@@ -88,6 +108,18 @@ function createApp({ db, tg, svc = make(db, tg) }) {
     'POST /api/admin/withdrawal': { h: (u, b) => (admin(u), svc.adminWithdrawal(b.id, b.action)) },
     'POST /api/admin/credit': { h: (u, b) => (admin(u), svc.adminCredit(b.userId, b.amount, b.memo)) },
     'POST /api/admin/rental': { h: (u, b) => (admin(u), svc.adminResolve(b.id, b.action)) },
+    'POST /panel/login': { panel: 'login', h: (u, b, q, ip) => {
+      if (!cfg.adminPassword) throw new HttpError(404, 'Panel o\'chirilgan: ADMIN_PASSWORD qo\'yilmagan');
+      if ((failed.get(ip) || 0) >= 8) throw new HttpError(429, 'Urinishlar ko\'p, 15 daqiqadan so\'ng qayta urining');
+      const a = crypto.createHash('sha256').update(String(b.password || '')).digest();
+      const c = crypto.createHash('sha256').update(cfg.adminPassword).digest();
+      if (!crypto.timingSafeEqual(a, c)) { failed.set(ip, (failed.get(ip) || 0) + 1); throw new HttpError(401, 'Parol noto\'g\'ri'); }
+      return { token: newToken() };
+    } },
+    'GET /panel/data': { panel: true, h: () => panelData() },
+    'POST /panel/withdrawal': { panel: true, h: (u, b) => svc.adminWithdrawal(b.id, b.action) },
+    'POST /panel/credit': { panel: true, h: (u, b) => svc.adminCredit(b.userId, b.amount, b.memo) },
+    'POST /panel/rental': { panel: true, h: (u, b) => svc.adminResolve(b.id, b.action) },
     // Demo only: end a rental now to watch the automatic return.
     'POST /api/demo/expire': { h: async (u, b) => {
       if (!cfg.demo) throw new HttpError(404, 'Topilmadi');
@@ -114,6 +146,7 @@ function createApp({ db, tg, svc = make(db, tg) }) {
     const url = new URL(req.url, 'http://x'), p = url.pathname;
     try {
       if (req.method === 'GET' && (p === '/' || p === '/index.html')) return send(200, fs.readFileSync(page), 'text/html; charset=utf-8');
+      if (req.method === 'GET' && (p === '/admin' || p === '/admin/')) return send(200, fs.readFileSync(panelPage), 'text/html; charset=utf-8');
       if (req.method === 'GET' && (p === '/img' || p === '/sticker')) {
         const l = db.prepare('SELECT * FROM listings WHERE id=?').get(Number(url.searchParams.get('id')));
         if (!l) return send(404, { error: 'Topilmadi' });
@@ -135,6 +168,10 @@ function createApp({ db, tg, svc = make(db, tg) }) {
       const ip = req.headers['x-forwarded-for']?.split(',')[0] || req.socket.remoteAddress;
       const n = (hits.get(ip) || 0) + 1; hits.set(ip, n);
       if (n > 240) return send(429, { error: 'So\'rovlar juda ko\'p' });
+      if (route.panel) {
+        if (route.panel !== 'login' && !okToken((req.headers.authorization || '').replace(/^Bearer /, ''))) return send(401, { error: 'Qayta kiring' });
+        return send(200, (await route.h(null, raw ? JSON.parse(raw) : {}, url.searchParams, ip)) ?? {});
+      }
       let user = null;
       if (cfg.demo && req.headers['x-demo-user']) {
         const id = Number(req.headers['x-demo-user']);
