@@ -224,6 +224,17 @@ function ConnectPanel({ id, onDone }: { id: number; onDone: () => void }) {
     </div>
   </div>);
 }
+function MaAccess({ id, kind }: { id: number; kind: string }) {
+  const [res, setRes] = useState<any>(null), [busy, setBusy] = useState(false), [link, setLink] = useState('');
+  const go = async () => { setBusy(true); try { setRes(await api(`/rentals/${id}/access`, { body: { link } })); } catch (e) { fail(e); } finally { setBusy(false); } };
+  const val = res && (res.code ?? res.login_code ?? res.link ?? res.status);
+  return (<div className="conn">
+    <h3>{kind === 'number' ? 'Kirish kodi' : kind === 'gift' ? 'Giftga kirish' : 'Usernameni ulash'}</h3>
+    {kind === 'username' && <textarea className="field" rows={2} placeholder="Fragment havolasi (tc://…)" value={link} onChange={e => setLink(e.target.value)} />}
+    <button className="btn full" disabled={busy || (kind === 'username' && link.length < 20)} onClick={go}>{kind === 'number' ? 'Kodni olish' : kind === 'gift' ? 'Havolani olish' : 'Ulash'}</button>
+    {val && <p className="sub" style={{ wordBreak: 'break-all' }}>{String(val).startsWith('http') ? <a href={String(val)} onClick={e => { e.preventDefault(); tg?.openLink ? tg.openLink(String(val)) : window.open(String(val)); }}>{String(val)}</a> : <b style={{ fontSize: 22 }}>{String(val)}</b>}</p>}
+  </div>);
+}
 const STEPS = ["To'lov", 'Tekshiruv', 'Ijara', 'Ulash', 'Faol'];
 function Steps({ status }: { status: string }) {
   const cur = status === 'pending' ? 3 : status === 'cancelled' ? 0 : 5; // 1-based step in progress (5 = all done)
@@ -253,6 +264,7 @@ function Rentals({ goMarket, canList, me }: { goMarket: () => void; canList: boo
       {role === 'renter' && <Steps status={r.status} />}
       {r.status === 'active' && r.ends_at && <small style={{ color: 'var(--blue, #7aa7ff)', fontWeight: 700 }}>⏳ <Countdown secs={Math.max(0, r.ends_at - Math.floor(Date.now() / 1000))} /></small>}
       {role === 'renter' && (r.status === 'pending' || r.status === 'active') && /"auto":true/.test(r.lmeta || '') && <ConnectPanel id={r.id} onDone={load} />}
+      {role === 'renter' && r.status === 'active' && /"marketapp"/.test(r.lmeta || '') && <MaAccess id={r.id} kind={r.lkind || (/"kind":"numbers"/.test(r.lmeta) ? 'number' : /"kind":"gifts"/.test(r.lmeta) ? 'gift' : 'username')} />}
       {r.deposit > 0 && (r.status === 'pending' || r.status === 'active' || r.status === 'ended') && <small style={{ color: 'var(--mute)' }}>Garov: {som(r.deposit)} {role === 'renter' ? '(narsa qaytsa sizga qaytariladi)' : '(narsa qaytmasa sizga beriladi)'}</small>}
       {r.starts_at && <small style={{ color: 'var(--mute)' }}>{t('Boshlandi:')} {fmtDate(r.starts_at)}</small>}
       {r.ends_at && <small style={{ color: 'var(--mute)' }}>{t('Tugaydi:')} {fmtDate(r.ends_at)}</small>}

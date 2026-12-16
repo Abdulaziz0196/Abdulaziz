@@ -10,12 +10,14 @@ import { validateInitData, signToken, verifyToken, type TgUser } from './auth.ts
 import { AppError, type Service } from './service.ts';
 import { Address } from '@ton/core';
 import { providers } from './payments.ts';
-import { makeMarketapp, type RentKind } from './marketapp.ts';
+import type { MarketPay } from './marketpay.ts';
+import type { MarketSync } from './marketsync.ts';
+import { makeMarketapp, tonRate as tonRateFn, type RentKind } from './marketapp.ts';
 import type { Ton } from './ton.ts';
 
 declare module 'fastify' { interface FastifyRequest { uid: number } }
 
-export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>, ton?: Ton | null, sendMedia?: (userId: number, kind: string, file: string, caption: string) => Promise<void>) {
+export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>, ton?: Ton | null, sendMedia?: (userId: number, kind: string, file: string, caption: string) => Promise<void>, mk?: { pay: MarketPay; sync: MarketSync }) {
   const app = Fastify({ logger: false, bodyLimit: 64 * 1024, trustProxy: true });
 
   app.setErrorHandler((err: any, _req, reply) => {
@@ -138,7 +140,16 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     api.post('/rent', async req => {
       const b = req.body as { listing?: number; days?: number; short?: boolean };
       await needSub(req.uid);
-      return svc.rent(req.uid, int(b?.listing), int(b?.days), !!b?.short);
+      const l0 = svc.get<{ meta: string }>('SELECT meta FROM listings WHERE id=?', int(b?.listing));
+      const isMa = !!safeJson(l0?.meta ?? '{}').marketapp;
+      if (isMa && b?.short) throw new AppError('Bu e\'lon faqat kunlik ijaraga beriladi');
+      const rental = svc.rent(req.uid, int(b?.listing), int(b?.days), !!b?.short);
+      if (isMa && mk) void mk.pay.fulfil(rental.id);
+      return rental;
+    });
+    api.post('/rentals/:id/access', async req => {
+      if (!mk) throw new AppError('Avtomatik berish yoqilmagan', 503);
+      return mk.pay.access(req.uid, int((req.params as any).id), (req.body ?? {}) as any);
     });
 
     api.get('/chat', async req => {
@@ -467,17 +478,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const st = q(req).status;
       return svc.all(`SELECT t.*, u.first_name, u.username FROM topups t JOIN users u ON u.id=t.user_id ${st ? 'WHERE t.status=?' : ''} ORDER BY t.id DESC LIMIT 300`, ...(st ? [st] : []));
     });
-    // Live TON -> so'm rate (public TonAPI), cached 5 minutes.
-    let rateCache: { v: number; t: number } | null = null;
-    const tonRate = async () => {
-      if (rateCache && Date.now() - rateCache.t < 300_000) return rateCache.v;
-      try {
-        const r = await fetch('https://tonapi.io/v2/rates?tokens=ton&currencies=uzs', { signal: AbortSignal.timeout(8000) });
-        const v = Number((await r.json() as any)?.rates?.TON?.prices?.UZS);
-        if (v > 0) { rateCache = { v, t: Date.now() }; return v; }
-      } catch { /* fall through */ }
-      return rateCache?.v ?? 0;
-    };
+    const tonRate = () => tonRateFn();
     adm.get('/gift-calc', async req => {
       const b = q(req); const rate = await tonRate();
       const ton = Math.max(0, Number(b.ton) || 0), day = Math.max(0, int(b.day)), occ = Math.min(100, Math.max(1, int(b.occ, 50)));
@@ -495,6 +496,8 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       }).sort((a, b) => a.ton_per_day - b.ton_per_day);
       return { enabled: true, items, cursor: page.cursor, rate: Math.round(rate) };
     });
+    adm.post('/marketapp/sync', async () => { if (!mk) throw new AppError('Marketapp yoqilmagan', 503); return mk.sync.sync(); });
+    adm.get('/marketapp/status', async () => ({ enabled: !!mk && makeMarketapp().enabled, dryRun: mk?.pay.dry() ?? true, markup: svc.setting('marketapp_markup', 25), notifyUsers: svc.setting('marketapp_notify_users', 0) === 1, listed: svc.get<{ n: number }>("SELECT COUNT(*) n FROM listings WHERE status='active' AND meta LIKE '%\"marketapp\"%'")!.n }));
     adm.get('/promos', async () => svc.all('SELECT * FROM promo_codes ORDER BY id DESC LIMIT 300'));
     adm.post('/promos', async req => {
       const b = (req.body ?? {}) as any;
@@ -574,11 +577,11 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     });
 
     const TEXT_KEYS = ['card_number', 'card_holder', 'required_channels', 'user_listings', 'admin_name', 'admin_avatar'];
-    const allSettings = () => ({ ...svc.fees(), prizePool: svc.prizeCfg().pool, prizeWinners: svc.prizeCfg().winners, prizeMin: svc.prizeCfg().min, ...Object.fromEntries(TEXT_KEYS.map(k => [k, svc.textSetting(k)])) });
+    const allSettings = () => ({ ...svc.fees(), prizePool: svc.prizeCfg().pool, prizeWinners: svc.prizeCfg().winners, prizeMin: svc.prizeCfg().min, marketappMarkup: svc.setting('marketapp_markup', 25), marketappNotifyUsers: svc.setting('marketapp_notify_users', 0), ...Object.fromEntries(TEXT_KEYS.map(k => [k, svc.textSetting(k)])) });
     adm.get('/settings', async () => allSettings());
     adm.post('/settings', async req => {
       const b = req.body as Record<string, number>;
-      const map: Record<string, string> = { serviceFee: 'service_fee', commissionPct: 'owner_commission_pct', referralBonus: 'referral_bonus', vatPct: 'vat_pct', shortMinutes: 'short_minutes', shortPrice: 'short_price', prizePool: 'prize_pool', prizeWinners: 'prize_winners', prizeMin: 'prize_min' };
+      const map: Record<string, string> = { serviceFee: 'service_fee', commissionPct: 'owner_commission_pct', referralBonus: 'referral_bonus', vatPct: 'vat_pct', shortMinutes: 'short_minutes', shortPrice: 'short_price', prizePool: 'prize_pool', prizeWinners: 'prize_winners', prizeMin: 'prize_min', marketappMarkup: 'marketapp_markup', marketappNotifyUsers: 'marketapp_notify_users' };
       for (const [k, key] of Object.entries(map)) {
         if (b[k] === undefined) continue;
         const v = Math.round(Number(b[k]));

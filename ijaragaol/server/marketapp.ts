@@ -28,3 +28,15 @@ export function makeMarketapp(token = process.env.MARKETAPP_TOKEN || '', fetcher
   return { enabled, list };
 }
 export type Marketapp = ReturnType<typeof makeMarketapp>;
+
+// ---------- TON -> so'm rate (public TonAPI), cached 5 minutes ----------
+let rateCache: { v: number; t: number } | null = null;
+export async function tonRate(fetcher: typeof fetch = fetch): Promise<number> {
+  if (rateCache && Date.now() - rateCache.t < 300_000) return rateCache.v;
+  try {
+    const r = await fetcher('https://tonapi.io/v2/rates?tokens=ton&currencies=uzs', { signal: AbortSignal.timeout(8000) });
+    const v = Number((await r.json() as any)?.rates?.TON?.prices?.UZS);
+    if (v > 0) { rateCache = { v, t: Date.now() }; return v; }
+  } catch { /* fall through */ }
+  return rateCache?.v ?? 0;
+}

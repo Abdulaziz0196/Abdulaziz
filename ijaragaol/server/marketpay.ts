@@ -1,0 +1,86 @@
+/**
+ * Fulfilment of Marketapp-sourced rentals: pays Marketapp from a dedicated hot wallet and gives the renter access.
+ * SAFE BY DEFAULT: MARKETAPP_DRY_RUN is on unless set to 0, per-payment and per-day TON caps apply, and the wallet seed
+ * (MARKETAPP_MNEMONIC) is read from the server environment only. Use a SEPARATE wallet holding a few TON, never your main one.
+ */
+import { mnemonicToPrivateKey } from '@ton/crypto';
+import { Cell, internal, SendMode, TonClient, WalletContractV4, WalletContractV5R1 } from '@ton/ton';
+import { AppError, type Service } from './service.ts';
+import type { Marketapp } from './marketapp.ts';
+
+const API = process.env.TON_API_ENDPOINT || 'https://toncenter.com/api/v2/jsonRPC';
+const BASE = process.env.MARKETAPP_BASE || 'https://api.marketapp.org';
+const meta = (s: string | null | undefined): any => { try { return JSON.parse(s || '{}'); } catch { return {}; } };
+
+export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t: string) => void, adminIds: number[], env = process.env, fetcher: typeof fetch = fetch) {
+  const dry = () => env.MARKETAPP_DRY_RUN !== '0';
+  const maxTon = () => Number(env.MARKETAPP_MAX_TON || 5);
+  const dailyTon = () => Number(env.MARKETAPP_DAILY_TON || 20);
+  const tell = (t: string) => adminIds.forEach(a => notify(a, t));
+  const today = () => 'ma_spent_' + new Date().toISOString().slice(0, 10);
+
+  async function raw(path: string, body?: unknown): Promise<any> {
+    const token = env.MARKETAPP_TOKEN || '';
+    if (!token) throw new AppError('MARKETAPP_TOKEN kiritilmagan', 503);
+    const r = await fetcher(BASE + path, { method: body === undefined ? 'GET' : 'POST', headers: { Authorization: token, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(20000) });
+    const txt = await r.text();
+    if (!r.ok) throw new AppError(`Marketapp ${r.status}: ${txt.slice(0, 160)}`, 502);
+    try { return JSON.parse(txt); } catch { return {}; }
+  }
+
+  async function sendTx(tx: { validUntil?: number; messages: { address: string; amount: string; payload?: string | null; stateInit?: string | null }[] }) {
+    const words = (env.MARKETAPP_MNEMONIC || '').trim().split(/\s+/);
+    if (words.length < 12) throw new AppError('MARKETAPP_MNEMONIC kiritilmagan', 503);
+    const kp = await mnemonicToPrivateKey(words);
+    const w = env.MARKETAPP_WALLET === 'v4' ? WalletContractV4.create({ publicKey: kp.publicKey, workchain: 0 }) : WalletContractV5R1.create({ publicKey: kp.publicKey, workchain: 0 });
+    const client = new TonClient({ endpoint: API, apiKey: env.TONCENTER_API_KEY });
+    const c = client.open(w as any) as any;
+    const seqno = await c.getSeqno();
+    await c.sendTransfer({
+      seqno, secretKey: kp.secretKey, sendMode: SendMode.PAY_GAS_SEPARATELY + SendMode.IGNORE_ERRORS,
+      messages: tx.messages.map(m => internal({ to: m.address, value: BigInt(m.amount), bounce: true, body: m.payload ? Cell.fromBase64(m.payload) : undefined })),
+    });
+  }
+
+  /** Called right after a customer rents a Marketapp-sourced listing. Never throws. */
+  async function fulfil(rentalId: number): Promise<void> {
+    const r = svc.get<any>('SELECT r.*, l.meta lmeta, l.title FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=?', rentalId);
+    const m = meta(r?.lmeta).marketapp;
+    if (!r || !m || r.status !== 'pending') return;
+    try {
+      const ton = Number(m.nano_per_day) * r.days / 1e9;
+      if (ton > maxTon()) throw new AppError(`Bir to'lov limiti oshdi (${ton.toFixed(2)} TON)`);
+      const spent = svc.setting(today(), 0) / 1000;
+      if (spent + ton > dailyTon()) throw new AppError(`Kunlik limit oshdi (${(spent + ton).toFixed(2)} TON)`);
+      if (dry()) { tell(`🧪 SINOV (dry-run): ijara #${rentalId} «${r.title}» uchun Marketapp'ga ${ton.toFixed(3)} TON to'lanardi. Haqiqiy to'lov o'chirilgan (MARKETAPP_DRY_RUN=0 qilinsa yoqiladi). Ijarani qo'lda bajaring.`); return; }
+      const sent = await raw(`/v1/rent/${m.nft_address}/pay/`, { duration: r.days * 86400, price_per_day: String(m.nano_per_day), sale_during_rent: !!m.sellable });
+      await sendTx(sent.transaction);
+      svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', today(), String(Math.round((spent + ton) * 1000)));
+      svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_paid_${rentalId}`, '1');
+      svc.confirmDelivered(rentalId, 'admin');
+      tell(`✅ Ijara #${rentalId} «${r.title}»: Marketapp'ga ${ton.toFixed(3)} TON yuborildi.`);
+      notify(r.renter_id, `✅ «${r.title}» tayyor! Ilovada «Ijaralar» bo'limini oching va «Kirish ma'lumotini olish» tugmasini bosing.`);
+    } catch (e: any) {
+      tell(`⚠️ Ijara #${rentalId} «${r.title}» avtomatik bajarilmadi: ${e?.message || e}\nMijozga pul qaytariladi.`);
+      try { svc.cancelRental(rentalId, 'admin', '(Marketapp to\'lovi bajarilmadi)'); } catch (e2) { console.error('marketpay cancel', e2); }
+    }
+  }
+
+  /** Access data for the renter: numbers -> login code, gifts -> Telegram login link, usernames -> TonConnect. */
+  async function access(userId: number, rentalId: number, body: { link?: string } = {}) {
+    const r = svc.get<any>('SELECT r.*, l.meta lmeta, l.kind FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=?', rentalId);
+    const m = meta(r?.lmeta).marketapp;
+    if (!r || r.renter_id !== userId || !m) throw new AppError('Ijara topilmadi', 404);
+    if (r.status !== 'active' || svc.setting(`ma_paid_${rentalId}`, 0) !== 1) throw new AppError('Ijara hali tayyor emas, birozdan keyin urinib ko\'ring');
+    if (m.kind === 'numbers') {
+      await raw(`/v1/rent/${m.nft_address}/toggle-login-code/`, { can_receive: 1 });
+      return raw(`/v1/rent/${m.nft_address}/login-code/`, {});
+    }
+    if (m.kind === 'gifts') return raw('/v1/rent/tg/connect/', { customer_id: String(userId) });
+    const link = String(body.link ?? '').trim();
+    if (!/^(tc|https):\/\//.test(link)) throw new AppError("Havola noto'g'ri");
+    return raw(`/v1/rent/${m.nft_address}/tonconnect/`, { tonconnect_url: link });
+  }
+  return { fulfil, access, dry };
+}
+export type MarketPay = ReturnType<typeof makeMarketPay>;

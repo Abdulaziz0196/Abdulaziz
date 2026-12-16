@@ -227,6 +227,9 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <F k="prizePool" label="Mukofot jamg'armasi (so'm)" hint="Har hafta g'oliblar o'rtasida bo'linadi (balansga tushadi). 0 = mukofotsiz" />
     <F k="prizeWinners" label="G'oliblar soni (1–10)" hint="Yuqori o'rin ko'proq oladi" />
     <F k="prizeMin" label="Minimal ball" hint="Mukofot olish uchun hafta davomida kamida shuncha so'm sarflash kerak (1 so'm = 1 ball)" />
+    <h3 style={{ margin: '18px 0 8px' }}>Marketapp</h3>
+    <F k="marketappMarkup" label="Ustama foiz (%)" hint="Marketapp narxi ustiga qo'yiladi. Masalan 25 = 25% foyda" />
+    <F k="marketappNotifyUsers" label="Yangi narsa haqida foydalanuvchilarga xabar (1 = ha, 0 = yo'q)" hint="Adminlarga xabar doim boradi. Foydalanuvchilarga — 6 soatda ko'pi bilan bir marta" />
     <h3 style={{ margin: '18px 0 8px' }}>To'lov va obuna</h3>
     <Field label="Karta raqami" hint="Mijozlar shu kartaga pul o'tkazadi"><input inputMode="numeric" value={v.card_number ?? ''} onChange={e => setV({ ...v, card_number: e.target.value })} placeholder="8600 0000 0000 0000" /></Field>
     <Field label="Karta egasi" hint="Ism familiya (ixtiyoriy)"><input value={v.card_holder ?? ''} onChange={e => setV({ ...v, card_holder: e.target.value })} /></Field>
@@ -241,8 +244,12 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
 
 function MarketappTab() {
   const [kind, setKind] = useState('gifts'), [d, setD] = useState<any>(null), [err, setErr] = useState('');
+  const [st, setSt] = useState<any>(null), [busy, setBusy] = useState(false);
+  useEffect(() => { ad('/marketapp/status').then(setSt).catch(() => {}); }, []);
+  const syncNow = async () => { setBusy(true); try { const r = await ad('/marketapp/sync', {}); setErr(`Yangi: ${Object.values(r.added as Record<string, number>).reduce((a, b) => a + b, 0)}, yangilandi: ${r.updated}, yashirildi: ${r.hidden}`); ad('/marketapp/status').then(setSt); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } };
   useEffect(() => { setD(null); ad(`/marketapp?kind=${kind}`).then(x => { setD(x); setErr(''); }).catch((e: any) => setErr(e.message)); }, [kind]);
   return (<>
+    {st?.enabled && <div className="note" style={{ marginBottom: 12 }}>Bozorda <b>{st.listed}</b> ta Marketapp e'loni · ustama <b>{st.markup}%</b> · to'lov rejimi: <b>{st.dryRun ? 'SINOV (pul yuborilmaydi)' : 'HAQIQIY'}</b> · har 10 daqiqada yangilanadi <button className="btn sm" style={{ marginLeft: 8 }} disabled={busy} onClick={syncNow}>Hozir yangilash</button></div>}
     <div className="seg" style={{ maxWidth: 360, marginBottom: 12 }}>{[['gifts', 'Giftlar'], ['usernames', 'Usernamelar'], ['numbers', 'Raqamlar']].map(([k, n]) => <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{n}</button>)}</div>
     {err && <p className="muted" style={{ color: 'var(--red)' }}>{err}</p>}
     {d && !d.enabled && <div className="note">Marketapp ulanmagan. Tokenni VPS dagi <b>.env</b> fayliga <code>MARKETAPP_TOKEN=...</code> qilib qo'ying va qayta ishga tushiring.</div>}
