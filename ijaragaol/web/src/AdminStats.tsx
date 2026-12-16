@@ -101,7 +101,10 @@ export function UserCard({ id, onClose }: { id: number; onClose: () => void }) {
     {d && <>
       <div className="uh"><b>{d.user.first_name}</b>{d.user.username && <span className="muted"> @{d.user.username}</span>} {d.user.banned ? <Badge s="cancelled" text="Bloklangan" /> : null}<small className="muted">ID {d.user.id} · qo'shilgan {dt(d.user.created_at)}</small></div>
       <div className="kpis"><div className="kpi"><small>Balans</small><b>{som(d.user.balance)}</b></div><div className="kpi"><small>Jami sarflagan</small><b>{som(d.spent)}</b></div><div className="kpi"><small>Taklif qilganlar</small><b>{d.referrals}</b></div></div>
-      <h4>Ijaraga olgan</h4>{list(d.asRenter)}
+      <h4>Ijaraga olgan</h4>
+      {d.sums && d.sums.total > 0 && <div className="kpis"><div className="kpi"><small>To'lagan (jami)</small><b>{som(d.sums.total)}</b></div><div className="kpi"><small>Soliq (QQS)</small><b>{som(d.sums.vat)}</b></div><div className="kpi"><small>Marketapp narxi</small><b>{som(d.sums.cost)}</b></div><div className="kpi"><small>Sof foyda</small><b className={d.sums.profit >= 0 ? 'upc' : 'dnc'}>{som(d.sums.profit)}</b></div></div>}
+      {d.asRenter.length ? d.asRenter.map((r: Row) => <div className="lr" key={r.id} style={{ flexWrap: 'wrap' }}><span>#{r.id} {r.title} <small className="muted">{r.days} kun · {dt(r.created_at)}</small></span><span><b>{som(r.total)}</b> <Badge s={r.status} text={RENTAL_LABEL[r.status]} /></span>
+        {r.status !== 'cancelled' && <small className="muted" style={{ width: '100%' }}>Soliq {som(r.vat)}{r.cost > 0 ? ` · Marketapp ${som(r.cost)} · ustama ${som(r.rent - r.cost)}` : ''} · <b>foyda {som(r.profit)}</b></small>}</div>) : <p className="muted">Yo'q</p>}
       <h4>Egasi sifatida</h4>{list(d.asOwner)}
       <h4>Balans harakati</h4>{d.ledger.length ? d.ledger.map((l: Row) => <div className="lr" key={l.id}><span>{l.note || l.kind} <small className="muted">{dt(l.created_at)}</small></span><b className={l.amount >= 0 ? 'upc' : 'dnc'}>{l.amount >= 0 ? '+' : ''}{num(l.amount)}</b></div>) : <p className="muted">Yo'q</p>}
     </>}

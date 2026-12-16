@@ -144,9 +144,14 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const isMa = !!safeJson(l0?.meta ?? '{}').marketapp;
       if (isMa && b?.short) throw new AppError('Bu e\'lon faqat kunlik ijaraga beriladi');
       const rental = svc.rent(req.uid, int(b?.listing), int(b?.days), !!b?.short);
-      if (isMa && mk) void mk.pay.fulfil(rental.id);
+      if (isMa) {
+        const m = safeJson(l0?.meta ?? '{}').marketapp, rate = await tonRateFn();
+        svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_cost_${rental.id}`, String(Math.round(Number(m.nano_per_day) * rental.days / 1e9 * rate)));
+        if (mk) void mk.pay.fulfil(rental.id);
+      }
       return rental;
     });
+    api.get('/new-items', async () => ({ at: svc.setting('ma_new_at', 0), n: svc.setting('ma_new_n', 0), txt: svc.textSetting('ma_new_txt') }));
     api.post('/rentals/:id/access', async req => {
       if (!mk) throw new AppError('Avtomatik berish yoqilmagan', 503);
       return mk.pay.access(req.uid, int((req.params as any).id), (req.body ?? {}) as any);
@@ -496,6 +501,13 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
         return { nft_address: i.nft_address, name: i.nft_name, ton_per_day: ton, som_per_day: Math.round(ton * rate), min_days: Math.ceil(i.min_duration / 86400), max_days: Math.floor(i.max_duration / 86400), attrs: (i.attributes || []).slice(0, 4).map(a => `${a.trait_type ?? ''}: ${a.value ?? ''}`) };
       }).sort((a, b) => a.ton_per_day - b.ton_per_day);
       return { enabled: true, items, cursor: page.cursor, rate: Math.round(rate) };
+    });
+    adm.post('/listings/:id/hot', async req => {
+      const id = int((req.params as any).id), l = svc.get<{ meta: string }>('SELECT meta FROM listings WHERE id=?', id);
+      if (!l) throw new AppError('Topilmadi', 404);
+      const m = safeJson(l.meta); if (m.hot) delete m.hot; else m.hot = 1;
+      svc.run('UPDATE listings SET meta=? WHERE id=?', JSON.stringify(m), id);
+      return { hot: !!m.hot };
     });
     adm.post('/marketapp/token', async req => {
       const t = String((req.body as any)?.token ?? '').trim();

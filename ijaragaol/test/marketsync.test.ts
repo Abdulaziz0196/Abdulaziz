@@ -80,3 +80,9 @@ test('over-limit payment is cancelled and refunded', async () => {
   assert.equal(svc.get<any>('SELECT status s FROM rentals WHERE id=?', rental.id)!.s, 'cancelled');
   assert.equal(svc.user(2)!.balance, before);
 });
+
+test('gift picture url from the gift name', async () => {
+  const { giftImage } = await import('../server/marketsync.ts');
+  assert.equal(giftImage('Plush Pepe #2445'), 'https://nft.fragment.com/gift/plushpepe-2445.medium.jpg');
+  assert.equal(giftImage('@username'), null);
+});

@@ -496,11 +496,13 @@ const payout = split(r.rent).owner;
   /** One user with history, for the admin user card. */
   function userCard(id: number) {
     const u = user(id); if (!u) throw new AppError('Topilmadi', 404);
-    const rentalsAs = (role: 'renter_id' | 'owner_id') => all(`SELECT r.id, r.status, r.days, r.total, r.created_at, l.title FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.${role}=? ORDER BY r.id DESC LIMIT 20`, id);
+    const rentalsAs = (role: 'renter_id' | 'owner_id') => all(`SELECT r.id, r.status, r.days, r.total, r.rent, r.fee, r.created_at, l.title FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.${role}=? ORDER BY r.id DESC LIMIT 20`, id)
+      .map((r: any) => { const vat = split(r.rent).vat, cost = setting(`ma_cost_${r.id}`, 0), live = r.status !== 'cancelled'; return { ...r, vat, cost, profit: live ? r.total - vat - cost : 0 }; });
     return {
       user: u, asRenter: rentalsAs('renter_id'), asOwner: rentalsAs('owner_id'), ledger: all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 30', id),
       spent: get<{ c: number | null }>("SELECT SUM(total) c FROM rentals WHERE renter_id=? AND status!='cancelled'", id)?.c ?? 0,
       referrals: get<{ c: number }>('SELECT COUNT(*) c FROM users WHERE referrer_id=?', id)?.c ?? 0,
+      sums: (() => { const rows = rentalsAs('renter_id').filter((r: any) => r.status !== 'cancelled'); const t = (k: string) => rows.reduce((a: number, r: any) => a + r[k], 0); return { total: t('total'), vat: t('vat'), cost: t('cost'), profit: t('profit') }; })(),
     };
   }
 

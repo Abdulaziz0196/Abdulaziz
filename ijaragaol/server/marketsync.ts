@@ -15,6 +15,14 @@ export const markupPct = (svc: Service) => Math.max(0, svc.setting('marketapp_ma
 const roundUp = (n: number) => Math.max(100, Math.ceil(n / 100) * 100);
 export const somPerDay = (nanoPerDay: string, rate: number, pct: number) => roundUp(Number(nanoPerDay) / 1e9 * rate * (1 + pct / 100));
 
+/** Telegram gift picture on Fragment's CDN: "Plush Pepe #2445" -> plushpepe-2445 */
+export function giftImage(name: string): string | null {
+  const m = /^(.*?)\s*#\s*(\d+)\s*$/.exec(name || '');
+  if (!m) return null;
+  const slug = m[1].toLowerCase().replace(/[^a-z0-9]/g, '');
+  return slug ? `https://nft.fragment.com/gift/${slug}-${m[2]}.medium.jpg` : null;
+}
+
 export interface SyncResult { added: Record<string, number>; updated: number; hidden: number; skipped: string[] }
 
 export function makeMarketSync(svc: Service, ma: Marketapp, notify: (u: number, t: string) => void, opts: { pages?: number; rate?: () => Promise<number> } = {}) {
@@ -46,8 +54,8 @@ export function makeMarketSync(svc: Service, ma: Marketapp, notify: (u: number, 
       for (const kind of KINDS) {
         let items: RentItem[];
         try { items = await fetchAll(kind); } catch (e) { res.skipped.push(kind); console.error('marketsync', kind, e); continue; }
-        const rows = svc.all<{ id: number; status: string; price_per_day: number; min_days: number; max_days: number; meta: string }>(
-          "SELECT id,status,price_per_day,min_days,max_days,meta FROM listings WHERE kind=? AND meta LIKE '%\"marketapp\"%'", KIND[kind]);
+        const rows = svc.all<{ id: number; image_url: string | null; status: string; price_per_day: number; min_days: number; max_days: number; meta: string }>(
+          "SELECT id,image_url,status,price_per_day,min_days,max_days,meta FROM listings WHERE kind=? AND meta LIKE '%\"marketapp\"%'", KIND[kind]);
         if (!items.length && rows.length > 5) { res.skipped.push(kind); continue; } // suspicious empty answer: don't wipe the market
         const byAddr = new Map<string, (typeof rows)[number]>();
         for (const r of rows) { try { byAddr.set(JSON.parse(r.meta).marketapp.nft_address, r); } catch { /* ignore */ } }
@@ -60,12 +68,13 @@ export function makeMarketSync(svc: Service, ma: Marketapp, notify: (u: number, 
           if (!ex) {
             const sub = (it.attributes || []).slice(0, 3).map(a => a.value).filter(Boolean).join(' · ');
             const meta = JSON.stringify({ marketapp: { nft_address: it.nft_address, kind, nano_per_day: it.price_per_day, sellable: !!it.is_sellable_during_rent } });
-            svc.run('INSERT INTO listings(owner_id,kind,title,subtitle,price_per_day,min_days,max_days,status,meta,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)',
-              owner, KIND[kind], it.nft_name || it.nft_address.slice(0, 10), sub, price, minD, maxD, 'active', meta, Math.floor(Date.now() / 1000));
+            svc.run('INSERT INTO listings(owner_id,kind,title,subtitle,price_per_day,min_days,max_days,status,meta,created_at,image_url) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+              owner, KIND[kind], it.nft_name || it.nft_address.slice(0, 10), sub, price, minD, maxD, 'active', meta, Math.floor(Date.now() / 1000), kind === 'gifts' ? giftImage(it.nft_name) : null);
             res.added[kind] = (res.added[kind] || 0) + 1;
           } else {
             const m = JSON.parse(ex.meta);
             const changed = ex.price_per_day !== price || ex.min_days !== minD || ex.max_days !== maxD || m.marketapp.nano_per_day !== it.price_per_day;
+            if (kind === 'gifts' && !ex.image_url) { const im = giftImage(it.nft_name); if (im) svc.run('UPDATE listings SET image_url=? WHERE id=?', im, ex.id); }
             if (ex.status === 'rented') continue; // never touch an item mid-rental
             m.marketapp.nano_per_day = it.price_per_day;
             const revive = ex.status === 'hidden' && m.marketapp.gone;
@@ -88,6 +97,7 @@ export function makeMarketSync(svc: Service, ma: Marketapp, notify: (u: number, 
         const put = (k: string, v: number) => svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, String(v));
         put('ma_new_at', Math.floor(Date.now() / 1000)); put('ma_new_n', total);
         const parts = KINDS.filter(k => res.added[k]).map(k => `${res.added[k]} ta ${LABEL[k]}`).join(', ');
+        svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'ma_new_txt', parts);
         config.adminIds.forEach(a => notify(a, `🆕 Bozorga yangi narsalar qo'shildi: ${parts}.\nNarx: Marketapp narxi + ${pct}%.`));
         // optional digest to users: off by default, never on the very first import, at most once per 6 hours
         if (!first && svc.setting('marketapp_notify_users', 0) === 1 && Date.now() - lastDigest > 6 * 3600_000) {

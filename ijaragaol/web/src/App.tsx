@@ -31,11 +31,12 @@ function toast(msg: string, err = false) {
 const fail = (e: any) => toast(e?.message || 'Xatolik', true);
 
 function Art({ l }: { l: Listing }) {
+  const [bad, setBad] = useState(false);
   const c = l.meta?.color || (l.kind === 'username' ? '#2b2f8f' : l.kind === 'number' ? '#0f4c9c' : '#5b3a8c');
   return (
     <div className="art" style={{ ['--c1' as any]: `linear-gradient(145deg, ${c}, #0b0e22)` }}>
-      {l.image_url && <img className="pic" src={l.image_url} alt="" loading="lazy" />}
-      {l.image_url ? null : l.kind === 'gift' ? <span className="em"><Icon n={giftIcon(l.title)} size={64} sw={1.5} /></span> : <span className="nm" style={{ fontSize: l.title.length > 12 ? 15 : l.title.length > 8 ? 19 : 24 }}>{l.title}</span>}
+      {l.image_url && !bad && <img className="pic" src={l.image_url} alt="" loading="lazy" onError={() => setBad(true)} />}
+      {l.image_url && !bad ? null : l.kind === 'gift' ? <span className="em"><Icon n={giftIcon(l.title)} size={64} sw={1.5} /></span> : <span className="nm" style={{ fontSize: l.title.length > 12 ? 15 : l.title.length > 8 ? 19 : 24 }}>{l.title}</span>}
       {l.status !== 'active' && <span className="badge r">Ijarada</span>}
       {l.status === 'active' && Date.now() / 1000 - l.created_at < 3 * 86400 && <span className="badge">Yangi</span>}
       <span className="tag"><Icon n={l.kind === 'username' ? 'at' : l.kind === 'number' ? 'hash' : 'gift'} size={16} sw={2.2} /></span>
@@ -66,22 +67,30 @@ function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
     }, 250);
     return () => clearTimeout(t);
   }, [kind, search, sort]);
-  // Bozor har 1 daqiqada o'zi yangilanadi; yangi e'lon chiqsa — titrash + xabar
-  const seen = useRef<Set<number> | null>(null);
-  useEffect(() => { if (items && !seen.current) seen.current = new Set(items.map(l => l.id)); }, [items]);
+  // Bozor har 1 daqiqada o'zi yangilanadi; yangi narsa chiqsa — ekranda bir marta xabar chiqadi
+  const [pop, setPop] = useState<{ n: number; txt: string } | null>(null);
   useEffect(() => {
-    const t = setInterval(() => {
-      const q = new URLSearchParams({ sort, ...(kind !== 'all' && { kind }), ...(search && { search }) });
-      api<Listing[]>('/listings?' + q).then(list => {
-        const known = seen.current; setItems(list);
-        if (!known) return;
-        const fresh = list.filter(l => !known.has(l.id)); list.forEach(l => known.add(l.id));
-        if (fresh.length) { toast(`🆕 ${fresh.length} ta yangi e'lon qo'shildi`); try { navigator.vibrate?.([150, 80, 150]); } catch { /* ignore */ } }
+    let alive = true;
+    const tick = () => {
+      api<{ at: number; n: number; txt: string }>('/new-items').then(r => {
+        if (!alive) return;
+        const seen = Number(localStorage.getItem('ma_seen') ?? -1);
+        if (seen < 0) { localStorage.setItem('ma_seen', String(r.at)); return; }
+        if (r.at > seen) {
+          localStorage.setItem('ma_seen', String(r.at));
+          setPop({ n: r.n, txt: r.txt });
+          tg?.HapticFeedback?.notificationOccurred?.('success'); try { navigator.vibrate?.([150, 80, 150]); } catch { /* ignore */ }
+          const q = new URLSearchParams({ sort, ...(kind !== 'all' && { kind }), ...(search && { search }) });
+          api<Listing[]>('/listings?' + q).then(setItems).catch(() => {});
+        }
       }).catch(() => {});
-    }, 60000);
-    return () => clearInterval(t);
+    };
+    tick(); const t = setInterval(tick, 60000);
+    return () => { alive = false; clearInterval(t); };
   }, [kind, search, sort]);
+  const hot = (items || []).filter(l => l.meta?.hot && l.status === 'active');
   return (<>
+    {pop && <div className="newpop" onClick={() => setPop(null)}><div onClick={e => e.stopPropagation()}><div className="big">🆕</div><h3>{pop.n} ta yangi narsa qo'shildi!</h3><p>{pop.txt}</p><button className="btn full" onClick={() => setPop(null)}>Ko'rish</button></div></div>}
     <Carousel items={banners} onPick={b => b.link_kind && setKind(b.link_kind)} />
     <div className="cats">{Object.keys(KIND_LABEL).map(k => (<button key={k} className={'cat' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}><span><Icon n={KIND_ICON[k]} size={24} /></span>{t(KIND_LABEL[k])}</button>))}</div>
     <div className="tools"><label className="search"><Icon n="search" size={18} /><input placeholder={t("Qidirish…")} value={search} onChange={e => setSearch(e.target.value)} /></label>
@@ -101,6 +110,7 @@ function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
       {backdropOpts.length > 0 && <select className="chip" value={attr.backdrop} onChange={e => setAttr(s => ({ ...s, backdrop: e.target.value }))}><option value="">Fon</option>{backdropOpts.map(o => <option key={o} value={o}>{o}</option>)}</select>}
       {symbolOpts.length > 0 && <select className="chip" value={attr.symbol} onChange={e => setAttr(s => ({ ...s, symbol: e.target.value }))}><option value="">Belgi</option>{symbolOpts.map(o => <option key={o} value={o}>{o}</option>)}</select>}
     </div>
+    {hot.length > 0 && <><div className="sec">🔥 {t('Qaynoq takliflar')}</div><div className="hot">{hot.map(l => (<div key={'h' + l.id} className="card"><Art l={l} /><h4>{l.title}</h4><button className="buy" onClick={() => onOpen(l)}>{som(l.price_per_day)}</button></div>))}</div></>}
     {items === null ? <p className="sub">{t('Yuklanmoqda…')}</p> : shown.length === 0 ? <div className="empty"><div className="ic"><Icon n="search" size={38} sw={1.6} /></div><b>{t('Hech narsa topilmadi')}</b></div> :
       <div className="grid">{shown.map((l, i) => (
         <div key={l.id} className={'card' + (l.status !== 'active' ? ' off' : '')} style={{ ['--i' as any]: i }}>
