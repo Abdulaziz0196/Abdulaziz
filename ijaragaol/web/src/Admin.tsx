@@ -244,6 +244,13 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <ResetBox /></div>);
 }
 
+function DebugBox() {
+  const [cid, setCid] = useState(''), [out, setOut] = useState(''), [busy, setBusy] = useState(false);
+  const run = async () => { setBusy(true); try { setOut(JSON.stringify(await ad(`/marketapp/debug?customer_id=${encodeURIComponent(cid)}`), null, 1).slice(0, 4000)); } catch (e: any) { setOut(e.message); } finally { setBusy(false); } };
+  return (<details style={{ marginBottom: 12 }}><summary className="muted">Diagnostika (Marketapp xom javoblari)</summary>
+    <div style={{ display: 'flex', gap: 8, margin: '8px 0' }}><input style={{ flex: 1 }} placeholder="Mijoz Telegram ID (ixtiyoriy)" value={cid} onChange={e => setCid(e.target.value)} /><button className="btn sm" disabled={busy} onClick={run}>Ko'rish</button></div>
+    {out && <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all', fontSize: 12 }}>{out}</pre>}</details>);
+}
 function TokenBox({ st, reload }: { st: any; reload: () => void }) {
   const [v, setV] = useState(''), [open, setOpen] = useState(false), [m, setM] = useState('');
   const save = async (t: string) => { try { await ad('/marketapp/token', { token: t }); setV(''); setOpen(false); setM(''); reload(); } catch (e: any) { setM(e.message); } };
@@ -264,6 +271,7 @@ function MarketappTab() {
     {st?.enabled && <div className="note" style={{ marginBottom: 12 }}>Bozorda <b>{st.listed}</b> ta Marketapp e'loni · ustama <b>{st.markup}%</b> · to'lov rejimi: <b>{st.dryRun ? 'SINOV (pul yuborilmaydi)' : 'HAQIQIY (avtomatik)'}</b>{st.wallet && <> · bot hamyoni: <code>{st.wallet.slice(0, 6)}…{st.wallet.slice(-5)}</code> (token olgan hamyon bilan bir xil bo'lishi shart)</>} · har 10 daqiqada yangilanadi <button className="btn sm" style={{ marginLeft: 8 }} disabled={busy} onClick={syncNow}>Hozir yangilash</button></div>}
     <div className="seg" style={{ maxWidth: 360, marginBottom: 12 }}>{[['gifts', 'Giftlar'], ['usernames', 'Usernamelar'], ['numbers', 'Raqamlar']].map(([k, n]) => <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{n}</button>)}</div>
     {err && <p className="muted" style={{ color: 'var(--red)' }}>{err}</p>}
+    {st?.enabled && <DebugBox />}
     <TokenBox st={st} reload={() => { ad('/marketapp/status').then(setSt); setD(null); ad(`/marketapp?kind=${kind}`).then(x => { setD(x); setErr(''); }).catch((e: any) => setErr(e.message)); }} />
     {d?.enabled && <p className="muted">1 TON = {som(d.rate)} · arzondan qimmatga (birinchi 30 ta)</p>}
     {d?.enabled && <Table rows={d.items} empty="Bo'sh" cols={[['Nomi', r => <><b>{r.name}</b><br /><span className="muted">{r.attrs.join(' · ')}</span></>], ['Kuniga', r => <><b>{r.ton_per_day.toFixed(3)} TON</b><br /><span className="muted">{som(r.som_per_day)}</span></>], ['Muddat', r => `${r.min_days}–${r.max_days} kun`]]} />}

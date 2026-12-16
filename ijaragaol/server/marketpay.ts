@@ -109,6 +109,6 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     if (!/^(tc|https):\/\//.test(link)) throw new AppError("Havola noto'g'ri");
     return raw(`/v1/rent/${m.nft_address}/tonconnect/`, { tonconnect_url: link });
   }
-  return { fulfil, access, dry, address };
+  return { fulfil, access, dry, address, raw };
 }
 export type MarketPay = ReturnType<typeof makeMarketPay>;

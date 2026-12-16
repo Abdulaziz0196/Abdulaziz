@@ -515,6 +515,15 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'marketapp_token', t);
       return { ok: true };
     });
+    // Diagnostika: Marketapp'ning xom javoblari (ijaralar va Telegram ulanish holati)
+    adm.get('/marketapp/debug', async req => {
+      if (!mk) throw new AppError('Marketapp yoqilmagan', 503);
+      const cid = String(q(req).customer_id || '').replace(/\D/g, '');
+      const out: any = {};
+      try { out.my_rented = await mk.pay.raw('/v1/rent/my-rented/'); } catch (e: any) { out.my_rented_error = e.message; }
+      if (cid) { try { out.tg_status = await mk.pay.raw(`/v1/rent/tg/status/?customer_id=${cid}`); } catch (e: any) { out.tg_status_error = e.message; } }
+      return out;
+    });
     adm.post('/marketapp/sync', async () => { if (!mk) throw new AppError('Marketapp yoqilmagan', 503); return mk.sync.sync(); });
     adm.get('/marketapp/status', async () => ({ wallet: mk ? await mk.pay.address() : null, enabled: !!mk && marketapp.enabled, tokenTail: tokenOf().slice(-4), tokenFromPanel: !!svc.textSetting('marketapp_token'), dryRun: mk?.pay.dry() ?? true, markup: svc.setting('marketapp_markup', 25), notifyUsers: svc.setting('marketapp_notify_users', 0) === 1, lastAdded: { at: svc.setting('ma_new_at', 0), n: svc.setting('ma_new_n', 0) }, listed: svc.get<{ n: number }>("SELECT COUNT(*) n FROM listings WHERE status='active' AND meta LIKE '%\"marketapp\"%'")!.n }));
     adm.get('/promos', async () => svc.all('SELECT * FROM promo_codes ORDER BY id DESC LIMIT 300'));
