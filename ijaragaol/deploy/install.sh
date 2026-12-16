@@ -98,7 +98,7 @@ fi
 nginx -t
 # Is this domain declared by more than one nginx file? (then nginx ignores ours)
 DUPS="$(nginx -T 2>/dev/null | awk -v d="$DOMAIN" '/^# configuration file /{f=$4; sub(":","",f)} $1=="server_name" && index($0,d){print f}' | sort | uniq -c)"
-if [ "$(echo "$DUPS" | grep -c .)" -gt 1 ] || echo "$DUPS" | grep -qE '^ *[2-9] '; then
+if [ "$(echo "$DUPS" | grep -c .)" -gt 1 ]; then
   echo "$DUPS"
   die "${DOMAIN} nginx'da bir necha marta e'lon qilingan (yuqoridagi fayllar). Eskisini o'chiring yoki nomini o'zgartiring, keyin buyruqni qayta ishga tushiring"
 fi
