@@ -4,7 +4,7 @@ import { Icon, IconName, giftIcon } from './Icon';
 import { Carousel, BannerT, fillBanners } from './Banner';
 
 type Kind = 'gift' | 'username' | 'number' | 'other';
-interface Listing { id: number; owner_id: number; kind: Kind; title: string; subtitle: string; image_url: string | null; price_per_day: number; min_days: number; max_days: number; status: string; meta: Record<string, any>; created_at: number }
+interface Listing { id: number; owner_id: number; kind: Kind; title: string; subtitle: string; image_url: string | null; price_per_day: number; min_days: number; max_days: number; status: string; meta: Record<string, any>; created_at: number; free_at: number | null }
 interface Me { user: { id: number; first_name: string; username: string | null; photo_url: string | null; balance: number }; fees: { serviceFee: number; commissionPct: number; referralBonus: number; shortMinutes?: number; shortPrice?: number }; activeRentals: number; isAdmin: boolean; canList: boolean }
 type Tab = 'market' | 'rentals' | 'top' | 'profile';
 
@@ -67,6 +67,7 @@ function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
       <div className="grid">{items.map((l, i) => (
         <div key={l.id} className={'card' + (l.status !== 'active' ? ' off' : '')} style={{ ['--i' as any]: i }}>
           <Art l={l} /><h4>{l.title}</h4><small>{l.subtitle}</small>
+          {l.status !== 'active' && l.free_at && <small className="muted">Bo'shaydi: {fmtDate(l.free_at)}</small>}
           <button className="buy" disabled={l.status !== 'active'} onClick={() => onOpen(l)}>{l.status === 'active' ? som(l.price_per_day) : 'Ijarada'}</button>
         </div>))}</div>}
   </>);

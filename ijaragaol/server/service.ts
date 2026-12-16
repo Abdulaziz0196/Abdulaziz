@@ -73,8 +73,10 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     if (q.maxPrice) { where.push('price_per_day<=?'); p.push(q.maxPrice); }
     const order = { cheap: 'price_per_day ASC', expensive: 'price_per_day DESC', new: 'id DESC' }[q.sort || 'new'] || 'id DESC';
     p.push(Math.min(q.limit || 40, 100), q.offset || 0);
-    // available listings first, rented ones after
-    return all<Listing>(`SELECT * FROM listings WHERE ${where.join(' AND ')} ORDER BY (status='active') DESC, ${order} LIMIT ? OFFSET ?`, ...p);
+    // available listings first, rented ones after; rented ones carry the active rental's end time (free_at)
+    return all<Listing & { free_at: number | null }>(
+      `SELECT l.*, (SELECT ends_at FROM rentals r WHERE r.listing_id=l.id AND r.status='active' ORDER BY r.id DESC LIMIT 1) AS free_at
+       FROM listings l WHERE ${where.join(' AND ')} ORDER BY (l.status='active') DESC, ${order} LIMIT ? OFFSET ?`, ...p);
   }
 
   function saveListing(ownerId: number, d: Partial<Listing> & { price_per_day?: number }, id?: number): Listing {

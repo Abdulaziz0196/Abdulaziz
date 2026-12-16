@@ -77,6 +77,19 @@ test('sweep cancels stale pending rentals and flags ended ones', () => {
   void r;
 });
 
+test("listListings shows rented listings with their active rental's end time (free_at), so shoppers can see when it frees up", () => {
+  const { svc, listing, renter } = setup();
+  svc.adjustBalance(renter.id, 50000, 't');
+  const before = svc.listListings({});
+  assert.equal(before.find((l: any) => l.id === listing.id).free_at, null);
+  const r = svc.rent(renter.id, listing.id, 2);
+  svc.confirmDelivered(r.id, 1);
+  const after = svc.listListings({});
+  const row: any = after.find((l: any) => l.id === listing.id);
+  assert.equal(row.status, 'rented');
+  assert.equal(row.free_at, svc.get<any>('SELECT ends_at FROM rentals WHERE id=?', r.id).ends_at);
+});
+
 test('sweep auto-closes and relists Fragment-connected (auto) username rentals without owner confirmation', () => {
   const { svc, owner, renter } = setup();
   const auto = svc.saveListing(1, { kind: 'username', title: '@autouser', price_per_day: 100, min_days: 1, max_days: 10, meta: JSON.stringify({ auto: true }) });
