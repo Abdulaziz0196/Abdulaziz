@@ -10,6 +10,7 @@ module.exports = {
   baseUrl: (env.BASE_URL || '').replace(/\/$/, ''),     // public https address of this server (Mini App URL)
   webhookSecret: env.WEBHOOK_SECRET || '',               // set it to use a webhook instead of long polling
   adminIds: list(env.ADMIN_IDS).map(Number),
+  adminPassword: env.ADMIN_PASSWORD || '',               // web panel (/admin) login; empty = panel disabled
   commissionPct: Number(env.COMMISSION_PCT || 10),       // platform share of each rental price
   minTopup: Number(env.MIN_TOPUP || 10),
   maxTopup: Number(env.MAX_TOPUP || 100000),

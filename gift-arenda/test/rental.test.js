@@ -174,3 +174,24 @@ test('initData signature check', () => {
   assert.equal(verifyInitData(s.replace('42', '43'), tok, 3600), null);
   assert.equal(verifyInitData(signInitData(u, tok, 1000), tok, 3600), null);
 });
+
+test('web panel: password login, token-protected data and actions', async () => {
+  process.env.ADMIN_PASSWORD = 'pw-test';
+  delete require.cache[require.resolve('../src/config')]; delete require.cache[require.resolve('../src/server')];
+  const { createApp } = require('../src/server');
+  const { db, tg, svc } = setup();
+  const srv = createApp({ db, tg, svc }).listen(0);
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    const call = (p, body, token) => fetch(base + p, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    assert.strictEqual((await call('/panel/data')).status, 401);
+    assert.strictEqual((await call('/panel/login', { password: 'wrong' })).status, 401);
+    const { token } = await (await call('/panel/login', { password: 'pw-test' })).json();
+    const data = await (await call('/panel/data', null, token)).json();
+    assert.ok(data.stats && Array.isArray(data.users) && data.users.length >= 3);
+    assert.strictEqual((await call('/panel/credit', { userId: 2, amount: 77, memo: 't' }, token)).status, 200);
+    assert.strictEqual(svc.user(2).balance, 77);
+    assert.strictEqual((await call('/panel/data', null, token + 'x')).status, 401);
+    assert.strictEqual((await fetch(base + '/admin')).status, 200);
+  } finally { srv.close(); delete process.env.ADMIN_PASSWORD; }
+});

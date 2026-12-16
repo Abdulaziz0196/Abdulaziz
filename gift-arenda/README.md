@@ -82,3 +82,7 @@ docker compose --env-file .env up -d --build
 docker compose logs -f app            # "@IjaragaOl_bot" chiqsa — ishlayapti
 ```
 Yangilash: `git pull && docker compose --env-file .env up -d --build`. Ma'lumotlar `data` volume'da saqlanadi.
+
+## Veb panel (/admin)
+Brauzerda `https://<domen>/admin` — parol bilan kiriladi. `ADMIN_PASSWORD` o'zgaruvchisini qo'ying (bo'sh bo'lsa panel o'chiq).
+Statistika, yechish so'rovlari, muammoli ijaralar, barcha ijaralar/e'lonlar/foydalanuvchilar, balansni qo'lda o'zgartirish.
