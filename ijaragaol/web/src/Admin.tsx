@@ -88,7 +88,7 @@ function BannerForm({ init, def, onClose, onSaved }: { init: Row | null; def?: B
   const save = async () => { try { await ad(init ? `/banners/${init.id}` : '/banners', { ...f, active: true }); onSaved(); } catch (e: any) { setErr(e.message); } };
   return (<Modal title={init ? 'Bannerni tahrirlash' : 'Yangi banner'} onClose={onClose}>
     <div className="bprev"><BannerCard b={f as BannerT} /></div>
-    <Field label="Rasm" hint="Tavsiya: keng rasm (masalan 1200×500). Rasm qo'ysangiz matn ustiga yoziladi."><ImageField value={f.image_url} onChange={v => set('image_url', v)} maxW={1200} /></Field>
+    <Field label="Rasm" hint="Tavsiya: keng rasm (masalan 1200×500). Rasm qo'ysangiz sarlavha va matn ko'rsatilmaydi, yozuvni rasmning o'ziga joylang."><ImageField value={f.image_url} onChange={v => set('image_url', v)} maxW={1200} /></Field>
     <Field label="Sarlavha"><input value={f.title} maxLength={60} onChange={e => set('title', e.target.value)} placeholder="Masalan: Chegirma haftasi" /></Field>
     <Field label="Qisqa matn"><input value={f.subtitle} maxLength={100} onChange={e => set('subtitle', e.target.value)} placeholder="Ixtiyoriy" /></Field>
     {!f.image_url && <Field label="Rang"><div className="sw">{Object.entries(GRAD).map(([k, g]) => <button key={k} type="button" className={f.color === k ? 'on' : ''} style={{ background: g }} onClick={() => set('color', k)} />)}</div></Field>}
@@ -227,6 +227,9 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <Field label="Karta raqami" hint="Mijozlar shu kartaga pul o'tkazadi"><input inputMode="numeric" value={v.card_number ?? ''} onChange={e => setV({ ...v, card_number: e.target.value })} placeholder="8600 0000 0000 0000" /></Field>
     <Field label="Karta egasi" hint="Ism familiya (ixtiyoriy)"><input value={v.card_holder ?? ''} onChange={e => setV({ ...v, card_holder: e.target.value })} /></Field>
     <Field label="Majburiy kanallar" hint="Vergul bilan: @kanal1, @kanal2. Bot kanalda admin bo'lishi kerak. Bo'sh qoldirsangiz obuna so'ralmaydi."><input value={v.required_channels ?? ''} onChange={e => setV({ ...v, required_channels: e.target.value })} placeholder="@mening_kanalim" /></Field>
+    <h3 style={{ margin: '18px 0 8px' }}>Chat (admin profili)</h3>
+    <Field label="Admin nomi" hint="Chatda foydalanuvchiga ko'rinadi"><input value={v.admin_name ?? ''} maxLength={40} onChange={e => setV({ ...v, admin_name: e.target.value })} placeholder="Admin" /></Field>
+    <Field label="Admin rasmi" hint="Chat tepasida katta dumaloq rasm bo'lib chiqadi"><ImageField value={v.admin_avatar || null} onChange={x => setV({ ...v, admin_avatar: x || '' })} maxW={400} /></Field>
     <label className="chk" style={{ margin: '10px 0' }}><input type="checkbox" checked={v.user_listings !== '0'} onChange={e => setV({ ...v, user_listings: e.target.checked ? '1' : '0' })} /> Foydalanuvchilar o'z narsasini ijaraga qo'ya olsin (NFT ni bot hamyoniga yuboradi)</label>
     <button className="b" onClick={() => onSave(v)}>Saqlash</button><p className="muted" style={{ marginTop: 12 }}>O'zgarish faqat yangi ijaralarga ta'sir qiladi.</p>
     <ResetBox /></div>);

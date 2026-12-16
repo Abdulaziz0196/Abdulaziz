@@ -49,6 +49,8 @@ const P: Record<string, JSX.Element> = {
   mic: <><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M19 10v1a7 7 0 01-14 0v-1M12 18v4M8 22h8" /></>,
   video: <><rect x="2" y="5" width="14" height="14" rx="2" /><path d="M16 10l6-3v10l-6-3" /></>,
   send: <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" />,
+  clip: <path d="M21.4 11.1l-9.2 9.2a6 6 0 01-8.5-8.5l9.2-9.2a4 4 0 015.7 5.7l-9.2 9.2a2 2 0 01-2.8-2.8l8.5-8.5" />,
+  back: <path d="M15 18l-6-6 6-6" />,
   clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
 };
 export type IconName = keyof typeof P;

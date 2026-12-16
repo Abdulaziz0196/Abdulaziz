@@ -314,3 +314,19 @@ test('chat: user writes, admin sees and replies, media is validated, presence an
   assert.equal((await app.inject({ url: '/api/chat', headers: as(3) })).json().messages.length, 0);
   assert.equal((await app.inject({ url: '/api/admin/chat' })).statusCode, 401);
 });
+
+test('chat: admin profile (name, avatar) from settings and last-seen reach the user', async () => {
+  const svc = makeService(openDb(':memory:'));
+  const app = buildApi(svc, '/nonexistent', mkdtempSync(join(tmpdir(), 'chat-')));
+  const as = (id: number) => ({ 'x-init-data': signInitData({ id, first_name: 'U' + id }, config.botToken) });
+  const H = { authorization: 'Bearer ' + (await app.inject({ method: 'POST', url: '/api/admin/login', payload: { password: 'pw123' } })).json().token };
+  const first = (await app.inject({ url: '/api/chat', headers: as(2) })).json();
+  assert.deepEqual([first.admin.name, first.admin.avatar, first.admin.online, first.admin.seen], ['Admin', null, false, 0]);
+
+  assert.equal((await app.inject({ method: 'POST', url: '/api/admin/settings', headers: H, payload: { admin_avatar: 'javascript:alert(1)' } })).statusCode, 400);
+  assert.equal((await app.inject({ method: 'POST', url: '/api/admin/settings', headers: H, payload: { admin_name: 'Aziz', admin_avatar: '/uploads/abcdef0123456789.jpg' } })).statusCode, 200);
+  const after = (await app.inject({ url: '/api/chat', headers: as(2) })).json();
+  assert.deepEqual([after.admin.name, after.admin.avatar, after.admin.online], ['Aziz', '/uploads/abcdef0123456789.jpg', true]);
+  assert.ok(Math.abs(after.admin.seen - Date.now() / 1000) < 5, 'last seen is when the admin last touched the panel');
+  assert.ok(Number(svc.textSetting('admin_seen')) > 0, 'last seen survives a restart');
+});

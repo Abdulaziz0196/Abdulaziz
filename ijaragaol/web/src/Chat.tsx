@@ -2,10 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
 
 export interface Msg { id: number; from_admin: number; kind: 'text' | 'image' | 'voice' | 'video'; body: string; media_url: string | null; created_at: number }
-export interface ChatData { messages: Msg[]; adminOnline: boolean }
+export interface AdminInfo { online: boolean; seen: number; name: string; avatar: string | null }
+export interface ChatData { messages: Msg[]; adminOnline: boolean; admin?: AdminInfo }
 type Payload = { text?: string; mime?: string; data?: string };
 
 const hm = (t: number) => { const d = new Date(t * 1000); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+const ago = (sec: number) => { const m = Math.max(1, Math.round((Date.now() / 1000 - sec) / 60)); if (m < 60) return `${m} daqiqa oldin`; const h = Math.round(m / 60); return h < 24 ? `${h} soat oldin` : `${Math.round(h / 24)} kun oldin`; };
 const toB64 = (b: Blob) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => no(new Error('Fayl o\'qilmadi')); r.readAsDataURL(b); });
 async function shrink(f: File): Promise<{ mime: string; data: string }> {
   const url = URL.createObjectURL(f);
@@ -19,11 +21,11 @@ async function shrink(f: File): Promise<{ mime: string; data: string }> {
 }
 
 /** Shared chat window: the Mini App talks to admin, the admin panel talks to one user. `mine` says which side the viewer is. */
-export function ChatView({ load, send, mine, title, online, toast }: { load: () => Promise<ChatData>; send: (p: Payload) => Promise<ChatData>; mine: (m: Msg) => boolean; title?: string; online?: boolean; toast: (t: string) => void }) {
-  const [msgs, setMsgs] = useState<Msg[]>([]), [on, setOn] = useState(false), [text, setText] = useState(''), [busy, setBusy] = useState(false);
+export function ChatView({ load, send, mine, title, online, toast, onBack, warn }: { load: () => Promise<ChatData>; send: (p: Payload) => Promise<ChatData>; mine: (m: Msg) => boolean; title?: string; online?: boolean; toast: (t: string) => void; onBack?: () => void; warn?: boolean }) {
+  const [msgs, setMsgs] = useState<Msg[]>([]), [on, setOn] = useState(false), [info, setInfo] = useState<AdminInfo | null>(null), [clip, setClip] = useState(false), [text, setText] = useState(''), [busy, setBusy] = useState(false);
   const [rec, setRec] = useState<{ t: number } | null>(null);
   const end = useRef<HTMLDivElement>(null), mr = useRef<{ r: MediaRecorder; chunks: Blob[]; stream: MediaStream; cancel: boolean } | null>(null), tick = useRef(0);
-  const apply = (d: ChatData) => { setMsgs(d.messages); setOn(d.adminOnline); };
+  const apply = (d: ChatData) => { setMsgs(d.messages); setOn(d.adminOnline); if (d.admin) setInfo(d.admin); };
   const refresh = useCallback(() => { if (!document.hidden) load().then(apply).catch(() => {}); }, [load]);
   useEffect(() => { refresh(); const t = setInterval(refresh, 4000); return () => clearInterval(t); }, [refresh]);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs.length]);
@@ -65,17 +67,24 @@ export function ChatView({ load, send, mine, title, online, toast }: { load: () 
     {m.body && <p>{m.body}</p>}<small>{hm(m.created_at)}</small></div>);
 
   return (<div className="chat">
-    <div className="chead"><b>{title || 'Admin bilan chat'}</b>{online === undefined ? <span className={'dot' + (on ? ' on' : '')}>{on ? 'Online' : 'Oflayn'}</span> : null}</div>
+    {online === undefined ? <div className="chead">
+      {onBack && <button className="ib" onClick={onBack} title="Orqaga"><Icon n="back" size={20} /></button>}
+      <div className="cava">{info?.avatar ? <img src={info.avatar} alt="" /> : <span>{(info?.name || 'A')[0]}</span>}</div>
+      <div className="cwho"><b>{info?.name || 'Admin'}</b><span className={'dot' + (on ? ' on' : '')}>{on ? 'Online' : info?.seen ? 'oxirgi marta ' + ago(info.seen) : 'Oflayn'}</span></div>
+    </div> : <div className="chead"><b>{title}</b></div>}
     <div className="cbody">{msgs.length === 0 ? <p className="sub" style={{ textAlign: 'center', margin: 'auto' }}>Savolingizni yozing, admin javob beradi.</p> : msgs.map(bubble)}<div ref={end} /></div>
     {rec ? <div className="cbar rec"><button className="ib bad" onClick={() => stopRec(true)} title="Bekor"><Icon n="trash" size={18} /></button>
       <span className="recdot" /> <b>{Math.floor(rec.t / 60)}:{String(rec.t % 60).padStart(2, '0')}</b><span className="sub" style={{ flex: 1 }}>Yozilmoqda…</span>
       <button className="ib send" onClick={() => stopRec(false)} title="Yuborish"><Icon n="send" size={18} /></button></div>
     : <div className="cbar">
-      <label className="ib" title="Rasm"><Icon n="image" size={18} /><input type="file" accept="image/*" hidden onChange={e => { pickImage(e.target.files?.[0]); e.target.value = ''; }} /></label>
-      <label className="ib" title="Video"><Icon n="video" size={18} /><input type="file" accept="video/*" hidden onChange={e => { pickMedia(e.target.files?.[0], 12 << 20, 'Video'); e.target.value = ''; }} /></label>
+      <button className="ib" onClick={() => setClip(c => !c)} title="Biriktirish"><Icon n="clip" size={18} /></button>
+      {clip && <div className="clipm" onClick={() => setClip(false)}>
+        <label><Icon n="image" size={18} /> Rasm<input type="file" accept="image/*" hidden onChange={e => { pickImage(e.target.files?.[0]); e.target.value = ''; }} /></label>
+        <label><Icon n="video" size={18} /> Video<input type="file" accept="video/*" hidden onChange={e => { pickMedia(e.target.files?.[0], 12 << 20, 'Video'); e.target.value = ''; }} /></label></div>}
       <input className="cin" value={text} placeholder="Xabar yozing…" maxLength={1000} onChange={e => setText(e.target.value)} onKeyDown={e => e.key === 'Enter' && sendText()} />
       {text.trim() ? <button className="ib send" disabled={busy} onClick={sendText} title="Yuborish"><Icon n="send" size={18} /></button>
         : <button className="ib" disabled={busy} onClick={startRec} title="Ovozli xabar"><Icon n="mic" size={18} /></button>}
     </div>}
+    {warn && <p className="cwarn"><Icon n="shield" size={16} /> 24 so'z (seed) yoki parolni hech qachon yubormang</p>}
   </div>);
 }

@@ -313,10 +313,10 @@ function Profile({ me, onTopup }: { me: Me; onTopup: () => void }) {
 }
 
 /* ---------------- Chat with admin ---------------- */
-function ChatTab() {
+function ChatTab({ onBack }: { onBack: () => void }) {
   const load = useCallback(() => api<ChatData>('/chat'), []);
   const send = useCallback((p: any) => api<ChatData>('/chat', { body: p }), []);
-  return <ChatView load={load} send={send} mine={m => !m.from_admin} toast={t => toast(t, true)} />;
+  return <ChatView load={load} send={send} mine={m => !m.from_admin} toast={t => toast(t, true)} onBack={onBack} warn />;
 }
 
 /* ---------------- Shell ---------------- */
@@ -349,7 +349,7 @@ export default function App() {
       {tab === 'market' && <Market onOpen={setSheet} />}
       {tab === 'rentals' && <Rentals goMarket={() => setTab('market')} canList={me.canList} me={me} />}
       {tab === 'top' && <Top />}
-      {tab === 'chat' && <ChatTab />}
+      {tab === 'chat' && <ChatTab onBack={() => setTab('market')} />}
       {tab === 'profile' && <Profile me={me} onTopup={() => setTopup(0)} />}
     </div>
     <div className="nav">

@@ -40,7 +40,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     const u = svc.upsertUser(tg);
     if (u.banned) return reply.code(403).send({ error: 'Hisobingiz bloklangan' });
     req.uid = u.id;
-    if (config.adminIds.includes(u.id)) adminSeen = Date.now();
+    if (config.adminIds.includes(u.id)) touchAdmin();
   };
 
   // Required channel subscription ("Kanalga obuna bo'ling"). Channels come from the admin setting, comma separated @names.
@@ -65,8 +65,13 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
   const safeJson = (s: string) => { try { return JSON.parse(s); } catch { return {}; } };
 
   // ---------- chat with admin (text, photo, voice, video) ----------
-  let adminSeen = 0;
+  let adminSeen = Number(svc.textSetting('admin_seen', '0')) * 1000, seenSaved = 0;
+  const touchAdmin = () => {
+    adminSeen = Date.now();
+    if (adminSeen - seenSaved > 60_000) { seenSaved = adminSeen; svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'admin_seen', String(Math.floor(adminSeen / 1000))); }
+  };
   const adminOnline = () => Date.now() - adminSeen < 120_000;
+  const adminInfo = () => ({ online: adminOnline(), seen: Math.floor(adminSeen / 1000), name: svc.textSetting('admin_name') || 'Admin', avatar: svc.textSetting('admin_avatar') || null });
   const MEDIA: Record<string, { kind: 'image' | 'voice' | 'video'; ext: string; max: number }> = {
     'image/jpeg': { kind: 'image', ext: 'jpg', max: 3 << 20 }, 'image/png': { kind: 'image', ext: 'png', max: 3 << 20 }, 'image/webp': { kind: 'image', ext: 'webp', max: 3 << 20 },
     'audio/webm': { kind: 'voice', ext: 'webm', max: 3 << 20 }, 'audio/ogg': { kind: 'voice', ext: 'ogg', max: 3 << 20 }, 'audio/mp4': { kind: 'voice', ext: 'm4a', max: 3 << 20 },
@@ -130,7 +135,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     api.get('/chat', async req => {
       const messages = threadMsgs(req.uid);
       svc.run('UPDATE messages SET read=1 WHERE user_id=? AND from_admin=1 AND read=0', req.uid);
-      return { messages, adminOnline: adminOnline() };
+      return { messages, adminOnline: adminOnline(), admin: adminInfo() };
     });
     api.post('/chat', { bodyLimit: 18 * 1024 * 1024 }, async req => {
       const recent = svc.get<{ n: number }>('SELECT COUNT(*) n FROM messages WHERE user_id=? AND from_admin=0 AND created_at>?', req.uid, Math.floor(Date.now() / 1000) - 60)!.n;
@@ -142,7 +147,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
         const u = svc.user(req.uid)!;
         config.adminIds.forEach(a => svc.notify(a, `💬 ${u.first_name}${u.username ? ' @' + u.username : ''}: ${preview(p)}\nAdmin panel → Chat`));
       }
-      return { messages: threadMsgs(req.uid), adminOnline: adminOnline() };
+      return { messages: threadMsgs(req.uid), adminOnline: adminOnline(), admin: adminInfo() };
     });
 
     api.get('/rentals', async req => ({ asRenter: svc.rentalsOf(req.uid, 'renter'), asOwner: svc.rentalsOf(req.uid, 'owner') }));
@@ -235,7 +240,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.addHook('preHandler', async (req, reply) => {
       const tok = String(req.headers.authorization || '').replace(/^Bearer /, '');
       if (!verifyToken(tok, config.sessionSecret)?.admin) return reply.code(401).send({ error: 'Kirish kerak' });
-      adminSeen = Date.now();
+      touchAdmin();
     });
     const q = (req: FastifyRequest) => req.query as Record<string, string>;
 
@@ -497,7 +502,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       return { ok: true };
     });
 
-    const TEXT_KEYS = ['card_number', 'card_holder', 'required_channels', 'user_listings'];
+    const TEXT_KEYS = ['card_number', 'card_holder', 'required_channels', 'user_listings', 'admin_name', 'admin_avatar'];
     const allSettings = () => ({ ...svc.fees(), ...Object.fromEntries(TEXT_KEYS.map(k => [k, svc.textSetting(k)])) });
     adm.get('/settings', async () => allSettings());
     adm.post('/settings', async req => {
@@ -514,6 +519,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
         if (v === undefined) continue;
         const t = k === 'user_listings' ? (v === true || v === '1' || v === 1 ? '1' : '0') : String(v).trim().slice(0, 300);
         if (k === 'card_number' && t && !/^[0-9 ]{12,25}$/.test(t)) throw new AppError('Karta raqami noto\'g\'ri');
+        if (k === 'admin_avatar' && t && !imgOk(t)) throw new AppError('Rasm havolasi noto\'g\'ri');
         if (k === 'required_channels' && t && !/^[@A-Za-z0-9_,\s]+$/.test(t)) throw new AppError('Kanal nomlari noto\'g\'ri');
         svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, t);
       }
