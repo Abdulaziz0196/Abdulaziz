@@ -73,7 +73,7 @@ function Art({ l, cheap = false, animate = false }: { l: Listing; cheap?: boolea
 }
 
 function Sheet({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
-  return (<div className="sheet-bg" onClick={onClose}><div className="sheet" onClick={e => e.stopPropagation()}><button className="x" onClick={onClose}><Icon n="x" size={20} /></button>{children}</div></div>);
+  return createPortal(<div className="sheet-bg" onClick={onClose}><div className="sheet" onClick={e => e.stopPropagation()}><button className="x" onClick={onClose}><Icon n="x" size={20} /></button>{children}</div></div>, document.body);
 }
 
 /* ---------------- Market ---------------- */
