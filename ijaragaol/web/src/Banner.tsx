@@ -37,10 +37,10 @@ export function Carousel({ items, onPick }: { items: BannerT[]; onPick: (b: Bann
 }
 
 export function BannerCard({ b, onClick }: { b: BannerT; onClick?: () => void }) {
-  const bg = b.image_url ? `linear-gradient(90deg,#000000b0,#00000030 70%),url("${b.image_url}") center/cover` : GRAD[b.color] || GRAD.blue;
+  const bg = b.image_url ? `url("${b.image_url}") center/cover no-repeat` : GRAD[b.color] || GRAD.blue;
   return (
     <div className={'banner' + (onClick && b.link_kind ? ' tap' : '')} style={{ background: bg }} onClick={b.link_kind ? onClick : undefined}>
-      {b.title && <h2>{b.title}</h2>}{b.subtitle && <p>{b.subtitle}</p>}
+      {!b.image_url && b.title && <h2>{b.title}</h2>}{!b.image_url && b.subtitle && <p>{b.subtitle}</p>}
       {!b.image_url && <span className="big"><Icon n={KIND_ICO[b.link_kind] || 'sparkles'} size={96} sw={1.2} /></span>}
     </div>
   );
