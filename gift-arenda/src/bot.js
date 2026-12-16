@@ -42,7 +42,11 @@ function makeBot(svc, tg) {
   const ALLOWED = ['message', 'callback_query', 'pre_checkout_query', 'business_connection'];
 
   async function setup() {
-    const me = await tg.call('getMe');
+    let me;
+    for (let i = 1; ; i++) { // Telegram may be briefly unreachable at start: retry instead of crashing
+      try { me = await tg.call('getMe', {}, 10000); break; }
+      catch (e) { if (i >= 10 || (e.code && e.code < 500 && e.code !== 429)) throw e; console.error(`getMe failed (${i}/10): ${e.cause ? e.cause.code : e.message}`); await new Promise(r => setTimeout(r, Math.min(30000, 2000 * i))); }
+    }
     cfg.botUsername = me.username;
     await tg.call('setMyCommands', { commands: [{ command: 'start', description: 'Bozorni ochish' }, { command: 'help', description: 'Yordam' }] }).catch(() => {});
     if (cfg.baseUrl) await tg.call('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Bozor', web_app: { url: cfg.baseUrl } } }).catch(e => console.error('menu', e.message));
