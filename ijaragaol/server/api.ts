@@ -175,7 +175,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     if (limited(req.ip)) return reply.code(429).send({ error: 'Ko\'p urinish. Keyinroq urinib ko\'ring' });
     const pw = String((req.body as any)?.password ?? '');
     if (!config.adminPassword || !eq(pw, config.adminPassword)) return reply.code(401).send({ error: 'Parol noto\'g\'ri' });
-    return { token: signToken({ admin: true }, config.sessionSecret) };
+    return { token: signToken({ admin: true }, config.sessionSecret, 30 * 24 * 3600) };
   });
 
   app.register(async adm => {

@@ -81,7 +81,7 @@ test("listListings shows rented listings with their active rental's end time (fr
   const { svc, listing, renter } = setup();
   svc.adjustBalance(renter.id, 50000, 't');
   const before = svc.listListings({});
-  assert.equal(before.find((l: any) => l.id === listing.id).free_at, null);
+  assert.equal(before.find((l: any) => l.id === listing.id)!.free_at, null);
   const r = svc.rent(renter.id, listing.id, 2);
   svc.confirmDelivered(r.id, 1);
   const after = svc.listListings({});
