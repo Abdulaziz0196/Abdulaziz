@@ -21,6 +21,12 @@ export function makeBot(svc: Service, root: string) {
     else await ctx.reply(caption, { parse_mode: 'HTML', reply_markup: opts.reply_markup });
   });
 
+  // /admin: only for ADMIN_IDS; opens the web admin panel (password login there)
+  bot.command('admin', ctx => {
+    if (!ctx.from || ctx.chat.type !== 'private' || !config.adminIds.includes(ctx.from.id)) return;
+    return ctx.reply('Boshqaruv paneli:', { reply_markup: new InlineKeyboard().webApp('⚙️ Admin panelni ochish', config.baseUrl.replace(/\/$/, '') + '/admin') });
+  });
+
   bot.command('help', ctx => ctx.reply('Ilovani ochish uchun /start bosing.', { reply_markup: appKb('Ochish') }));
 
   bot.catch(e => console.error('bot error', e.message));
