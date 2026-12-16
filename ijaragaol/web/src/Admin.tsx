@@ -224,7 +224,7 @@ function PwModal({ title, warn, action, onClose, onDone, extra }: { title: strin
 }
 
 function TonTab({ t, reload }: { t: Row; reload: () => void }) {
-  const [addr, setAddr] = useState(''), [modal, setModal] = useState<'words' | 'reset' | null>(null), [words, setWords] = useState<string[] | null>(null), [empty, setEmpty] = useState(false), [copied, setCopied] = useState(false);
+  const [addr, setAddr] = useState(''), [modal, setModal] = useState<'words' | 'reset' | null>(null), [words, setWords] = useState<string[] | null>(null), [empty, setEmpty] = useState(false), [copied, setCopied] = useState(false), [addrCopied, setAddrCopied] = useState(false);
   const call = async (b: Row) => { try { await ad('/ton/settings', b); reload(); } catch (e: any) { alert(e.message); } };
   if (t.enabled === undefined) return null;
   if (!t.enabled) return (<div className="card-a" style={{ maxWidth: 520 }}><h3>TON hamyon yoqilmagan</h3><p className="muted">Serverdagi <b>.env</b> fayliga <b>TON_ENABLED=1</b> qatorini qo'shing va dasturni qayta ishga tushiring.</p></div>);
@@ -242,7 +242,7 @@ function TonTab({ t, reload }: { t: Row; reload: () => void }) {
       </ol></div>
     <div className="card-a" style={{ marginTop: 14 }}><h3>Tayyorlik</h3>{checks.map(([ok, n]) => <div key={n} className={'chk2' + (ok ? ' ok' : '')}><Icon n={ok ? 'check' : 'clock'} size={16} sw={2.4} /> {n}</div>)}</div>
     <div className="card-a" style={{ marginTop: 14 }}><h3>Hamyon manzili</h3><p className="muted">Ijaraga beriladigan username/NFT ni <b>shu manzilga</b> o'tkazing.</p>
-      <input readOnly value={t.address || ''} onFocus={e => e.target.select()} /><p className="muted" style={{ marginTop: 8 }}>Balans: <b>{t.balance ?? '?'} TON</b> · Faol ulanishlar: <b>{t.sessions}</b></p>
+      <input readOnly value={t.address || ''} onFocus={e => e.target.select()} /><button className="b" style={{ width: '100%', marginTop: 8 }} onClick={async () => { setAddrCopied(await copyText(t.address || '')); setTimeout(() => setAddrCopied(false), 3000); }}><Icon n="copy" size={15} /> {addrCopied ? 'Manzil nusxalandi ✓' : 'Manzilni nusxalash'}</button><p className="muted" style={{ marginTop: 8 }}>Balans: <b>{t.balance ?? '?'} TON</b> · Faol ulanishlar: <b>{t.sessions}</b></p>
       <div className="acts" style={{ marginTop: 10 }}><button className="b" onClick={() => setModal('words')}><Icon n="lock" size={15} /> Zaxira so'zlarni ko'rsatish</button><button className="b g" onClick={() => setModal('reset')}>Yangi hamyon yaratish</button></div></div>
     <div className="card-a" style={{ marginTop: 14 }}><h3>Xavfsizlik</h3>
       <label className="chk"><input type="checkbox" checked={!!t.autosign} onChange={e => call({ autosign: e.target.checked })} /> Avto-imzo yoqilgan (faqat ruxsat etilgan manzillarga)</label>
