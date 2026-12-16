@@ -34,7 +34,7 @@ setInterval(() => {
     svc.sweep().endedIds.forEach(id => {
       ton?.disconnect(id);
       const r = svc.get<{ title: string; kind: string }>('SELECT l.title, l.kind FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=?', id);
-      if (ton && r?.kind === 'username') config.adminIds.forEach(a => notify(a, `⏰ Ijara #${id} tugadi: ${r.title}. Ulanish uzildi, ijarachi uni qayta joylay olmaydi. Fragment → My Assets'da usernameni ijarachi profilidan oling.`));
+      if (ton && r?.kind === 'username') config.adminIds.forEach(a => notify(a, `⏰ Ijara #${id} tugadi: ${r.title}. Ulanish uzildi, ijarachi uni qayta joylay olmaydi. Usernameni ijarachi profilidan oling: https://fragment.com/username/${r.title.replace(/^@/, '')}`));
     });
   } catch (e) { console.error('sweep', e); }
 }, 60_000).unref();
