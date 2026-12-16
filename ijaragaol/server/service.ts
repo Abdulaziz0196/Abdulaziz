@@ -518,6 +518,8 @@ const payout = split(r.rent).owner;
     tx(db, () => {
       run('DELETE FROM rentals'); run('DELETE FROM ledger'); run('DELETE FROM topups'); run('DELETE FROM withdrawals');
       run('UPDATE users SET balance=0, referral_paid=0');
+      run('DELETE FROM promo_uses'); run('UPDATE promo_codes SET used=0');
+      run("DELETE FROM settings WHERE key LIKE 'ma_cost_%' OR key LIKE 'ma_paid_%' OR key LIKE 'ma_spent_%'");
       run("UPDATE listings SET status='active' WHERE status='rented'");
     });
   }
