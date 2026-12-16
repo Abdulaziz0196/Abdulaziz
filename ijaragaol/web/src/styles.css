@@ -214,3 +214,12 @@ h1{font-size:30px;margin:14px 0 4px}.sub{color:var(--mute);margin-bottom:14px}
 .copy{cursor:pointer;display:inline-flex;align-items:center;gap:6px}
 .gate{text-align:center;padding:48px 0 0}.gate .ic{display:grid;place-items:center;margin-bottom:14px;color:#60a5fa}
 .gate .row{margin-bottom:10px;text-decoration:none;color:inherit}.gate .btn.full{margin-top:8px}
+
+.carousel{margin:14px 0}.carousel .banners{margin:0 0 8px}
+.dots{display:flex;justify-content:center;gap:6px}.dots i{width:7px;height:7px;border-radius:99px;background:#ffffff33;transition:.3s;cursor:pointer}.dots i.on{width:20px;background:#fff}
+
+.adm .guide{background:var(--a-card,#121a33);border:1px solid #ffffff14;border-radius:18px;padding:16px;margin-bottom:16px;display:grid;gap:8px}
+.adm .guide h3{margin:0 0 4px}.adm .guide button{text-align:left;background:#ffffff0a;border-radius:12px;padding:12px 14px;color:inherit;display:flex;flex-direction:column;gap:2px}
+.adm .guide small{opacity:.65}
+.adm .slotn{width:30px;height:30px;border-radius:50%;background:#2f7bff;display:grid;place-items:center;font-weight:700;flex:none}
+.adm .bi{align-items:center}

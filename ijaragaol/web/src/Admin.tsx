@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon, IconName } from './Icon';
-import { BannerCard, BannerT, GRAD } from './Banner';
+import { BannerCard, BannerT, DEFAULT_BANNERS, GRAD } from './Banner';
 import { api, fmtDate as dt, hasAdminToken, setAdminToken, som } from './api';
 
 type Row = Record<string, any>;
@@ -70,7 +70,9 @@ function Dashboard({ stats, go }: { stats: Row; go: (t: string) => void }) {
     ['Aylanma', som(stats.turnover), 'trend'], ['Xizmat haqi daromadi', som(stats.fees), 'wallet'], ['Foydalanuvchi balanslari', som(stats.balances), 'wallet'],
   ];
   const todo: [string, number, string, IconName][] = [["To'lov so'rovlari kutmoqda", stats.pendingTopups, 'topups', 'wallet'], ['Topshirilmagan ijaralar', stats.pendingDelivery, 'rentals', 'clock']];
+  const steps: [string, string, string][] = [['settings', "1. Karta raqamini kiriting", "Sozlamalar: mijozlar pulni shu kartaga o'tkazadi"], ['listings', "2. E'lon qo'shing", "E'lonlar: username, raqam yoki giftni narxi bilan joylang"], ['banners', '3. Bannerlarni qo\'ying', "Tepadagi 4 ta aylanadigan rasm"], ['topups', "4. To'lovni tasdiqlang", "Karta tushgach, «To'ldirishlar»da Tasdiqlash bosing"]];
   return (<>
+    <div className="guide"><h3>Qanday ishlatiladi</h3>{steps.map(([t, n, d]) => <button key={t} onClick={() => go(t)}><b>{n}</b><small>{d}</small></button>)}</div>
     <div className="todo">{todo.map(([t, n, tab, ic]) => <button key={tab} className={'td' + (n ? ' hot' : '')} onClick={() => go(tab)}><Icon n={ic} size={22} /><div><b>{n}</b><small>{t}</small></div><Icon n="up" size={16} className="rot" /></button>)}</div>
     <div className="cards">{cards.map(([k, v, ic]) => <div className="c" key={k}><span className="ci"><Icon n={ic} size={18} /></span><small>{k}</small><b>{v}</b></div>)}</div>
   </>);
@@ -78,10 +80,10 @@ function Dashboard({ stats, go }: { stats: Row; go: (t: string) => void }) {
 
 /* ---------- Banners ---------- */
 const LINKS: [string, string][] = [['', "Bosilmaydi"], ['all', 'Hammasi'], ['username', 'Username'], ['number', 'Raqamlar'], ['gift', 'Giftlar'], ['other', 'Boshqa']];
-function BannerForm({ init, onClose, onSaved }: { init: Row | null; onClose: () => void; onSaved: () => void }) {
-  const [f, setF] = useState<Row>(init || { title: '', subtitle: '', image_url: null, color: 'blue', link_kind: '', active: 1 }), [err, setErr] = useState('');
+function BannerForm({ init, def, onClose, onSaved }: { init: Row | null; def?: BannerT; onClose: () => void; onSaved: () => void }) {
+  const [f, setF] = useState<Row>(init || { title: def?.title ?? '', subtitle: def?.subtitle ?? '', image_url: null, color: def?.color ?? 'blue', link_kind: def?.link_kind ?? '', active: 1 }), [err, setErr] = useState('');
   const set = (k: string, v: any) => setF(s => ({ ...s, [k]: v }));
-  const save = async () => { try { await ad(init ? `/banners/${init.id}` : '/banners', { ...f, active: !!f.active }); onSaved(); } catch (e: any) { setErr(e.message); } };
+  const save = async () => { try { await ad(init ? `/banners/${init.id}` : '/banners', { ...f, active: true }); onSaved(); } catch (e: any) { setErr(e.message); } };
   return (<Modal title={init ? 'Bannerni tahrirlash' : 'Yangi banner'} onClose={onClose}>
     <div className="bprev"><BannerCard b={f as BannerT} /></div>
     <Field label="Rasm" hint="Tavsiya: keng rasm (masalan 1200×500). Rasm qo'ysangiz matn ustiga yoziladi."><ImageField value={f.image_url} onChange={v => set('image_url', v)} maxW={1200} /></Field>
@@ -89,31 +91,29 @@ function BannerForm({ init, onClose, onSaved }: { init: Row | null; onClose: () 
     <Field label="Qisqa matn"><input value={f.subtitle} maxLength={100} onChange={e => set('subtitle', e.target.value)} placeholder="Ixtiyoriy" /></Field>
     {!f.image_url && <Field label="Rang"><div className="sw">{Object.entries(GRAD).map(([k, g]) => <button key={k} type="button" className={f.color === k ? 'on' : ''} style={{ background: g }} onClick={() => set('color', k)} />)}</div></Field>}
     <Field label="Bosilganda"><select value={f.link_kind} onChange={e => set('link_kind', e.target.value)}>{LINKS.map(([k, n]) => <option key={k} value={k}>{k ? `${n} bo'limini ochadi` : n}</option>)}</select></Field>
-    <label className="chk"><input type="checkbox" checked={!!f.active} onChange={e => set('active', e.target.checked ? 1 : 0)} /> Foydalanuvchilarga ko'rsatilsin</label>
     {err && <p className="err">{err}</p>}
     <div className="a-modal-f"><button className="b g" onClick={onClose}>Bekor</button><button className="b" onClick={save}>Saqlash</button></div>
   </Modal>);
 }
 
 function Banners({ data, reload }: { data: Row[]; reload: () => void }) {
-  const [edit, setEdit] = useState<Row | null | undefined>(undefined);
-  const call = (path: string, body: unknown = {}, c?: string) => async () => { if (c && !confirm(c)) return; await ad(path, body).catch(e => alert(e.message)); reload(); };
+  const [edit, setEdit] = useState<{ b: Row | null; def?: BannerT } | undefined>(undefined);
+  const del = async (b: Row) => { if (!confirm("Bu banner o'chirilib, o'rniga standart banner qaytadimi?")) return; await ad(`/banners/${b.id}/delete`, {}).catch(e => alert(e.message)); reload(); };
+  const firstEmpty = data.length;
   return (<>
-    <div className="bar"><p className="muted">Mini-ilovaning yuqorisidagi aylanadigan bannerlar. Tartibni o'q tugmalari bilan o'zgartiring.</p><button className="b" onClick={() => setEdit(null)}><Icon n="plus" size={15} sw={2.4} /> Yangi banner</button></div>
-    {data.length === 0 && <div className="empty-a"><Icon n="banner" size={28} sw={1.5} /><span>Bannerlar yo'q. Hozir standart 3 ta banner ko'rinyapti. O'zingiznikini qo'shing.</span></div>}
-    <div className="blist">{data.map((b, i) => (
-      <div className={'bi' + (b.active ? '' : ' off')} key={b.id}>
-        <div className="bprev sm"><BannerCard b={b as BannerT} /></div>
+    <p className="muted" style={{ marginBottom: 14 }}>Ilovaning eng tepasida <b>4 ta banner</b> o'zi aylanib turadi. Har birini o'zgartirish uchun «O'zgartirish» tugmasini bosing: rasm yuklang va matn yozing.</p>
+    <div className="blist">{[0, 1, 2, 3].map(i => {
+      const b = data[i], def = DEFAULT_BANNERS[i];
+      return (<div className="bi" key={i}>
+        <div className="slotn">{i + 1}</div>
+        <div className="bprev sm"><BannerCard b={(b || def) as BannerT} /></div>
         <div className="bact">
-          <Badge s={b.active ? 'active' : 'hidden'} text={b.active ? "Ko'rinadi" : 'Yashirin'} />
-          <button className="ib" disabled={i === 0} onClick={call(`/banners/${b.id}/move`, { dir: 'up' })} title="Yuqoriga"><Icon n="up" size={16} /></button>
-          <button className="ib" disabled={i === data.length - 1} onClick={call(`/banners/${b.id}/move`, { dir: 'down' })} title="Pastga"><Icon n="down" size={16} /></button>
-          <button className="ib" onClick={() => setEdit(b)} title="Tahrirlash"><Icon n="edit" size={16} /></button>
-          <button className="ib" onClick={call(`/banners/${b.id}`, { ...b, active: !b.active })} title="Ko'rsatish/yashirish"><Icon n={b.active ? 'eyeoff' : 'eye'} size={16} /></button>
-          <button className="ib bad" onClick={call(`/banners/${b.id}/delete`, {}, "Banner o'chirilsinmi?")} title="O'chirish"><Icon n="trash" size={16} /></button>
+          {b ? <><Badge s="active" text="Sizniki" /><button className="b" onClick={() => setEdit({ b })}><Icon n="edit" size={15} /> O'zgartirish</button><button className="ib bad" onClick={() => del(b)} title="Standartga qaytarish"><Icon n="trash" size={16} /></button></>
+            : <><Badge s="hidden" text="Standart" />{i === firstEmpty ? <button className="b" onClick={() => setEdit({ b: null, def })}><Icon n="edit" size={15} /> O'zgartirish</button> : <small className="muted">Avvalgisini to'ldiring</small>}</>}
         </div>
-      </div>))}</div>
-    {edit !== undefined && <BannerForm init={edit} onClose={() => setEdit(undefined)} onSaved={() => { setEdit(undefined); reload(); }} />}
+      </div>);
+    })}</div>
+    {edit && <BannerForm init={edit.b} def={edit.def} onClose={() => setEdit(undefined)} onSaved={() => { setEdit(undefined); reload(); }} />}
   </>);
 }
 

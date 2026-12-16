@@ -200,6 +200,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.get('/banners', async () => svc.all('SELECT * FROM banners ORDER BY sort, id'));
     adm.post('/banners', async req => {
       const d = bannerData(req.body);
+      if ((svc.get<{ c: number }>('SELECT COUNT(*) c FROM banners')?.c ?? 0) >= 4) throw new AppError('Eng ko\'pi bilan 4 ta banner');
       const next = (svc.get<{ m: number | null }>('SELECT MAX(sort) AS m FROM banners')?.m ?? 0) + 1;
       const r = svc.run('INSERT INTO banners(title,subtitle,image_url,color,link_kind,sort,active,created_at) VALUES(?,?,?,?,?,?,?,?)', d.title, d.subtitle, d.image, d.color, d.link, next, d.active, Math.floor(Date.now() / 1000));
       return svc.get('SELECT * FROM banners WHERE id=?', Number(r.lastInsertRowid));

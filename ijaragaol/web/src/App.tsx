@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, fmtDate, som, tg } from './api';
 import { Icon, IconName, giftIcon } from './Icon';
-import { BannerCard, BannerT, DEFAULT_BANNERS } from './Banner';
+import { Carousel, BannerT, fillBanners } from './Banner';
 
 type Kind = 'gift' | 'username' | 'number' | 'other';
 interface Listing { id: number; owner_id: number; kind: Kind; title: string; subtitle: string; image_url: string | null; price_per_day: number; min_days: number; max_days: number; status: string; meta: Record<string, string>; created_at: number }
@@ -41,8 +41,8 @@ function Sheet({ onClose, children }: { onClose: () => void; children: React.Rea
 
 function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
   const [kind, setKind] = useState('all'), [search, setSearch] = useState(''), [sort, setSort] = useState('new');
-  const [items, setItems] = useState<Listing[] | null>(null), [banners, setBanners] = useState<BannerT[]>(DEFAULT_BANNERS);
-  useEffect(() => { api<BannerT[]>('/banners').then(b => b.length && setBanners(b)).catch(() => {}); }, []);
+  const [items, setItems] = useState<Listing[] | null>(null), [banners, setBanners] = useState<BannerT[]>(fillBanners([]));
+  useEffect(() => { api<BannerT[]>('/banners').then(b => setBanners(fillBanners(b))).catch(() => {}); }, []);
   useEffect(() => {
     const t = setTimeout(() => {
       const q = new URLSearchParams({ sort, ...(kind !== 'all' && { kind }), ...(search && { search }) });
@@ -51,7 +51,7 @@ function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
     return () => clearTimeout(t);
   }, [kind, search, sort]);
   return (<>
-    <div className="banners">{banners.map((b, i) => <BannerCard key={b.id ?? i} b={b} onClick={() => setKind(b.link_kind)} />)}</div>
+    <Carousel items={banners} onPick={b => b.link_kind && setKind(b.link_kind)} />
     <div className="cats">{Object.keys(KIND_LABEL).map(k => (<button key={k} className={'cat' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}><span><Icon n={KIND_ICON[k]} size={24} /></span>{KIND_LABEL[k]}</button>))}</div>
     <div className="tools"><label className="search"><Icon n="search" size={18} /><input placeholder="Qidirish…" value={search} onChange={e => setSearch(e.target.value)} /></label></div>
     <div className="chips">{[['new', 'Yangilari'], ['cheap', 'Arzonlari'], ['expensive', 'Qimmatlari']].map(([k, n]) => (<button key={k} className={'chip' + (sort === k ? ' on' : '')} onClick={() => setSort(k)}>{n}</button>))}</div>
