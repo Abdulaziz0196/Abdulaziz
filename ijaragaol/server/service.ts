@@ -276,6 +276,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       activeRentals: n("SELECT COUNT(*) c FROM rentals WHERE status IN ('pending','active','ended')"),
       pendingDelivery: n("SELECT COUNT(*) c FROM rentals WHERE status='pending'"),
       pendingTopups: n("SELECT COUNT(*) c FROM topups WHERE status='pending'"),
+      endedRentals: n("SELECT COUNT(*) c FROM rentals WHERE status='ended'"),
       turnover: n("SELECT SUM(total) c FROM rentals WHERE status='returned'"),
       balances: n('SELECT SUM(balance) c FROM users'),
       fees: n("SELECT SUM(fee) c FROM rentals WHERE status='returned'"),

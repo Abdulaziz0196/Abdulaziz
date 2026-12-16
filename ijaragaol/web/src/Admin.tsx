@@ -70,10 +70,10 @@ function Dashboard({ stats, go }: { stats: Row; go: (t: string) => void }) {
     ['Foydalanuvchilar', stats.users, 'users'], ["Faol e'lonlar", stats.listings, 'tag'], ['Ochiq ijaralar', stats.activeRentals, 'clock'],
     ['Aylanma', som(stats.turnover), 'trend'], ['Xizmat haqi daromadi', som(stats.fees), 'wallet'], ['Foydalanuvchi balanslari', som(stats.balances), 'wallet'],
   ];
-  const todo: [string, number, string, IconName][] = [["To'lov so'rovlari kutmoqda", stats.pendingTopups, 'topups', 'wallet'], ['Topshirilmagan ijaralar', stats.pendingDelivery, 'rentals', 'clock']];
+  const todo: [string, number, string, IconName][] = [["To'lov so'rovlari kutmoqda", stats.pendingTopups, 'topups', 'wallet'], ['Topshirilmagan ijaralar', stats.pendingDelivery, 'rentals', 'clock'], ["Qaytarilishi kutilmoqda", stats.endedRentals || 0, 'rentals', 'undo']];
   const steps: [string, string, string][] = [['settings', "1. Karta raqamini kiriting", "Sozlamalar: mijozlar pulni shu kartaga o'tkazadi"], ['listings', "2. E'lon qo'shing", "E'lonlar: username, raqam yoki giftni narxi bilan joylang"], ['banners', '3. Bannerlarni qo\'ying', "Tepadagi 4 ta aylanadigan rasm"], ['topups', "4. To'lovni tasdiqlang", "Karta tushgach, «To'ldirishlar»da Tasdiqlash bosing"]];
   return (<>
-    <div className="guide"><h3>Qanday ishlatiladi</h3>{steps.map(([t, n, d]) => <button key={t} onClick={() => go(t)}><b>{n}</b><small>{d}</small></button>)}</div>
+    <details className="guide"><summary><h3 style={{ display: 'inline' }}>Qanday ishlatiladi</h3></summary>{steps.map(([t, n, d]) => <button key={t} onClick={() => go(t)}><b>{n}</b><small>{d}</small></button>)}</details>
     <div className="todo">{todo.map(([t, n, tab, ic]) => <button key={tab} className={'td' + (n ? ' hot' : '')} onClick={() => go(tab)}><Icon n={ic} size={22} /><div><b>{n}</b><small>{t}</small></div><Icon n="up" size={16} className="rot" /></button>)}</div>
     <div className="cards">{cards.map(([k, v, ic]) => <div className="c" key={k}><span className="ci"><Icon n={ic} size={18} /></span><small>{k}</small><b>{v}</b></div>)}</div>
   </>);
