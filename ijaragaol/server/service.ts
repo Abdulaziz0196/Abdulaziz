@@ -284,6 +284,7 @@ const payout = split(r.rent).owner;
 
   // ---------- withdrawals (owner earnings -> card, paid manually by admin) ----------
   const minWithdraw = () => setting('min_withdraw', 5000);
+  const canWithdraw = (userId: number) => !!get('SELECT 1 FROM listings WHERE owner_id=? LIMIT 1', userId) || !!get("SELECT 1 FROM ledger WHERE user_id=? AND kind='rent_payout' LIMIT 1", userId);
   function withdrawable(userId: number) {
     const u = user(userId);
     const earned = get<{ n: number }>("SELECT COALESCE(SUM(amount),0) n FROM ledger WHERE user_id=? AND kind IN ('rent_payout','referral')", userId)!.n;
@@ -297,6 +298,7 @@ const payout = split(r.rent).owner;
       const u = user(userId);
       if (!u) throw new AppError('Foydalanuvchi topilmadi', 404);
       if (u.banned) throw new AppError('Hisobingiz bloklangan', 403);
+      if (!canWithdraw(userId)) throw new AppError('Pul yechish faqat e\'lon qo\'ygan egalar uchun', 403);
       if (!(amount >= minWithdraw())) throw new AppError(`Minimal yechish summasi ${minWithdraw()} so'm`);
       if (card.length < 16 || card.length > 19) throw new AppError('Karta raqami 16 raqamdan iborat bo\'lishi kerak');
       const can = withdrawable(userId);
@@ -448,7 +450,7 @@ const payout = split(r.rent).owner;
     return { kind, count: rows.length, min: rows[0]?.p ?? null, max: rows.at(-1)?.p ?? null, suggested: round(median), options: [round(median * 0.7), round(median), round(median * 1.5)], ownerPct: 100 - f.commissionPct, platformPct: f.commissionPct, vatPct: f.vatPct };
   }
 
-  return { priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;

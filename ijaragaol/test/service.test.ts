@@ -295,6 +295,8 @@ test('deposit: forfeit requires an active/ended rental with a deposit, and is ad
 
 test('withdrawal: only earnings, min 5000, reject refunds, paid keeps debit', () => {
   const { svc, listing } = setup();
+  assert.equal(svc.canWithdraw(2), false);
+  assert.throws(() => svc.requestWithdraw(2, 5000, '8600123456789012'), /e'lon qo'ygan/);
   svc.adjustBalance(1, 50000, 'topped up'); // admin credit is not withdrawable
   assert.equal(svc.withdrawable(1), 0);
   svc.adjustBalance(2, 200000, 't');

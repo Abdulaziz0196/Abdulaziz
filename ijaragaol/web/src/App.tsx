@@ -6,7 +6,7 @@ import { ChatView, ChatData } from './Chat';
 
 type Kind = 'gift' | 'username' | 'number' | 'other';
 interface Listing { id: number; owner_id: number; kind: Kind; title: string; subtitle: string; image_url: string | null; price_per_day: number; min_days: number; max_days: number; status: string; meta: Record<string, any>; created_at: number; free_at: number | null }
-interface Me { user: { id: number; first_name: string; username: string | null; photo_url: string | null; balance: number }; fees: { serviceFee: number; commissionPct: number; referralBonus: number; shortMinutes?: number; shortPrice?: number }; activeRentals: number; chatUnread: number; isAdmin: boolean; canList: boolean }
+interface Me { user: { id: number; first_name: string; username: string | null; photo_url: string | null; balance: number }; fees: { serviceFee: number; commissionPct: number; referralBonus: number; shortMinutes?: number; shortPrice?: number }; activeRentals: number; chatUnread: number; canWithdraw: boolean; isAdmin: boolean; canList: boolean }
 type Tab = 'market' | 'rentals' | 'top' | 'profile' | 'chat';
 
 const KIND_ICON: Record<string, IconName> = { all: 'grid', username: 'at', number: 'hash', gift: 'gift', other: 'more' };
@@ -327,7 +327,7 @@ function Profile({ me, onTopup }: { me: Me; onTopup: () => void }) {
   return (<>
     <div className="row" style={{ marginTop: 14 }}><div className="ava" style={{ width: 64, height: 64, fontSize: 26 }}>{u.photo_url ? <img src={u.photo_url} /> : u.first_name[0]}</div><div className="mid"><b style={{ fontSize: 20 }}>{u.first_name}</b><small>{u.username ? '@' + u.username : 'ID ' + u.id}</small></div></div>
     <div className="row" style={{ justifyContent: 'space-between' }}><div><small className="sub">BALANS</small><div style={{ fontSize: 28, fontWeight: 800 }}>{som(u.balance)}</div></div><button className="btn alt sm" onClick={onTopup}><Icon n="plus" size={16} sw={2.4} /> To'ldirish</button></div>
-    <button className="btn full alt" style={{ marginBottom: 12 }} onClick={() => setWd(true)}><Icon n="wallet" size={18} /> Pul yechish</button>
+    {me.canWithdraw && <button className="btn full alt" style={{ marginBottom: 12 }} onClick={() => setWd(true)}><Icon n="wallet" size={18} /> Pul yechish</button>}
     {wd && <WithdrawSheet onClose={() => setWd(false)} />}
     <div className="grid" style={{ marginBottom: 12 }}>
       <div className="card" style={{ background: 'linear-gradient(160deg,#241659,#0f1224)' }}><h4 className="h4i"><Icon n="users" size={17} /> Referal</h4>{ref && <><small style={{ whiteSpace: 'normal' }}>Do'stingiz birinchi ijarasini qilsa — sizga {som(ref.bonus)}. Taklif qilinganlar: {ref.invited}</small><button className="buy" onClick={share}>Ulashish</button><button className="chip" onClick={() => { navigator.clipboard?.writeText(ref.link); toast('Havola nusxalandi'); }}>Nusxalash</button></>}</div>
