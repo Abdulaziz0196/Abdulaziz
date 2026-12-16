@@ -149,7 +149,7 @@ const STEP_TXT = ["«Fragment'ni ochish» ni bosing. Sayt ochilgach, o'ng tepada
 function ConnectPanel({ id, onDone }: { id: number; onDone: () => void }) {
   const [link, setLink] = useState(''), [busy, setBusy] = useState(false);
   const paste = async () => { try { setLink(await navigator.clipboard.readText()); } catch { toast("Maydonni bosib, qo'lda qo'ying"); } };
-  const send = async () => { setBusy(true); try { await api(`/rentals/${id}/connect`, { body: { link } }); toast('Ulandi! Fragment sahifasini tekshiring'); onDone(); } catch (e) { fail(e); } finally { setBusy(false); } };
+  const send = async () => { setBusy(true); try { await api(`/rentals/${id}/connect`, { body: { link } }); toast('Yuborildi! Fragment sahifasini yangilab tekshiring'); setLink(''); onDone(); } catch (e) { fail(e); } finally { setBusy(false); } };
   const open = (e: React.MouseEvent) => { e.preventDefault(); tg?.openLink ? tg.openLink('https://fragment.com') : window.open('https://fragment.com'); };
   return (<div className="conn">
     <h3>Usernameni Telegram profilingizga ulang</h3>
@@ -159,7 +159,7 @@ function ConnectPanel({ id, onDone }: { id: number; onDone: () => void }) {
         {i === 0 && <a className="btn full alt" href="https://fragment.com" onClick={open} style={{ textDecoration: 'none', marginTop: 8 }}><Icon n="link" size={16} /> Fragment'ni ochish</a>}</div></div>))}
       <div className="tl-i"><i>6</i><div><p>Shu yerga qayting, havolani pastdagi maydonga qo'ying va «Yuborish» ni bosing.</p>
         <textarea className="field" rows={3} placeholder="Havolani shu yerga qo'ying (tc://…)" value={link} onChange={e => setLink(e.target.value)} />
-        <div style={{ display: 'flex', gap: 8 }}><button className="btn alt" onClick={paste}>Qo'yish</button><button className="btn" style={{ flex: 1 }} disabled={busy || link.length < 20} onClick={send}>{busy ? 'Kuting…' : 'Yuborish'}</button></div>
+        <div style={{ display: 'flex', gap: 8 }}><button className="btn alt" onClick={link ? () => setLink('') : paste}>{link ? 'Tozalash ✕' : "Qo'yish"}</button><button className="btn" style={{ flex: 1 }} disabled={busy || link.length < 20} onClick={send}>{busy ? 'Kuting…' : 'Yuborish'}</button></div>
         <small className="warn">Havola bir necha daqiqada eskiradi: nusxalagach darhol yuboring.</small></div></div>
       <div className="tl-i"><i className="ok"><Icon n="check" size={14} sw={3} /></i><div><p>Tayyor! Username bir necha soniyada ulanadi. Agar Fragment Telegram'ingizga so'rov yuborsa, «Accept» ni bosing.</p></div></div>
     </div>
