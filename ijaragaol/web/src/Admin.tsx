@@ -343,7 +343,7 @@ export default function Admin() {
   };
   const go = (t: string) => { setData([]); setTab(t); setMore(false); window.scrollTo(0, 0); };
 
-  const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['chat', 'Chat', 'chat', stats?.unreadChat], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['withdrawals', 'Yechish', 'wallet', stats?.pendingWithdrawals], ['api-keys', 'API', 'shield'], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['analytics', 'Tahlil', 'trend'], ['broadcast', 'Xabar', 'rocket'], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['ton', 'TON hamyon', 'lock'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
+  const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['chat', 'Chat', 'chat', stats?.unreadChat], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['withdrawals', 'Yechish', 'wallet', stats?.pendingWithdrawals], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['analytics', 'Tahlil', 'trend'], ['broadcast', 'Xabar', 'rocket'], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['ton', 'TON hamyon', 'lock'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
   return (<div className="adm">
     <header className="ah"><div className="brand"><img src="/logo-192.png" alt="" /><div><b>IjaragaOl</b><small>Boshqaruv paneli</small></div></div>
       <div><button className="ib" onClick={load} title="Yangilash"><Icon n="refresh" size={18} /></button><button className="ib" onClick={() => { setAdminToken(''); setAuthed(false); }} title="Chiqish"><Icon n="logout" size={18} /></button></div></header>
@@ -358,18 +358,6 @@ export default function Admin() {
 
       {tab === 'topups' && <Table rows={data} empty="To'lov so'rovlari yo'q" cols={[['#', r => r.id], ['Kim', r => <>{r.first_name} {r.username && <span className="muted">@{r.username}</span>}</>], ['Summa', r => <b>{som(r.amount)}</b>], ['Holat', r => <Badge s={r.status} />], ['Vaqt', r => dt(r.created_at)],
         ['', r => r.status === 'pending' && <div className="acts"><B onClick={act(`/topups/${r.id}/approve`, {}, `${som(r.amount)} ni ${r.first_name} balansiga qo'shilsinmi? To'lov kelganini tekshirdingizmi?`)}><Icon n="check" size={14} sw={2.4} /> Tasdiqlash</B><B cls="r" onClick={act(`/topups/${r.id}/reject`)}>Rad</B></div>]]} />}
-
-      {tab === 'api-keys' && <>
-        <div className="note" style={{ margin: '0 0 12px' }}>Hamkorlar (boshqa bot yoki sayt egalari) o'z e'lonlarini API orqali yuboradi: <code>POST /api/partner/listings</code> (Authorization: Bearer KALIT). Foyda hamkorning Telegram ID'siga bog'langan balansiga tushadi.</div>
-        <button className="btn" style={{ marginBottom: 12 }} onClick={async () => {
-          const uid = prompt("Hamkorning Telegram ID'si (u botni ochgan bo'lishi kerak):"); if (!uid) return;
-          const name = prompt('Nomi (masalan: Ali bot):') || '';
-          const auto = confirm("E'lonlari admin tasdig'isiz darhol chiqsinmi? (OK = ha, Cancel = avval yashirin)");
-          try { const r = await ad<{ key: string }>('/api-keys', { user_id: Number(uid), name, auto_publish: auto }); prompt('API kalit (faqat hozir ko\'rinadi, nusxalang):', r.key); load(); } catch (e: any) { setMsg(e.message); }
-        }}>+ Yangi API kalit</button>
-        <Table rows={data} empty="API kalitlar yo'q" cols={[['#', r => r.id], ['Hamkor', r => <>{r.name || r.first_name} <span className="muted">ID {r.user_id}</span></>], ['Rejim', r => r.auto_publish ? 'darhol' : 'tasdiq bilan'], ['Holat', r => <Badge s={r.active ? 'active' : 'hidden'} text={r.active ? 'Faol' : "O'chirilgan"} />], ['Oxirgi', r => r.last_used ? dt(r.last_used) : '—'],
-          ['', r => r.active ? <div className="acts"><B cls="r" onClick={act(`/api-keys/${r.id}/revoke`, {}, "Kalit o'chirilsinmi?")}>O'chirish</B></div> : null]]} />
-      </>}
 
       {tab === 'withdrawals' && <Table rows={data} empty="Yechish so'rovlari yo'q" cols={[['#', r => r.id], ['Kim', r => <>{r.first_name} {r.username && <span className="muted">@{r.username}</span>}</>], ['Summa', r => <b>{som(r.amount)}</b>], ['Karta', r => <b className="copy" onClick={() => { navigator.clipboard?.writeText(r.card); setMsg('Karta nusxalandi'); }}>{r.card.replace(/(.{4})/g, '$1 ').trim()}</b>], ['Holat', r => <Badge s={r.status} />], ['Vaqt', r => dt(r.created_at)],
         ['', r => r.status === 'pending' && <div className="acts"><B onClick={act(`/withdrawals/${r.id}/paid`, {}, `${som(r.amount)} ni kartaga qo'lda o'tkazdingizmi?`)}><Icon n="check" size={14} sw={2.4} /> To'landi</B><B cls="r" onClick={act(`/withdrawals/${r.id}/reject`, {}, "Rad etilsa pul foydalanuvchi balansiga qaytadi. Davom etasizmi?")}>Rad</B></div>]]} />}
