@@ -1,0 +1,270 @@
+import { config } from './config.ts';
+import { type DB, tx, now } from './db.ts';
+import type { TgUser } from './auth.ts';
+
+export class AppError extends Error {
+  constructor(message: string, public status = 400) { super(message); }
+}
+
+export type Kind = 'gift' | 'username' | 'number' | 'other';
+export interface Listing {
+  id: number; owner_id: number; kind: Kind; title: string; subtitle: string; image_url: string | null;
+  price_per_day: number; min_days: number; max_days: number; status: 'active' | 'rented' | 'hidden'; meta: string; created_at: number;
+}
+export interface Rental {
+  id: number; listing_id: number; renter_id: number; owner_id: number; days: number; rent: number; fee: number; total: number;
+  status: 'pending' | 'active' | 'ended' | 'returned' | 'cancelled'; created_at: number; starts_at: number | null; ends_at: number | null; closed_at: number | null;
+}
+export interface User {
+  id: number; first_name: string; username: string | null; photo_url: string | null; balance: number;
+  referrer_id: number | null; referral_paid: number; banned: number; created_at: number;
+}
+export type Notify = (userId: number, text: string) => void;
+
+const DAY = 86400;
+const KINDS: Kind[] = ['gift', 'username', 'number', 'other'];
+
+export function makeService(db: DB, notify: Notify = () => {}) {
+  const get = <T>(sql: string, ...p: any[]) => db.prepare(sql).get(...p) as T | undefined;
+  const all = <T>(sql: string, ...p: any[]) => db.prepare(sql).all(...p) as T[];
+  const run = (sql: string, ...p: any[]) => db.prepare(sql).run(...p);
+
+  const setting = (key: string, fallback: number): number => {
+    const r = get<{ value: string }>('SELECT value FROM settings WHERE key=?', key);
+    return r ? Number(r.value) : fallback;
+  };
+  const fees = () => ({ serviceFee: setting('service_fee', config.serviceFee), commissionPct: setting('owner_commission_pct', config.ownerCommissionPct), referralBonus: setting('referral_bonus', config.referralBonus) });
+
+  function ledger(userId: number, amount: number, kind: string, ref: number | null, note = '') {
+    run('UPDATE users SET balance=balance+? WHERE id=?', amount, userId);
+    run('INSERT INTO ledger(user_id,amount,kind,ref,note,created_at) VALUES(?,?,?,?,?,?)', userId, amount, kind, ref, note, now());
+  }
+
+  function upsertUser(u: TgUser, referrerId?: number): User {
+    const name = [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || String(u.id);
+    const existing = get<User>('SELECT * FROM users WHERE id=?', u.id);
+    if (existing) {
+      run('UPDATE users SET first_name=?, username=?, photo_url=COALESCE(?,photo_url) WHERE id=?', name, u.username ?? null, u.photo_url ?? null, u.id);
+    } else {
+      const ref = referrerId && referrerId !== u.id && get('SELECT 1 FROM users WHERE id=?', referrerId) ? referrerId : null;
+      run('INSERT INTO users(id,first_name,username,photo_url,referrer_id,created_at) VALUES(?,?,?,?,?,?)', u.id, name, u.username ?? null, u.photo_url ?? null, ref, now());
+    }
+    return get<User>('SELECT * FROM users WHERE id=?', u.id)!;
+  }
+
+  const user = (id: number) => get<User>('SELECT * FROM users WHERE id=?', id);
+
+  // ---------- listings ----------
+  function listListings(q: { kind?: string; search?: string; sort?: string; minPrice?: number; maxPrice?: number; limit?: number; offset?: number }) {
+    const where = ["status != 'hidden'"], p: any[] = [];
+    if (q.kind && KINDS.includes(q.kind as Kind)) { where.push('kind=?'); p.push(q.kind); }
+    if (q.search) { where.push('(title LIKE ? OR subtitle LIKE ?)'); p.push(`%${q.search}%`, `%${q.search}%`); }
+    if (q.minPrice) { where.push('price_per_day>=?'); p.push(q.minPrice); }
+    if (q.maxPrice) { where.push('price_per_day<=?'); p.push(q.maxPrice); }
+    const order = { cheap: 'price_per_day ASC', expensive: 'price_per_day DESC', new: 'id DESC' }[q.sort || 'new'] || 'id DESC';
+    p.push(Math.min(q.limit || 40, 100), q.offset || 0);
+    // available listings first, rented ones after
+    return all<Listing>(`SELECT * FROM listings WHERE ${where.join(' AND ')} ORDER BY (status='active') DESC, ${order} LIMIT ? OFFSET ?`, ...p);
+  }
+
+  function saveListing(ownerId: number, d: Partial<Listing> & { price_per_day?: number }, id?: number): Listing {
+    const kind = d.kind as Kind;
+    if (!id && !KINDS.includes(kind)) throw new AppError('Turi noto\'g\'ri');
+    const title = String(d.title ?? '').trim();
+    if (!id && (title.length < 2 || title.length > 80)) throw new AppError('Nomi 2-80 belgi bo\'lishi kerak');
+    const price = Math.round(Number(d.price_per_day));
+    if (!id && !(price >= 1)) throw new AppError('Narx noto\'g\'ri');
+    const minDays = Math.max(1, Math.round(Number(d.min_days ?? 1)));
+    const maxDays = Math.max(minDays, Math.round(Number(d.max_days ?? 30)));
+    if (maxDays > 365) throw new AppError('Maksimal muddat 365 kun');
+    if (id) {
+      const l = get<Listing>('SELECT * FROM listings WHERE id=?', id);
+      if (!l || l.owner_id !== ownerId) throw new AppError('Topilmadi', 404);
+      if (l.status === 'rented') throw new AppError('Ijarada turgan e\'lonni o\'zgartirib bo\'lmaydi');
+      run('UPDATE listings SET title=COALESCE(?,title), subtitle=COALESCE(?,subtitle), image_url=COALESCE(?,image_url), price_per_day=COALESCE(?,price_per_day), min_days=?, max_days=?, status=COALESCE(?,status) WHERE id=?',
+        title || null, d.subtitle ?? null, d.image_url ?? null, price >= 1 ? price : null, minDays, maxDays, d.status === 'hidden' || d.status === 'active' ? d.status : null, id);
+      return get<Listing>('SELECT * FROM listings WHERE id=?', id)!;
+    }
+    const r = run('INSERT INTO listings(owner_id,kind,title,subtitle,image_url,price_per_day,min_days,max_days,meta,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)',
+      ownerId, kind, title, String(d.subtitle ?? '').slice(0, 120), d.image_url ?? null, price, minDays, maxDays, typeof d.meta === 'string' ? d.meta : '{}', now());
+    return get<Listing>('SELECT * FROM listings WHERE id=?', Number(r.lastInsertRowid))!;
+  }
+
+  // ---------- pricing ----------
+  function quote(userId: number, listingId: number, days: number) {
+    const l = get<Listing>('SELECT * FROM listings WHERE id=?', listingId);
+    if (!l || l.status === 'hidden') throw new AppError('E\'lon topilmadi', 404);
+    days = Math.floor(Number(days));
+    if (!Number.isFinite(days) || days < l.min_days || days > l.max_days) throw new AppError(`Muddat ${l.min_days}–${l.max_days} kun bo'lishi kerak`);
+    const rent = l.price_per_day * days;
+    const fee = fees().serviceFee;
+    const total = rent + fee;
+    const balance = user(userId)?.balance ?? 0;
+    return { listing_id: l.id, days, price_per_day: l.price_per_day, rent, fee, total, balance, shortfall: Math.max(0, total - balance), available: l.status === 'active' };
+  }
+
+  // ---------- rentals ----------
+  function rent(renterId: number, listingId: number, days: number): Rental {
+    return tx(db, () => {
+      const u = user(renterId);
+      if (!u) throw new AppError('Foydalanuvchi topilmadi', 404);
+      if (u.banned) throw new AppError('Hisobingiz bloklangan', 403);
+      const q = quote(renterId, listingId, days);
+      const l = get<Listing>('SELECT * FROM listings WHERE id=?', listingId)!;
+      if (l.status !== 'active') throw new AppError('Bu e\'lon hozir ijarada');
+      if (l.owner_id === renterId) throw new AppError('O\'z e\'loningizni ijaraga ololmaysiz');
+      if (q.shortfall > 0) throw new AppError(`Balans yetmaydi: ${q.shortfall} so'm kerak`, 402);
+      const r = run('INSERT INTO rentals(listing_id,renter_id,owner_id,days,rent,fee,total,status,created_at) VALUES(?,?,?,?,?,?,?,?,?)',
+        l.id, renterId, l.owner_id, q.days, q.rent, q.fee, q.total, 'pending', now());
+      const id = Number(r.lastInsertRowid);
+      ledger(renterId, -q.total, 'rent_hold', id, `Ijara #${id}: ${l.title}`);
+      run("UPDATE listings SET status='rented' WHERE id=?", l.id);
+      // referral bonus on the invited user's first rental
+      if (u.referrer_id && !u.referral_paid) {
+        run('UPDATE users SET referral_paid=1 WHERE id=?', renterId);
+        const bonus = fees().referralBonus;
+        if (bonus > 0) { ledger(u.referrer_id, bonus, 'referral', id, `Referal bonusi: ${u.first_name}`); notify(u.referrer_id, `🎉 Taklif qilgan do'stingiz birinchi ijarasini qildi. Balansingizga ${bonus} so'm qo'shildi.`); }
+      }
+      notify(l.owner_id, `🔔 Yangi ijara #${id}: «${l.title}» ${q.days} kunga. Egasi sifatida uni ijarachiga topshiring va ilovada "Topshirdim" tugmasini bosing (${config.deliveryTimeoutHours} soat ichida).`);
+      return get<Rental>('SELECT * FROM rentals WHERE id=?', id)!;
+    });
+  }
+
+  function loadRental(id: number): Rental {
+    const r = get<Rental>('SELECT * FROM rentals WHERE id=?', id);
+    if (!r) throw new AppError('Ijara topilmadi', 404);
+    return r;
+  }
+
+  /** Owner (or admin) confirms the item was handed over: the rental clock starts. */
+  function confirmDelivered(rentalId: number, actorId: number | 'admin'): Rental {
+    return tx(db, () => {
+      const r = loadRental(rentalId);
+      if (actorId !== 'admin' && r.owner_id !== actorId) throw new AppError('Ruxsat yo\'q', 403);
+      if (r.status !== 'pending') throw new AppError('Ijara holati mos emas');
+      const t = now();
+      run("UPDATE rentals SET status='active', starts_at=?, ends_at=? WHERE id=?", t, t + r.days * DAY, r.id);
+      notify(r.renter_id, `✅ Ijara #${r.id} boshlandi. Muddat: ${r.days} kun.`);
+      return loadRental(r.id);
+    });
+  }
+
+  /** Owner (or admin) confirms the item came back: payout to owner. */
+  function confirmReturned(rentalId: number, actorId: number | 'admin'): Rental {
+    return tx(db, () => {
+      const r = loadRental(rentalId);
+      if (actorId !== 'admin' && r.owner_id !== actorId) throw new AppError('Ruxsat yo\'q', 403);
+      if (r.status !== 'active' && r.status !== 'ended') throw new AppError('Ijara holati mos emas');
+      const payout = r.rent - Math.floor(r.rent * fees().commissionPct / 100);
+      ledger(r.owner_id, payout, 'rent_payout', r.id, `Ijara #${r.id} daromadi`);
+      run("UPDATE rentals SET status='returned', closed_at=? WHERE id=?", now(), r.id);
+      run("UPDATE listings SET status='active' WHERE id=? AND status='rented'", r.listing_id);
+      notify(r.owner_id, `💰 Ijara #${r.id} yopildi. Balansingizga ${payout} so'm qo'shildi.`);
+      notify(r.renter_id, `Ijara #${r.id} yakunlandi. Rahmat!`);
+      return loadRental(r.id);
+    });
+  }
+
+  /** Cancels a pending rental and refunds the renter in full. */
+  function cancelRental(rentalId: number, actorId: number | 'admin', reason = ''): Rental {
+    return tx(db, () => {
+      const r = loadRental(rentalId);
+      if (actorId !== 'admin' && r.owner_id !== actorId && r.renter_id !== actorId) throw new AppError('Ruxsat yo\'q', 403);
+      if (r.status !== 'pending') throw new AppError('Faqat topshirilmagan ijarani bekor qilish mumkin');
+      ledger(r.renter_id, r.total, 'rent_refund', r.id, `Ijara #${r.id} bekor qilindi ${reason}`.trim());
+      run("UPDATE rentals SET status='cancelled', closed_at=? WHERE id=?", now(), r.id);
+      run("UPDATE listings SET status='active' WHERE id=? AND status='rented'", r.listing_id);
+      notify(r.renter_id, `↩️ Ijara #${r.id} bekor qilindi. ${r.total} so'm balansingizga qaytarildi. ${reason}`.trim());
+      return loadRental(r.id);
+    });
+  }
+
+  /** Periodic maintenance: expire undelivered rentals, flag ended ones. Returns counts. */
+  function sweep(t = now()) {
+    let cancelled = 0, ended = 0;
+    const stale = all<Rental>("SELECT * FROM rentals WHERE status='pending' AND created_at<?", t - config.deliveryTimeoutHours * 3600);
+    for (const r of stale) { try { cancelRental(r.id, 'admin', '(topshirilmadi)'); cancelled++; } catch { /* already handled */ } }
+    const due = all<Rental>("SELECT * FROM rentals WHERE status='active' AND ends_at<=?", t);
+    for (const r of due) {
+      run("UPDATE rentals SET status='ended' WHERE id=?", r.id);
+      notify(r.owner_id, `⏰ Ijara #${r.id} muddati tugadi. Narsani qaytarib oling va ilovada "Qaytib oldim" ni bosing.`);
+      notify(r.renter_id, `⏰ Ijara #${r.id} muddati tugadi. Iltimos, narsani egasiga qaytaring.`);
+      ended++;
+    }
+    return { cancelled, ended };
+  }
+
+  const rentalsOf = (userId: number, role: 'renter' | 'owner') =>
+    all<Rental & { title: string; kind: string; image_url: string | null; other_name: string }>(
+      `SELECT r.*, l.title, l.kind, l.image_url, u.first_name AS other_name FROM rentals r
+       JOIN listings l ON l.id=r.listing_id JOIN users u ON u.id=${role === 'renter' ? 'r.owner_id' : 'r.renter_id'}
+       WHERE r.${role}_id=? ORDER BY r.id DESC LIMIT 100`, userId);
+
+  // ---------- top ----------
+  function top(period: 'week' | 'month', userId?: number) {
+    const since = now() - (period === 'week' ? 7 : 30) * DAY;
+    const rows = all<{ id: number; first_name: string; username: string | null; photo_url: string | null; spent: number; cnt: number }>(
+      `SELECT u.id,u.first_name,u.username,u.photo_url,SUM(r.total) AS spent,COUNT(*) AS cnt FROM rentals r JOIN users u ON u.id=r.renter_id
+       WHERE r.status!='cancelled' AND r.created_at>=? GROUP BY u.id ORDER BY spent DESC LIMIT 10`, since);
+    const me = userId ? rows.findIndex(r => r.id === userId) : -1;
+    const tenth = rows.length >= 10 ? rows[9].spent : 0;
+    return { rows: rows.map((r, i) => ({ rank: i + 1, ...r })), me: me >= 0 ? me + 1 : null, needToEnter: me >= 0 ? 0 : tenth + 1 };
+  }
+
+  // ---------- balance ----------
+  function requestTopup(userId: number, amount: number, provider = 'manual') {
+    amount = Math.round(Number(amount));
+    if (!(amount >= 1000) || amount > 50_000_000) throw new AppError('Summa 1 000 dan 50 000 000 so\'mgacha bo\'lishi kerak');
+    const r = run('INSERT INTO topups(user_id,amount,provider,created_at) VALUES(?,?,?,?)', userId, amount, provider, now());
+    return get<any>('SELECT * FROM topups WHERE id=?', Number(r.lastInsertRowid));
+  }
+
+  function decideTopup(id: number, approve: boolean) {
+    return tx(db, () => {
+      const t = get<any>('SELECT * FROM topups WHERE id=?', id);
+      if (!t) throw new AppError('So\'rov topilmadi', 404);
+      if (t.status !== 'pending') throw new AppError('So\'rov allaqachon ko\'rilgan');
+      run('UPDATE topups SET status=?, decided_at=? WHERE id=?', approve ? 'approved' : 'rejected', now(), id);
+      if (approve) { ledger(t.user_id, t.amount, 'topup', id, 'Balans to\'ldirildi'); notify(t.user_id, `✅ Balansingiz ${t.amount} so'mga to'ldirildi.`); }
+      else notify(t.user_id, `❌ Balans to'ldirish so'rovi #${id} rad etildi.`);
+      return get<any>('SELECT * FROM topups WHERE id=?', id);
+    });
+  }
+
+  function adjustBalance(userId: number, amount: number, note: string) {
+    amount = Math.round(amount);
+    if (!amount) throw new AppError('Summa 0 bo\'lmasligi kerak');
+    return tx(db, () => {
+      const u = user(userId);
+      if (!u) throw new AppError('Foydalanuvchi topilmadi', 404);
+      if (u.balance + amount < 0) throw new AppError('Balans manfiy bo\'lib qoladi');
+      ledger(userId, amount, 'admin_adjust', null, note || 'Admin tomonidan');
+      return user(userId)!;
+    });
+  }
+
+  const referralInfo = (userId: number) => ({
+    link: `https://t.me/${config.botUsername}?start=ref_${userId}`,
+    invited: get<{ c: number }>('SELECT COUNT(*) c FROM users WHERE referrer_id=?', userId)!.c,
+    earned: get<{ s: number | null }>("SELECT SUM(amount) s FROM ledger WHERE user_id=? AND kind='referral'", userId)!.s ?? 0,
+    bonus: fees().referralBonus,
+  });
+
+  function stats() {
+    const n = (sql: string) => (get<{ c: number | null }>(sql)!.c ?? 0);
+    return {
+      users: n('SELECT COUNT(*) c FROM users'),
+      listings: n("SELECT COUNT(*) c FROM listings WHERE status!='hidden'"),
+      activeRentals: n("SELECT COUNT(*) c FROM rentals WHERE status IN ('pending','active','ended')"),
+      pendingDelivery: n("SELECT COUNT(*) c FROM rentals WHERE status='pending'"),
+      pendingTopups: n("SELECT COUNT(*) c FROM topups WHERE status='pending'"),
+      turnover: n("SELECT SUM(total) c FROM rentals WHERE status='returned'"),
+      balances: n('SELECT SUM(balance) c FROM users'),
+      fees: n("SELECT SUM(fee) c FROM rentals WHERE status='returned'"),
+    };
+  }
+
+  return { get, all, run, fees, setting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, requestTopup, decideTopup, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+}
+
+export type Service = ReturnType<typeof makeService>;

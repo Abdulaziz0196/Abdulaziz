@@ -1,0 +1,94 @@
+import { DatabaseSync } from 'node:sqlite';
+import { ensureDbDir } from './config.ts';
+
+export type DB = DatabaseSync;
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS users(
+  id INTEGER PRIMARY KEY,
+  first_name TEXT NOT NULL DEFAULT '',
+  username TEXT,
+  photo_url TEXT,
+  balance INTEGER NOT NULL DEFAULT 0,
+  referrer_id INTEGER,
+  referral_paid INTEGER NOT NULL DEFAULT 0,
+  banned INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS listings(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  owner_id INTEGER NOT NULL,
+  kind TEXT NOT NULL CHECK(kind IN ('gift','username','number','other')),
+  title TEXT NOT NULL,
+  subtitle TEXT NOT NULL DEFAULT '',
+  image_url TEXT,
+  price_per_day INTEGER NOT NULL CHECK(price_per_day > 0),
+  min_days INTEGER NOT NULL DEFAULT 1,
+  max_days INTEGER NOT NULL DEFAULT 30,
+  status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','rented','hidden')),
+  meta TEXT NOT NULL DEFAULT '{}',
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_listings_kind ON listings(kind, status);
+CREATE TABLE IF NOT EXISTS rentals(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  listing_id INTEGER NOT NULL,
+  renter_id INTEGER NOT NULL,
+  owner_id INTEGER NOT NULL,
+  days INTEGER NOT NULL,
+  rent INTEGER NOT NULL,
+  fee INTEGER NOT NULL,
+  total INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','active','ended','returned','cancelled')),
+  created_at INTEGER NOT NULL,
+  starts_at INTEGER,
+  ends_at INTEGER,
+  closed_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_rentals_renter ON rentals(renter_id);
+CREATE INDEX IF NOT EXISTS idx_rentals_owner ON rentals(owner_id);
+CREATE TABLE IF NOT EXISTS ledger(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  amount INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  ref INTEGER,
+  note TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ledger_user ON ledger(user_id);
+CREATE TABLE IF NOT EXISTS topups(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  amount INTEGER NOT NULL CHECK(amount > 0),
+  provider TEXT NOT NULL DEFAULT 'manual',
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
+  note TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  decided_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+`;
+
+export function openDb(file: string): DB {
+  ensureDbDir(file);
+  const db = new DatabaseSync(file);
+  db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
+  db.exec(SCHEMA);
+  return db;
+}
+
+/** Runs fn inside a transaction; rolls back if it throws. */
+export function tx<T>(db: DB, fn: () => T): T {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const r = fn();
+    db.exec('COMMIT');
+    return r;
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+}
+
+export const now = () => Math.floor(Date.now() / 1000);

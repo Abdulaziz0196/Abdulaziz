@@ -1,0 +1,134 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { openDb } from '../server/db.ts';
+import { makeService, AppError } from '../server/service.ts';
+import { validateInitData, signInitData, signToken, verifyToken } from '../server/auth.ts';
+
+function setup() {
+  const db = openDb(':memory:');
+  const msgs: [number, string][] = [];
+  const svc = makeService(db, (u, t) => msgs.push([u, t]));
+  const owner = svc.upsertUser({ id: 1, first_name: 'Owner' });
+  const renter = svc.upsertUser({ id: 2, first_name: 'Renter' });
+  const listing = svc.saveListing(1, { kind: 'username', title: '@zipona', price_per_day: 473, min_days: 1, max_days: 77 });
+  return { db, svc, msgs, owner, renter, listing };
+}
+
+test('quote matches the screenshot example: 473 x 3 + 1800 fee = 3219', () => {
+  const { svc, listing } = setup();
+  const q = svc.quote(2, listing.id, 3);
+  assert.deepEqual([q.rent, q.fee, q.total, q.shortfall], [1419, 1800, 3219, 3219]);
+});
+
+test('rent fails without balance, works with it, and holds the money', () => {
+  const { svc, listing } = setup();
+  assert.throws(() => svc.rent(2, listing.id, 3), (e: any) => e instanceof AppError && e.status === 402);
+  svc.adjustBalance(2, 5000, 'test');
+  const r = svc.rent(2, listing.id, 3);
+  assert.equal(r.status, 'pending');
+  assert.equal(svc.user(2)!.balance, 5000 - 3219);
+  assert.equal(svc.get<any>('SELECT status FROM listings WHERE id=?', listing.id).status, 'rented');
+  assert.throws(() => svc.rent(2, listing.id, 3), /ijarada/);
+});
+
+test('owner cannot rent own listing; days range enforced', () => {
+  const { svc, listing } = setup();
+  svc.adjustBalance(1, 99999, 't');
+  assert.throws(() => svc.rent(1, listing.id, 3), /o'z e'loningizni|O'z e'loningizni/i);
+  assert.throws(() => svc.quote(2, listing.id, 78), /1–77/);
+  assert.throws(() => svc.quote(2, listing.id, 0), /1–77/);
+});
+
+test('full cycle: deliver -> return pays owner minus commission, service fee stays', () => {
+  const { svc, listing } = setup();
+  svc.adjustBalance(2, 5000, 't');
+  const r = svc.rent(2, listing.id, 3);
+  assert.throws(() => svc.confirmDelivered(r.id, 2), /Ruxsat/); // renter cannot confirm
+  assert.equal(svc.confirmDelivered(r.id, 1).status, 'active');
+  assert.equal(svc.confirmReturned(r.id, 1).status, 'returned');
+  assert.equal(svc.user(1)!.balance, 1419 - Math.floor(1419 * 0.1));
+  assert.equal(svc.get<any>('SELECT status FROM listings WHERE id=?', listing.id).status, 'active');
+  assert.throws(() => svc.confirmReturned(r.id, 1), /holati/);
+});
+
+test('cancel refunds in full; cannot cancel after delivery', () => {
+  const { svc, listing } = setup();
+  svc.adjustBalance(2, 5000, 't');
+  const r = svc.rent(2, listing.id, 2);
+  svc.cancelRental(r.id, 2);
+  assert.equal(svc.user(2)!.balance, 5000);
+  const r2 = svc.rent(2, listing.id, 2);
+  svc.confirmDelivered(r2.id, 1);
+  assert.throws(() => svc.cancelRental(r2.id, 2), /topshirilmagan/);
+});
+
+test('sweep cancels stale pending rentals and flags ended ones', () => {
+  const { svc, listing } = setup();
+  svc.adjustBalance(2, 9000, 't');
+  const r = svc.rent(2, listing.id, 1);
+  const future = Math.floor(Date.now() / 1000) + 25 * 3600;
+  assert.deepEqual(svc.sweep(future), { cancelled: 1, ended: 0 });
+  assert.equal(svc.user(2)!.balance, 9000);
+  const r2 = svc.rent(2, listing.id, 1);
+  svc.confirmDelivered(r2.id, 1);
+  assert.deepEqual(svc.sweep(future + 2 * 86400), { cancelled: 0, ended: 1 });
+  assert.equal(svc.get<any>('SELECT status FROM rentals WHERE id=?', r2.id).status, 'ended');
+  assert.equal(svc.confirmReturned(r2.id, 'admin').status, 'returned');
+  void r;
+});
+
+test('referral bonus is paid once, on first rental of the invited user', () => {
+  const { svc, listing } = setup();
+  svc.upsertUser({ id: 3, first_name: 'Invited' }, 1);
+  assert.equal(svc.user(3)!.referrer_id, 1);
+  svc.adjustBalance(3, 20000, 't');
+  const r = svc.rent(3, listing.id, 1);
+  assert.equal(svc.user(1)!.balance, 1000);
+  svc.cancelRental(r.id, 3);
+  svc.rent(3, listing.id, 1);
+  assert.equal(svc.user(1)!.balance, 1000);
+  assert.equal(svc.referralInfo(1).invited, 1);
+});
+
+test('self-referral and unknown referrer are ignored', () => {
+  const { svc } = setup();
+  assert.equal(svc.upsertUser({ id: 9, first_name: 'X' }, 9).referrer_id, null);
+  assert.equal(svc.upsertUser({ id: 10, first_name: 'Y' }, 12345).referrer_id, null);
+});
+
+test('topup approval credits balance exactly once', () => {
+  const { svc } = setup();
+  const t = svc.requestTopup(2, 10000);
+  svc.decideTopup(t.id, true);
+  assert.equal(svc.user(2)!.balance, 10000);
+  assert.throws(() => svc.decideTopup(t.id, true), /ko'rilgan/);
+  assert.throws(() => svc.requestTopup(2, 10), /Summa/);
+});
+
+test('admin cannot push balance negative', () => {
+  const { svc } = setup();
+  assert.throws(() => svc.adjustBalance(2, -1, 'x'), /manfiy/);
+});
+
+test('top ranks by spend and excludes cancelled', () => {
+  const { svc, listing } = setup();
+  const l2 = svc.saveListing(1, { kind: 'gift', title: 'Lol Pop', price_per_day: 363, min_days: 2, max_days: 180 });
+  svc.adjustBalance(2, 50000, 't'); svc.upsertUser({ id: 3, first_name: 'Third' }); svc.adjustBalance(3, 50000, 't');
+  svc.rent(2, listing.id, 3); svc.rent(3, l2.id, 10);
+  const t = svc.top('week', 2);
+  assert.deepEqual(t.rows.map(r => r.id), [3, 2]);
+  assert.equal(t.me, 2);
+});
+
+test('initData signature validation and admin tokens', () => {
+  const tok = '123:ABC';
+  const data = signInitData({ id: 7, first_name: 'A' }, tok);
+  assert.equal(validateInitData(data, tok)?.id, 7);
+  assert.equal(validateInitData(data, '123:OTHER'), null);
+  assert.equal(validateInitData(data.replace('user=', 'user=x'), tok), null);
+  assert.equal(validateInitData(signInitData({ id: 7 }, tok, 1000), tok), null); // expired
+  const t = signToken({ admin: true }, 's');
+  assert.equal(verifyToken(t, 's')?.admin, true);
+  assert.equal(verifyToken(t, 'other'), null);
+  assert.equal(verifyToken(signToken({ a: 1 }, 's', -10), 's'), null);
+});

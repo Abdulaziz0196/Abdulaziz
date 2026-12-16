@@ -1,0 +1,33 @@
+import { Bot, InlineKeyboard, InputFile } from 'grammy';
+import { join } from 'node:path';
+import { existsSync } from 'node:fs';
+import { config } from './config.ts';
+import type { Service } from './service.ts';
+
+const esc = (s: string) => s.replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]!));
+
+export function makeBot(svc: Service, root: string) {
+  const bot = new Bot(config.botToken);
+  const logo = join(root, 'web', 'public', 'logo.png');
+  const appKb = (text: string) => new InlineKeyboard().webApp(text, config.baseUrl);
+
+  bot.command('start', async ctx => {
+    if (!ctx.from || ctx.chat.type !== 'private') return;
+    const m = /^ref_(\d+)$/.exec(String(ctx.match || ''));
+    svc.upsertUser(ctx.from, m ? Number(m[1]) : undefined);
+    const caption = `Salom, <b>${esc(ctx.from.first_name)}</b>!\n\n<b>IjaragaOl</b> — Telegram username, NFT gift va anonim +888 raqamlarni ijaraga oling yoki ijaraga bering.\n\n⚡ Tez · 🛡 Xavfsiz · 🎭 Anonim · 🤝 Ishonchli`;
+    const opts = { caption, parse_mode: 'HTML' as const, reply_markup: appKb('🛍 Bozorni ochish') };
+    if (existsSync(logo)) await ctx.replyWithPhoto(new InputFile(logo), opts);
+    else await ctx.reply(caption, { parse_mode: 'HTML', reply_markup: opts.reply_markup });
+  });
+
+  bot.command('help', ctx => ctx.reply('Ilovani ochish uchun /start bosing.', { reply_markup: appKb('Ochish') }));
+
+  bot.catch(e => console.error('bot error', e.message));
+  return bot;
+}
+
+/** Sends messages to users; failures (blocked bot etc.) are ignored. */
+export function makeNotifier(bot: Bot | null) {
+  return (userId: number, text: string) => { bot?.api.sendMessage(userId, text).catch(() => {}); };
+}
