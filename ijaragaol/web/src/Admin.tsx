@@ -239,6 +239,37 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <ResetBox /></div>);
 }
 
+function BuyTab() {
+  const [f, setF] = useState({ ton: '', day: '', occ: '50' }), [r, setR] = useState<any>(null), [err, setErr] = useState('');
+  useEffect(() => { const t = setTimeout(() => { ad(`/gift-calc?ton=${f.ton || 0}&day=${f.day || 0}&occ=${f.occ || 50}`).then(x => { setR(x); setErr(''); }).catch((e: any) => setErr(e.message)); }, 300); return () => clearTimeout(t); }, [f]);
+  const num = (k: 'ton' | 'day' | 'occ', ph: string) => <input inputMode="decimal" placeholder={ph} value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value.replace(/[^\d.]/g, '').slice(0, 9) })} />;
+  const link = (href: string, text: string) => <a className="b" style={{ display: 'inline-block', marginRight: 8, marginBottom: 8, textDecoration: 'none' }} href={href} target="_blank" rel="noreferrer">{text}</a>;
+  return (<div style={{ maxWidth: 460 }}>
+    <div className="card-a" style={{ marginBottom: 14 }}>
+      <h3 style={{ margin: '0 0 8px' }}>Arzon NFT qayerdan topiladi</h3>
+      <p className="muted" style={{ marginTop: 0 }}>Narx bo'yicha saralab ko'ring (havolalar o'zgargan bo'lishi mumkin, u holda saytning o'zidan «narx bo'yicha» ni tanlang):</p>
+      {link('https://fragment.com/gifts?sort=price_asc&filter=sale', 'Fragment: giftlar (arzondan)')}
+      {link('https://fragment.com/?sort=price_asc&filter=sale', 'Fragment: usernamelar')}
+      {link('https://getgems.io/', 'Getgems')}
+      <p className="muted" style={{ marginBottom: 0 }}>Telegram ichida: Profil → Giftlar → bozor (Telegram hamyoningiz TON bilan to'lanadi).</p>
+    </div>
+    <div className="card-a">
+      <h3 style={{ margin: '0 0 8px' }}>Foyda kalkulyatori</h3>
+      <Field label="Sotib olish narxi (TON)">{num('ton', 'masalan 7')}</Field>
+      <Field label="Kunlik ijara narxi (so'm)" hint="Egasi oladigan qism: QQS va bot ulushi ayirilgach">{num('day', 'masalan 5000')}</Field>
+      <Field label="Qancha kun ijarada bo'ladi (%)" hint="50 = oyning yarmida kimdir ijaraga olgan">{num('occ', '50')}</Field>
+      {err && <p className="muted" style={{ color: 'var(--red)' }}>{err}</p>}
+      {r && <div className="muted" style={{ lineHeight: 1.8 }}>
+        1 TON = <b>{som(r.rate)}</b><br />
+        Sotib olish: <b>{som(r.cost)}</b><br />
+        Sizga qoladi (1 kun ijaradan): <b>{som(r.ownerPerRent)}</b><br />
+        O'rtacha kuniga: <b>{som(r.perDayAvg)}</b> · oyiga: <b>{som(r.monthly)}</b><br />
+        Pul qaytishi: <b>{r.breakEvenDays ? r.breakEvenDays + ' kun' : '—'}</b>
+      </div>}
+    </div>
+  </div>);
+}
+
 function PromoTab({ rows, reload, setMsg }: { rows: Row[]; reload: () => void; setMsg: (m: string) => void }) {
   const [f, setF] = useState({ code: '', amount: '', max_uses: '', per_user: '1', user_id: '', date: '', note: '' });
   const set = (k: string, v: string) => setF(s => ({ ...s, [k]: v }));
@@ -375,7 +406,7 @@ export default function Admin() {
   };
   const go = (t: string) => { setData([]); setTab(t); setMore(false); window.scrollTo(0, 0); };
 
-  const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['chat', 'Chat', 'chat', stats?.unreadChat], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['withdrawals', 'Yechish', 'wallet', stats?.pendingWithdrawals], ['promos', 'Promokod', 'gift'], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['analytics', 'Tahlil', 'trend'], ['broadcast', 'Xabar', 'rocket'], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['ton', 'TON hamyon', 'lock'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
+  const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['chat', 'Chat', 'chat', stats?.unreadChat], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['withdrawals', 'Yechish', 'wallet', stats?.pendingWithdrawals], ['promos', 'Promokod', 'gift'], ['buy', 'Sotib olish', 'market'], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['analytics', 'Tahlil', 'trend'], ['broadcast', 'Xabar', 'rocket'], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['ton', 'TON hamyon', 'lock'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
   return (<div className="adm">
     <header className="ah"><div className="brand"><img src="/logo-192.png" alt="" /><div><b>IjaragaOl</b><small>Boshqaruv paneli</small></div></div>
       <div><button className="ib" onClick={load} title="Yangilash"><Icon n="refresh" size={18} /></button><button className="ib" onClick={() => { setAdminToken(''); setAuthed(false); }} title="Chiqish"><Icon n="logout" size={18} /></button></div></header>
@@ -391,6 +422,7 @@ export default function Admin() {
       {tab === 'topups' && <Table rows={data} empty="To'lov so'rovlari yo'q" cols={[['#', r => r.id], ['Kim', r => <>{r.first_name} {r.username && <span className="muted">@{r.username}</span>}</>], ['Summa', r => <b>{som(r.amount)}</b>], ['Holat', r => <Badge s={r.status} />], ['Vaqt', r => dt(r.created_at)],
         ['', r => r.status === 'pending' && <div className="acts"><B onClick={act(`/topups/${r.id}/approve`, {}, `${som(r.amount)} ni ${r.first_name} balansiga qo'shilsinmi? To'lov kelganini tekshirdingizmi?`)}><Icon n="check" size={14} sw={2.4} /> Tasdiqlash</B><B cls="r" onClick={act(`/topups/${r.id}/reject`)}>Rad</B></div>]]} />}
 
+      {tab === 'buy' && <BuyTab />}
       {tab === 'promos' && <PromoTab rows={data} reload={load} setMsg={setMsg} />}
 
       {tab === 'withdrawals' && <Table rows={data} empty="Yechish so'rovlari yo'q" cols={[['#', r => r.id], ['Kim', r => <>{r.first_name} {r.username && <span className="muted">@{r.username}</span>}</>], ['Summa', r => <b>{som(r.amount)}</b>], ['Karta', r => <b className="copy" onClick={() => { navigator.clipboard?.writeText(r.card); setMsg('Karta nusxalandi'); }}>{r.card.replace(/(.{4})/g, '$1 ').trim()}</b>], ['Holat', r => <Badge s={r.status} />], ['Vaqt', r => dt(r.created_at)],

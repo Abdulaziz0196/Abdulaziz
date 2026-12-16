@@ -466,6 +466,23 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const st = q(req).status;
       return svc.all(`SELECT t.*, u.first_name, u.username FROM topups t JOIN users u ON u.id=t.user_id ${st ? 'WHERE t.status=?' : ''} ORDER BY t.id DESC LIMIT 300`, ...(st ? [st] : []));
     });
+    // Live TON -> so'm rate (public TonAPI), cached 5 minutes.
+    let rateCache: { v: number; t: number } | null = null;
+    const tonRate = async () => {
+      if (rateCache && Date.now() - rateCache.t < 300_000) return rateCache.v;
+      try {
+        const r = await fetch('https://tonapi.io/v2/rates?tokens=ton&currencies=uzs', { signal: AbortSignal.timeout(8000) });
+        const v = Number((await r.json() as any)?.rates?.TON?.prices?.UZS);
+        if (v > 0) { rateCache = { v, t: Date.now() }; return v; }
+      } catch { /* fall through */ }
+      return rateCache?.v ?? 0;
+    };
+    adm.get('/gift-calc', async req => {
+      const b = q(req); const rate = await tonRate();
+      const ton = Math.max(0, Number(b.ton) || 0), day = Math.max(0, int(b.day)), occ = Math.min(100, Math.max(1, int(b.occ, 50)));
+      const cost = Math.round(ton * rate), per = svc.split(day).owner, perDay = Math.round(per * occ / 100);
+      return { rate: Math.round(rate), cost, ownerPerRent: per, perDayAvg: perDay, breakEvenDays: perDay > 0 && cost > 0 ? Math.ceil(cost / perDay) : null, monthly: perDay * 30 };
+    });
     adm.get('/promos', async () => svc.all('SELECT * FROM promo_codes ORDER BY id DESC LIMIT 300'));
     adm.post('/promos', async req => {
       const b = (req.body ?? {}) as any;
