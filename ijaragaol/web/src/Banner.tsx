@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon, IconName } from './Icon';
 
-export interface BannerT { id?: number; title: string; subtitle: string; image_url: string | null; color: string; link_kind: string }
+export interface BannerT { id?: number; title: string; subtitle: string; image_url: string | null; color: string; link_kind: string; emoji?: string }
 export const GRAD: Record<string, string> = {
   blue: 'linear-gradient(120deg,#0b3a8f,#1d6fe0)', violet: 'linear-gradient(120deg,#3b1d9e,#8b3df0)', pink: 'linear-gradient(120deg,#7a1d6e,#d946ef)',
   gold: 'linear-gradient(120deg,#8a5a12,#e8a93f)', green: 'linear-gradient(120deg,#0b6b52,#22b890)',
@@ -9,10 +9,10 @@ export const GRAD: Record<string, string> = {
 const KIND_ICO: Record<string, IconName> = { username: 'at', number: 'phone', gift: 'gift', other: 'sparkles', all: 'grid', '': 'sparkles' };
 
 export const DEFAULT_BANNERS: BannerT[] = [
-  { title: 'Anonim raqamlar', subtitle: '+888 raqamlar bir bosishda', image_url: null, color: 'blue', link_kind: 'number' },
-  { title: 'Username', subtitle: 'Noyob nomni hoziroq oling', image_url: null, color: 'violet', link_kind: 'username' },
-  { title: 'NFT gift ijarasi', subtitle: 'Eng chiroyli giftlar sizniki', image_url: null, color: 'pink', link_kind: 'gift' },
-  { title: "Do'st taklif qiling", subtitle: "Bonus oling: profilda havolangiz bor", image_url: null, color: 'gold', link_kind: '' },
+  { title: 'Qorbobo sovg\'alari 🎅', subtitle: '+888 raqamlar: yangi yilga maxsus', image_url: null, color: 'blue', link_kind: 'number', emoji: '🎅' },
+  { title: 'Qor chanasi 🛷', subtitle: 'Noyob username: tez va oson', image_url: null, color: 'violet', link_kind: 'username', emoji: '🛷' },
+  { title: 'Qishki giftlar ⛄', subtitle: 'Eng chiroyli giftlar sizniki', image_url: null, color: 'pink', link_kind: 'gift', emoji: '⛄' },
+  { title: "Do'st taklif qiling 🎁", subtitle: "Bonus oling: profilda havolangiz bor", image_url: null, color: 'gold', link_kind: '', emoji: '🎁' },
 ];
 /** Always 4 slides: the admin's active banners first, the remaining slots filled from the defaults. */
 export const fillBanners = (real: BannerT[]): BannerT[] => [...real, ...DEFAULT_BANNERS.slice(real.length)].slice(0, 4);
@@ -41,7 +41,7 @@ export function BannerCard({ b, onClick }: { b: BannerT; onClick?: () => void })
   return (
     <div className={'banner' + (onClick && b.link_kind ? ' tap' : '')} style={{ background: bg }} onClick={b.link_kind ? onClick : undefined}>
       {b.title && <h2>{b.title}</h2>}{b.subtitle && <p>{b.subtitle}</p>}
-      {!b.image_url && <span className="big"><Icon n={KIND_ICO[b.link_kind] || 'sparkles'} size={96} sw={1.2} /></span>}
+      {!b.image_url && (b.emoji ? <span className="big em">{b.emoji}</span> : <span className="big"><Icon n={KIND_ICO[b.link_kind] || 'sparkles'} size={96} sw={1.2} /></span>)}
     </div>
   );
 }
