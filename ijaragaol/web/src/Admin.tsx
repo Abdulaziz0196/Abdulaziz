@@ -121,7 +121,7 @@ function Banners({ data, reload }: { data: Row[]; reload: () => void }) {
 const KINDS: [string, string][] = [['username', 'Username'], ['number', '+888 raqam'], ['gift', 'NFT gift'], ['other', 'Boshqa']];
 function ListingForm({ init, onClose, onSaved }: { init: Row | null; onClose: () => void; onSaved: () => void }) {
   const meta = init ? (() => { try { return JSON.parse(init.meta); } catch { return {}; } })() : {};
-  const [f, setF] = useState<Row>(init ? { ...init, color: meta.color || '', nft_url: meta.nft_url || '' } : { kind: 'username', title: '', subtitle: '', price_per_day: '', min_days: 1, max_days: 30, image_url: null, color: '', nft_url: '', owner_id: '' });
+  const [f, setF] = useState<Row>(init ? { ...init, color: meta.color || '', nft_url: meta.nft_url || '', auto: !!meta.auto } : { kind: 'username', title: '', subtitle: '', price_per_day: '', min_days: 1, max_days: 30, image_url: null, color: '', nft_url: '', owner_id: '', auto: false });
   const [err, setErr] = useState(''), set = (k: string, v: any) => setF(s => ({ ...s, [k]: v }));
   const save = async () => {
     try {
@@ -140,6 +140,7 @@ function ListingForm({ init, onClose, onSaved }: { init: Row | null; onClose: ()
     <Field label="NFT havolasi" hint="Fragment yoki Getgems havolasi. Ijarachi 'NFT ni ko'rish' tugmasini ko'radi."><input value={f.nft_url} onChange={e => set('nft_url', e.target.value.trim())} placeholder="https://fragment.com/username/…" /></Field>
     <div className="g3"><Field label="Fon rangi (ixtiyoriy)"><div className="clr"><input type="color" value={f.color || '#2b2f8f'} onChange={e => set('color', e.target.value)} />{f.color && <button type="button" className="b g" onClick={() => set('color', '')}>Tozalash</button>}</div></Field>
       {!init && <Field label="Egasi (Telegram ID)" hint="Bo'sh = siz"><input inputMode="numeric" value={f.owner_id} onChange={e => set('owner_id', e.target.value.replace(/\D/g, ''))} /></Field>}</div>
+    <label className="chk"><input type="checkbox" checked={!!f.auto} onChange={e => set('auto', e.target.checked)} /> Avtomatik ulash (TON hamyon): username mening TON hamyonimda turadi</label>
     {err && <p className="err">{err}</p>}
     <div className="a-modal-f"><button className="b g" onClick={onClose}>Bekor</button><button className="b" onClick={save}>{init ? 'Saqlash' : "Qo'shish"}</button></div>
   </Modal>);
@@ -198,6 +199,31 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <button className="b" onClick={() => onSave(v)}>Saqlash</button><p className="muted" style={{ marginTop: 12 }}>O'zgarish faqat yangi ijaralarga ta'sir qiladi.</p></div>);
 }
 
+const B = ({ children, cls = '', onClick }: { children: React.ReactNode; onClick: () => void; cls?: string }) => <button className={'b sm ' + cls} onClick={onClick}>{children}</button>;
+
+/* ---------- TON ---------- */
+function TonTab({ t, reload }: { t: Row; reload: () => void }) {
+  const [addr, setAddr] = useState('');
+  const call = async (b: Row) => { try { await ad('/ton/settings', b); reload(); } catch (e: any) { alert(e.message); } };
+  if (t.enabled === undefined) return null;
+  if (!t.enabled) return (<div className="card-a" style={{ maxWidth: 520 }}><h3>TON hamyon yoqilmagan</h3><p className="muted">Serverdagi <b>.env</b> fayliga <b>TON_ENABLED=1</b> qatorini qo'shing va dasturni qayta ishga tushiring. Buyruqlar sizga chatda yozib berilgan.</p></div>);
+  const dests: string[] = []; for (const l of t.log || []) { try { for (const m of JSON.parse(l.data).messages || []) if (!dests.includes(m.address)) dests.push(m.address); } catch { /* ignore */ } }
+  return (<div style={{ maxWidth: 640 }}>
+    <div className="card-a"><h3>Hamyon manzili</h3><p className="muted">Ijaraga beriladigan username/NFT ni <b>shu manzilga</b> o'tkazing (Fragment yoki Wallet'dan). Komissiya uchun 1–2 TON ham yuboring.</p>
+      <input readOnly value={t.address || ''} onFocus={e => e.target.select()} /><p className="muted" style={{ marginTop: 8 }}>Balans: <b>{t.balance ?? '?'} TON</b> · Faol ulanishlar: <b>{t.sessions}</b></p></div>
+    <div className="card-a" style={{ marginTop: 14 }}><h3>Xavfsizlik</h3>
+      <label className="chk"><input type="checkbox" checked={!!t.autosign} onChange={e => call({ autosign: e.target.checked })} /> Avto-imzo yoqilgan (faqat ruxsat etilgan manzillarga)</label>
+      <p className="muted">Ijarachi Fragment'da «Biriktirish» bosganda Fragment hamyondan tranzaksiya so'raydi. Avto-imzo faqat quyidagi <b>ruxsat ro'yxatidagi</b> manzillarga va kichik summaga ishlaydi. Qolganlari rad etiladi va pastdagi jurnalda ko'rinadi.</p>
+      {(t.whitelist || []).map((a: string) => <div key={a} className="acts" style={{ margin: '6px 0' }}><code style={{ wordBreak: 'break-all' }}>{a}</code><B cls="r" onClick={() => call({ remove: a })}>Olib tashlash</B></div>)}
+      {!(t.whitelist || []).length && <p className="muted">Ruxsat ro'yxati bo'sh.</p>}
+      <div style={{ display: 'flex', gap: 8, marginTop: 8 }}><input value={addr} onChange={e => setAddr(e.target.value.trim())} placeholder="Manzil qo'shish" /><button className="b" onClick={() => { call({ allow: addr }); setAddr(''); }}>Qo'shish</button></div></div>
+    <div className="card-a" style={{ marginTop: 14 }}><h3>Jurnal</h3>
+      {dests.length > 0 && <><p className="muted">Fragment so'ragan manzillar. Ishonchli bo'lsa «Ruxsat» bosing:</p>{dests.map(a => <div key={a} className="acts" style={{ margin: '6px 0' }}><code style={{ wordBreak: 'break-all' }}>{a}</code>{!(t.whitelist || []).includes(a) && <B onClick={() => call({ allow: a })}>Ruxsat</B>}</div>)}</>}
+      {(t.log || []).map((l: Row) => <div key={l.id} className="muted" style={{ padding: '6px 0', borderTop: '1px solid #ffffff14', wordBreak: 'break-all' }}><b>#{l.rental_id ?? '–'} {l.kind}</b> · {l.status} · {dt(l.created_at)}<br /><small>{l.data}</small></div>)}
+      {!(t.log || []).length && <p className="muted">Hali hech narsa yo'q.</p>}</div>
+  </div>);
+}
+
 /* ---------- Shell ---------- */
 export default function Admin() {
   const [authed, setAuthed] = useState(hasAdminToken()), [tab, setTab] = useState('home'), [stats, setStats] = useState<Row | null>(null);
@@ -207,6 +233,7 @@ export default function Admin() {
     try {
       setStats(await ad('/stats'));
       if (tab === 'settings') setSettings(await ad('/settings'));
+      else if (tab === 'ton') setSettings(await ad('/ton'));
       else if (tab !== 'home') setData(await ad(tab === 'users' ? `/users?search=${encodeURIComponent(search)}` : '/' + tab));
       setMsg('');
     } catch (e: any) { if (!hasAdminToken()) setAuthed(false); else setMsg(e.message); }
@@ -218,10 +245,9 @@ export default function Admin() {
     if (confirmMsg && !confirm(confirmMsg)) return;
     try { await ad(path, body); await load(); } catch (e: any) { setMsg(e.message); }
   };
-  const B = ({ children, cls = '', onClick }: { children: React.ReactNode; onClick: () => void; cls?: string }) => <button className={'b sm ' + cls} onClick={onClick}>{children}</button>;
   const go = (t: string) => { setData([]); setTab(t); };
 
-  const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
+  const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['ton', 'TON hamyon', 'lock'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
   return (<div className="adm">
     <header className="ah"><div className="brand"><img src="/logo-192.png" alt="" /><div><b>IjaragaOl</b><small>Boshqaruv paneli</small></div></div>
       <div><button className="ib" onClick={load} title="Yangilash"><Icon n="refresh" size={18} /></button><button className="ib" onClick={() => { setAdminToken(''); setAuthed(false); }} title="Chiqish"><Icon n="logout" size={18} /></button></div></header>
@@ -244,6 +270,7 @@ export default function Admin() {
         <Table rows={data} empty="Hech kim topilmadi" cols={[['ID', r => r.id], ['Ism', r => <b>{r.first_name}</b>], ['@', r => r.username ? '@' + r.username : ''], ['Balans', r => som(r.balance)], ['Holat', r => r.banned ? <Badge s="cancelled" text="Bloklangan" /> : ''],
           ['', r => <div className="acts"><B onClick={async () => { const a = prompt(`${r.first_name}: balansga qo'shish (manfiy = ayirish), so'm:`); if (a) act(`/users/${r.id}/balance`, { amount: Number(a), note: 'Admin' })(); }}>± Balans</B><B cls={r.banned ? 'g' : 'r'} onClick={act(`/users/${r.id}/ban`, { banned: !r.banned })}>{r.banned ? 'Blokdan chiqarish' : 'Bloklash'}</B></div>]]} /></>}
 
+      {tab === 'ton' && <TonTab t={settings} reload={load} />}
       {tab === 'settings' && <Settings s={settings} onSave={async v => { try { setSettings(await ad('/settings', v)); setMsg(''); } catch (e: any) { setMsg(e.message); } }} />}
     </main>
   </div>);

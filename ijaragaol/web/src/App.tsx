@@ -133,6 +133,20 @@ function TopupSheet({ preset, onClose }: { preset: number; onClose: () => void }
 }
 
 /* ---------------- Rentals ---------------- */
+function ConnectPanel({ id, onDone }: { id: number; onDone: () => void }) {
+  const [link, setLink] = useState(''), [busy, setBusy] = useState(false);
+  const paste = async () => { try { setLink(await navigator.clipboard.readText()); } catch { toast("Maydonni bosib, qo'lda qo'ying"); } };
+  const send = async () => { setBusy(true); try { await api(`/rentals/${id}/connect`, { body: { link } }); toast('Ulandi! Fragment sahifasini tekshiring'); onDone(); } catch (e) { fail(e); } finally { setBusy(false); } };
+  const steps = ["«Fragment'ni ochish» ni bosing → o'ng tepadagi «Log in»", "Telegram raqamingizni kiriting → NEXT", "Telegram'dagi «Confirm» ni bosing", "Fragment'da «Connect TON» ni bosing", "Oynadagi «Copy Link» ni bosing (hamyon tanlamang, QR skanerlamang)", "Shu yerga qaytib, havolani qo'ying va «Yuborish» ni bosing"];
+  return (<div className="conn">
+    <b>Username'ni ulash</b>
+    <ol>{steps.map(t => <li key={t}>{t}</li>)}</ol>
+    <a className="btn full alt" href="https://fragment.com" onClick={e => { e.preventDefault(); tg?.openLink ? tg.openLink('https://fragment.com') : window.open('https://fragment.com'); }} style={{ textDecoration: 'none', margin: '8px 0' }}><Icon n="link" size={16} /> Fragment'ni ochish</a>
+    <textarea className="field" rows={3} placeholder="Havolani shu yerga qo'ying (tc://…)" value={link} onChange={e => setLink(e.target.value)} />
+    <div style={{ display: 'flex', gap: 8 }}><button className="btn alt" onClick={paste}>Qo'yish</button><button className="btn" style={{ flex: 1 }} disabled={busy || link.length < 20} onClick={send}>{busy ? 'Kuting…' : 'Yuborish'}</button></div>
+    <small style={{ color: '#fbbf24' }}>Havola bir necha daqiqada eskiradi: nusxalagach darhol yuboring. Fragment Telegram'ga so'rov yuborsa, «Accept» ni bosing.</small>
+  </div>);
+}
 const STEPS = ["To'lov", 'Tekshiruv', 'Ijara', 'Ulash', 'Faol'];
 function Steps({ status }: { status: string }) {
   const cur = status === 'pending' ? 3 : status === 'cancelled' ? 0 : 5; // 1-based step in progress (5 = all done)
@@ -156,6 +170,7 @@ function Rentals({ goMarket }: { goMarket: () => void }) {
     {list.map(r => (<div className="row" key={r.id} style={{ alignItems: 'flex-start', flexDirection: 'column' }}>
       <div style={{ display: 'flex', width: '100%', gap: 10, alignItems: 'center' }}><div className="mid"><b>{r.title}</b><small>#{r.id} · {r.days} kun · {som(role === 'renter' ? r.total : r.rent)} · {role === 'renter' ? 'Egasi' : 'Ijarachi'}: {r.other_name}</small></div><span className={'status s-' + r.status}>{STATUS[r.status]}</span></div>
       {role === 'renter' && <Steps status={r.status} />}
+      {role === 'renter' && (r.status === 'pending' || r.status === 'active') && /"auto":true/.test(r.lmeta || '') && <ConnectPanel id={r.id} onDone={load} />}
       {r.ends_at && <small style={{ color: 'var(--mute)' }}>Tugaydi: {fmtDate(r.ends_at)}</small>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {role === 'owner' && r.status === 'pending' && <button className="btn sm" onClick={() => act(r.id, 'delivered')}><Icon n="check" size={16} sw={2.4} /> Topshirdim</button>}

@@ -5,6 +5,7 @@ import { openDb } from './db.ts';
 import { makeService } from './service.ts';
 import { buildApi } from './api.ts';
 import { makeBot, makeNotifier } from './bot.ts';
+import { makeTon } from './ton.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const db = openDb(config.dbFile);
@@ -17,12 +18,16 @@ const svc = makeService(db, (u, t) => notify(u, t));
 const realBot = config.botToken ? makeBot(svc, root) : null;
 notify = makeNotifier(realBot);
 
+const dataDir = dirname(config.dbFile);
+const ton = process.env.TON_ENABLED === '1' ? makeTon(svc, dataDir, t => config.adminIds.forEach(a => notify(a, t))) : null;
+if (ton) ton.ready.then(() => console.log('TON hamyon:', ton.address)).catch(e => console.error('TON xato', e));
+
 const app = buildApi(svc, join(root, 'web', 'dist'), join(dirname(config.dbFile), 'uploads'),
-  realBot ? async (uid, chat) => { const m = await realBot.api.getChatMember(chat, uid); return !['left', 'kicked'].includes(m.status); } : undefined);
+  realBot ? async (uid, chat) => { const m = await realBot.api.getChatMember(chat, uid); return !['left', 'kicked'].includes(m.status); } : undefined, ton);
 await app.listen({ port: config.port, host: '0.0.0.0' });
 console.log(`IjaragaOl http://localhost:${config.port}${config.devMode ? '  (DEV_MODE)' : ''}`);
 
-setInterval(() => { try { svc.sweep(); } catch (e) { console.error('sweep', e); } }, 60_000).unref();
+setInterval(() => { try { const r = svc.sweep(); r.endedIds.forEach(id => { ton?.disconnect(id); const m = svc.get<{ meta: string }>('SELECT l.meta FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=?', id)?.meta || '{}'; if (m.includes('"auto":true')) config.adminIds.forEach(a => notify(a, `⏰ Ijara #${id} tugadi. Usernameni ijarachidan qaytarib oling (Fragment), so'ng admin panelda «Qaytib oldim» bosing.`)); }); } catch (e) { console.error('sweep', e); } }, 60_000).unref();
 
 if (realBot) {
   await realBot.api.setMyCommands([{ command: 'start', description: 'Bozorni ochish' }, { command: 'help', description: 'Yordam' }]).catch(() => {});

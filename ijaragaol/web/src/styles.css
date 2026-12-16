@@ -223,3 +223,6 @@ h1{font-size:30px;margin:14px 0 4px}.sub{color:var(--mute);margin-bottom:14px}
 .adm .guide small{opacity:.65}
 .adm .slotn{width:30px;height:30px;border-radius:50%;background:#2f7bff;display:grid;place-items:center;font-weight:700;flex:none}
 .adm .bi{align-items:center}
+
+.conn{width:100%;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;display:grid;gap:8px}
+.conn ol{margin:0;padding-left:20px;color:var(--mute);display:grid;gap:4px;font-size:14px}.conn textarea{resize:none}

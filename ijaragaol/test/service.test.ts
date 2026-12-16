@@ -67,11 +67,11 @@ test('sweep cancels stale pending rentals and flags ended ones', () => {
   svc.adjustBalance(2, 9000, 't');
   const r = svc.rent(2, listing.id, 1);
   const future = Math.floor(Date.now() / 1000) + 25 * 3600;
-  assert.deepEqual(svc.sweep(future), { cancelled: 1, ended: 0 });
+  assert.deepEqual(svc.sweep(future), { cancelled: 1, ended: 0, endedIds: [] });
   assert.equal(svc.user(2)!.balance, 9000);
   const r2 = svc.rent(2, listing.id, 1);
   svc.confirmDelivered(r2.id, 1);
-  assert.deepEqual(svc.sweep(future + 2 * 86400), { cancelled: 0, ended: 1 });
+  assert.deepEqual(svc.sweep(future + 2 * 86400), { cancelled: 0, ended: 1, endedIds: [2] });
   assert.equal(svc.get<any>('SELECT status FROM rentals WHERE id=?', r2.id).status, 'ended');
   assert.equal(svc.confirmReturned(r2.id, 'admin').status, 'returned');
   void r;

@@ -126,7 +126,9 @@ export function makeService(db: DB, notify: Notify = () => {}) {
         const bonus = fees().referralBonus;
         if (bonus > 0) { ledger(u.referrer_id, bonus, 'referral', id, `Referal bonusi: ${u.first_name}`); notify(u.referrer_id, `🎉 Taklif qilgan do'stingiz birinchi ijarasini qildi. Balansingizga ${bonus} so'm qo'shildi.`); }
       }
-      notify(l.owner_id, `🔔 Yangi ijara #${id}: «${l.title}» ${q.days} kunga. Egasi sifatida uni ijarachiga topshiring va ilovada "Topshirdim" tugmasini bosing (${config.deliveryTimeoutHours} soat ichida).`);
+      const auto = (() => { try { return !!JSON.parse(l.meta).auto; } catch { return false; } })();
+      if (auto) notify(renterId, `✅ To'lov qabul qilindi (ijara #${id}). Endi ilovada «Ijaralar» bo'limini oching va «Ulash» qadamini bajaring.`);
+      else notify(l.owner_id, `🔔 Yangi ijara #${id}: «${l.title}» ${q.days} kunga. Egasi sifatida uni ijarachiga topshiring va ilovada "Topshirdim" tugmasini bosing (${config.deliveryTimeoutHours} soat ichida).`);
       return get<Rental>('SELECT * FROM rentals WHERE id=?', id)!;
     });
   }
@@ -186,18 +188,20 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     const stale = all<Rental>("SELECT * FROM rentals WHERE status='pending' AND created_at<?", t - config.deliveryTimeoutHours * 3600);
     for (const r of stale) { try { cancelRental(r.id, 'admin', '(topshirilmadi)'); cancelled++; } catch { /* already handled */ } }
     const due = all<Rental>("SELECT * FROM rentals WHERE status='active' AND ends_at<=?", t);
+    const endedIds: number[] = [];
     for (const r of due) {
       run("UPDATE rentals SET status='ended' WHERE id=?", r.id);
+      endedIds.push(r.id);
       notify(r.owner_id, `⏰ Ijara #${r.id} muddati tugadi. Narsani qaytarib oling va ilovada "Qaytib oldim" ni bosing.`);
       notify(r.renter_id, `⏰ Ijara #${r.id} muddati tugadi. Iltimos, narsani egasiga qaytaring.`);
       ended++;
     }
-    return { cancelled, ended };
+    return { cancelled, ended, endedIds };
   }
 
   const rentalsOf = (userId: number, role: 'renter' | 'owner') =>
     all<Rental & { title: string; kind: string; image_url: string | null; other_name: string }>(
-      `SELECT r.*, l.title, l.kind, l.image_url, u.first_name AS other_name FROM rentals r
+      `SELECT r.*, l.title, l.kind, l.image_url, l.meta AS lmeta, u.first_name AS other_name FROM rentals r
        JOIN listings l ON l.id=r.listing_id JOIN users u ON u.id=${role === 'renter' ? 'r.owner_id' : 'r.renter_id'}
        WHERE r.${role}_id=? ORDER BY r.id DESC LIMIT 100`, userId);
 

@@ -3,7 +3,9 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "engines": { "node": ">=22.5" },
+  "engines": {
+    "node": ">=22.5"
+  },
   "scripts": {
     "dev:server": "node --experimental-sqlite --no-warnings --import tsx --watch server/index.ts",
     "dev:web": "vite",
@@ -15,6 +17,10 @@
   },
   "dependencies": {
     "@fastify/static": "^8.0.0",
+    "@ton/core": "^0.63.1",
+    "@ton/crypto": "^4.0.0",
+    "@ton/ton": "^16.3.0",
+    "@tonconnect/protocol": "^3.0.0",
     "fastify": "^5.0.0",
     "grammy": "^1.30.0"
   },

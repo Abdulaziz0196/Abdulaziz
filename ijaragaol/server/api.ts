@@ -6,11 +6,13 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { config } from './config.ts';
 import { validateInitData, signToken, verifyToken, type TgUser } from './auth.ts';
 import { AppError, type Service } from './service.ts';
+import { Address } from '@ton/core';
 import { providers } from './payments.ts';
+import type { Ton } from './ton.ts';
 
 declare module 'fastify' { interface FastifyRequest { uid: number } }
 
-export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>) {
+export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>, ton?: Ton | null) {
   const app = Fastify({ logger: false, bodyLimit: 64 * 1024, trustProxy: true });
 
   app.setErrorHandler((err: any, _req, reply) => {
@@ -91,6 +93,17 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     });
 
     api.get('/rentals', async req => ({ asRenter: svc.rentalsOf(req.uid, 'renter'), asOwner: svc.rentalsOf(req.uid, 'owner') }));
+    // Renter pastes the Fragment "Copy Link" (tc://...) so our TON wallet connects to their Fragment session.
+    api.post('/rentals/:id/connect', async req => {
+      if (!ton) throw new AppError('Avtomatik ulash hozircha yoqilmagan', 503);
+      const id = int((req.params as any).id), r = svc.get<any>('SELECT r.*, l.meta FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=?', id);
+      if (!r || r.renter_id !== req.uid) throw new AppError('Ijara topilmadi', 404);
+      if (!safeJson(r.meta).auto) throw new AppError('Bu e\'lon avtomatik ulanmaydi');
+      if (r.status !== 'pending' && r.status !== 'active') throw new AppError('Ijara holati mos emas');
+      await ton.connect(id, String((req.body as any)?.link ?? ''), Math.max(1, r.days * 24 + 24));
+      if (r.status === 'pending') svc.confirmDelivered(id, 'admin');
+      return { ok: true };
+    });
     api.post('/rentals/:id/delivered', async req => svc.confirmDelivered(int((req.params as any).id), req.uid));
     api.post('/rentals/:id/returned', async req => svc.confirmReturned(int((req.params as any).id), req.uid));
     api.post('/rentals/:id/cancel', async req => svc.cancelRental(int((req.params as any).id), req.uid));
@@ -152,6 +165,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     const applyMeta = (meta: Record<string, any>, b: any) => {
       if (b?.color !== undefined) { if (/^#[0-9a-fA-F]{6}$/.test(b.color)) meta.color = b.color; else delete meta.color; }
       if (b?.nft_url !== undefined) { if (b.nft_url && !/^https:\/\/[^\s"'<>]{1,300}$/.test(b.nft_url)) throw new AppError('NFT havolasi noto\'g\'ri'); if (b.nft_url) meta.nft_url = b.nft_url; else delete meta.nft_url; }
+      if (b?.auto !== undefined) { if (b.auto) meta.auto = true; else delete meta.auto; }
       return meta;
     };
     adm.post('/listings', async req => {
@@ -271,6 +285,29 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     });
     adm.post('/topups/:id/approve', async req => svc.decideTopup(int((req.params as any).id), true));
     adm.post('/topups/:id/reject', async req => svc.decideTopup(int((req.params as any).id), false));
+
+    // ---- TON wallet (automatic connect)
+    adm.get('/ton', async () => {
+      if (!ton) return { enabled: false };
+      await ton.ready;
+      return {
+        enabled: true, address: ton.address, balance: await ton.balance(), sessions: ton.active(),
+        autosign: svc.textSetting('ton_autosign') === '1', whitelist: svc.textSetting('ton_whitelist').split(/[\s,]+/).filter(Boolean),
+        log: svc.all('SELECT * FROM ton_log ORDER BY id DESC LIMIT 60'),
+      };
+    });
+    adm.post('/ton/settings', async req => {
+      const b = req.body as { autosign?: boolean; allow?: string; remove?: string };
+      const cur = svc.textSetting('ton_whitelist').split(/[\s,]+/).filter(Boolean);
+      const norm = (a: string) => { try { return Address.parse(a).toString(); } catch { throw new AppError('Manzil noto\'g\'ri'); } };
+      let wl = cur;
+      if (b.allow) { const a = norm(b.allow); if (!wl.includes(a)) wl = [...wl, a]; }
+      if (b.remove) wl = wl.filter(x => x !== b.remove);
+      const put = (k: string, v: string) => svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, v);
+      put('ton_whitelist', wl.join(','));
+      if (b.autosign !== undefined) put('ton_autosign', b.autosign ? '1' : '0');
+      return { ok: true };
+    });
 
     const TEXT_KEYS = ['card_number', 'card_holder', 'required_channels'];
     const allSettings = () => ({ ...svc.fees(), ...Object.fromEntries(TEXT_KEYS.map(k => [k, svc.textSetting(k)])) });
