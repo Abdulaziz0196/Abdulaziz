@@ -92,16 +92,20 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   }
 
   // ---------- pricing ----------
+  /** Test listings (meta.test_minutes): a short flat-price rental, no service fee. */
+  const testMinutes = (meta: string | null | undefined): number => { try { const n = Math.floor(Number(JSON.parse(meta || '{}').test_minutes)); return n >= 1 && n <= 1440 ? n : 0; } catch { return 0; } };
   function quote(userId: number, listingId: number, days: number) {
     const l = get<Listing>('SELECT * FROM listings WHERE id=?', listingId);
     if (!l || l.status === 'hidden') throw new AppError('E\'lon topilmadi', 404);
+    const tm = testMinutes(l.meta);
+    if (tm) days = 1;
     days = Math.floor(Number(days));
     if (!Number.isFinite(days) || days < l.min_days || days > l.max_days) throw new AppError(`Muddat ${l.min_days}–${l.max_days} kun bo'lishi kerak`);
     const rent = l.price_per_day * days;
-    const fee = fees().serviceFee;
+    const fee = tm ? 0 : fees().serviceFee;
     const total = rent + fee;
     const balance = user(userId)?.balance ?? 0;
-    return { listing_id: l.id, days, price_per_day: l.price_per_day, rent, fee, total, balance, shortfall: Math.max(0, total - balance), available: l.status === 'active' };
+    return { listing_id: l.id, minutes: tm, days, price_per_day: l.price_per_day, rent, fee, total, balance, shortfall: Math.max(0, total - balance), available: l.status === 'active' };
   }
 
   // ---------- rentals ----------
@@ -146,8 +150,9 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       if (actorId !== 'admin' && r.owner_id !== actorId) throw new AppError('Ruxsat yo\'q', 403);
       if (r.status !== 'pending') throw new AppError('Ijara holati mos emas');
       const t = now();
-      run("UPDATE rentals SET status='active', starts_at=?, ends_at=? WHERE id=?", t, t + r.days * DAY, r.id);
-      notify(r.renter_id, `✅ Ijara #${r.id} boshlandi. Muddat: ${r.days} kun.`);
+      const tm = testMinutes(get<Listing>('SELECT meta FROM listings WHERE id=?', r.listing_id)?.meta);
+      run("UPDATE rentals SET status='active', starts_at=?, ends_at=? WHERE id=?", t, t + (tm ? tm * 60 : r.days * DAY), r.id);
+      notify(r.renter_id, `✅ Ijara #${r.id} boshlandi. Muddat: ${tm ? tm + ' daqiqa' : r.days + ' kun'}.`);
       return loadRental(r.id);
     });
   }

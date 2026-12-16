@@ -100,7 +100,8 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       if (!r || r.renter_id !== req.uid) throw new AppError('Ijara topilmadi', 404);
       if (!safeJson(r.meta).auto) throw new AppError('Bu e\'lon avtomatik ulanmaydi');
       if (r.status !== 'pending' && r.status !== 'active') throw new AppError('Ijara holati mos emas');
-      await ton.connect(id, String((req.body as any)?.link ?? ''), Math.max(1, r.days * 24 + 24));
+      const tm = Number(safeJson(r.meta).test_minutes) || 0;
+      await ton.connect(id, String((req.body as any)?.link ?? ''), tm ? Math.max(1, Math.ceil(tm / 60) + 1) : Math.max(1, r.days * 24 + 24));
       if (r.status === 'pending') svc.confirmDelivered(id, 'admin');
       return { ok: true };
     });
@@ -165,6 +166,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     const applyMeta = (meta: Record<string, any>, b: any) => {
       if (b?.color !== undefined) { if (/^#[0-9a-fA-F]{6}$/.test(b.color)) meta.color = b.color; else delete meta.color; }
       if (b?.nft_url !== undefined) { if (b.nft_url && !/^https:\/\/[^\s"'<>]{1,300}$/.test(b.nft_url)) throw new AppError('NFT havolasi noto\'g\'ri'); if (b.nft_url) meta.nft_url = b.nft_url; else delete meta.nft_url; }
+      if (b?.test_minutes !== undefined) { const n = Math.floor(Number(b.test_minutes)); if (n >= 1 && n <= 1440) meta.test_minutes = n; else delete meta.test_minutes; }
       if (b?.auto !== undefined) { if (b.auto) meta.auto = true; else delete meta.auto; }
       return meta;
     };

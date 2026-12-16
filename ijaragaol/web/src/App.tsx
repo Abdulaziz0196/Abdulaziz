@@ -76,6 +76,7 @@ function ListingSheet({ l, me, onClose, onTopup, onDone }: { l: Listing; me: Me;
     return () => clearTimeout(t);
   }, [days, l]);
   const mine = l.owner_id === me.user.id;
+  const tm = Number((l.meta as any).test_minutes) || 0;
   const go = async () => {
     if (!q) return;
     if (q.shortfall > 0) return onTopup(q.shortfall);
@@ -85,17 +86,18 @@ function ListingSheet({ l, me, onClose, onTopup, onDone }: { l: Listing; me: Me;
   const props = Object.entries({ Model: l.meta.model, Fon: l.meta.backdrop, Belgi: l.meta.symbol }).filter(([, v]) => v);
   return (<Sheet onClose={onClose}>
     <Art l={l} /><h2>{l.title}</h2><p className="sub">{l.subtitle}</p>
-    <div className="price">{som(l.price_per_day).replace(" so'm", '')} <small>so'm / kun</small></div>
-    <p className="sub">Muddat: {l.min_days}–{l.max_days} kun</p>
+    <div className="price">{som(l.price_per_day).replace(" so'm", '')} <small>{tm ? "so'm / " + tm + ' daqiqa' : "so'm / kun"}</small></div>
+    {!tm && <p className="sub">Muddat: {l.min_days}–{l.max_days} kun</p>}
     {props.length > 0 && <div className="props">{props.map(([k, v]) => <div key={k}><small>{k}</small><b>{v}</b></div>)}</div>}
     {l.meta.nft_url && <a className="btn full alt" href={l.meta.nft_url} target="_blank" rel="noreferrer" style={{ margin: '0 0 12px', textDecoration: 'none' }}><Icon n="link" size={16} /> NFT ni ko'rish</a>}
-    <label className="sub">Necha kunga? ({l.min_days}–{l.max_days})</label>
-    <div className="stepper"><button disabled={Number(days) <= l.min_days} onClick={() => setDays(String(Math.max(l.min_days, Number(days) - 1)))}><Icon n="minus" size={20} sw={2.4} /></button><div><b>{days || '–'}</b><small>kun</small></div><button disabled={Number(days) >= l.max_days} onClick={() => setDays(String(Math.min(l.max_days, Number(days) + 1)))}><Icon n="plus" size={20} sw={2.4} /></button></div>
-    <div className="chips">{[1, 3, 7, 14, 30].filter(d => d >= l.min_days && d <= l.max_days).map(d => <button key={d} className={'chip' + (Number(days) === d ? ' on' : '')} onClick={() => setDays(String(d))}>{d} kun</button>)}</div>
+    {tm > 0 && <p className="sub"><b>Test ijara: {tm} daqiqa</b>, narx {som(l.price_per_day)}</p>}
+    {!tm && <label className="sub">Necha kunga? ({l.min_days}–{l.max_days})</label>}
+    {!tm && <div className="stepper"><button disabled={Number(days) <= l.min_days} onClick={() => setDays(String(Math.max(l.min_days, Number(days) - 1)))}><Icon n="minus" size={20} sw={2.4} /></button><div><b>{days || '–'}</b><small>kun</small></div><button disabled={Number(days) >= l.max_days} onClick={() => setDays(String(Math.min(l.max_days, Number(days) + 1)))}><Icon n="plus" size={20} sw={2.4} /></button></div>}
+    {!tm && <div className="chips">{[1, 3, 7, 14, 30].filter(d => d >= l.min_days && d <= l.max_days).map(d => <button key={d} className={'chip' + (Number(days) === d ? ' on' : '')} onClick={() => setDays(String(d))}>{d} kun</button>)}</div>}
     {err && <p className="sub" style={{ color: 'var(--red)' }}>{err}</p>}
     {q && <div className="sum">
-      <div>Ijara: {som(q.price_per_day).replace(" so'm", '')} × {q.days} kun<b>{som(q.rent)}</b></div>
-      <div>Xizmat haqi<b>{som(q.fee)}</b></div>
+      <div>{tm ? `Ijara: ${tm} daqiqa` : `Ijara: ${som(q.price_per_day).replace(" so'm", '')} × ${q.days} kun`}<b>{som(q.rent)}</b></div>
+      {q.fee > 0 && <div>Xizmat haqi<b>{som(q.fee)}</b></div>}
       <div>Jami<b>{som(q.total)}</b></div>
       <div>Balansingiz<b>{som(q.balance)}</b></div>
       {q.shortfall > 0 && <div className="bad">Yetmaydi<b>{som(q.shortfall)}</b></div>}
