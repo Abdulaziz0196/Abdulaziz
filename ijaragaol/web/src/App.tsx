@@ -286,13 +286,27 @@ function ConnectPanel({ id, onDone }: { id: number; onDone: () => void }) {
 }
 function MaAccess({ id, kind }: { id: number; kind: string }) {
   const [res, setRes] = useState<any>(null), [busy, setBusy] = useState(false), [link, setLink] = useState('');
-  const go = async () => { setBusy(true); try { setRes(await api(`/rentals/${id}/access`, { body: { link } })); } catch (e) { fail(e); } finally { setBusy(false); } };
-  const val = res && (res.code ?? res.login_code ?? res.link ?? res.status);
+  const go = async (quiet = false) => { if (!quiet) setBusy(true); try { setRes(await api(`/rentals/${id}/access`, { body: { link } })); } catch (e) { if (!quiet) fail(e); } finally { setBusy(false); } };
+  const done = res && (res.status === 'confirmed' || res.status === 'ready');
+  // gift: Marketapp Telegram login holati o'zgarishini kuzatamiz (waiting -> consumed -> confirmed)
+  useEffect(() => {
+    if (kind !== 'gift' || !res || done) return;
+    const t = setInterval(() => go(true), 4000);
+    return () => clearInterval(t);
+  }, [kind, res, done]);
+  const openTg = (url: string) => { try { if (/^https:\/\/t\.me\//.test(url) && (tg as any)?.openTelegramLink) (tg as any).openTelegramLink(url); else if (tg?.openLink) tg.openLink(url); else window.open(url); } catch { window.open(url); } };
+  const val = res && (res.code ?? res.login_code);
   return (<div className="conn">
     <h3>{kind === 'number' ? 'Kirish kodi' : kind === 'gift' ? 'Giftga kirish' : 'Usernameni ulash'}</h3>
     {kind === 'username' && <textarea className="field" rows={2} placeholder="Fragment havolasi (tc://…)" value={link} onChange={e => setLink(e.target.value)} />}
-    <button className="btn full" disabled={busy || (kind === 'username' && link.length < 20)} onClick={go}>{kind === 'number' ? 'Kodni olish' : kind === 'gift' ? 'Havolani olish' : 'Ulash'}</button>
-    {val && <p className="sub" style={{ wordBreak: 'break-all' }}>{String(val).startsWith('http') ? <a href={String(val)} onClick={e => { e.preventDefault(); tg?.openLink ? tg.openLink(String(val)) : window.open(String(val)); }}>{String(val)}</a> : <b style={{ fontSize: 22 }}>{String(val)}</b>}</p>}
+    {kind === 'gift' && !res && <p className="sub">Tugmani bosing, Telegram'da kirishni tasdiqlaysiz va gift profilingizga ulanadi.</p>}
+    {!(kind === 'gift' && res) && <button className="btn full" disabled={busy || (kind === 'username' && link.length < 20)} onClick={() => go()}>{kind === 'number' ? 'Kodni olish' : kind === 'gift' ? 'Boshlash' : 'Ulash'}</button>}
+    {kind === 'gift' && res && !done && res.link && <>
+      <button className="btn full" onClick={() => openTg(res.link)}>Telegram'da tasdiqlash</button>
+      <p className="sub">{res.status === 'consumed' ? 'Tasdiq kutilmoqda… Telegram so\'rovini «Tasdiqlash» (Confirm) qiling.' : 'Havola Telegram ichida ochiladi. Bu sahifa o\'zi yangilanadi.'}</p></>}
+    {kind === 'gift' && done && <p className="sub">✅ Ulandi! Giftingiz profilingizda.</p>}
+    {kind === 'number' && val && <p className="sub"><b style={{ fontSize: 28 }}>{String(val)}</b></p>}
+    {kind === 'username' && res && <p className="sub">✅ Yuborildi. Fragment sahifasini yangilab tekshiring.</p>}
   </div>);
 }
 const STEPS = ["To'lov", 'Tekshiruv', 'Ijara', 'Ulash', 'Faol'];
