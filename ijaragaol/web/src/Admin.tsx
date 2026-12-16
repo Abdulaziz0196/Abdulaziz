@@ -201,6 +201,16 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
 
 const B = ({ children, cls = '', onClick }: { children: React.ReactNode; onClick: () => void; cls?: string }) => <button className={'b sm ' + cls} onClick={onClick}>{children}</button>;
 
+/** Clipboard that also works inside Telegram's in-app browser (falls back to a hidden textarea + execCommand). */
+async function copyText(text: string): Promise<boolean> {
+  try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; } } catch { /* fall through */ }
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px';
+  document.body.appendChild(ta); ta.focus(); ta.select(); ta.setSelectionRange(0, text.length);
+  let ok = false; try { ok = document.execCommand('copy'); } catch { ok = false; }
+  document.body.removeChild(ta); return ok;
+}
+
 /* ---------- TON ---------- */
 function PwModal({ title, warn, action, onClose, onDone, extra }: { title: string; warn: string; action: (pw: string) => Promise<any>; onClose: () => void; onDone: (r: any) => void; extra?: React.ReactNode }) {
   const [pw, setPw] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
@@ -245,7 +255,8 @@ function TonTab({ t, reload }: { t: Row; reload: () => void }) {
       {(t.log || []).map((l: Row) => <div key={l.id} className="muted" style={{ padding: '6px 0', borderTop: '1px solid #ffffff14', wordBreak: 'break-all' }}><b>#{l.rental_id ?? '–'} {l.kind}</b> · {l.status} · {dt(l.created_at)}<br /><small>{l.data}</small></div>)}
       {!(t.log || []).length && <p className="muted">Hali hech narsa yo'q.</p>}</div>
     {modal === 'words' && <PwModal title="Zaxira so'zlar" warn="Bu 24 so'z hamyonning kaliti. Atrofda hech kim ko'rmayotganiga ishoning, qog'ozga yozing. Ekranni suratga olmang va hech kimga yubormang." action={pw => ad('/ton/words', { password: pw })} onClose={() => setModal(null)} onDone={r => { setWords(r.words); setModal(null); }} />}
-    {words && <Modal title="24 ta so'z" onClose={() => setWords(null)}><button className="b" style={{ width: '100%', marginBottom: 12 }} onClick={() => { navigator.clipboard?.writeText(words.join(' ')).then(() => { setCopied(true); setTimeout(() => navigator.clipboard?.writeText(' ').catch(() => {}), 60_000); }).catch(() => alert("Nusxalab bo'lmadi: so'zlarni qo'lda yozing")); }}><Icon n="copy" size={15} /> {copied ? "Nusxalandi (1 daqiqadan so'ng buferdan tozalanadi)" : "Hammasini nusxalash (Tonkeeper'ga qo'yish uchun)"}</button><div className="wordgrid">{words.map((w, i) => <div key={i}><small>{i + 1}</small>{w}</div>)}</div><p className="muted" style={{ marginTop: 12 }}>Tonkeeper → hamyon qo'shish → «Mavjud hamyon» → birinchi maydonga <b>qo'ying</b> (hammasi o'zi taqsimlanadi) → versiya <b>V4R2</b>. Tugagach «Yopish» ni bosing.</p><div className="a-modal-f"><button className="b" onClick={() => { setWords(null); setCopied(false); }}>Yopish</button></div></Modal>}
+    {words && <Modal title="24 ta so'z" onClose={() => setWords(null)}><textarea className="wordline" readOnly rows={4} value={words.join(' ')} onFocus={e => { e.target.select(); e.target.setSelectionRange(0, 9999); }} />
+      <button className="b" style={{ width: '100%', margin: '10px 0 14px' }} onClick={async () => { const ok = await copyText(words.join(' ')); setCopied(ok); if (ok) setTimeout(() => copyText(' '), 60_000); else alert("Avtomatik nusxalanmadi. Yuqoridagi maydonni bosib turing → «Hammasini tanlash» → «Nusxa olish»."); }}><Icon n="copy" size={15} /> {copied ? "Nusxalandi ✓ (1 daqiqadan so'ng tozalanadi)" : "Hammasini nusxalash"}</button><div className="wordgrid">{words.map((w, i) => <div key={i}><small>{i + 1}</small>{w}</div>)}</div><p className="muted" style={{ marginTop: 12 }}>Tonkeeper → hamyon qo'shish → «Mavjud hamyon» → birinchi maydonga <b>qo'ying</b> (hammasi o'zi taqsimlanadi) → versiya <b>V4R2</b>. Tugagach «Yopish» ni bosing.</p><div className="a-modal-f"><button className="b" onClick={() => { setWords(null); setCopied(false); }}>Yopish</button></div></Modal>}
     {modal === 'reset' && <PwModal title="Yangi hamyon yaratish" warn="Eski hamyon o'chadi va yangi manzil beriladi. Eski hamyonda TON yoki username/NFT bo'lsa, ular yo'qolishi mumkin: avval ularni chiqarib oling." extra={<label className="chk" style={{ marginBottom: 12 }}><input type="checkbox" checked={empty} onChange={e => setEmpty(e.target.checked)} /> Eski hamyonda username/NFT yo'q</label>} action={pw => ad('/ton/reset', { password: pw, confirmEmpty: empty })} onClose={() => setModal(null)} onDone={() => { setModal(null); setEmpty(false); reload(); }} />}
   </div>);
 }

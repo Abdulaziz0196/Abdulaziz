@@ -248,3 +248,4 @@ h1{font-size:30px;margin:14px 0 4px}.sub{color:var(--mute);margin-bottom:14px}
 .hl{display:inline-block;border:2px dashed #fbbf24;border-radius:999px;padding:3px;animation:hlp 1.6s ease-in-out infinite}
 @keyframes hlp{50%{box-shadow:0 0 0 5px #fbbf2433}}
 .conn .warn{color:#fbbf24;display:block;margin-top:6px}
+.adm .wordline{width:100%;box-sizing:border-box;background:#ffffff0d;border:1px solid #ffffff22;border-radius:12px;color:inherit;padding:12px;font-size:16px;line-height:1.5;resize:none}
