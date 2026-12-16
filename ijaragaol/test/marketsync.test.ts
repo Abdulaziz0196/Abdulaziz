@@ -32,6 +32,7 @@ test('price = marketapp cost + markup, rounded up to 100', () => {
 test('sync adds, updates, hides and notifies admins', async () => {
   let cur = [item('A', 1), item('B', 2)];
   const { svc, sync, msgs } = setup(() => cur);
+  svc.run("INSERT INTO settings(key,value) VALUES('marketapp_notify_admin','1')");
   const r1 = await sync.sync();
   assert.equal(r1.added.gifts, 2);
   assert.equal(svc.all("SELECT * FROM listings WHERE status='active'").length, 2);

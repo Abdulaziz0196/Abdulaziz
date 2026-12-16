@@ -98,7 +98,7 @@ export function makeMarketSync(svc: Service, ma: Marketapp, notify: (u: number, 
         put('ma_new_at', Math.floor(Date.now() / 1000)); put('ma_new_n', total);
         const parts = KINDS.filter(k => res.added[k]).map(k => `${res.added[k]} ta ${LABEL[k]}`).join(', ');
         svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'ma_new_txt', parts);
-        config.adminIds.forEach(a => notify(a, `🆕 Bozorga yangi narsalar qo'shildi: ${parts}.\nNarx: Marketapp narxi + ${pct}%.`));
+        if (svc.setting('marketapp_notify_admin', 0) === 1) config.adminIds.forEach(a => notify(a, `🆕 Bozorga yangi narsalar qo'shildi: ${parts}.\nNarx: Marketapp narxi + ${pct}%.`));
         // optional digest to users: off by default, never on the very first import, at most once per 6 hours
         if (!first && svc.setting('marketapp_notify_users', 0) === 1 && Date.now() - lastDigest > 6 * 3600_000) {
           lastDigest = Date.now();

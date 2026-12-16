@@ -230,6 +230,7 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <F k="prizeMin" label="Minimal ball" hint="Mukofot olish uchun hafta davomida kamida shuncha so'm sarflash kerak (1 so'm = 1 ball)" />
     <h3 style={{ margin: '18px 0 8px' }}>Marketapp</h3>
     <F k="marketappMarkup" label="Ustama foiz (%)" hint="Marketapp narxi ustiga qo'yiladi. Masalan 25 = 25% foyda" />
+    <F k="marketappNotifyAdmin" label="Yangi narsa haqida Telegramda adminga xabar (1 = ha, 0 = yo'q)" hint="Standart: 0. Admin panelda ovozli bildirishnoma baribir ishlaydi" />
     <F k="marketappNotifyUsers" label="Yangi narsa haqida foydalanuvchilarga xabar (1 = ha, 0 = yo'q)" hint="Adminlarga xabar doim boradi. Foydalanuvchilarga — 6 soatda ko'pi bilan bir marta" />
     <h3 style={{ margin: '18px 0 8px' }}>To'lov va obuna</h3>
     <Field label="Karta raqami" hint="Mijozlar shu kartaga pul o'tkazadi"><input inputMode="numeric" value={v.card_number ?? ''} onChange={e => setV({ ...v, card_number: e.target.value })} placeholder="8600 0000 0000 0000" /></Field>

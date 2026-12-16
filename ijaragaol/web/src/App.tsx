@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, fmtDate, som, tg } from './api';
 import { Icon, IconName, giftIcon } from './Icon';
@@ -103,8 +104,9 @@ function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
         if (!alive) return;
         const seen = Number(localStorage.getItem('ma_seen') ?? -1);
         if (seen < 0) { localStorage.setItem('ma_seen', String(r.at)); return; }
-        if (r.at > seen) {
-          localStorage.setItem('ma_seen', String(r.at));
+        const lastPop = Number(localStorage.getItem('ma_pop') ?? 0);
+        if (r.at > seen && Date.now() - lastPop > 600_000) {
+          localStorage.setItem('ma_seen', String(r.at)); localStorage.setItem('ma_pop', String(Date.now()));
           setPop({ n: r.n, txt: r.txt });
           tg?.HapticFeedback?.notificationOccurred?.('success'); try { navigator.vibrate?.([150, 80, 150]); } catch { /* ignore */ }
           const q = new URLSearchParams({ sort, ...(kind !== 'all' && { kind }), ...(search && { search }) });
@@ -123,7 +125,7 @@ function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
   }, [items]);
   const hot = (items || []).filter(l => l.meta?.hot && l.status === 'active');
   return (<>
-    {pop && <div className="newpop" onClick={() => setPop(null)}><div onClick={e => e.stopPropagation()}><div className="big">🆕</div><h3>{pop.n} ta yangi narsa qo'shildi!</h3><p>{pop.txt}</p><button className="btn full" onClick={() => setPop(null)}>Ko'rish</button></div></div>}
+    {pop && createPortal(<div className="newpop" onClick={() => setPop(null)}><div onClick={e => e.stopPropagation()}><div className="big">🆕</div><h3>{t("Bozorga yangi narsalar qo'shildi!")}</h3><p>{pop.txt}</p><button className="btn full" onClick={() => setPop(null)}>Ko'rish</button></div></div>, document.body)}
     <Carousel items={banners} onPick={b => b.link_kind && setKind(b.link_kind)} />
     <div className="cats">{Object.keys(KIND_LABEL).map(k => (<button key={k} className={'cat' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}><span><Icon n={KIND_ICON[k]} size={24} /></span>{t(KIND_LABEL[k])}</button>))}</div>
     <div className="tools"><label className="search"><Icon n="search" size={18} /><input placeholder={t("Qidirish…")} value={search} onChange={e => setSearch(e.target.value)} /></label>
