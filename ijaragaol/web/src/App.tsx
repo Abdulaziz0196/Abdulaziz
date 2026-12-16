@@ -350,8 +350,16 @@ function LangSheet({ onPick, onClose }: { onPick: (l: Lang) => void; onClose: ()
     {LANGS.map(([k, n]) => <button key={k} className="row" style={{ width: '100%', background: 'none', border: 'none', textAlign: 'left' }} onClick={() => { onPick(k); onClose(); }}><span style={{ flex: 1 }}>{n}</span><span className={'radio' + (getLang() === k ? ' on' : '')} /></button>)}
   </Sheet>);
 }
-function Profile({ me, onTopup, onChat, onLang }: { me: Me; onTopup: () => void; onChat: () => void; onLang: (l: Lang) => void }) {
-  const [wd, setWd] = useState(false), [lang, setLangOpen] = useState(false);
+function PromoSheet({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const [code, setCode] = useState(''), [busy, setBusy] = useState(false);
+  const go = async () => { setBusy(true); try { const r = await api<{ amount: number }>('/promo', { body: { code } }); toast('+' + som(r.amount)); onDone(); onClose(); } catch (e) { fail(e); } finally { setBusy(false); } };
+  return (<Sheet onClose={onClose}><h2>{t('Promokod')}</h2>
+    <input className="field" placeholder={t('Promokodni kiriting')} value={code} autoCapitalize="characters" onChange={e => setCode(e.target.value.toUpperCase())} />
+    <button className="btn full" disabled={busy || code.trim().length < 3} onClick={go}>{busy ? t('Kuting…') : t('Faollashtirish')}</button>
+  </Sheet>);
+}
+function Profile({ me, onTopup, onChat, onLang, onRefresh }: { me: Me; onTopup: () => void; onChat: () => void; onLang: (l: Lang) => void; onRefresh: () => void }) {
+  const [promo, setPromo] = useState(false), [wd, setWd] = useState(false), [lang, setLangOpen] = useState(false);
   const [ref, setRef] = useState<any>(null), [hist, setHist] = useState<any[]>([]), [rank, setRank] = useState<number | null>(null);
   useEffect(() => { api('/referral').then(setRef).catch(fail); api<any[]>('/ledger').then(setHist).catch(fail); api<any>('/contest').then(c => setRank(c.me?.rank ?? null)).catch(() => {}); }, []);
   const u = me.user;
@@ -376,9 +384,11 @@ function Profile({ me, onTopup, onChat, onLang }: { me: Me; onTopup: () => void;
     <div className="card pref"><h4 className="h4i"><Icon n="users" size={17} /> {t('Referal')}</h4>{ref && <><small style={{ whiteSpace: 'normal' }}>Do'stingiz birinchi ijarasini qilsa — sizga {som(ref.bonus)}.</small><button className="buy" onClick={share}>{t("Do'stlarga yuborish")}</button></>}</div>
     <div className="menu">
       <Mrow ic="chat" label={t('Admin bilan chat')} right={me.chatUnread > 0 ? <b className="cnt2">{me.chatUnread}</b> : undefined} onClick={onChat} />
+      <Mrow ic="gift" label={t('Promokod')} onClick={() => setPromo(true)} />
       <Mrow ic="globe" label={t('Til')} right={LANGS.find(l => l[0] === getLang())![1]} onClick={() => setLangOpen(true)} />
       {me.isAdmin && <Mrow ic="shield" label={t('Admin panel')} onClick={() => { location.href = '/admin'; }} />}
     </div>
+    {promo && <PromoSheet onClose={() => setPromo(false)} onDone={onRefresh} />}
     {lang && <LangSheet onPick={onLang} onClose={() => setLangOpen(false)} />}
     <div className="note noteI"><Icon n="shield" size={20} /><span>{t("Pul ijara tugaguncha platformada ushlab turiladi. Muammo bo'lsa — administratorga yozing.")}</span></div>
     {hist.length > 0 && <><h1 style={{ fontSize: 20 }}>{t('Tarix')}</h1>{hist.slice(0, 15).map(h => <div className="row" key={h.id}><div className="mid"><b style={{ fontSize: 14 }}>{h.note || h.kind}</b><small>{fmtDate(h.created_at)}</small></div><b style={{ color: h.amount > 0 ? 'var(--green)' : 'var(--red)' }}>{h.amount > 0 ? '+' : ''}{som(h.amount)}</b></div>)}</>}
@@ -423,7 +433,7 @@ export default function App() {
       {tab === 'rentals' && <Rentals goMarket={() => setTab('market')} canList={me.canList} me={me} />}
       {tab === 'top' && <Top />}
       {tab === 'chat' && <ChatTab onBack={() => setTab('market')} />}
-      {tab === 'profile' && <Profile me={me} onTopup={() => setTopup(0)} onChat={() => setTab('chat')} onLang={l => { setLang(l); setRev(v => v + 1); }} />}
+      {tab === 'profile' && <Profile me={me} onTopup={() => setTopup(0)} onChat={() => setTab('chat')} onLang={l => { setLang(l); setRev(v => v + 1); }} onRefresh={loadMe} />}
     </div>
     <div className="nav">
       <button className="round" onClick={() => setTab('market')} title="Menyu"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#c4b5fd" strokeWidth="2"><rect x="3" y="3" width="7" height="7" rx="2" /><rect x="14" y="3" width="7" height="7" rx="2" /><rect x="3" y="14" width="7" height="7" rx="2" /><rect x="14" y="14" width="7" height="7" rx="2" /></svg></button>

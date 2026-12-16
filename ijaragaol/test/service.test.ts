@@ -339,3 +339,26 @@ test('weekly contest: ranking, min points, prizes paid once, nothing retroactive
   assert.equal(svc.user(2)!.balance, before + 45000);
   assert.deepEqual(svc.payPrizes(t + 7 * 86400), []); // once only
 });
+
+test('promo codes: limits per person, total uses, expiry, single-user, case-insensitive', () => {
+  const { svc } = setup();
+  const p = svc.createPromo({ code: 'yangi', amount: 5000, max_uses: 3, per_user: 2 });
+  assert.equal(p.code, 'YANGI');
+  assert.equal(svc.redeemPromo(2, ' yangi ').amount, 5000);
+  svc.redeemPromo(2, 'YANGI');
+  assert.throws(() => svc.redeemPromo(2, 'YANGI'), /martagacha/);
+  assert.equal(svc.user(2)!.balance, 10000);
+  svc.redeemPromo(1, 'YANGI'); // 3rd use overall
+  svc.upsertUser({ id: 3, first_name: 'C' });
+  assert.throws(() => svc.redeemPromo(3, 'YANGI'), /limiti/);
+  assert.throws(() => svc.redeemPromo(3, 'YOQ'), /topilmadi/);
+  assert.throws(() => svc.createPromo({ code: 'YANGI', amount: 1 }), /allaqachon/);
+  const one = svc.createPromo({ amount: 100, user_id: 3 });
+  assert.throws(() => svc.redeemPromo(2, one.code), /tegishli emas/);
+  assert.equal(svc.redeemPromo(3, one.code).amount, 100);
+  assert.throws(() => svc.redeemPromo(3, one.code), /allaqachon/);
+  const old = svc.createPromo({ code: 'ESKI', amount: 100 });
+  svc.run('UPDATE promo_codes SET expires_at=1 WHERE id=?', old.id);
+  assert.throws(() => svc.redeemPromo(3, 'ESKI'), /muddati/);
+  assert.equal(svc.withdrawable(3), 0); // promo money cannot be cashed out
+});

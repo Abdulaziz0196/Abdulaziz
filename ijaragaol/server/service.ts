@@ -324,6 +324,44 @@ const payout = split(r.rent).owner;
     return { ...get<any>('SELECT * FROM topups WHERE id=?', Number(r.lastInsertRowid)), base: amount, tail };
   }
 
+  // ---------- promo codes (bonus credited to balance; limits: total uses, uses per person, expiry, one specific user) ----------
+  const normCode = (c: unknown) => String(c ?? '').trim().toUpperCase().replace(/\s+/g, '');
+  function createPromo(d: { code?: string; amount: number; max_uses?: number; per_user?: number; user_id?: number | null; expires_at?: number | null; note?: string }) {
+    const code = normCode(d.code) || randomCode();
+    if (!/^[A-Z0-9_-]{3,32}$/.test(code)) throw new AppError('Kod 3-32 belgi: harf, raqam, - yoki _');
+    const amount = Math.round(Number(d.amount));
+    if (!(amount >= 1) || amount > 50_000_000) throw new AppError('Bonus summasi noto\'g\'ri');
+    const maxUses = Math.max(0, Math.round(Number(d.max_uses ?? 0)));
+    const perUser = Math.max(1, Math.round(Number(d.per_user ?? 1)));
+    const uid = d.user_id ? Math.round(Number(d.user_id)) : null;
+    if (uid && !user(uid)) throw new AppError('Bu ID bilan foydalanuvchi topilmadi (u botni ochgan bo\'lishi kerak)', 404);
+    const exp = d.expires_at ? Math.round(Number(d.expires_at)) : null;
+    if (exp && exp <= now()) throw new AppError('Muddat o\'tib ketgan');
+    if (get('SELECT 1 FROM promo_codes WHERE code=?', code)) throw new AppError('Bu kod allaqachon bor');
+    const r = run('INSERT INTO promo_codes(code,amount,max_uses,per_user,user_id,expires_at,note,created_at) VALUES(?,?,?,?,?,?,?,?)', code, amount, maxUses, perUser, uid, exp, String(d.note ?? '').slice(0, 80), now());
+    return get<any>('SELECT * FROM promo_codes WHERE id=?', Number(r.lastInsertRowid));
+  }
+  const randomCode = () => 'IJ' + Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+  function redeemPromo(userId: number, raw: string) {
+    const code = normCode(raw);
+    return tx(db, () => {
+      const u = user(userId);
+      if (!u) throw new AppError('Foydalanuvchi topilmadi', 404);
+      if (u.banned) throw new AppError('Hisobingiz bloklangan', 403);
+      const p = get<any>('SELECT * FROM promo_codes WHERE code=?', code);
+      if (!p || !p.active) throw new AppError('Promokod topilmadi yoki o\'chirilgan');
+      if (p.user_id && p.user_id !== userId) throw new AppError('Bu promokod sizga tegishli emas');
+      if (p.expires_at && p.expires_at <= now()) throw new AppError('Promokod muddati tugagan');
+      if (p.max_uses > 0 && p.used >= p.max_uses) throw new AppError('Promokod limiti tugagan');
+      const mine = get<{ n: number }>('SELECT COUNT(*) n FROM promo_uses WHERE code_id=? AND user_id=?', p.id, userId)!.n;
+      if (mine >= p.per_user) throw new AppError(p.per_user === 1 ? 'Siz bu promokodni allaqachon ishlatgansiz' : `Bu promokodni ${p.per_user} martagacha ishlatish mumkin`);
+      run('INSERT INTO promo_uses(code_id,user_id,created_at) VALUES(?,?,?)', p.id, userId, now());
+      run('UPDATE promo_codes SET used=used+1 WHERE id=?', p.id);
+      ledger(userId, p.amount, 'promo', p.id, `Promokod ${p.code}`);
+      return { amount: p.amount, code: p.code };
+    });
+  }
+
   // ---------- withdrawals (owner earnings -> card, paid manually by admin) ----------
   const minWithdraw = () => setting('min_withdraw', 5000);
   const canWithdraw = (userId: number) => !!get('SELECT 1 FROM listings WHERE owner_id=? LIMIT 1', userId) || !!get("SELECT 1 FROM ledger WHERE user_id=? AND kind='rent_payout' LIMIT 1", userId);
@@ -492,7 +530,7 @@ const payout = split(r.rent).owner;
     return { kind, count: rows.length, min: rows[0]?.p ?? null, max: rows.at(-1)?.p ?? null, suggested: round(median), options: [round(median * 0.7), round(median), round(median * 1.5)], ownerPct: 100 - f.commissionPct, platformPct: f.commissionPct, vatPct: f.vatPct };
   }
 
-  return { priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;

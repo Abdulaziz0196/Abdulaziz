@@ -220,6 +220,20 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     });
 
     api.get('/top', async req => svc.top((req.query as any).period === 'month' ? 'month' : 'week', req.uid));
+    const promoFails = new Map<number, { n: number; t: number }>();
+    api.post('/promo', async req => {
+      const f = promoFails.get(req.uid); const t = Date.now();
+      if (f && t - f.t < 3600_000 && f.n >= 8) throw new AppError('Juda ko\'p xato urinish. Bir soatdan keyin urinib ko\'ring', 429);
+      try {
+        const r = svc.redeemPromo(req.uid, String((req.body as any)?.code ?? ''));
+        promoFails.delete(req.uid);
+        return r;
+      } catch (e) {
+        const cur = f && t - f.t < 3600_000 ? f : { n: 0, t };
+        promoFails.set(req.uid, { n: cur.n + 1, t: cur.t });
+        throw e;
+      }
+    });
     api.get('/contest', async req => svc.contest(req.uid));
     api.get('/referral', async req => svc.referralInfo(req.uid));
     api.get('/ledger', async req => svc.ledger(req.uid));
@@ -452,6 +466,12 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const st = q(req).status;
       return svc.all(`SELECT t.*, u.first_name, u.username FROM topups t JOIN users u ON u.id=t.user_id ${st ? 'WHERE t.status=?' : ''} ORDER BY t.id DESC LIMIT 300`, ...(st ? [st] : []));
     });
+    adm.get('/promos', async () => svc.all('SELECT * FROM promo_codes ORDER BY id DESC LIMIT 300'));
+    adm.post('/promos', async req => {
+      const b = (req.body ?? {}) as any;
+      return svc.createPromo({ code: b.code, amount: int(b.amount), max_uses: int(b.max_uses), per_user: int(b.per_user, 1), user_id: int(b.user_id) || null, expires_at: int(b.expires_at) || null, note: b.note });
+    });
+    adm.post('/promos/:id/toggle', async req => { svc.run('UPDATE promo_codes SET active=1-active WHERE id=?', int((req.params as any).id)); return { ok: true }; });
     adm.get('/withdrawals', async req => {
       const st = q(req).status;
       return svc.all(`SELECT w.*, u.first_name, u.username FROM withdrawals w JOIN users u ON u.id=w.user_id ${st ? 'WHERE w.status=?' : ''} ORDER BY w.id DESC LIMIT 300`, ...(st ? [st] : []));

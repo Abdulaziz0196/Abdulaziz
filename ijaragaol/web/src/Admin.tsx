@@ -239,6 +239,34 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <ResetBox /></div>);
 }
 
+function PromoTab({ rows, reload, setMsg }: { rows: Row[]; reload: () => void; setMsg: (m: string) => void }) {
+  const [f, setF] = useState({ code: '', amount: '', max_uses: '', per_user: '1', user_id: '', date: '', note: '' });
+  const set = (k: string, v: string) => setF(s => ({ ...s, [k]: v }));
+  const num = (k: 'amount' | 'max_uses' | 'per_user' | 'user_id') => <input inputMode="numeric" value={f[k]} onChange={e => set(k, e.target.value.replace(/\D/g, ''))} />;
+  const create = async () => {
+    try {
+      const expires_at = f.date ? Math.floor(new Date(f.date + 'T23:59:59+05:00').getTime() / 1000) : 0;
+      await ad('/promos', { code: f.code, amount: Number(f.amount), max_uses: Number(f.max_uses || 0), per_user: Number(f.per_user || 1), user_id: Number(f.user_id || 0), expires_at, note: f.note });
+      setF({ code: '', amount: '', max_uses: '', per_user: '1', user_id: '', date: '', note: '' }); setMsg(''); reload();
+    } catch (e: any) { setMsg(e.message); }
+  };
+  return (<>
+    <div className="card-a" style={{ maxWidth: 460, marginBottom: 14 }}>
+      <h3 style={{ margin: '0 0 8px' }}>Yangi promokod</h3>
+      <Field label="Kod" hint="Bo'sh qoldirsangiz o'zi yaratadi (masalan IJK7M2PQ)"><input value={f.code} onChange={e => set('code', e.target.value.toUpperCase())} placeholder="YANGIYIL" /></Field>
+      <Field label="Bonus (so'm)" hint="Foydalanuvchi balansiga tushadi (kartaga yechib bo'lmaydi, faqat ijaraga)">{num('amount')}</Field>
+      <Field label="Jami necha marta ishlatiladi" hint="Hamma odamlar bo'yicha umumiy limit. 0 = cheksiz. Bir kishiga: 1">{num('max_uses')}</Field>
+      <Field label="Bir odam necha marta" hint="Masalan 25 desangiz, bitta odam 25 marta ishlata oladi">{num('per_user')}</Field>
+      <Field label="Faqat bitta odamga (Telegram ID)" hint="Bo'sh = hammaga ochiq">{num('user_id')}</Field>
+      <Field label="Muddat (shu kunning oxirigacha)" hint="Bo'sh = muddatsiz"><input type="date" value={f.date} onChange={e => set('date', e.target.value)} /></Field>
+      <Field label="Izoh (faqat siz uchun)"><input value={f.note} maxLength={80} onChange={e => set('note', e.target.value)} /></Field>
+      <button className="b" disabled={!f.amount} onClick={create}>Yaratish</button>
+    </div>
+    <Table rows={rows} empty="Promokodlar yo'q" cols={[['Kod', r => <b className="copy" onClick={() => { navigator.clipboard?.writeText(r.code); setMsg('Kod nusxalandi'); }}>{r.code}</b>], ['Bonus', r => som(r.amount)], ['Ishlatildi', r => `${r.used}${r.max_uses ? ' / ' + r.max_uses : ''}`], ['Kishiga', r => r.user_id ? 'ID ' + r.user_id : r.per_user + ' marta'], ['Muddat', r => r.expires_at ? dt(r.expires_at) : '—'], ['Izoh', r => <span className="muted">{r.note}</span>],
+      ['', r => <div className="acts"><B cls={r.active ? 'r' : ''} onClick={async () => { try { await ad(`/promos/${r.id}/toggle`, {}); reload(); } catch (e: any) { setMsg(e.message); } }}>{r.active ? "O'chirish" : 'Yoqish'}</B></div>]]} />
+  </>);
+}
+
 const B = ({ children, cls = '', onClick }: { children: React.ReactNode; onClick: () => void; cls?: string }) => <button className={'b sm ' + cls} onClick={onClick}>{children}</button>;
 
 /** Clipboard that also works inside Telegram's in-app browser (falls back to a hidden textarea + execCommand). */
@@ -347,7 +375,7 @@ export default function Admin() {
   };
   const go = (t: string) => { setData([]); setTab(t); setMore(false); window.scrollTo(0, 0); };
 
-  const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['chat', 'Chat', 'chat', stats?.unreadChat], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['withdrawals', 'Yechish', 'wallet', stats?.pendingWithdrawals], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['analytics', 'Tahlil', 'trend'], ['broadcast', 'Xabar', 'rocket'], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['ton', 'TON hamyon', 'lock'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
+  const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['chat', 'Chat', 'chat', stats?.unreadChat], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['withdrawals', 'Yechish', 'wallet', stats?.pendingWithdrawals], ['promos', 'Promokod', 'gift'], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['analytics', 'Tahlil', 'trend'], ['broadcast', 'Xabar', 'rocket'], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['ton', 'TON hamyon', 'lock'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
   return (<div className="adm">
     <header className="ah"><div className="brand"><img src="/logo-192.png" alt="" /><div><b>IjaragaOl</b><small>Boshqaruv paneli</small></div></div>
       <div><button className="ib" onClick={load} title="Yangilash"><Icon n="refresh" size={18} /></button><button className="ib" onClick={() => { setAdminToken(''); setAuthed(false); }} title="Chiqish"><Icon n="logout" size={18} /></button></div></header>
@@ -362,6 +390,8 @@ export default function Admin() {
 
       {tab === 'topups' && <Table rows={data} empty="To'lov so'rovlari yo'q" cols={[['#', r => r.id], ['Kim', r => <>{r.first_name} {r.username && <span className="muted">@{r.username}</span>}</>], ['Summa', r => <b>{som(r.amount)}</b>], ['Holat', r => <Badge s={r.status} />], ['Vaqt', r => dt(r.created_at)],
         ['', r => r.status === 'pending' && <div className="acts"><B onClick={act(`/topups/${r.id}/approve`, {}, `${som(r.amount)} ni ${r.first_name} balansiga qo'shilsinmi? To'lov kelganini tekshirdingizmi?`)}><Icon n="check" size={14} sw={2.4} /> Tasdiqlash</B><B cls="r" onClick={act(`/topups/${r.id}/reject`)}>Rad</B></div>]]} />}
+
+      {tab === 'promos' && <PromoTab rows={data} reload={load} setMsg={setMsg} />}
 
       {tab === 'withdrawals' && <Table rows={data} empty="Yechish so'rovlari yo'q" cols={[['#', r => r.id], ['Kim', r => <>{r.first_name} {r.username && <span className="muted">@{r.username}</span>}</>], ['Summa', r => <b>{som(r.amount)}</b>], ['Karta', r => <b className="copy" onClick={() => { navigator.clipboard?.writeText(r.card); setMsg('Karta nusxalandi'); }}>{r.card.replace(/(.{4})/g, '$1 ').trim()}</b>], ['Holat', r => <Badge s={r.status} />], ['Vaqt', r => dt(r.created_at)],
         ['', r => r.status === 'pending' && <div className="acts"><B onClick={act(`/withdrawals/${r.id}/paid`, {}, `${som(r.amount)} ni kartaga qo'lda o'tkazdingizmi?`)}><Icon n="check" size={14} sw={2.4} /> To'landi</B><B cls="r" onClick={act(`/withdrawals/${r.id}/reject`, {}, "Rad etilsa pul foydalanuvchi balansiga qaytadi. Davom etasizmi?")}>Rad</B></div>]]} />}
