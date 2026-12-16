@@ -12,7 +12,7 @@ const API = process.env.TON_API_ENDPOINT || 'https://toncenter.com/api/v2/jsonRP
 const BASE = process.env.MARKETAPP_BASE || 'https://api.marketapp.org';
 const meta = (s: string | null | undefined): any => { try { return JSON.parse(s || '{}'); } catch { return {}; } };
 
-export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t: string) => void, adminIds: number[], env = process.env, fetcher: typeof fetch = fetch) {
+export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t: string) => void, adminIds: number[], env = process.env, fetcher: typeof fetch = fetch, getToken: () => string = () => '') {
   const dry = () => env.MARKETAPP_DRY_RUN !== '0';
   const maxTon = () => Number(env.MARKETAPP_MAX_TON || 5);
   const dailyTon = () => Number(env.MARKETAPP_DAILY_TON || 20);
@@ -20,7 +20,7 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
   const today = () => 'ma_spent_' + new Date().toISOString().slice(0, 10);
 
   async function raw(path: string, body?: unknown): Promise<any> {
-    const token = env.MARKETAPP_TOKEN || '';
+    const token = getToken() || env.MARKETAPP_TOKEN || '';
     if (!token) throw new AppError('MARKETAPP_TOKEN kiritilmagan', 503);
     const r = await fetcher(BASE + path, { method: body === undefined ? 'GET' : 'POST', headers: { Authorization: token, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(20000) });
     const txt = await r.text();

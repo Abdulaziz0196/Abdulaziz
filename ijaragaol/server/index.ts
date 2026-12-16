@@ -25,15 +25,16 @@ const dataDir = dirname(config.dbFile);
 const ton = process.env.TON_ENABLED === '1' ? makeTon(svc, dataDir, t => config.adminIds.forEach(a => notify(a, t))) : null;
 if (ton) ton.ready.then(() => console.log('TON hamyon:', ton.address)).catch(e => console.error('TON xato', e));
 
-const ma = makeMarketapp();
-const mk = { sync: makeMarketSync(svc, ma, (u, t) => notify(u, t)), pay: makeMarketPay(svc, ma, (u, t) => notify(u, t), config.adminIds) };
+const tokenOf = () => svc.textSetting('marketapp_token') || process.env.MARKETAPP_TOKEN || '';
+const ma = makeMarketapp(tokenOf);
+const mk = { sync: makeMarketSync(svc, ma, (u, t) => notify(u, t)), pay: makeMarketPay(svc, ma, (u, t) => notify(u, t), config.adminIds, process.env, fetch, tokenOf) };
 const app = buildApi(svc, join(root, 'web', 'dist'), join(dirname(config.dbFile), 'uploads'),
   realBot ? async (uid, chat) => { const m = await realBot.api.getChatMember(chat, uid); return !['left', 'kicked'].includes(m.status); } : undefined, ton, makeMediaSender(realBot), mk);
 await app.listen({ port: config.port, host: '0.0.0.0' });
 console.log(`IjaragaOl http://localhost:${config.port}${config.devMode ? '  (DEV_MODE)' : ''}`);
 
 // Marketapp katalogi: har 1 daqiqada yangilanadi (token bo'lsa).
-if (ma.enabled) { const go = () => mk.sync.sync().then(r => { if (Object.keys(r.added).length || r.updated || r.hidden) console.log('marketsync', JSON.stringify(r)); }).catch(e => console.error('marketsync', e)); setTimeout(go, 15_000).unref(); setInterval(go, 60_000).unref(); }
+{ const go = () => (ma.enabled ? mk.sync.sync() : Promise.resolve({ added: {}, updated: 0, hidden: 0, skipped: [] })).then(r => { if (Object.keys(r.added).length || r.updated || r.hidden) console.log('marketsync', JSON.stringify(r)); }).catch(e => console.error('marketsync', e)); setTimeout(go, 15_000).unref(); setInterval(go, 60_000).unref(); }
 
 // Ijara tugashi bilan: Fragment ulanishi darhol uziladi (ton.disconnect), avtomatik (username) ijaralarni
 // hisob-kitob qilib qaytadan bozorga chiqarishni esa svc.sweep() o'zi ichida bajaradi.

@@ -242,6 +242,16 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <ResetBox /></div>);
 }
 
+function TokenBox({ st, reload }: { st: any; reload: () => void }) {
+  const [v, setV] = useState(''), [open, setOpen] = useState(false), [m, setM] = useState('');
+  const save = async (t: string) => { try { await ad('/marketapp/token', { token: t }); setV(''); setOpen(false); setM(''); reload(); } catch (e: any) { setM(e.message); } };
+  if (st?.enabled && !open) return <p className="muted" style={{ marginBottom: 10 }}>API token ulangan (…{st.tokenTail}) <button className="btn sm alt" onClick={() => setOpen(true)}>Almashtirish</button></p>;
+  return (<div className="note" style={{ marginBottom: 12 }}>
+    <b>Marketapp API token</b> — marketapp.org/api-token dan oling (Free tarif) va shu yerga qo'ying. Token faqat serverda saqlanadi.
+    <div style={{ display: 'flex', gap: 8, marginTop: 8 }}><input style={{ flex: 1 }} type="password" autoComplete="off" placeholder="Token…" value={v} onChange={e => setV(e.target.value)} /><button className="btn sm" disabled={v.length < 16} onClick={() => save(v)}>Saqlash</button>{st?.tokenFromPanel && <button className="btn sm alt" onClick={() => save('')}>O'chirish</button>}</div>
+    {m && <small style={{ color: 'var(--red)' }}>{m}</small>}
+  </div>);
+}
 function MarketappTab() {
   const [kind, setKind] = useState('gifts'), [d, setD] = useState<any>(null), [err, setErr] = useState('');
   const [st, setSt] = useState<any>(null), [busy, setBusy] = useState(false);
@@ -252,7 +262,7 @@ function MarketappTab() {
     {st?.enabled && <div className="note" style={{ marginBottom: 12 }}>Bozorda <b>{st.listed}</b> ta Marketapp e'loni · ustama <b>{st.markup}%</b> · to'lov rejimi: <b>{st.dryRun ? 'SINOV (pul yuborilmaydi)' : 'HAQIQIY'}</b> · har 10 daqiqada yangilanadi <button className="btn sm" style={{ marginLeft: 8 }} disabled={busy} onClick={syncNow}>Hozir yangilash</button></div>}
     <div className="seg" style={{ maxWidth: 360, marginBottom: 12 }}>{[['gifts', 'Giftlar'], ['usernames', 'Usernamelar'], ['numbers', 'Raqamlar']].map(([k, n]) => <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{n}</button>)}</div>
     {err && <p className="muted" style={{ color: 'var(--red)' }}>{err}</p>}
-    {d && !d.enabled && <div className="note">Marketapp ulanmagan. Tokenni VPS dagi <b>.env</b> fayliga <code>MARKETAPP_TOKEN=...</code> qilib qo'ying va qayta ishga tushiring.</div>}
+    <TokenBox st={st} reload={() => { ad('/marketapp/status').then(setSt); setD(null); ad(`/marketapp?kind=${kind}`).then(x => { setD(x); setErr(''); }).catch((e: any) => setErr(e.message)); }} />
     {d?.enabled && <p className="muted">1 TON = {som(d.rate)} · arzondan qimmatga (birinchi 30 ta)</p>}
     {d?.enabled && <Table rows={d.items} empty="Bo'sh" cols={[['Nomi', r => <><b>{r.name}</b><br /><span className="muted">{r.attrs.join(' · ')}</span></>], ['Kuniga', r => <><b>{r.ton_per_day.toFixed(3)} TON</b><br /><span className="muted">{som(r.som_per_day)}</span></>], ['Muddat', r => `${r.min_days}–${r.max_days} kun`]]} />}
   </>);
@@ -440,11 +450,6 @@ export default function Admin() {
     }, 15000);
     return () => clearInterval(t);
   }, [authed]);
-  useEffect(() => {
-    if (!authed || ['settings', 'broadcast', 'ton', 'chat', 'promos'].includes(tab)) return;
-    const t = setInterval(() => loadRef.current(), 30000);
-    return () => clearInterval(t);
-  }, [authed, tab]);
   if (!authed) return <Login onOk={() => setAuthed(true)} />;
 
   const act = (path: string, body: unknown = {}, confirmMsg?: string) => async () => {

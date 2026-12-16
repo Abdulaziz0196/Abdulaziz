@@ -485,7 +485,8 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const cost = Math.round(ton * rate), per = svc.split(day).owner, perDay = Math.round(per * occ / 100);
       return { rate: Math.round(rate), cost, ownerPerRent: per, perDayAvg: perDay, breakEvenDays: perDay > 0 && cost > 0 ? Math.ceil(cost / perDay) : null, monthly: perDay * 30 };
     });
-    const marketapp = makeMarketapp();
+    const tokenOf = () => svc.textSetting('marketapp_token') || process.env.MARKETAPP_TOKEN || '';
+    const marketapp = makeMarketapp(tokenOf);
     adm.get('/marketapp', async req => {
       const b = q(req); const kind = (['gifts', 'usernames', 'numbers'].includes(b.kind) ? b.kind : 'gifts') as RentKind;
       if (!marketapp.enabled) return { enabled: false, items: [], cursor: null, rate: 0 };
@@ -496,8 +497,14 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       }).sort((a, b) => a.ton_per_day - b.ton_per_day);
       return { enabled: true, items, cursor: page.cursor, rate: Math.round(rate) };
     });
+    adm.post('/marketapp/token', async req => {
+      const t = String((req.body as any)?.token ?? '').trim();
+      if (t && !/^[\w.-]{16,200}$/.test(t)) throw new AppError("Token noto'g'ri ko'rinadi");
+      svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'marketapp_token', t);
+      return { ok: true };
+    });
     adm.post('/marketapp/sync', async () => { if (!mk) throw new AppError('Marketapp yoqilmagan', 503); return mk.sync.sync(); });
-    adm.get('/marketapp/status', async () => ({ enabled: !!mk && makeMarketapp().enabled, dryRun: mk?.pay.dry() ?? true, markup: svc.setting('marketapp_markup', 25), notifyUsers: svc.setting('marketapp_notify_users', 0) === 1, lastAdded: { at: svc.setting('ma_new_at', 0), n: svc.setting('ma_new_n', 0) }, listed: svc.get<{ n: number }>("SELECT COUNT(*) n FROM listings WHERE status='active' AND meta LIKE '%\"marketapp\"%'")!.n }));
+    adm.get('/marketapp/status', async () => ({ enabled: !!mk && marketapp.enabled, tokenTail: tokenOf().slice(-4), tokenFromPanel: !!svc.textSetting('marketapp_token'), dryRun: mk?.pay.dry() ?? true, markup: svc.setting('marketapp_markup', 25), notifyUsers: svc.setting('marketapp_notify_users', 0) === 1, lastAdded: { at: svc.setting('ma_new_at', 0), n: svc.setting('ma_new_n', 0) }, listed: svc.get<{ n: number }>("SELECT COUNT(*) n FROM listings WHERE status='active' AND meta LIKE '%\"marketapp\"%'")!.n }));
     adm.get('/promos', async () => svc.all('SELECT * FROM promo_codes ORDER BY id DESC LIMIT 300'));
     adm.post('/promos', async req => {
       const b = (req.body ?? {}) as any;

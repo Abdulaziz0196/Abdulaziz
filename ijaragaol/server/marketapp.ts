@@ -11,10 +11,11 @@ export interface RentItem {
 }
 export interface RentPage { cursor: string | null; items: RentItem[] }
 
-export function makeMarketapp(token = process.env.MARKETAPP_TOKEN || '', fetcher: typeof fetch = fetch) {
-  const enabled = !!token;
+export function makeMarketapp(tokenSrc: string | (() => string) = () => process.env.MARKETAPP_TOKEN || '', fetcher: typeof fetch = fetch) {
+  const tokenOf = () => (typeof tokenSrc === 'function' ? tokenSrc() : tokenSrc);
   async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
-    if (!enabled) throw new Error('MARKETAPP_TOKEN kiritilmagan');
+    const token = tokenOf();
+    if (!token) throw new Error('MARKETAPP_TOKEN kiritilmagan');
     const r = await fetcher(BASE + path, { ...init, headers: { Authorization: token, 'content-type': 'application/json', ...(init.headers || {}) }, signal: AbortSignal.timeout(15000) });
     if (!r.ok) throw new Error(`Marketapp ${r.status}: ${(await r.text()).slice(0, 200)}`);
     return r.json() as Promise<T>;
@@ -25,7 +26,7 @@ export function makeMarketapp(token = process.env.MARKETAPP_TOKEN || '', fetcher
     if (opts.sort_by) q.set('sort_by', opts.sort_by);
     return call<RentPage>(`/v1/rent/${kind}/?${q}`);
   }
-  return { enabled, list };
+  return { get enabled() { return !!tokenOf(); }, list };
 }
 export type Marketapp = ReturnType<typeof makeMarketapp>;
 
