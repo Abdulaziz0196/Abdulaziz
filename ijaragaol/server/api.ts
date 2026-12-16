@@ -296,6 +296,26 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
         log: svc.all('SELECT * FROM ton_log ORDER BY id DESC LIMIT 60'),
       };
     });
+    // Backup words: re-enter the admin password; never logged.
+    adm.post('/ton/words', async req => {
+      if (!ton) throw new AppError('TON yoqilmagan', 503);
+      if (limited(req.ip)) throw new AppError('Ko\'p urinish. Keyinroq urinib ko\'ring', 429);
+      if (!config.adminPassword || !eq(String((req.body as any)?.password ?? ''), config.adminPassword)) throw new AppError('Parol noto\'g\'ri', 401);
+      return { words: await ton.words() };
+    });
+    // New wallet: only when the old one is verifiably empty and the admin confirmed there are no NFTs in it.
+    adm.post('/ton/reset', async req => {
+      if (!ton) throw new AppError('TON yoqilmagan', 503);
+      const b = req.body as { password?: string; confirmEmpty?: boolean };
+      if (!config.adminPassword || !eq(String(b?.password ?? ''), config.adminPassword)) throw new AppError('Parol noto\'g\'ri', 401);
+      if (!b.confirmEmpty) throw new AppError('Hamyonda username/NFT yo\'qligini tasdiqlang');
+      const bal = await ton.balance();
+      if (bal === null) throw new AppError('Balansni tekshirib bo\'lmadi. Keyinroq urinib ko\'ring');
+      if (bal > 0.05) throw new AppError(`Hamyonda ${bal} TON bor. Avval uni chiqarib oling`);
+      if (ton.active() > 0) throw new AppError('Faol ulanishlar bor');
+      await ton.reset();
+      return { address: ton.address };
+    });
     adm.post('/ton/settings', async req => {
       const b = req.body as { autosign?: boolean; allow?: string; remove?: string };
       const cur = svc.textSetting('ton_whitelist').split(/[\s,]+/).filter(Boolean);

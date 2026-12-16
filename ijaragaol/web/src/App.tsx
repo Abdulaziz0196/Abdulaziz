@@ -133,18 +133,34 @@ function TopupSheet({ preset, onClose }: { preset: number; onClose: () => void }
 }
 
 /* ---------------- Rentals ---------------- */
+const Hl = ({ children }: { children: React.ReactNode }) => <span className="hl">{children}</span>;
+const FragBar = ({ right }: { right: React.ReactNode }) => (<><div className="mk-url"><Icon n="lock" size={12} /> fragment.com</div><div className="mk-top"><b>◆ FRAGMENT</b>{right}</div></>);
+const MOCKS: React.ReactNode[] = [
+  <><FragBar right={<Hl><i className="mk-btn">Log in</i></Hl>} /><div className="mk-bar" /><div className="mk-bar s" /></>,
+  <><b className="mk-h">Log in to Fragment</b><small>Please enter your phone number</small><div className="mk-in">+998 90 123 45 67</div><Hl><i className="mk-btn c">NEXT</i></Hl></>,
+  <><div className="mk-tg"><span className="mk-ava" /><div><b>Telegram ✔</b><small>Login attempt · Fragment</small></div></div><div className="mk-row"><Hl><i className="mk-btn">Confirm ✓</i></Hl><i className="mk-btn d">Decline</i></div></>,
+  <><FragBar right={<Hl><i className="mk-btn">◆ Connect TON</i></Hl>} /><div className="mk-bar" /><div className="mk-bar s" /></>,
+  <><b className="mk-h">Connect your wallet</b><div className="mk-qr" /><Hl><i className="mk-btn d">⧉ Copy Link</i></Hl></>,
+];
+const STEP_TXT = ["«Fragment'ni ochish» ni bosing. Sayt ochilgach, o'ng tepadagi «Log in» ni bosing.", "Telegram'dagi telefon raqamingizni kiriting va «NEXT» ni bosing.", "Telegram'ga xabar keladi: «Confirm» ni bosing, keyin Fragment saytiga qayting.", "Fragment saytida o'ng tepadagi «Connect TON» tugmasini bosing.", "QR kodli oyna ochiladi. Uning ostidagi «Copy Link» ni bosing. Hamyon (Tonkeeper) tanlamang va QR ni skanerlamang, faqat havolani nusxalang."];
+
 function ConnectPanel({ id, onDone }: { id: number; onDone: () => void }) {
   const [link, setLink] = useState(''), [busy, setBusy] = useState(false);
   const paste = async () => { try { setLink(await navigator.clipboard.readText()); } catch { toast("Maydonni bosib, qo'lda qo'ying"); } };
   const send = async () => { setBusy(true); try { await api(`/rentals/${id}/connect`, { body: { link } }); toast('Ulandi! Fragment sahifasini tekshiring'); onDone(); } catch (e) { fail(e); } finally { setBusy(false); } };
-  const steps = ["«Fragment'ni ochish» ni bosing → o'ng tepadagi «Log in»", "Telegram raqamingizni kiriting → NEXT", "Telegram'dagi «Confirm» ni bosing", "Fragment'da «Connect TON» ni bosing", "Oynadagi «Copy Link» ni bosing (hamyon tanlamang, QR skanerlamang)", "Shu yerga qaytib, havolani qo'ying va «Yuborish» ni bosing"];
+  const open = (e: React.MouseEvent) => { e.preventDefault(); tg?.openLink ? tg.openLink('https://fragment.com') : window.open('https://fragment.com'); };
   return (<div className="conn">
-    <b>Username'ni ulash</b>
-    <ol>{steps.map(t => <li key={t}>{t}</li>)}</ol>
-    <a className="btn full alt" href="https://fragment.com" onClick={e => { e.preventDefault(); tg?.openLink ? tg.openLink('https://fragment.com') : window.open('https://fragment.com'); }} style={{ textDecoration: 'none', margin: '8px 0' }}><Icon n="link" size={16} /> Fragment'ni ochish</a>
-    <textarea className="field" rows={3} placeholder="Havolani shu yerga qo'ying (tc://…)" value={link} onChange={e => setLink(e.target.value)} />
-    <div style={{ display: 'flex', gap: 8 }}><button className="btn alt" onClick={paste}>Qo'yish</button><button className="btn" style={{ flex: 1 }} disabled={busy || link.length < 20} onClick={send}>{busy ? 'Kuting…' : 'Yuborish'}</button></div>
-    <small style={{ color: '#fbbf24' }}>Havola bir necha daqiqada eskiradi: nusxalagach darhol yuboring. Fragment Telegram'ga so'rov yuborsa, «Accept» ni bosing.</small>
+    <h3>Usernameni Telegram profilingizga ulang</h3>
+    <p className="sub">Taxminan 2 daqiqa oladi. Sariq belgilangan tugmalarni ketma-ket bosing.</p>
+    <div className="tl">
+      {STEP_TXT.map((t, i) => (<div className="tl-i" key={i}><i>{i + 1}</i><div><p>{t}</p><div className="mk">{MOCKS[i]}</div>
+        {i === 0 && <a className="btn full alt" href="https://fragment.com" onClick={open} style={{ textDecoration: 'none', marginTop: 8 }}><Icon n="link" size={16} /> Fragment'ni ochish</a>}</div></div>))}
+      <div className="tl-i"><i>6</i><div><p>Shu yerga qayting, havolani pastdagi maydonga qo'ying va «Yuborish» ni bosing.</p>
+        <textarea className="field" rows={3} placeholder="Havolani shu yerga qo'ying (tc://…)" value={link} onChange={e => setLink(e.target.value)} />
+        <div style={{ display: 'flex', gap: 8 }}><button className="btn alt" onClick={paste}>Qo'yish</button><button className="btn" style={{ flex: 1 }} disabled={busy || link.length < 20} onClick={send}>{busy ? 'Kuting…' : 'Yuborish'}</button></div>
+        <small className="warn">Havola bir necha daqiqada eskiradi: nusxalagach darhol yuboring.</small></div></div>
+      <div className="tl-i"><i className="ok"><Icon n="check" size={14} sw={3} /></i><div><p>Tayyor! Username bir necha soniyada ulanadi. Agar Fragment Telegram'ingizga so'rov yuborsa, «Accept» ni bosing.</p></div></div>
+    </div>
   </div>);
 }
 const STEPS = ["To'lov", 'Tekshiruv', 'Ijara', 'Ulash', 'Faol'];

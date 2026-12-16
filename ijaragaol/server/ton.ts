@@ -61,15 +61,17 @@ interface Session { rentalId: number; crypto: SessionCrypto; clientId: string; d
 export function makeTon(svc: Service, dataDir: string, notifyAdmin: (t: string) => void) {
   const dir = join(dataDir, 'ton'); mkdirSync(dir, { recursive: true });
   let wallet: WalletContractV4, secretKey: Buffer, publicKey: Buffer;
-  const ready = (async () => {
-    const f = join(dir, 'wallet.json');
-    let words: string[];
-    if (process.env.TON_MNEMONIC) words = process.env.TON_MNEMONIC.trim().split(/\s+/);
-    else if (existsSync(f)) words = JSON.parse(readFileSync(f, 'utf8')).mnemonic;
-    else { words = await mnemonicNew(24); writeFileSync(f, JSON.stringify({ mnemonic: words }), { mode: 0o600 }); }
+  const walletFile = join(dir, 'wallet.json');
+  const fromEnv = !!process.env.TON_MNEMONIC;
+  const load = async (words: string[]) => {
     const kp = await mnemonicToPrivateKey(words);
     secretKey = kp.secretKey; publicKey = kp.publicKey;
     wallet = WalletContractV4.create({ workchain: 0, publicKey });
+  };
+  const savedWords = (): string[] => process.env.TON_MNEMONIC ? process.env.TON_MNEMONIC.trim().split(/\s+/) : JSON.parse(readFileSync(walletFile, 'utf8')).mnemonic;
+  const ready = (async () => {
+    if (!fromEnv && !existsSync(walletFile)) writeFileSync(walletFile, JSON.stringify({ mnemonic: await mnemonicNew(24) }), { mode: 0o600 });
+    await load(savedWords());
   })();
   const client = new TonClient({ endpoint: API, apiKey: process.env.TON_API_KEY });
   const sessions = new Map<number, Session>();
@@ -190,6 +192,17 @@ export function makeTon(svc: Service, dataDir: string, notifyAdmin: (t: string) 
       listen(s).catch(() => {});
     },
     disconnect(rentalId: number) { const s = sessions.get(rentalId); if (!s) return; send(s, { event: 'disconnect', id: 1, payload: {} }).catch(() => {}).finally(() => close(rentalId)); },
+    /** The 24 backup words (admin only, re-checked with the password in the API). */
+    async words() { await ready; return savedWords(); },
+    /** Replaces the wallet with a brand-new one. Caller must make sure the old wallet is empty. */
+    async reset() {
+      await ready;
+      if (fromEnv) throw new AppError("Hamyon .env dagi TON_MNEMONIC dan olinadi, uni panel orqali almashtirib bo'lmaydi");
+      [...sessions.keys()].forEach(close);
+      writeFileSync(walletFile, JSON.stringify({ mnemonic: await mnemonicNew(24) }), { mode: 0o600 });
+      await load(savedWords());
+      log(null, 'wallet', 'reset', { address: wallet.address.toString({ bounceable: false }) });
+    },
     async balance() { await ready; try { return Number(await client.getBalance(wallet.address)) / 1e9; } catch { return null; } },
     active: () => sessions.size,
   };

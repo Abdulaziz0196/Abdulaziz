@@ -202,18 +202,41 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
 const B = ({ children, cls = '', onClick }: { children: React.ReactNode; onClick: () => void; cls?: string }) => <button className={'b sm ' + cls} onClick={onClick}>{children}</button>;
 
 /* ---------- TON ---------- */
+function PwModal({ title, warn, action, onClose, onDone, extra }: { title: string; warn: string; action: (pw: string) => Promise<any>; onClose: () => void; onDone: (r: any) => void; extra?: React.ReactNode }) {
+  const [pw, setPw] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const go = async () => { setBusy(true); try { onDone(await action(pw)); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } };
+  return (<Modal title={title} onClose={onClose}>
+    <p className="muted" style={{ marginBottom: 12 }}>{warn}</p>{extra}
+    <Field label="Admin parolini qayta kiriting"><input type="password" value={pw} onChange={e => setPw(e.target.value)} autoFocus /></Field>
+    {err && <p className="err">{err}</p>}
+    <div className="a-modal-f"><button className="b g" onClick={onClose}>Bekor</button><button className="b" disabled={busy || !pw} onClick={go}>{busy ? 'Kuting…' : 'Davom etish'}</button></div>
+  </Modal>);
+}
+
 function TonTab({ t, reload }: { t: Row; reload: () => void }) {
-  const [addr, setAddr] = useState('');
+  const [addr, setAddr] = useState(''), [modal, setModal] = useState<'words' | 'reset' | null>(null), [words, setWords] = useState<string[] | null>(null), [empty, setEmpty] = useState(false);
   const call = async (b: Row) => { try { await ad('/ton/settings', b); reload(); } catch (e: any) { alert(e.message); } };
   if (t.enabled === undefined) return null;
-  if (!t.enabled) return (<div className="card-a" style={{ maxWidth: 520 }}><h3>TON hamyon yoqilmagan</h3><p className="muted">Serverdagi <b>.env</b> fayliga <b>TON_ENABLED=1</b> qatorini qo'shing va dasturni qayta ishga tushiring. Buyruqlar sizga chatda yozib berilgan.</p></div>);
+  if (!t.enabled) return (<div className="card-a" style={{ maxWidth: 520 }}><h3>TON hamyon yoqilmagan</h3><p className="muted">Serverdagi <b>.env</b> fayliga <b>TON_ENABLED=1</b> qatorini qo'shing va dasturni qayta ishga tushiring.</p></div>);
   const dests: string[] = []; for (const l of t.log || []) { try { for (const m of JSON.parse(l.data).messages || []) if (!dests.includes(m.address)) dests.push(m.address); } catch { /* ignore */ } }
+  const checks: [boolean, string][] = [[(t.balance ?? 0) >= 0.5, "Hamyonda kamida 0.5–1 TON bor (komissiya uchun)"], [!!(t.log || []).length || (t.whitelist || []).length > 0, "Sinov ijarasi o'tkazilgan (jurnalda yozuv bor)"], [(t.whitelist || []).length > 0, "Fragment manzili ruxsat ro'yxatida"], [!!t.autosign, 'Avto-imzo yoqilgan']];
   return (<div style={{ maxWidth: 640 }}>
-    <div className="card-a"><h3>Hamyon manzili</h3><p className="muted">Ijaraga beriladigan username/NFT ni <b>shu manzilga</b> o'tkazing (Fragment yoki Wallet'dan). Komissiya uchun 1–2 TON ham yuboring.</p>
-      <input readOnly value={t.address || ''} onFocus={e => e.target.select()} /><p className="muted" style={{ marginTop: 8 }}>Balans: <b>{t.balance ?? '?'} TON</b> · Faol ulanishlar: <b>{t.sessions}</b></p></div>
+    <div className="card-a"><h3>Qanday ishlaydi</h3>
+      <ol className="guide-ol">
+        <li><b>Hamyon yarating va zaxiralang.</b> Pastdagi «Zaxira so'zlarni ko'rsatish» ni bosib 24 so'zni qog'ozga yozing va Tonkeeper'ga (V4R2) kiriting. Shunda server o'chsa ham narsalaringizni olasiz. So'zlarni hech kimga va hech qayerga yubormang.</li>
+        <li><b>Hamyonga 1–2 TON yuboring</b> (komissiya uchun). Avval 0.1 TON bilan manzilni sinab ko'ring.</li>
+        <li><b>Usernameni hamyonga o'tkazing</b> (avval Telegram profilingizdan yeching). Avval <u>arzon</u> username bilan sinang.</li>
+        <li><b>E'lonlar → yangi e'lon</b> va «Avtomatik ulash» belgisini qo'ying.</li>
+        <li><b>Sinov:</b> boshqa hisobdan ijaraga olib, «Ulash» ni bajaring. Fragment so'ragan manzillar pastdagi <b>Jurnal</b>da chiqadi. Ishonsangiz «Ruxsat» → «Avto-imzo» ni yoqing.</li>
+        <li><b>Tugagach:</b> ijara tugaganda sizga xabar keladi. Usernameni ijarachidan qaytarib oling va «Ijaralar»da «Qaytib oldim» ni bosing.</li>
+      </ol></div>
+    <div className="card-a" style={{ marginTop: 14 }}><h3>Tayyorlik</h3>{checks.map(([ok, n]) => <div key={n} className={'chk2' + (ok ? ' ok' : '')}><Icon n={ok ? 'check' : 'clock'} size={16} sw={2.4} /> {n}</div>)}</div>
+    <div className="card-a" style={{ marginTop: 14 }}><h3>Hamyon manzili</h3><p className="muted">Ijaraga beriladigan username/NFT ni <b>shu manzilga</b> o'tkazing.</p>
+      <input readOnly value={t.address || ''} onFocus={e => e.target.select()} /><p className="muted" style={{ marginTop: 8 }}>Balans: <b>{t.balance ?? '?'} TON</b> · Faol ulanishlar: <b>{t.sessions}</b></p>
+      <div className="acts" style={{ marginTop: 10 }}><button className="b" onClick={() => setModal('words')}><Icon n="lock" size={15} /> Zaxira so'zlarni ko'rsatish</button><button className="b g" onClick={() => setModal('reset')}>Yangi hamyon yaratish</button></div></div>
     <div className="card-a" style={{ marginTop: 14 }}><h3>Xavfsizlik</h3>
       <label className="chk"><input type="checkbox" checked={!!t.autosign} onChange={e => call({ autosign: e.target.checked })} /> Avto-imzo yoqilgan (faqat ruxsat etilgan manzillarga)</label>
-      <p className="muted">Ijarachi Fragment'da «Biriktirish» bosganda Fragment hamyondan tranzaksiya so'raydi. Avto-imzo faqat quyidagi <b>ruxsat ro'yxatidagi</b> manzillarga va kichik summaga ishlaydi. Qolganlari rad etiladi va pastdagi jurnalda ko'rinadi.</p>
+      <p className="muted">Avto-imzo faqat quyidagi <b>ruxsat ro'yxatidagi</b> manzillarga va 0.5 TON gacha summaga ishlaydi. Qolganlari rad etiladi va jurnalda ko'rinadi.</p>
       {(t.whitelist || []).map((a: string) => <div key={a} className="acts" style={{ margin: '6px 0' }}><code style={{ wordBreak: 'break-all' }}>{a}</code><B cls="r" onClick={() => call({ remove: a })}>Olib tashlash</B></div>)}
       {!(t.whitelist || []).length && <p className="muted">Ruxsat ro'yxati bo'sh.</p>}
       <div style={{ display: 'flex', gap: 8, marginTop: 8 }}><input value={addr} onChange={e => setAddr(e.target.value.trim())} placeholder="Manzil qo'shish" /><button className="b" onClick={() => { call({ allow: addr }); setAddr(''); }}>Qo'shish</button></div></div>
@@ -221,6 +244,9 @@ function TonTab({ t, reload }: { t: Row; reload: () => void }) {
       {dests.length > 0 && <><p className="muted">Fragment so'ragan manzillar. Ishonchli bo'lsa «Ruxsat» bosing:</p>{dests.map(a => <div key={a} className="acts" style={{ margin: '6px 0' }}><code style={{ wordBreak: 'break-all' }}>{a}</code>{!(t.whitelist || []).includes(a) && <B onClick={() => call({ allow: a })}>Ruxsat</B>}</div>)}</>}
       {(t.log || []).map((l: Row) => <div key={l.id} className="muted" style={{ padding: '6px 0', borderTop: '1px solid #ffffff14', wordBreak: 'break-all' }}><b>#{l.rental_id ?? '–'} {l.kind}</b> · {l.status} · {dt(l.created_at)}<br /><small>{l.data}</small></div>)}
       {!(t.log || []).length && <p className="muted">Hali hech narsa yo'q.</p>}</div>
+    {modal === 'words' && <PwModal title="Zaxira so'zlar" warn="Bu 24 so'z hamyonning kaliti. Atrofda hech kim ko'rmayotganiga ishoning, qog'ozga yozing. Ekranni suratga olmang va hech kimga yubormang." action={pw => ad('/ton/words', { password: pw })} onClose={() => setModal(null)} onDone={r => { setWords(r.words); setModal(null); }} />}
+    {words && <Modal title="24 ta so'z" onClose={() => setWords(null)}><div className="wordgrid">{words.map((w, i) => <div key={i}><small>{i + 1}</small>{w}</div>)}</div><p className="muted" style={{ marginTop: 12 }}>Tonkeeper → hamyon qo'shish → «Mavjud hamyon» → shu so'zlar → versiya <b>V4R2</b>. Yozib bo'lgach «Yopish» ni bosing.</p><div className="a-modal-f"><button className="b" onClick={() => setWords(null)}>Yopish</button></div></Modal>}
+    {modal === 'reset' && <PwModal title="Yangi hamyon yaratish" warn="Eski hamyon o'chadi va yangi manzil beriladi. Eski hamyonda TON yoki username/NFT bo'lsa, ular yo'qolishi mumkin: avval ularni chiqarib oling." extra={<label className="chk" style={{ marginBottom: 12 }}><input type="checkbox" checked={empty} onChange={e => setEmpty(e.target.checked)} /> Eski hamyonda username/NFT yo'q</label>} action={pw => ad('/ton/reset', { password: pw, confirmEmpty: empty })} onClose={() => setModal(null)} onDone={() => { setModal(null); setEmpty(false); reload(); }} />}
   </div>);
 }
 

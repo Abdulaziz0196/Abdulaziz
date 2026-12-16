@@ -72,3 +72,14 @@ test('connect answers the dApp over the bridge with our wallet address and a val
   await new Promise(r => setTimeout(r, 200));
   bridge.closeAllConnections(); bridge.close();
 });
+
+test('reset creates a brand-new wallet and words() returns the saved 24 words', async () => {
+  const svc = makeService(openDb(':memory:'));
+  const ton = makeTon(svc, mkdtempSync(join(tmpdir(), 'ton-')), () => {});
+  await ton.ready;
+  const before = ton.address, w1 = await ton.words();
+  assert.equal(w1.length, 24);
+  await ton.reset();
+  assert.notEqual(ton.address, before);
+  assert.notDeepEqual(await ton.words(), w1);
+});
