@@ -50,12 +50,12 @@ function Sheet({ onClose, children }: { onClose: () => void; children: React.Rea
 const SORT_LABEL: Record<string, string> = { new: 'Yangilari', cheap: 'Arzonlari', expensive: 'Qimmatlari' };
 function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
   const [kind, setKind] = useState('all'), [search, setSearch] = useState(''), [sort, setSort] = useState('new');
-  const [sortOpen, setSortOpen] = useState(false), [state, setState] = useState<'all' | 'free' | 'rented'>('all');
+  const [sortOpen, setSortOpen] = useState(false);
   const [attr, setAttr] = useState({ model: '', backdrop: '', symbol: '' });
   const [items, setItems] = useState<Listing[] | null>(null), [banners, setBanners] = useState<BannerT[]>(fillBanners([]));
   const opts = (key: 'model' | 'backdrop' | 'symbol') => Array.from(new Set((items || []).map(l => l.meta?.[key]).filter(Boolean))).sort();
   const modelOpts = useMemo(() => opts('model'), [items]), backdropOpts = useMemo(() => opts('backdrop'), [items]), symbolOpts = useMemo(() => opts('symbol'), [items]);
-  const shown = (items || []).filter(l => (state === 'all' || (state === 'free') === (l.status === 'active')) && (!attr.model || l.meta?.model === attr.model) && (!attr.backdrop || l.meta?.backdrop === attr.backdrop) && (!attr.symbol || l.meta?.symbol === attr.symbol));
+  const shown = (items || []).filter(l => (!attr.model || l.meta?.model === attr.model) && (!attr.backdrop || l.meta?.backdrop === attr.backdrop) && (!attr.symbol || l.meta?.symbol === attr.symbol));
   useEffect(() => { api<BannerT[]>('/banners').then(b => setBanners(fillBanners(b))).catch(() => {}); }, []);
   useEffect(() => {
     const t = setTimeout(() => {
@@ -77,12 +77,11 @@ function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
           <span className={'radio' + (sort === k ? ' on' : '')} />
         </button>))}
     </Sheet>}
-    <div className="chips">
-      {([['all', 'Hammasi'], ['free', "Bo'sh"], ['rented', 'Ijarada']] as const).map(([k, n]) => <button key={k} className={'chip' + (state === k ? ' on' : '')} onClick={() => setState(k)}>{n}</button>)}
+    {(modelOpts.length > 0 || backdropOpts.length > 0 || symbolOpts.length > 0) && <div className="chips">
       {modelOpts.length > 0 && <select className="chip" value={attr.model} onChange={e => setAttr(s => ({ ...s, model: e.target.value }))}><option value="">Model</option>{modelOpts.map(o => <option key={o} value={o}>{o}</option>)}</select>}
       {backdropOpts.length > 0 && <select className="chip" value={attr.backdrop} onChange={e => setAttr(s => ({ ...s, backdrop: e.target.value }))}><option value="">Fon</option>{backdropOpts.map(o => <option key={o} value={o}>{o}</option>)}</select>}
       {symbolOpts.length > 0 && <select className="chip" value={attr.symbol} onChange={e => setAttr(s => ({ ...s, symbol: e.target.value }))}><option value="">Belgi</option>{symbolOpts.map(o => <option key={o} value={o}>{o}</option>)}</select>}
-    </div>
+    </div>}
     {items === null ? <p className="sub">Yuklanmoqda…</p> : shown.length === 0 ? <div className="empty"><div className="ic"><Icon n="search" size={38} sw={1.6} /></div><b>Hech narsa topilmadi</b></div> :
       <div className="grid">{shown.map((l, i) => (
         <div key={l.id} className={'card' + (l.status !== 'active' ? ' off' : '')} style={{ ['--i' as any]: i }}>
