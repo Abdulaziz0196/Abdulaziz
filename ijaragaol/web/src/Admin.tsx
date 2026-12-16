@@ -185,6 +185,24 @@ function Listings({ data, reload }: { data: Row[]; reload: () => void }) {
   </>);
 }
 
+/* ---------- Reset (statistics & payments) ---------- */
+function ResetBox() {
+  const [step, setStep] = useState(0), [code, setCode] = useState(''), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
+  const ask = async () => {
+    if (!confirm("Barcha ijaralar, to'lovlar va statistika o'chadi, hamma balanslar 0 bo'ladi. Foydalanuvchilar, e'lonlar, bannerlar, sozlamalar va TON hamyon qoladi. Davom etasizmi?")) return;
+    setBusy(true); setMsg('');
+    try { const r = await ad('/reset/request', {}); setStep(1); setMsg(r.code ? `Kod (DEV): ${r.code}` : "Tasdiqlash kodi Telegram'da botdan sizga yuborildi."); } catch (e: any) { setMsg(e.message); } finally { setBusy(false); }
+  };
+  const go = async () => {
+    setBusy(true);
+    try { await ad('/reset/confirm', { code }); setStep(0); setCode(''); setMsg("✓ Tozalandi. Sahifani yangilang."); } catch (e: any) { setMsg(e.message); } finally { setBusy(false); }
+  };
+  return (<div className="danger"><h3>Xavfli zona</h3><p className="muted">Statistika va to'lovlarni 0 dan boshlash. Foydalanuvchilar, e'lonlar va TON hamyon o'chmaydi.</p>
+    {step === 0 ? <button className="b sm r" disabled={busy} onClick={ask}>Hammasini 0 ga tushirish</button> : <div className="fl"><span>Telegram'dagi 6 xonali kod</span><input inputMode="numeric" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} />
+      <div className="acts" style={{ marginTop: 8 }}><button className="b sm r" disabled={busy || code.length !== 6} onClick={go}>Tasdiqlash va o'chirish</button><button className="b sm g" onClick={() => { setStep(0); setCode(''); setMsg(''); }}>Bekor</button></div></div>}
+    {msg && <p className={msg.startsWith('✓') ? 'ok-a' : 'muted'} style={{ marginTop: 8 }}>{msg}</p>}</div>);
+}
+
 /* ---------- Settings ---------- */
 function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
   const [v, setV] = useState<Row>(s);
@@ -194,12 +212,16 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <F k="serviceFee" label="Xizmat haqi (so'm)" hint="Har bir ijaradan ijarachidan olinadi" />
     <F k="commissionPct" label="Komissiya (%)" hint="Egasi daromadidan ushlab qolinadi" />
     <F k="referralBonus" label="Referal bonusi (so'm)" hint="Taklif qilgan odamga, do'sti birinchi ijara qilganda" />
+    <h3 style={{ margin: '18px 0 8px' }}>Qisqa ijara</h3>
+    <F k="shortMinutes" label="Qisqa ijara muddati (daqiqa)" hint="Har qanday e'londa, istalgan odam cheksiz marta ola oladi. 0 = o'chiq" />
+    <F k="shortPrice" label="Qisqa ijara narxi (so'm)" hint="Xizmat haqi (yuqorida) ustiga qo'shiladi" />
     <h3 style={{ margin: '18px 0 8px' }}>To'lov va obuna</h3>
     <Field label="Karta raqami" hint="Mijozlar shu kartaga pul o'tkazadi"><input inputMode="numeric" value={v.card_number ?? ''} onChange={e => setV({ ...v, card_number: e.target.value })} placeholder="8600 0000 0000 0000" /></Field>
     <Field label="Karta egasi" hint="Ism familiya (ixtiyoriy)"><input value={v.card_holder ?? ''} onChange={e => setV({ ...v, card_holder: e.target.value })} /></Field>
     <Field label="Majburiy kanallar" hint="Vergul bilan: @kanal1, @kanal2. Bot kanalda admin bo'lishi kerak. Bo'sh qoldirsangiz obuna so'ralmaydi."><input value={v.required_channels ?? ''} onChange={e => setV({ ...v, required_channels: e.target.value })} placeholder="@mening_kanalim" /></Field>
     <label className="chk" style={{ margin: '10px 0' }}><input type="checkbox" checked={v.user_listings === '1'} onChange={e => setV({ ...v, user_listings: e.target.checked ? '1' : '0' })} /> Foydalanuvchilar o'z e'lonini qo'sha olsin (hozircha o'chiq tavsiya etiladi)</label>
-    <button className="b" onClick={() => onSave(v)}>Saqlash</button><p className="muted" style={{ marginTop: 12 }}>O'zgarish faqat yangi ijaralarga ta'sir qiladi.</p></div>);
+    <button className="b" onClick={() => onSave(v)}>Saqlash</button><p className="muted" style={{ marginTop: 12 }}>O'zgarish faqat yangi ijaralarga ta'sir qiladi.</p>
+    <ResetBox /></div>);
 }
 
 const B = ({ children, cls = '', onClick }: { children: React.ReactNode; onClick: () => void; cls?: string }) => <button className={'b sm ' + cls} onClick={onClick}>{children}</button>;
@@ -267,8 +289,9 @@ function TonTab({ t, reload }: { t: Row; reload: () => void }) {
 }
 
 /* ---------- Shell ---------- */
+const MAIN = ['home', 'rentals', 'topups', 'analytics'];
 export default function Admin() {
-  const [authed, setAuthed] = useState(hasAdminToken()), [tab, setTab] = useState('home'), [stats, setStats] = useState<Row | null>(null);
+  const [authed, setAuthed] = useState(hasAdminToken()), [tab, setTab] = useState('home'), [more, setMore] = useState(false), [stats, setStats] = useState<Row | null>(null);
   const [data, setData] = useState<Row[]>([]), [an, setAn] = useState<Row | null>(null), [rf, setRf] = useState(''), [rq, setRq] = useState(''), [uid, setUid] = useState<number | null>(null), [msg, setMsg] = useState(''), [search, setSearch] = useState(''), [settings, setSettings] = useState<Row>({});
 
   const load = useCallback(async () => {
@@ -288,13 +311,13 @@ export default function Admin() {
     if (confirmMsg && !confirm(confirmMsg)) return;
     try { await ad(path, body); await load(); } catch (e: any) { setMsg(e.message); }
   };
-  const go = (t: string) => { setData([]); setTab(t); };
+  const go = (t: string) => { setData([]); setTab(t); setMore(false); window.scrollTo(0, 0); };
 
   const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['analytics', 'Tahlil', 'trend'], ['broadcast', 'Xabar', 'rocket'], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['ton', 'TON hamyon', 'lock'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
   return (<div className="adm">
     <header className="ah"><div className="brand"><img src="/logo-192.png" alt="" /><div><b>IjaragaOl</b><small>Boshqaruv paneli</small></div></div>
       <div><button className="ib" onClick={load} title="Yangilash"><Icon n="refresh" size={18} /></button><button className="ib" onClick={() => { setAdminToken(''); setAuthed(false); }} title="Chiqish"><Icon n="logout" size={18} /></button></div></header>
-    <nav className="tabs">{tabs.map(([k, n, ic, c]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => go(k)}><Icon n={ic} size={17} />{n}{!!c && <i className="cnt">{c}</i>}</button>)}</nav>
+    <h2 className="ptitle">{tabs.find(t => t[0] === tab)?.[1]}</h2>
     {msg && <p className="err" style={{ margin: '10px 0' }}>{msg}</p>}
     <main className="am" key={tab}>
       {tab === 'home' && stats && <>
@@ -324,5 +347,8 @@ export default function Admin() {
       {tab === 'ton' && <TonTab t={settings} reload={load} />}
       {tab === 'settings' && <Settings s={settings} onSave={async v => { try { setSettings(await ad('/settings', v)); setMsg(''); } catch (e: any) { setMsg(e.message); } }} />}
     </main>
+    <nav className="bnav">{MAIN.map(k => { const t = tabs.find(x => x[0] === k)!; return <button key={k} className={tab === k ? 'on' : ''} onClick={() => go(k)}><Icon n={t[2]} size={21} /><span>{t[1].split(' ')[0]}</span>{!!t[3] && <i className="cnt">{t[3]}</i>}</button>; })}
+      <button className={!MAIN.includes(tab) ? 'on' : ''} onClick={() => setMore(true)}><Icon n="grid" size={21} /><span>Yana</span></button></nav>
+    {more && <Modal title="Bo'limlar" onClose={() => setMore(false)}><div className="mgrid">{tabs.map(([k, n, ic, c]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => go(k)}><Icon n={ic} size={24} /><span>{n}</span>{!!c && <i className="cnt">{c}</i>}</button>)}</div></Modal>}
   </div>);
 }

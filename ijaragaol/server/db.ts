@@ -94,6 +94,7 @@ export function openDb(file: string): DB {
   const db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
   db.exec(SCHEMA);
+  if (!(db.prepare('PRAGMA table_info(rentals)').all() as { name: string }[]).some(c => c.name === 'minutes')) db.exec('ALTER TABLE rentals ADD COLUMN minutes INTEGER NOT NULL DEFAULT 0');
   return db;
 }
 

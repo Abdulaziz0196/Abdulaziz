@@ -177,3 +177,28 @@ test('analytics: periods, income, forecast, tops and audiences', () => {
   assert.throws(() => svc.userCard(999), /Topilmadi/);
   void r1;
 });
+
+test('short rental (10 min) works on any listing, repeatedly by anyone; fee charged; reset wipes stats but keeps users', () => {
+  const { svc, msgs, listing } = setup();
+  svc.adjustBalance(2, 20000, 'test');
+  const q = svc.quote(2, listing.id, 3, true);
+  assert.deepEqual([q.short, q.minutes, q.days, q.rent, q.fee, q.total], [true, 10, 1, 1000, 1800, 2800]);
+  for (let i = 0; i < 3; i++) {
+    const r = svc.rent(2, listing.id, 3, true);
+    const a = svc.confirmDelivered(r.id, 'admin');
+    assert.equal(a.ends_at! - a.starts_at!, 600);
+    svc.confirmReturned(r.id, 'admin');
+    assert.equal(svc.get<any>('SELECT status FROM listings WHERE id=?', listing.id).status, 'active');
+  }
+  assert.equal(svc.user(2)!.balance, 20000 - 3 * 2800);
+  assert.equal(svc.user(1)!.balance, 3 * 900);
+  // regular days quote unaffected
+  assert.equal(svc.quote(2, listing.id, 3).rent, 1419);
+  assert.ok(msgs.length > 0);
+  svc.reset();
+  assert.equal(svc.user(1)!.balance, 0); assert.equal(svc.user(2)!.balance, 0);
+  assert.equal(svc.get<any>('SELECT COUNT(*) c FROM rentals').c, 0);
+  assert.equal(svc.get<any>('SELECT COUNT(*) c FROM ledger').c, 0);
+  assert.equal(svc.get<any>('SELECT COUNT(*) c FROM listings').c, 1);
+  assert.equal(svc.get<any>('SELECT COUNT(*) c FROM users').c, 2);
+});

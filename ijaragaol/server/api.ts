@@ -83,13 +83,13 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
 
     api.get('/quote', async req => {
       const q = req.query as Record<string, string>;
-      return svc.quote(req.uid, int(q.listing), int(q.days));
+      return svc.quote(req.uid, int(q.listing), int(q.days), q.short === '1');
     });
 
     api.post('/rent', async req => {
-      const b = req.body as { listing?: number; days?: number };
+      const b = req.body as { listing?: number; days?: number; short?: boolean };
       await needSub(req.uid);
-      return svc.rent(req.uid, int(b?.listing), int(b?.days));
+      return svc.rent(req.uid, int(b?.listing), int(b?.days), !!b?.short);
     });
 
     api.get('/rentals', async req => ({ asRenter: svc.rentalsOf(req.uid, 'renter'), asOwner: svc.rentalsOf(req.uid, 'owner') }));
@@ -100,7 +100,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       if (!r || r.renter_id !== req.uid) throw new AppError('Ijara topilmadi', 404);
       if (!safeJson(r.meta).auto) throw new AppError('Bu e\'lon avtomatik ulanmaydi');
       if (r.status !== 'pending' && r.status !== 'active') throw new AppError('Ijara holati mos emas');
-      const tm = Number(safeJson(r.meta).test_minutes) || 0;
+      const tm = Number(r.minutes) || Number(safeJson(r.meta).test_minutes) || 0;
       await ton.connect(id, String((req.body as any)?.link ?? ''), tm ? Math.max(1, Math.ceil(tm / 60) + 1) : Math.max(1, r.days * 24 + 24));
       if (r.status === 'pending') svc.confirmDelivered(id, 'admin');
       return { ok: true };
@@ -154,6 +154,23 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     });
     adm.get('/analytics', async () => svc.analytics());
     adm.get('/users/:id', async req => svc.userCard(int((req.params as any).id)));
+    // Reset statistics & payments: needs a one-time code that is sent to the admins in Telegram (shown in the reply only in DEV).
+    // Keeps users, listings, banners, settings and the TON wallet; zeroes balances and wipes rentals, ledger and top-ups.
+    let resetCode: { code: string; exp: number } | null = null;
+    adm.post('/reset/request', async () => {
+      const code = String(100000 + Math.floor(Math.random() * 900000));
+      resetCode = { code, exp: Date.now() + 5 * 60_000 };
+      for (const id of config.adminIds) svc.notify(id, `🔐 Statistika va to'lovlarni 0 ga tushirish kodi: ${code}\n5 daqiqa amal qiladi. Siz so'ramagan bo'lsangiz, e'tibor bermang.`);
+      return { sent: config.adminIds.length, ...(config.devMode ? { code } : {}) };
+    });
+    adm.post('/reset/confirm', async req => {
+      const code = String((req.body as any)?.code ?? '').trim();
+      if (!resetCode || resetCode.exp < Date.now() || code !== resetCode.code) throw new AppError('Kod noto\'g\'ri yoki eskirgan');
+      resetCode = null;
+      svc.reset();
+      return { ok: true };
+    });
+
     // Broadcast through the bot: sequential (Telegram rate limits), one at a time; "test" sends to the admins only.
     let casting = false;
     adm.post('/broadcast', async req => {
@@ -373,7 +390,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.get('/settings', async () => allSettings());
     adm.post('/settings', async req => {
       const b = req.body as Record<string, number>;
-      const map: Record<string, string> = { serviceFee: 'service_fee', commissionPct: 'owner_commission_pct', referralBonus: 'referral_bonus' };
+      const map: Record<string, string> = { serviceFee: 'service_fee', commissionPct: 'owner_commission_pct', referralBonus: 'referral_bonus', shortMinutes: 'short_minutes', shortPrice: 'short_price' };
       for (const [k, key] of Object.entries(map)) {
         if (b[k] === undefined) continue;
         const v = Math.round(Number(b[k]));

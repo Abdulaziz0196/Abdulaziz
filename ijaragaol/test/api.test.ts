@@ -179,3 +179,24 @@ test('admin: analytics, user card and broadcast (validation, audience, test mode
   await new Promise(r => setTimeout(r, 300));
   assert.equal(sent.filter(s => s[1] === 'Hammaga salom').length, 2);
 });
+
+test('admin: reset needs the one-time code', async () => {
+  const sent: [number, string][] = [];
+  const svc = makeService(openDb(':memory:'), (u, t) => sent.push([u, t]));
+  const app = buildApi(svc, '/nonexistent');
+  const as = (id: number) => ({ 'x-init-data': signInitData({ id, first_name: 'U' + id }, config.botToken) });
+  await app.inject({ url: '/api/me', headers: as(2) });
+  svc.adjustBalance(2, 5000, 'x');
+  const tok = (await app.inject({ method: 'POST', url: '/api/admin/login', payload: { password: 'pw123' } })).json().token;
+  const H = { authorization: `Bearer ${tok}` };
+  const post = (url: string, payload: any = {}) => app.inject({ method: 'POST', url: '/api/admin' + url, headers: H, payload });
+  assert.equal((await post('/reset/confirm', { code: '123456' })).statusCode, 400);
+  assert.equal((await post('/reset/request')).statusCode, 200);
+  const code = /: (\d{6})/.exec(sent.at(-1)![1])![1];
+  assert.equal(sent.at(-1)![0], 1);
+  assert.equal((await post('/reset/confirm', { code: code === '000000' ? '111111' : '000000' })).statusCode, 400);
+  assert.equal(svc.user(2)!.balance, 5000);
+  assert.equal((await post('/reset/confirm', { code })).statusCode, 200);
+  assert.equal(svc.user(2)!.balance, 0);
+  assert.equal((await post('/reset/confirm', { code })).statusCode, 400);
+});
