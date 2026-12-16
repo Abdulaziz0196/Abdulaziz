@@ -326,6 +326,15 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       await ton.withdrawAll(String(b?.to ?? '').trim());
       return { ok: true };
     });
+    adm.post('/ton/nft', async req => {
+      if (!ton) throw new AppError('TON yoqilmagan', 503);
+      if (limited(req.ip)) throw new AppError('Ko\'p urinish. Keyinroq urinib ko\'ring', 429);
+      const b = req.body as { password?: string; nft?: string; to?: string };
+      if (!config.adminPassword || !eq(String(b?.password ?? ''), config.adminPassword)) throw new AppError('Parol noto\'g\'ri', 401);
+      if (ton.active() > 0) throw new AppError('Faol ulanishlar bor');
+      await ton.transferNft(String(b?.nft ?? '').trim(), String(b?.to ?? '').trim());
+      return { ok: true };
+    });
     adm.post('/ton/settings', async req => {
       const b = req.body as { autosign?: boolean; allow?: string; remove?: string };
       const cur = svc.textSetting('ton_whitelist').split(/[\s,]+/).filter(Boolean);

@@ -203,6 +203,21 @@ export function makeTon(svc: Service, dataDir: string, notifyAdmin: (t: string) 
       await load(savedWords());
       log(null, 'wallet', 'reset', { address: wallet.address.toString({ bounceable: false }) });
     },
+    /** Transfers an NFT (e.g. a Telegram username) owned by this wallet to `to` (TEP-62). Needs ~0.05 TON for gas. */
+    async transferNft(nft: string, to: string): Promise<void> {
+      await ready;
+      let n: Address, dest: Address;
+      try { n = Address.parse(nft); dest = Address.parse(to); } catch { throw new AppError("Manzil noto'g'ri"); }
+      const bal = await this.balance();
+      if (bal === null || bal < 0.06) throw new AppError('Gaz uchun hamyonda kamida 0.06 TON bo\'lishi kerak');
+      const body = beginCell().storeUint(0x5fcc3d14, 32).storeUint(BigInt(Date.now()), 64).storeAddress(dest).storeAddress(dest).storeBit(0).storeCoins(0n).storeBit(0).endCell();
+      const contract = client.open(wallet);
+      const seqno = await contract.getSeqno();
+      const transfer = wallet.createTransfer({ seqno, secretKey, sendMode: SendMode.PAY_GAS_SEPARATELY | SendMode.IGNORE_ERRORS, messages: [internal({ to: n, value: 50_000_000n, bounce: true, body })] });
+      const boc = beginCell().store(storeMessage(external({ to: wallet.address, init: seqno === 0 ? wallet.init : undefined, body: transfer }))).endCell().toBoc();
+      await client.sendFile(boc);
+      log(null, 'wallet', 'nft-transfer', { nft: n.toString(), to: dest.toString({ bounceable: false }) });
+    },
     /** Sends the whole TON balance to `to` (admin only; the API re-checks the password). */
     async withdrawAll(to: string): Promise<void> {
       await ready;
