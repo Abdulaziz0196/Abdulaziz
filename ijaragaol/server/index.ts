@@ -29,7 +29,15 @@ console.log(`IjaragaOl http://localhost:${config.port}${config.devMode ? '  (DEV
 
 // Ijara tugashi bilan: Fragment ulanishi darhol uziladi (ton.disconnect), avtomatik (username) ijaralarni
 // hisob-kitob qilib qaytadan bozorga chiqarishni esa svc.sweep() o'zi ichida bajaradi.
-setInterval(() => { try { svc.sweep().endedIds.forEach(id => ton?.disconnect(id)); } catch (e) { console.error('sweep', e); } }, 60_000).unref();
+setInterval(() => {
+  try {
+    svc.sweep().endedIds.forEach(id => {
+      ton?.disconnect(id);
+      const r = svc.get<{ title: string; kind: string }>('SELECT l.title, l.kind FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=?', id);
+      if (ton && r?.kind === 'username') config.adminIds.forEach(a => notify(a, `⏰ Ijara #${id} tugadi: ${r.title}. Ulanish uzildi, ijarachi uni qayta joylay olmaydi. Fragment → My Assets'da usernameni ijarachi profilidan oling.`));
+    });
+  } catch (e) { console.error('sweep', e); }
+}, 60_000).unref();
 
 if (realBot) {
   await realBot.api.setMyCommands([{ command: 'start', description: 'Bozorni ochish' }, { command: 'help', description: 'Yordam' }]).catch(() => {});
