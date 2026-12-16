@@ -124,6 +124,16 @@ else
   # nginx may bind 443 to one specific IP (other services use 127.0.0.1:443): reuse nginx's own address
   L443="$(ss -tlnpH 2>/dev/null | grep nginx | awk '{print $4}' | grep ':443$' | grep -v '^\[' | head -1 || true)"
   [ -n "$L443" ] || L443="443"
+  # If nginx 'stream' routes 443 by SNI (map $ssl_preread_server_name), serve HTTPS on an internal port and register the domain in that map
+  MAPF="$(grep -rl 'ssl_preread_server_name' /etc/nginx/stream.d /etc/nginx/nginx.conf 2>/dev/null | head -1 || true)"
+  if [ -n "$MAPF" ]; then
+    L443="127.0.0.1:8444"
+    if ! grep -q "${DOMAIN}" "$MAPF"; then
+      cp "$MAPF" "/root/$(basename "$MAPF").bak"
+      sed -i "0,/^[[:space:]]*default[[:space:]]/s||    ${DOMAIN}  ijaragaol_site;\n&|" "$MAPF"
+      echo "upstream ijaragaol_site { server 127.0.0.1:8444; }" >> "$MAPF"
+    fi
+  fi
   {
     echo "server {"
     echo "    listen 80;"
