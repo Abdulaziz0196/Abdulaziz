@@ -9,6 +9,8 @@ const P: Record<string, JSX.Element> = {
   check: <path d="M20 6L9 17l-5-5" />,
   undo: <><path d="M9 14L4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 010 11H11" /></>,
   crown: <path d="M3 7l4 4 5-7 5 7 4-4-2 12H5L3 7z" />,
+  chev: <path d="M9 6l6 6-6 6" />,
+  globe: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18" /></>,
   trophy: <path d="M7 4h10v5a5 5 0 01-10 0V4zM7 6H3v1a4 4 0 004 4M17 6h4v1a4 4 0 01-4 4M12 14v4M8 20h8" />,
   users: <><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 00-3-3.9M16 3.1a4 4 0 010 7.8" /></>,
   star: <path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21.1 7 14.2 2 9.3l6.9-1L12 2z" />,

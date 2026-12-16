@@ -3,10 +3,11 @@ import { api, fmtDate, som, tg } from './api';
 import { Icon, IconName, giftIcon } from './Icon';
 import { Carousel, BannerT, fillBanners } from './Banner';
 import { ChatView, ChatData } from './Chat';
+import { t, getLang, setLang, LANGS, type Lang } from './i18n';
 
 type Kind = 'gift' | 'username' | 'number' | 'other';
 interface Listing { id: number; owner_id: number; kind: Kind; title: string; subtitle: string; image_url: string | null; price_per_day: number; min_days: number; max_days: number; status: string; meta: Record<string, any>; created_at: number; free_at: number | null }
-interface Me { user: { id: number; first_name: string; username: string | null; photo_url: string | null; balance: number }; fees: { serviceFee: number; commissionPct: number; referralBonus: number; shortMinutes?: number; shortPrice?: number }; activeRentals: number; chatUnread: number; canWithdraw: boolean; isAdmin: boolean; canList: boolean }
+interface Me { user: { id: number; first_name: string; username: string | null; photo_url: string | null; balance: number }; fees: { serviceFee: number; commissionPct: number; referralBonus: number; shortMinutes?: number; shortPrice?: number }; activeRentals: number; chatUnread: number; stats: { listings: number; spent: number }; canWithdraw: boolean; isAdmin: boolean; canList: boolean }
 type Tab = 'market' | 'rentals' | 'top' | 'profile' | 'chat';
 
 const KIND_ICON: Record<string, IconName> = { all: 'grid', username: 'at', number: 'hash', gift: 'gift', other: 'more' };
@@ -67,30 +68,30 @@ function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
   }, [kind, search, sort]);
   return (<>
     <Carousel items={banners} onPick={b => b.link_kind && setKind(b.link_kind)} />
-    <div className="cats">{Object.keys(KIND_LABEL).map(k => (<button key={k} className={'cat' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}><span><Icon n={KIND_ICON[k]} size={24} /></span>{KIND_LABEL[k]}</button>))}</div>
-    <div className="tools"><label className="search"><Icon n="search" size={18} /><input placeholder="Qidirish…" value={search} onChange={e => setSearch(e.target.value)} /></label>
+    <div className="cats">{Object.keys(KIND_LABEL).map(k => (<button key={k} className={'cat' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}><span><Icon n={KIND_ICON[k]} size={24} /></span>{t(KIND_LABEL[k])}</button>))}</div>
+    <div className="tools"><label className="search"><Icon n="search" size={18} /><input placeholder={t("Qidirish…")} value={search} onChange={e => setSearch(e.target.value)} /></label>
       <button className="ib" onClick={() => setSortOpen(true)} title="Saralash"><Icon n="sliders" size={18} /></button></div>
     {sortOpen && <Sheet onClose={() => setSortOpen(false)}>
-      <h2>Saralash</h2>
+      <h2>{t('Saralash')}</h2>
       {Object.entries(SORT_LABEL).map(([k, n]) => (
         <button key={k} className="row" style={{ width: '100%', background: 'none', border: 'none', textAlign: 'left' }} onClick={() => { setSort(k); setSortOpen(false); }}>
-          <span style={{ flex: 1 }}>{n}</span>
+          <span style={{ flex: 1 }}>{t(n)}</span>
           <span className={'radio' + (sort === k ? ' on' : '')} />
         </button>))}
     </Sheet>}
     <div className="chips">
-      <button className={'chip' + (!rented ? ' on' : '')} onClick={() => setRented(false)}>Hammasi</button>
-      <button className={'chip' + (rented ? ' on' : '')} onClick={() => setRented(true)}>Ijaradagilar</button>
+      <button className={'chip' + (!rented ? ' on' : '')} onClick={() => setRented(false)}>{t('Hammasi')}</button>
+      <button className={'chip' + (rented ? ' on' : '')} onClick={() => setRented(true)}>{t('Ijaradagilar')}</button>
       {modelOpts.length > 0 && <select className="chip" value={attr.model} onChange={e => setAttr(s => ({ ...s, model: e.target.value }))}><option value="">Model</option>{modelOpts.map(o => <option key={o} value={o}>{o}</option>)}</select>}
       {backdropOpts.length > 0 && <select className="chip" value={attr.backdrop} onChange={e => setAttr(s => ({ ...s, backdrop: e.target.value }))}><option value="">Fon</option>{backdropOpts.map(o => <option key={o} value={o}>{o}</option>)}</select>}
       {symbolOpts.length > 0 && <select className="chip" value={attr.symbol} onChange={e => setAttr(s => ({ ...s, symbol: e.target.value }))}><option value="">Belgi</option>{symbolOpts.map(o => <option key={o} value={o}>{o}</option>)}</select>}
     </div>
-    {items === null ? <p className="sub">Yuklanmoqda…</p> : shown.length === 0 ? <div className="empty"><div className="ic"><Icon n="search" size={38} sw={1.6} /></div><b>Hech narsa topilmadi</b></div> :
+    {items === null ? <p className="sub">{t('Yuklanmoqda…')}</p> : shown.length === 0 ? <div className="empty"><div className="ic"><Icon n="search" size={38} sw={1.6} /></div><b>{t('Hech narsa topilmadi')}</b></div> :
       <div className="grid">{shown.map((l, i) => (
         <div key={l.id} className={'card' + (l.status !== 'active' ? ' off' : '')} style={{ ['--i' as any]: i }}>
           <Art l={l} /><h4>{l.title}</h4><small>{l.subtitle}</small>
-          {l.status !== 'active' && l.free_at && <small className="muted">Bo'shaydi: {fmtDate(l.free_at)}</small>}
-          <button className="buy" disabled={l.status !== 'active'} onClick={() => onOpen(l)}>{l.status === 'active' ? som(l.price_per_day) : 'Ijarada'}</button>
+          {l.status !== 'active' && l.free_at && <small className="muted">{t("Bo'shaydi:")} {fmtDate(l.free_at)}</small>}
+          <button className="buy" disabled={l.status !== 'active'} onClick={() => onOpen(l)}>{l.status === 'active' ? som(l.price_per_day) : t('Ijarada')}</button>
         </div>))}</div>}
   </>);
 }
@@ -151,7 +152,7 @@ function TopupSheet({ preset, onClose }: { preset: number; onClose: () => void }
     try { const r = await api('/topup', { body: { amount: Number(amount) } }); setRes(r); if (r.payUrl) (tg?.openLink ? tg.openLink(r.payUrl) : window.open(r.payUrl)); } catch (e) { fail(e); } finally { setBusy(false); }
   };
   return (<Sheet onClose={onClose}>
-    <h2>Balansni to'ldirish</h2>
+    <h2>{t("Balansni to'ldirish")}</h2>
     {res ? <><div className="note" style={{ margin: '16px 0' }}><b>So'rov #{res.id}</b></div>
       {res.card ? <div className="sum">
         <div>Karta<b className="copy" onClick={() => { navigator.clipboard?.writeText(res.card.number.replace(/\s/g, '')); toast('Karta raqami nusxalandi'); }}>{res.card.number} <Icon n="copy" size={15} /></b></div>
@@ -163,7 +164,7 @@ function TopupSheet({ preset, onClose }: { preset: number; onClose: () => void }
       <p className="sub">Summani kiriting</p>
       <input className="field" inputMode="numeric" value={amount} onChange={e => setAmount(e.target.value.replace(/\D/g, '').slice(0, 8))} />
       <div className="chips">{[5000, 10000, 25000, 50000, 100000].map(a => <button key={a} className="chip" onClick={() => setAmount(String(a))}>{som(a)}</button>)}</div>
-      <button className="btn full" disabled={busy || Number(amount) < 1000} onClick={send}>{busy ? 'Kuting…' : "So'rov yuborish"}</button>
+      <button className="btn full" disabled={busy || Number(amount) < 1000} onClick={send}>{busy ? t('Kuting…') : t("So'rov yuborish")}</button>
     </>}
   </Sheet>);
 }
@@ -179,13 +180,13 @@ function WithdrawSheet({ onClose }: { onClose: () => void }) {
   };
   const ST: Record<string, string> = { pending: 'Kutilmoqda', paid: "O'tkazildi", rejected: 'Rad etildi' };
   return (<Sheet onClose={onClose}>
-    <h2>Pul yechish</h2>
+    <h2>{t('Pul yechish')}</h2>
     {d && <>
       <p className="sub">Yechish mumkin: <b>{som(d.can)}</b> · minimal {som(d.min)}</p>
       <input className="field" inputMode="numeric" placeholder="Summa" value={amount} onChange={e => setAmount(e.target.value.replace(/\D/g, '').slice(0, 8))} />
       <div className="chips"><button className="chip" onClick={() => setAmount(String(d.can))}>Hammasi</button></div>
       <input className="field" inputMode="numeric" placeholder="Karta raqami" value={fmtCard(card)} onChange={e => setCard(e.target.value.replace(/\D/g, '').slice(0, 19))} />
-      <button className="btn full" disabled={busy || Number(amount) < d.min || Number(amount) > d.can || card.length < 16} onClick={send}>{busy ? 'Kuting…' : "So'rov yuborish"}</button>
+      <button className="btn full" disabled={busy || Number(amount) < d.min || Number(amount) > d.can || card.length < 16} onClick={send}>{busy ? t('Kuting…') : t("So'rov yuborish")}</button>
       <div className="note" style={{ marginTop: 12 }}>Faqat ijaradan va referaldan tushgan pulni yechish mumkin. Administrator tasdiqlab, kartangizga qo'lda o'tkazadi.</div>
       {d.list.map((w: any) => <div className="row" key={w.id}><div className="mid"><b style={{ fontSize: 14 }}>{som(w.amount)}</b><small>…{w.card.slice(-4)} · {fmtDate(w.created_at)}</small></div><small>{ST[w.status]}</small></div>)}
     </>}
@@ -243,28 +244,29 @@ function Rentals({ goMarket, canList, me }: { goMarket: () => void; canList: boo
   const raw = data ? (role === 'renter' ? data.asRenter : data.asOwner) : [];
   const list = [...raw].sort((a, b) => sort === 'price' ? (role === 'renter' ? b.total : b.rent) - (role === 'renter' ? a.total : a.rent) : sort === 'soon' ? (a.ends_at || Infinity) - (b.ends_at || Infinity) : b.id - a.id);
   return (<>
-    <h1>Ijaralar</h1>
-    <div className="seg"><button className={role === 'renter' ? 'on' : ''} onClick={() => setRole('renter')}>Olganlarim</button><button className={role === 'owner' ? 'on' : ''} onClick={() => setRole('owner')}>Berganlarim</button></div>
-    {list.length > 0 && <div className="chips">{Object.entries(RENT_SORT).map(([k, n]) => <button key={k} className={'chip' + (sort === k ? ' on' : '')} onClick={() => setSort(k)}>{n}</button>)}</div>}
-    {list.length === 0 && data && <div className="empty"><div className="ic"><Icon n="gift" size={38} sw={1.6} /></div><b>Hali ijara yo'q</b><p className="sub">{role === 'renter' ? "Bozordan tanlang — bir necha daqiqada sizniki bo'ladi." : "E'lon qo'shing va daromad qiling."}</p>{role === 'renter' && <button className="btn" onClick={goMarket}>Bozorga o'tish</button>}</div>}
+    <h1>{t('Ijaralar')}</h1>
+    <div className="seg"><button className={role === 'renter' ? 'on' : ''} onClick={() => setRole('renter')}>{t('Olganlarim')}</button><button className={role === 'owner' ? 'on' : ''} onClick={() => setRole('owner')}>{t('Berganlarim')}</button></div>
+    {list.length > 0 && <div className="chips">{Object.entries(RENT_SORT).map(([k, n]) => <button key={k} className={'chip' + (sort === k ? ' on' : '')} onClick={() => setSort(k)}>{t(n)}</button>)}</div>}
+    {list.length === 0 && data && <div className="empty"><div className="ic"><Icon n="gift" size={38} sw={1.6} /></div><b>{t("Hali ijara yo'q")}</b><p className="sub">{role === 'renter' ? "Bozordan tanlang — bir necha daqiqada sizniki bo'ladi." : "E'lon qo'shing va daromad qiling."}</p>{role === 'renter' && <button className="btn" onClick={goMarket}>Bozorga o'tish</button>}</div>}
     {list.map(r => (<div className="row" key={r.id} style={{ alignItems: 'flex-start', flexDirection: 'column' }}>
       <div style={{ display: 'flex', width: '100%', gap: 10, alignItems: 'center' }}><div className="mid"><b>{r.title}</b><small>#{r.id} · {r.days} kun · {som(role === 'renter' ? r.total : r.rent)} · {role === 'renter' ? 'Egasi' : 'Ijarachi'}: {r.other_name}</small></div><span className={'status s-' + r.status}>{STATUS[r.status]}</span></div>
       {role === 'renter' && <Steps status={r.status} />}
+      {r.status === 'active' && r.ends_at && <small style={{ color: 'var(--blue, #7aa7ff)', fontWeight: 700 }}>⏳ <Countdown secs={Math.max(0, r.ends_at - Math.floor(Date.now() / 1000))} /></small>}
       {role === 'renter' && (r.status === 'pending' || r.status === 'active') && /"auto":true/.test(r.lmeta || '') && <ConnectPanel id={r.id} onDone={load} />}
       {r.deposit > 0 && (r.status === 'pending' || r.status === 'active' || r.status === 'ended') && <small style={{ color: 'var(--mute)' }}>Garov: {som(r.deposit)} {role === 'renter' ? '(narsa qaytsa sizga qaytariladi)' : '(narsa qaytmasa sizga beriladi)'}</small>}
-      {r.starts_at && <small style={{ color: 'var(--mute)' }}>Boshlandi: {fmtDate(r.starts_at)}</small>}
-      {r.ends_at && <small style={{ color: 'var(--mute)' }}>Tugaydi: {fmtDate(r.ends_at)}</small>}
+      {r.starts_at && <small style={{ color: 'var(--mute)' }}>{t('Boshlandi:')} {fmtDate(r.starts_at)}</small>}
+      {r.ends_at && <small style={{ color: 'var(--mute)' }}>{t('Tugaydi:')} {fmtDate(r.ends_at)}</small>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        {role === 'owner' && r.status === 'pending' && <button className="btn sm" onClick={() => act(r.id, 'delivered')}><Icon n="check" size={16} sw={2.4} /> Topshirdim</button>}
-        {role === 'owner' && (r.status === 'active' || r.status === 'ended') && <button className="btn sm" onClick={() => act(r.id, 'returned')}><Icon n="undo" size={16} sw={2.2} /> Qaytib oldim</button>}
-        {r.status === 'pending' && <button className="btn sm alt" onClick={() => act(r.id, 'cancel')}>Bekor qilish</button>}
+        {role === 'owner' && r.status === 'pending' && <button className="btn sm" onClick={() => act(r.id, 'delivered')}><Icon n="check" size={16} sw={2.4} /> {t('Topshirdim')}</button>}
+        {role === 'owner' && (r.status === 'active' || r.status === 'ended') && <button className="btn sm" onClick={() => act(r.id, 'returned')}><Icon n="undo" size={16} sw={2.2} /> {t('Qaytib oldim')}</button>}
+        {r.status === 'pending' && <button className="btn sm alt" onClick={() => act(r.id, 'cancel')}>{t('Bekor qilish')}</button>}
       </div></div>))}
     {role === 'owner' && <>
-      <h1 style={{ fontSize: 22 }}>Mening e'lonlarim</h1>
+      <h1 style={{ fontSize: 22 }}>{t("Mening e'lonlarim")}</h1>
       {mine.map(l => (<div className="row" key={l.id}><div className="mid"><b>{l.title}</b><small>{KIND_LABEL[l.kind]} · {som(l.price_per_day)}/kun</small></div><span className="status">{l.status === 'active' ? 'Faol' : l.status === 'rented' ? 'Ijarada' : 'Yashirin'}</span>
         {l.status !== 'rented' && <button className="chip" onClick={async () => { try { await api(`/my/listings/${l.id}`, { method: 'PATCH', body: { status: l.status === 'active' ? 'hidden' : 'active' } }); load(); } catch (e) { fail(e); } }}>{l.status === 'active' ? 'Yashirish' : 'Faollashtirish'}</button>}
         {l.status === 'active' && l.meta?.nft_address && l.meta?.deposited_by === me.user.id && <button className="chip" onClick={async () => { const to = prompt("NFT ni qaytarib olish uchun o'z TON hamyoningiz manzilini kiriting (UQ…):"); if (!to) return; try { await api(`/my/listings/${l.id}/withdraw`, { body: { to: to.trim() } }); toast('Yuborildi. Bir necha daqiqada hamyoningizga tushadi'); load(); } catch (e) { fail(e); } }}>Qaytarib olish</button>}</div>))}
-      {canList ? <button className="btn full" onClick={() => setAdding(true)}><Icon n="plus" size={16} sw={2.4} /> E'lon qo'shish</button> : <p className="sub">Hozircha e'lon qo'shish yopiq.</p>}
+      {canList ? <button className="btn full" onClick={() => setAdding(true)}><Icon n="plus" size={16} sw={2.4} /> {t("E'lon qo'shish")}</button> : <p className="sub">Hozircha e'lon qo'shish yopiq.</p>}
     </>}
     {adding && <AddListing me={me} onClose={() => setAdding(false)} onDone={() => { setAdding(false); load(); }} />}
   </>);
@@ -317,50 +319,69 @@ function Top() {
   const val = (r: any) => wk ? pts(r.spent) : som(r.spent);
   const pod = (r: any, first = false) => r ? <div className={'pod' + (first ? ' first' : '')}>{first && <div className="crown"><Icon n="crown" size={30} sw={1.8} /></div>}<Ava r={r} /><b>{r.first_name}</b><div className="am">{wk ? pts(r.spent) + ' ball' : som(r.spent).replace(" so'm", '')}</div>{wk && r.prize > 0 && <small style={{ color: 'var(--green)' }}>+{som(r.prize)}</small>}</div> : <div className="pod" />;
   return (<>
-    <h1>Reyting</h1>
-    <div className="seg"><button className={wk ? 'on' : ''} onClick={() => setPeriod('week')}>Haftalik</button><button className={!wk ? 'on' : ''} onClick={() => setPeriod('month')}>Oylik</button></div>
+    <h1>{t('Reyting')}</h1>
+    <div className="seg"><button className={wk ? 'on' : ''} onClick={() => setPeriod('week')}>{t('Haftalik')}</button><button className={!wk ? 'on' : ''} onClick={() => setPeriod('month')}>{t('Oylik')}</button></div>
     {wk && c && <>
       <div className="card" style={{ background: 'linear-gradient(160deg,#241659,#0f1224)', marginBottom: 12 }}>
-        <div className="row" style={{ justifyContent: 'space-between' }}><b style={{ fontSize: 20 }}>Haftalik reyting</b><button className="chip" onClick={() => setHelp(v => !v)}>?</button></div>
-        <small style={{ whiteSpace: 'normal' }}>Ko'proq ijara qiling, hafta g'oliblari sovrin oladi!</small>
+        <div className="row" style={{ justifyContent: 'space-between' }}><b style={{ fontSize: 20 }}>{t('Haftalik reyting')}</b><button className="chip" onClick={() => setHelp(v => !v)}>?</button></div>
+        <small style={{ whiteSpace: 'normal' }}>{t("Ko'proq ijara qiling, hafta g'oliblari sovrin oladi!")}</small>
         {help && <div className="note" style={{ marginTop: 8 }}>1 so'm sarf = 1 ball. Hafta dushanba 00:00 da yangilanadi. Eng ko'p ball to'plaganlar sovrinni balansiga oladi (sovrin uchun kamida {pts(c.min)} ball kerak). Bekor qilingan ijaralar hisoblanmaydi.</div>}
         <div className="grid" style={{ marginTop: 10 }}>
-          <div className="card"><small className="sub">TUGASHIGA</small><b style={{ fontSize: 18 }}><Countdown secs={c.secondsLeft} /></b></div>
-          <div className="card"><small className="sub">SOVRIN JAMG'ARMASI</small><b style={{ fontSize: 18 }}>{c.pool > 0 ? som(c.pool) : '—'}</b><small>{c.winners} ta g'olib · {c.participants} ishtirokchi</small></div>
+          <div className="card"><small className="sub">{t('TUGASHIGA')}</small><b style={{ fontSize: 18 }}><Countdown secs={c.secondsLeft} /></b></div>
+          <div className="card"><small className="sub">{t("SOVRIN JAMG'ARMASI")}</small><b style={{ fontSize: 18 }}>{c.pool > 0 ? som(c.pool) : '—'}</b><small>{c.winners} ta g'olib · {c.participants} ishtirokchi</small></div>
         </div>
         {c.pool > 0 && <div className="note" style={{ marginTop: 10 }}>🎯 Sovrin uchun kamida {pts(c.min)} ball</div>}
       </div>
       <div className="card" style={{ marginBottom: 12 }}>
-        <div className="row" style={{ justifyContent: 'space-between' }}><div><small className="sub">SIZNING O'RNINGIZ</small><div style={{ fontSize: 22, fontWeight: 800 }}>{c.me ? c.me.rank + '-o\'rin' : '—'}</div></div><div style={{ textAlign: 'right' }}><small className="sub">BALL</small><div style={{ fontSize: 22, fontWeight: 800 }}>{pts(c.me?.points ?? 0)}</div></div></div>
+        <div className="row" style={{ justifyContent: 'space-between' }}><div><small className="sub">{t("SIZNING O'RNINGIZ")}</small><div style={{ fontSize: 22, fontWeight: 800 }}>{c.me ? c.me.rank + '-o\'rin' : '—'}</div></div><div style={{ textAlign: 'right' }}><small className="sub">{t('BALL')}</small><div style={{ fontSize: 22, fontWeight: 800 }}>{pts(c.me?.points ?? 0)}</div></div></div>
         {c.pool > 0 && <small style={{ whiteSpace: 'normal' }}>{c.need > 0 ? `Sovrin olish uchun yana ${pts(c.need)} ball kerak` : c.me?.prize > 0 ? `Hozirgi sovringiz: ${som(c.me.prize)}` : "Sovrin olish uchun g'oliblar qatoriga kiring"}</small>}
       </div>
     </>}
     {!wk && d && (d.me ? <div className="note">Siz <b>{d.me}-o'rindasiz</b></div> : <div className="note">Siz hali reytingda yo'qsiz{d.needToEnter ? <> · Top 10 ga kirish uchun <b>{som(d.needToEnter)}</b> dan sarflang</> : <> · Birinchi bo'lib reytingga kiring!</>}</div>)}
-    {rows.length === 0 && (wk ? c : d) && <div className="empty"><div className="ic"><Icon n="trophy" size={38} sw={1.6} /></div><b>Reyting hozircha bo'sh</b></div>}
+    {rows.length === 0 && (wk ? c : d) && <div className="empty"><div className="ic"><Icon n="trophy" size={38} sw={1.6} /></div><b>{t("Reyting hozircha bo'sh")}</b></div>}
     {rows.length > 0 && <div className="podium">{pod(rows[1])}{pod(rows[0], true)}{pod(rows[2])}</div>}
-    {rows.slice(3).map(r => <div className="row" key={r.id}><div className="rank">{r.rank}</div><Ava r={r} /><div className="mid"><b>{r.first_name}</b><small>{r.cnt} ta xarid{wk && r.prize > 0 ? ' · sovrin ' + som(r.prize) : ''}</small></div><b>{val(r)}</b></div>)}
+    {rows.slice(3).map(r => <div className="row" key={r.id}><div className="rank">{r.rank}</div><Ava r={r} /><div className="mid"><b>{r.first_name}</b><small>{r.cnt} {t('ta xarid')}{wk && r.prize > 0 ? ' · sovrin ' + som(r.prize) : ''}</small></div><b>{val(r)}</b></div>)}
   </>);
 }
 
 /* ---------------- Profile ---------------- */
-function Profile({ me, onTopup }: { me: Me; onTopup: () => void }) {
-  const [wd, setWd] = useState(false);
-  const [ref, setRef] = useState<any>(null), [hist, setHist] = useState<any[]>([]);
-  useEffect(() => { api('/referral').then(setRef).catch(fail); api<any[]>('/ledger').then(setHist).catch(fail); }, []);
+function LangSheet({ onPick, onClose }: { onPick: (l: Lang) => void; onClose: () => void }) {
+  return (<Sheet onClose={onClose}><h2>{t('Tilni tanlang')}</h2>
+    {LANGS.map(([k, n]) => <button key={k} className="row" style={{ width: '100%', background: 'none', border: 'none', textAlign: 'left' }} onClick={() => { onPick(k); onClose(); }}><span style={{ flex: 1 }}>{n}</span><span className={'radio' + (getLang() === k ? ' on' : '')} /></button>)}
+  </Sheet>);
+}
+function Profile({ me, onTopup, onChat, onLang }: { me: Me; onTopup: () => void; onChat: () => void; onLang: (l: Lang) => void }) {
+  const [wd, setWd] = useState(false), [lang, setLangOpen] = useState(false);
+  const [ref, setRef] = useState<any>(null), [hist, setHist] = useState<any[]>([]), [rank, setRank] = useState<number | null>(null);
+  useEffect(() => { api('/referral').then(setRef).catch(fail); api<any[]>('/ledger').then(setHist).catch(fail); api<any>('/contest').then(c => setRank(c.me?.rank ?? null)).catch(() => {}); }, []);
   const u = me.user;
   const share = () => { const url = `https://t.me/share/url?url=${encodeURIComponent(ref.link)}&text=${encodeURIComponent('IjaragaOl — username, NFT gift va raqam ijarasi')}`; tg?.openTelegramLink ? tg.openTelegramLink(url) : window.open(url); };
+  const stat = (ic: IconName, v: React.ReactNode, label: string) => <div className="stat"><div className="sv"><Icon n={ic} size={20} />{v}</div><small>{label}</small></div>;
+  const Mrow = ({ ic, label, right, onClick }: { ic: IconName; label: string; right?: React.ReactNode; onClick: () => void }) => <button className="mrow" onClick={onClick}><Icon n={ic} size={20} /><span>{label}</span>{right && <i>{right}</i>}<Icon n="chev" size={16} /></button>;
   return (<>
-    <div className="row" style={{ marginTop: 14 }}><div className="ava" style={{ width: 64, height: 64, fontSize: 26 }}>{u.photo_url ? <img src={u.photo_url} /> : u.first_name[0]}</div><div className="mid"><b style={{ fontSize: 20 }}>{u.first_name}</b><small>{u.username ? '@' + u.username : 'ID ' + u.id}</small></div></div>
-    <div className="row" style={{ justifyContent: 'space-between' }}><div><small className="sub">BALANS</small><div style={{ fontSize: 28, fontWeight: 800 }}>{som(u.balance)}</div></div><button className="btn alt sm" onClick={onTopup}><Icon n="plus" size={16} sw={2.4} /> To'ldirish</button></div>
-    {me.canWithdraw && <button className="btn full alt" style={{ marginBottom: 12 }} onClick={() => setWd(true)}><Icon n="wallet" size={18} /> Pul yechish</button>}
-    {wd && <WithdrawSheet onClose={() => setWd(false)} />}
-    <div className="grid" style={{ marginBottom: 12 }}>
-      <div className="card" style={{ background: 'linear-gradient(160deg,#241659,#0f1224)' }}><h4 className="h4i"><Icon n="users" size={17} /> Referal</h4>{ref && <><small style={{ whiteSpace: 'normal' }}>Do'stingiz birinchi ijarasini qilsa — sizga {som(ref.bonus)}. Taklif qilinganlar: {ref.invited}</small><button className="buy" onClick={share}>Ulashish</button><button className="chip" onClick={() => { navigator.clipboard?.writeText(ref.link); toast('Havola nusxalandi'); }}>Nusxalash</button></>}</div>
-      <div className="card" style={{ background: 'linear-gradient(160deg,#3a2810,#0f1224)' }}><h4 className="h4i"><Icon n="star" size={17} /> Premium & Stars</h4><small style={{ whiteSpace: 'normal' }}>Telegram Premium va Stars xizmatlari — tez orada.</small><button className="buy" disabled>Tez orada</button></div>
+    <div className="phero"><div className="pava">{u.photo_url ? <img src={u.photo_url} /> : u.first_name[0]}</div><b>{u.first_name}</b><small>{u.username ? '@' + u.username : 'ID ' + u.id}</small></div>
+    <div className="stats">
+      {stat('gift', me.stats.listings, t("E'lonlar"))}
+      {stat('users', ref ? ref.invited : '–', t('Taklif qilinganlar'))}
+      {stat('clock', me.activeRentals, t('Faol ijaralar'))}
+      {stat('wallet', <>{som(u.balance)}</>, t('Balans'))}
+      {stat('trophy', rank ? '#' + rank : '–', t("Haftalik o'rin"))}
+      {stat('star', som(me.stats.spent), t('Jami xaridlar'))}
     </div>
-    <div className="note noteI"><Icon n="shield" size={20} /><span>Pul ijara tugaguncha platformada ushlab turiladi. Muammo bo'lsa — administratorga yozing.</span></div>
-    {me.isAdmin && <a className="btn full alt" href="/admin" style={{ marginTop: 12, textDecoration: 'none' }}><Icon n="shield" size={18} /> Admin panel</a>}
-    {hist.length > 0 && <><h1 style={{ fontSize: 20 }}>Tarix</h1>{hist.slice(0, 15).map(h => <div className="row" key={h.id}><div className="mid"><b style={{ fontSize: 14 }}>{h.note || h.kind}</b><small>{fmtDate(h.created_at)}</small></div><b style={{ color: h.amount > 0 ? 'var(--green)' : 'var(--red)' }}>{h.amount > 0 ? '+' : ''}{som(h.amount)}</b></div>)}</>}
+    <div style={{ display: 'flex', gap: 10, marginBottom: 12 }}>
+      <button className="btn full" onClick={onTopup}><Icon n="plus" size={16} sw={2.4} /> {t("To'ldirish")}</button>
+      {me.canWithdraw && <button className="btn full alt" onClick={() => setWd(true)}><Icon n="wallet" size={18} /> {t('Pul yechish')}</button>}
+    </div>
+    {wd && <WithdrawSheet onClose={() => setWd(false)} />}
+    <div className="card pref"><h4 className="h4i"><Icon n="users" size={17} /> {t('Referal')}</h4>{ref && <><small style={{ whiteSpace: 'normal' }}>Do'stingiz birinchi ijarasini qilsa — sizga {som(ref.bonus)}.</small><button className="buy" onClick={share}>{t("Do'stlarga yuborish")}</button></>}</div>
+    <div className="menu">
+      <Mrow ic="chat" label={t('Admin bilan chat')} right={me.chatUnread > 0 ? <b className="cnt2">{me.chatUnread}</b> : undefined} onClick={onChat} />
+      <Mrow ic="globe" label={t('Til')} right={LANGS.find(l => l[0] === getLang())![1]} onClick={() => setLangOpen(true)} />
+      {me.isAdmin && <Mrow ic="shield" label={t('Admin panel')} onClick={() => { location.href = '/admin'; }} />}
+    </div>
+    {lang && <LangSheet onPick={onLang} onClose={() => setLangOpen(false)} />}
+    <div className="note noteI"><Icon n="shield" size={20} /><span>{t("Pul ijara tugaguncha platformada ushlab turiladi. Muammo bo'lsa — administratorga yozing.")}</span></div>
+    {hist.length > 0 && <><h1 style={{ fontSize: 20 }}>{t('Tarix')}</h1>{hist.slice(0, 15).map(h => <div className="row" key={h.id}><div className="mid"><b style={{ fontSize: 14 }}>{h.note || h.kind}</b><small>{fmtDate(h.created_at)}</small></div><b style={{ color: h.amount > 0 ? 'var(--green)' : 'var(--red)' }}>{h.amount > 0 ? '+' : ''}{som(h.amount)}</b></div>)}</>}
   </>);
 }
 
@@ -394,19 +415,19 @@ export default function App() {
     <div id="toast" />
     <div className="wrap" key={tab + rev}>
       <div className="top">
-        <div className="pill" onClick={() => setTab('profile')}><div className="ava">{u.photo_url ? <img src={u.photo_url} /> : u.first_name[0]}</div><div style={{ minWidth: 0 }}><small>SALOM,</small><b>{u.first_name}</b></div></div>
-        <button className="cbtn" onClick={() => { setTab('chat'); setTimeout(loadMe, 2500); }} title="Admin bilan chat"><Icon n="chat" size={20} />{me.chatUnread > 0 && <i className="cnt">{me.chatUnread}</i>}</button>
+        <div className="pill" onClick={() => setTab('profile')}><div className="ava">{u.photo_url ? <img src={u.photo_url} /> : u.first_name[0]}</div><div style={{ minWidth: 0 }}><small>{t('SALOM,')}</small><b>{u.first_name}</b></div></div>
+        <button className="cbtn" onClick={() => { setTab('chat'); setTimeout(loadMe, 2500); }} title={t("Admin bilan chat")}><Icon n="chat" size={20} />{me.chatUnread > 0 && <i className="cnt">{me.chatUnread}</i>}</button>
         <div className="bal" onClick={() => setTopup(0)}>{new Intl.NumberFormat('fr-FR').format(u.balance).replace(/\s/g, ' ')}<i><Icon n="plus" size={18} sw={2.4} /></i></div>
       </div>
       {tab === 'market' && <Market onOpen={setSheet} />}
       {tab === 'rentals' && <Rentals goMarket={() => setTab('market')} canList={me.canList} me={me} />}
       {tab === 'top' && <Top />}
       {tab === 'chat' && <ChatTab onBack={() => setTab('market')} />}
-      {tab === 'profile' && <Profile me={me} onTopup={() => setTopup(0)} />}
+      {tab === 'profile' && <Profile me={me} onTopup={() => setTopup(0)} onChat={() => setTab('chat')} onLang={l => { setLang(l); setRev(v => v + 1); }} />}
     </div>
     <div className="nav">
       <button className="round" onClick={() => setTab('market')} title="Menyu"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#c4b5fd" strokeWidth="2"><rect x="3" y="3" width="7" height="7" rx="2" /><rect x="14" y="3" width="7" height="7" rx="2" /><rect x="3" y="14" width="7" height="7" rx="2" /><rect x="14" y="14" width="7" height="7" rx="2" /></svg></button>
-      <div className="dock">{([['market', 'Bozor'], ['rentals', 'Ijaralar'], ['top', 'Top']] as const).map(([k, n]) => (<button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}><Ic k={k} />{n}</button>))}</div>
+      <div className="dock">{([['market', 'Bozor'], ['rentals', 'Ijaralar'], ['top', 'Top']] as const).map(([k, n]) => (<button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}><Ic k={k} />{t(n)}</button>))}</div>
       <button className="round" onClick={() => setTab('profile')}>{u.photo_url ? <img src={u.photo_url} /> : <b>{u.first_name[0]}</b>}</button>
     </div>
     {sheet && <ListingSheet l={sheet} me={me} onClose={() => setSheet(null)} onTopup={a => { setSheet(null); setTopup(a); }} onDone={() => { setSheet(null); loadMe(); setTab('rentals'); setRev(v => v + 1); }} />}
