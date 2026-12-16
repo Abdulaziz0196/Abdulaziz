@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Icon, IconName } from './Icon';
 import { BannerCard, BannerT, DEFAULT_BANNERS, GRAD } from './Banner';
 import { Analytics, Broadcast, UserCard, downloadCsv } from './AdminStats';
+import { ChatView, ChatData, Msg } from './Chat';
 import { api, fmtDate as dt, hasAdminToken, setAdminToken, som } from './api';
 
 type Row = Record<string, any>;
@@ -295,6 +296,22 @@ function TonTab({ t, reload }: { t: Row; reload: () => void }) {
   </div>);
 }
 
+/* ---------- Chat with users ---------- */
+function ChatAdmin({ threads, reload, toast }: { threads: Row[]; reload: () => void; toast: (t: string) => void }) {
+  const [sel, setSel] = useState<Row | null>(null);
+  useEffect(() => { const t = setInterval(reload, 5000); return () => clearInterval(t); }, [reload]);
+  const load = useCallback(() => ad<ChatData>('/chat/' + sel!.id), [sel]);
+  const send = useCallback((p: any) => ad<ChatData>('/chat/' + sel!.id, p), [sel]);
+  if (sel) return (<><button className="btn sm alt" onClick={() => { setSel(null); reload(); }}>← Orqaga</button>
+    <ChatView key={sel.id} load={load} send={send} mine={(m: Msg) => !!m.from_admin} toast={toast} online title={`${sel.first_name}${sel.username ? ' @' + sel.username : ''}`} /></>);
+  const note = (r: Row) => r.kind === 'text' ? r.body : ({ image: '📷 Rasm', voice: '🎤 Ovozli xabar', video: '🎥 Video' } as Row)[r.kind];
+  return <Table rows={threads} empty="Hozircha xabarlar yo'q" cols={[
+    ['Kim', r => <b>{r.first_name} {r.username && <span className="muted">@{r.username}</span>}</b>],
+    ['Oxirgi xabar', r => <>{r.from_admin ? <span className="muted">Siz: </span> : null}{String(note(r) || '').slice(0, 60)}</>],
+    ['Vaqt', r => dt(r.created_at)],
+    ['', r => <div className="acts">{r.unread > 0 && <span className="bd bad">{r.unread} yangi</span>}<B onClick={() => setSel(r)}>Ochish</B></div>]]} />;
+}
+
 /* ---------- Shell ---------- */
 const MAIN = ['home', 'rentals', 'topups', 'analytics'];
 export default function Admin() {
@@ -320,7 +337,7 @@ export default function Admin() {
   };
   const go = (t: string) => { setData([]); setTab(t); setMore(false); window.scrollTo(0, 0); };
 
-  const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['analytics', 'Tahlil', 'trend'], ['broadcast', 'Xabar', 'rocket'], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['ton', 'TON hamyon', 'lock'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
+  const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['chat', 'Chat', 'chat', stats?.unreadChat], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['analytics', 'Tahlil', 'trend'], ['broadcast', 'Xabar', 'rocket'], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['ton', 'TON hamyon', 'lock'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
   return (<div className="adm">
     <header className="ah"><div className="brand"><img src="/logo-192.png" alt="" /><div><b>IjaragaOl</b><small>Boshqaruv paneli</small></div></div>
       <div><button className="ib" onClick={load} title="Yangilash"><Icon n="refresh" size={18} /></button><button className="ib" onClick={() => { setAdminToken(''); setAuthed(false); }} title="Chiqish"><Icon n="logout" size={18} /></button></div></header>
@@ -342,6 +359,7 @@ export default function Admin() {
         <Table rows={data.filter(r => (!rf || r.status === rf) && (!rq || (r.title + ' ' + r.renter_name + ' ' + r.owner_name).toLowerCase().includes(rq.toLowerCase())))} empty="Ijaralar yo'q" cols={[['#', r => r.id], ['Narsa', r => <b>{r.title}</b>], ['Ijarachi', r => r.renter_name], ['Egasi', r => r.owner_name], ['Kun', r => r.days], ['Jami', r => <>{som(r.total)}{r.deposit > 0 && <small className="muted"> (garov {som(r.deposit)})</small>}</>], ['Holat', r => <Badge s={r.status} text={RENTAL_LABEL[r.status]} />], ['Tugaydi', r => dt(r.ends_at)],
         ['', r => <div className="acts">{r.status === 'pending' && <><B onClick={act(`/rentals/${r.id}/delivered`)}>Topshirildi</B><B cls="r" onClick={act(`/rentals/${r.id}/cancel`, {}, 'Bekor qilinib, pul qaytarilsinmi?')}>Bekor</B></>}{(r.status === 'active' || r.status === 'ended') && <B onClick={act(`/rentals/${r.id}/returned`, {}, "Qaytdi deb belgilansinmi? Egasiga pul to'lanadi.")}>Qaytdi</B>}{(r.status === 'active' || r.status === 'ended') && r.deposit > 0 && <B cls="r" onClick={act(`/rentals/${r.id}/forfeit-deposit`, {}, `Narsa qaytarilmadimi? Garov (${som(r.deposit)}) egasiga beriladi, ijarachiga qaytarilmaydi.`)}>Garovni berish</B>}</div>]]} /></>}
 
+      {tab === 'chat' && <ChatAdmin threads={data} reload={load} toast={setMsg} />}
       {tab === 'listings' && <Listings data={data} reload={load} />}
       {tab === 'banners' && <Banners data={data} reload={load} />}
 

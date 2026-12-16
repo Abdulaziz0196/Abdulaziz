@@ -76,6 +76,17 @@ CREATE TABLE IF NOT EXISTS topups(
   decided_at INTEGER
 );
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS messages(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  from_admin INTEGER NOT NULL DEFAULT 0,
+  kind TEXT NOT NULL DEFAULT 'text' CHECK(kind IN ('text','image','voice','video')),
+  body TEXT NOT NULL DEFAULT '',
+  media_url TEXT,
+  read INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS messages_user ON messages(user_id, id);
 CREATE TABLE IF NOT EXISTS banners(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   title TEXT NOT NULL DEFAULT '',

@@ -88,13 +88,15 @@ else
     echo "server {"
     echo "    listen 80;"
     echo "    server_name ${DOMAIN};"
-    echo "    client_max_body_size 1m;"
+    echo "    client_max_body_size 20m;"
     echo "    location /.well-known/acme-challenge/ { root ${WEBROOT}; }"
     proxy_block
     echo "}"
   } > "$CONF"
   ln -sf "$CONF" "/etc/nginx/sites-enabled/${DOMAIN}"
 fi
+# Chat: rasm/ovoz/video yuborish uchun yuklash chegarasi (eski sozlamada 1m bo'lishi mumkin)
+if [ -f "$CONF" ] && grep -q 'client_max_body_size 1m;' "$CONF"; then sed -i 's/client_max_body_size 1m;/client_max_body_size 20m;/' "$CONF"; fi
 nginx -t
 # Is this domain declared by more than one nginx file? (then nginx ignores ours)
 DUPS="$(nginx -T 2>/dev/null | awk -v d="$DOMAIN" '/^# configuration file /{f=$4; sub(":","",f)} $1=="server_name" && index($0,d){print f}' | sort | uniq -c)"
@@ -147,7 +149,7 @@ else
     echo "    ssl_certificate /etc/letsencrypt/live/${DOMAIN}/fullchain.pem;"
     echo "    ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;"
     echo "    ssl_protocols TLSv1.2 TLSv1.3;"
-    echo "    client_max_body_size 1m;"
+    echo "    client_max_body_size 20m;"
     proxy_block
     echo "}"
   } > "$CONF"

@@ -40,6 +40,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     const u = svc.upsertUser(tg);
     if (u.banned) return reply.code(403).send({ error: 'Hisobingiz bloklangan' });
     req.uid = u.id;
+    if (config.adminIds.includes(u.id)) adminSeen = Date.now();
   };
 
   // Required channel subscription ("Kanalga obuna bo'ling"). Channels come from the admin setting, comma separated @names.
@@ -63,13 +64,47 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
   const withMeta = <T extends { meta: string }>(l: T) => ({ ...l, meta: safeJson(l.meta) });
   const safeJson = (s: string) => { try { return JSON.parse(s); } catch { return {}; } };
 
+  // ---------- chat with admin (text, photo, voice, video) ----------
+  let adminSeen = 0;
+  const adminOnline = () => Date.now() - adminSeen < 120_000;
+  const MEDIA: Record<string, { kind: 'image' | 'voice' | 'video'; ext: string; max: number }> = {
+    'image/jpeg': { kind: 'image', ext: 'jpg', max: 3 << 20 }, 'image/png': { kind: 'image', ext: 'png', max: 3 << 20 }, 'image/webp': { kind: 'image', ext: 'webp', max: 3 << 20 },
+    'audio/webm': { kind: 'voice', ext: 'webm', max: 3 << 20 }, 'audio/ogg': { kind: 'voice', ext: 'ogg', max: 3 << 20 }, 'audio/mp4': { kind: 'voice', ext: 'm4a', max: 3 << 20 },
+    'audio/x-m4a': { kind: 'voice', ext: 'm4a', max: 3 << 20 }, 'audio/mpeg': { kind: 'voice', ext: 'mp3', max: 3 << 20 }, 'audio/aac': { kind: 'voice', ext: 'aac', max: 3 << 20 },
+    'video/mp4': { kind: 'video', ext: 'mp4', max: 12 << 20 }, 'video/webm': { kind: 'video', ext: 'webm', max: 12 << 20 }, 'video/quicktime': { kind: 'video', ext: 'mov', max: 12 << 20 },
+  };
+  /** Validates an incoming chat payload and stores its media. Returns the row fields to insert. */
+  const chatPayload = (b: any): { kind: string; body: string; media: string | null } => {
+    const body = String(b?.text ?? '').trim().slice(0, 1000);
+    if (!b?.data) { if (!body) throw new AppError('Xabar bo\'sh'); return { kind: 'text', body, media: null }; }
+    if (!uploadsDir) throw new AppError('Fayl yuklash o\'chirilgan');
+    const mime = String(b.mime ?? '').split(';')[0].trim().toLowerCase(), m = MEDIA[mime], data = String(b.data);
+    if (!m || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw new AppError('Fayl turi qo\'llab-quvvatlanmaydi');
+    const buf = Buffer.from(data, 'base64');
+    if (buf.length < 100) throw new AppError('Fayl buzilgan');
+    if (buf.length > m.max) throw new AppError(`Fayl juda katta (${m.max >> 20} MB gacha)`);
+    if (m.kind === 'image') {
+      const ok = (mime === 'image/jpeg' && buf[0] === 0xff && buf[1] === 0xd8) || (mime === 'image/png' && buf.subarray(1, 4).toString() === 'PNG') || (mime === 'image/webp' && buf.subarray(0, 4).toString() === 'RIFF' && buf.subarray(8, 12).toString() === 'WEBP');
+      if (!ok) throw new AppError('Rasm buzilgan yoki formati mos emas');
+    }
+    mkdirSync(uploadsDir, { recursive: true });
+    const name = randomBytes(12).toString('hex') + '.' + m.ext;
+    writeFileSync(join(uploadsDir, name), buf);
+    return { kind: m.kind, body, media: '/uploads/' + name };
+  };
+  const KIND_NOTE: Record<string, string> = { image: '📷 Rasm', voice: '🎤 Ovozli xabar', video: '🎥 Video' };
+  const preview = (p: { kind: string; body: string }) => (p.kind === 'text' ? p.body : (KIND_NOTE[p.kind] + (p.body ? ': ' + p.body : ''))).slice(0, 120);
+  const addMsg = (uid: number, fromAdmin: boolean, p: { kind: string; body: string; media: string | null }) =>
+    svc.run('INSERT INTO messages(user_id,from_admin,kind,body,media_url,read,created_at) VALUES(?,?,?,?,?,0,?)', uid, fromAdmin ? 1 : 0, p.kind, p.body, p.media, Math.floor(Date.now() / 1000));
+  const threadMsgs = (uid: number) => svc.all('SELECT id,from_admin,kind,body,media_url,created_at FROM messages WHERE user_id=? ORDER BY id DESC LIMIT 150', uid).reverse();
+
   app.register(async api => {
     api.addHook('preHandler', userAuth);
 
     api.get('/me', async req => {
       const u = svc.user(req.uid)!;
       const mine = svc.rentalsOf(req.uid, 'renter');
-      return { user: u, fees: svc.fees(), activeRentals: mine.filter(r => ['pending', 'active', 'ended'].includes(r.status)).length, isAdmin: config.adminIds.includes(req.uid), canList: config.adminIds.includes(req.uid) || (!!ton && svc.textSetting('user_listings') !== '0') };
+      return { user: u, fees: svc.fees(), activeRentals: mine.filter(r => ['pending', 'active', 'ended'].includes(r.status)).length, chatUnread: svc.get<{ n: number }>('SELECT COUNT(*) n FROM messages WHERE user_id=? AND from_admin=1 AND read=0', req.uid)!.n, isAdmin: config.adminIds.includes(req.uid), canList: config.adminIds.includes(req.uid) || (!!ton && svc.textSetting('user_listings') !== '0') };
     });
 
     api.get('/gate', async req => { const m = await missing(req.uid); return { ok: m.length === 0, channels: m.map(c => ({ name: c, url: 'https://t.me/' + c.slice(1) })) }; });
@@ -90,6 +125,24 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const b = req.body as { listing?: number; days?: number; short?: boolean };
       await needSub(req.uid);
       return svc.rent(req.uid, int(b?.listing), int(b?.days), !!b?.short);
+    });
+
+    api.get('/chat', async req => {
+      const messages = threadMsgs(req.uid);
+      svc.run('UPDATE messages SET read=1 WHERE user_id=? AND from_admin=1 AND read=0', req.uid);
+      return { messages, adminOnline: adminOnline() };
+    });
+    api.post('/chat', { bodyLimit: 18 * 1024 * 1024 }, async req => {
+      const recent = svc.get<{ n: number }>('SELECT COUNT(*) n FROM messages WHERE user_id=? AND from_admin=0 AND created_at>?', req.uid, Math.floor(Date.now() / 1000) - 60)!.n;
+      if (recent >= 20) throw new AppError('Juda tez yozyapsiz, biroz kuting', 429);
+      const p = chatPayload(req.body);
+      const last = svc.get<{ created_at: number }>('SELECT created_at FROM messages WHERE user_id=? AND from_admin=0 ORDER BY id DESC LIMIT 1', req.uid);
+      addMsg(req.uid, false, p);
+      if (!last || Date.now() / 1000 - last.created_at > 60) {
+        const u = svc.user(req.uid)!;
+        config.adminIds.forEach(a => svc.notify(a, `💬 ${u.first_name}${u.username ? ' @' + u.username : ''}: ${preview(p)}\nAdmin panel → Chat`));
+      }
+      return { messages: threadMsgs(req.uid), adminOnline: adminOnline() };
     });
 
     api.get('/rentals', async req => ({ asRenter: svc.rentalsOf(req.uid, 'renter'), asOwner: svc.rentalsOf(req.uid, 'owner') }));
@@ -182,10 +235,28 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.addHook('preHandler', async (req, reply) => {
       const tok = String(req.headers.authorization || '').replace(/^Bearer /, '');
       if (!verifyToken(tok, config.sessionSecret)?.admin) return reply.code(401).send({ error: 'Kirish kerak' });
+      adminSeen = Date.now();
     });
     const q = (req: FastifyRequest) => req.query as Record<string, string>;
 
-    adm.get('/stats', async () => svc.stats());
+    adm.get('/chat', async () => svc.all(`SELECT u.id, u.first_name, u.username, m.kind, m.body, m.from_admin, m.created_at,
+        (SELECT COUNT(*) FROM messages x WHERE x.user_id=u.id AND x.from_admin=0 AND x.read=0) AS unread
+      FROM users u JOIN messages m ON m.id=(SELECT MAX(id) FROM messages WHERE user_id=u.id) ORDER BY m.id DESC LIMIT 100`));
+    adm.get('/chat/:uid', async req => {
+      const uid = int((req.params as any).uid);
+      const messages = threadMsgs(uid);
+      svc.run('UPDATE messages SET read=1 WHERE user_id=? AND from_admin=0 AND read=0', uid);
+      return { messages, adminOnline: true };
+    });
+    adm.post('/chat/:uid', { bodyLimit: 18 * 1024 * 1024 }, async req => {
+      const uid = int((req.params as any).uid);
+      if (!svc.user(uid)) throw new AppError('Foydalanuvchi topilmadi', 404);
+      const p = chatPayload(req.body);
+      addMsg(uid, true, p);
+      svc.notify(uid, `💬 Admin javob berdi: ${preview(p)}\nIlovani oching → Chat`);
+      return { messages: threadMsgs(uid), adminOnline: true };
+    });
+    adm.get('/stats', async () => ({ ...svc.stats(), unreadChat: svc.get<{ n: number }>('SELECT COUNT(DISTINCT user_id) n FROM messages WHERE from_admin=0 AND read=0')!.n }));
     adm.get('/users', async req => {
       const s = `%${q(req).search || ''}%`;
       return svc.all('SELECT * FROM users WHERE first_name LIKE ? OR username LIKE ? OR CAST(id AS TEXT) LIKE ? ORDER BY created_at DESC LIMIT 200', s, s, s);

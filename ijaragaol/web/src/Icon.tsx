@@ -45,6 +45,10 @@ const P: Record<string, JSX.Element> = {
   minus: <path d="M5 12h14" />,
   copy: <><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 012-2h10" /></>,
   trend: <path d="M23 6l-9.5 9.5-5-5L1 18M17 6h6v6" />,
+  chat: <path d="M21 11.5a8.4 8.4 0 01-9 8.4 8.6 8.6 0 01-3.8-.9L3 21l1.9-5.1A8.4 8.4 0 1121 11.5z" />,
+  mic: <><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M19 10v1a7 7 0 01-14 0v-1M12 18v4M8 22h8" /></>,
+  video: <><rect x="2" y="5" width="14" height="14" rx="2" /><path d="M16 10l6-3v10l-6-3" /></>,
+  send: <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" />,
   clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
 };
 export type IconName = keyof typeof P;

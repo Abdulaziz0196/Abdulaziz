@@ -266,3 +266,51 @@ test('admin: gift listing model/backdrop/symbol are stored and editable, and sho
   assert.equal(JSON.parse(edited.meta).model, undefined);
   assert.equal(JSON.parse(edited.meta).backdrop, 'Blue');
 });
+
+test('chat: user writes, admin sees and replies, media is validated, presence and unread work', async () => {
+  const notes: string[] = [];
+  const svc = makeService(openDb(':memory:'), (u, t) => notes.push(u + ':' + t));
+  const dir = mkdtempSync(join(tmpdir(), 'chat-'));
+  const app = buildApi(svc, '/nonexistent', dir);
+  const as = (id: number) => ({ 'x-init-data': signInitData({ id, first_name: 'U' + id }, config.botToken) });
+  await app.inject({ url: '/api/me', headers: as(2) });
+  const H = { authorization: 'Bearer ' + (await app.inject({ method: 'POST', url: '/api/admin/login', payload: { password: 'pw123' } })).json().token };
+
+  assert.equal((await app.inject({ method: 'POST', url: '/api/chat', headers: as(2), payload: { text: '   ' } })).statusCode, 400);
+  const sent = await app.inject({ method: 'POST', url: '/api/chat', headers: as(2), payload: { text: 'Salom admin' } });
+  assert.equal(sent.statusCode, 200);
+  assert.equal(sent.json().messages.length, 1);
+  assert.equal(sent.json().adminOnline, false);
+  assert.ok(notes.some(n => n.startsWith('1:') && n.includes('Salom admin')), 'admin is told about the message');
+
+  const threads = (await app.inject({ url: '/api/admin/chat', headers: H })).json();
+  assert.equal(threads.length, 1);
+  assert.equal(threads[0].unread, 1);
+  assert.equal((await app.inject({ url: '/api/admin/stats', headers: H })).json().unreadChat, 1);
+  const th = (await app.inject({ url: '/api/admin/chat/2', headers: H })).json();
+  assert.equal(th.messages[0].body, 'Salom admin');
+  assert.equal((await app.inject({ url: '/api/admin/chat', headers: H })).json()[0].unread, 0);
+
+  // admin is "online" for the user right after touching the panel
+  assert.equal((await app.inject({ url: '/api/chat', headers: as(2) })).json().adminOnline, true);
+  assert.equal((await app.inject({ url: '/api/me', headers: as(2) })).json().chatUnread, 0);
+  assert.equal((await app.inject({ method: 'POST', url: '/api/admin/chat/2', headers: H, payload: { text: 'Labbay' } })).statusCode, 200);
+  assert.equal((await app.inject({ url: '/api/me', headers: as(2) })).json().chatUnread, 1);
+  const mine = (await app.inject({ url: '/api/chat', headers: as(2) })).json();
+  assert.deepEqual(mine.messages.map((m: any) => [m.from_admin, m.body]), [[0, 'Salom admin'], [1, 'Labbay']]);
+  assert.equal((await app.inject({ url: '/api/me', headers: as(2) })).json().chatUnread, 0);
+  assert.ok(notes.some(n => n.startsWith('2:') && n.includes('Labbay')), 'user is told about the reply');
+
+  // media: voice and video stored, junk and wrong types rejected, other users cannot read this thread
+  const b64 = (n: number) => Buffer.alloc(n, 7).toString('base64');
+  const voice = await app.inject({ method: 'POST', url: '/api/chat', headers: as(2), payload: { mime: 'audio/webm;codecs=opus', data: b64(2000) } });
+  assert.equal(voice.statusCode, 200);
+  const vm = voice.json().messages.at(-1);
+  assert.equal(vm.kind, 'voice');
+  assert.ok(/^\/uploads\/[a-f0-9]+\.webm$/.test(vm.media_url) && existsSync(join(dir, vm.media_url.slice(9))));
+  assert.equal((await app.inject({ method: 'POST', url: '/api/chat', headers: as(2), payload: { mime: 'video/mp4', data: b64(3000), text: 'qarang' } })).json().messages.at(-1).kind, 'video');
+  for (const bad of [{ mime: 'text/html', data: b64(500) }, { mime: 'image/png', data: b64(500) }, { mime: 'audio/webm', data: 'not base64!' }, { mime: 'audio/webm', data: b64(4 << 20) }])
+    assert.equal((await app.inject({ method: 'POST', url: '/api/chat', headers: as(2), payload: bad })).statusCode, 400, JSON.stringify(bad).slice(0, 40));
+  assert.equal((await app.inject({ url: '/api/chat', headers: as(3) })).json().messages.length, 0);
+  assert.equal((await app.inject({ url: '/api/admin/chat' })).statusCode, 401);
+});

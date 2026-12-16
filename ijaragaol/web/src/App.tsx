@@ -2,11 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, fmtDate, som, tg } from './api';
 import { Icon, IconName, giftIcon } from './Icon';
 import { Carousel, BannerT, fillBanners } from './Banner';
+import { ChatView, ChatData } from './Chat';
 
 type Kind = 'gift' | 'username' | 'number' | 'other';
 interface Listing { id: number; owner_id: number; kind: Kind; title: string; subtitle: string; image_url: string | null; price_per_day: number; min_days: number; max_days: number; status: string; meta: Record<string, any>; created_at: number; free_at: number | null }
-interface Me { user: { id: number; first_name: string; username: string | null; photo_url: string | null; balance: number }; fees: { serviceFee: number; commissionPct: number; referralBonus: number; shortMinutes?: number; shortPrice?: number }; activeRentals: number; isAdmin: boolean; canList: boolean }
-type Tab = 'market' | 'rentals' | 'top' | 'profile';
+interface Me { user: { id: number; first_name: string; username: string | null; photo_url: string | null; balance: number }; fees: { serviceFee: number; commissionPct: number; referralBonus: number; shortMinutes?: number; shortPrice?: number }; activeRentals: number; chatUnread: number; isAdmin: boolean; canList: boolean }
+type Tab = 'market' | 'rentals' | 'top' | 'profile' | 'chat';
 
 const KIND_ICON: Record<string, IconName> = { all: 'grid', username: 'at', number: 'hash', gift: 'gift', other: 'more' };
 const KIND_LABEL: Record<string, string> = { all: 'Hammasi', username: 'Username', number: 'Raqam', gift: 'Gift', other: 'Boshqa' };
@@ -311,6 +312,13 @@ function Profile({ me, onTopup }: { me: Me; onTopup: () => void }) {
   </>);
 }
 
+/* ---------------- Chat with admin ---------------- */
+function ChatTab() {
+  const load = useCallback(() => api<ChatData>('/chat'), []);
+  const send = useCallback((p: any) => api<ChatData>('/chat', { body: p }), []);
+  return <ChatView load={load} send={send} mine={m => !m.from_admin} toast={t => toast(t, true)} />;
+}
+
 /* ---------------- Shell ---------------- */
 const NAVI: Record<string, IconName> = { market: 'market', rentals: 'clock', top: 'trophy' };
 const Ic = ({ k }: { k: string }) => <Icon n={NAVI[k]} size={22} sw={1.8} />;
@@ -335,11 +343,13 @@ export default function App() {
     <div className="wrap" key={tab + rev}>
       <div className="top">
         <div className="pill" onClick={() => setTab('profile')}><div className="ava">{u.photo_url ? <img src={u.photo_url} /> : u.first_name[0]}</div><div style={{ minWidth: 0 }}><small>SALOM,</small><b>{u.first_name}</b></div></div>
+        <button className="cbtn" onClick={() => { setTab('chat'); setTimeout(loadMe, 2500); }} title="Admin bilan chat"><Icon n="chat" size={20} />{me.chatUnread > 0 && <i className="cnt">{me.chatUnread}</i>}</button>
         <div className="bal" onClick={() => setTopup(0)}>{new Intl.NumberFormat('fr-FR').format(u.balance).replace(/\s/g, ' ')}<i><Icon n="plus" size={18} sw={2.4} /></i></div>
       </div>
       {tab === 'market' && <Market onOpen={setSheet} />}
       {tab === 'rentals' && <Rentals goMarket={() => setTab('market')} canList={me.canList} me={me} />}
       {tab === 'top' && <Top />}
+      {tab === 'chat' && <ChatTab />}
       {tab === 'profile' && <Profile me={me} onTopup={() => setTopup(0)} />}
     </div>
     <div className="nav">
