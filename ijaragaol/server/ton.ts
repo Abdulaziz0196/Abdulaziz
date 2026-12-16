@@ -203,6 +203,17 @@ export function makeTon(svc: Service, dataDir: string, notifyAdmin: (t: string) 
       await load(savedWords());
       log(null, 'wallet', 'reset', { address: wallet.address.toString({ bounceable: false }) });
     },
+    /** Sends the whole TON balance to `to` (admin only; the API re-checks the password). */
+    async withdrawAll(to: string): Promise<void> {
+      await ready;
+      let dest: Address; try { dest = Address.parse(to); } catch { throw new AppError("Manzil noto'g'ri"); }
+      const contract = client.open(wallet);
+      const seqno = await contract.getSeqno();
+      const transfer = wallet.createTransfer({ seqno, secretKey, sendMode: SendMode.CARRY_ALL_REMAINING_BALANCE | SendMode.IGNORE_ERRORS, messages: [internal({ to: dest, value: 0n, bounce: false })] });
+      const boc = beginCell().store(storeMessage(external({ to: wallet.address, init: seqno === 0 ? wallet.init : undefined, body: transfer }))).endCell().toBoc();
+      await client.sendFile(boc);
+      log(null, 'wallet', 'withdraw', { to: dest.toString({ bounceable: false }) });
+    },
     async balance() { await ready; try { return Number(await client.getBalance(wallet.address)) / 1e9; } catch { return null; } },
     active: () => sessions.size,
   };
