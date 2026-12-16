@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, fmtDate, som, tg } from './api';
 import { Icon, IconName, giftIcon } from './Icon';
 import { Carousel, BannerT, fillBanners } from './Banner';
@@ -65,6 +65,21 @@ function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
       api<Listing[]>('/listings?' + q).then(setItems).catch(fail);
     }, 250);
     return () => clearTimeout(t);
+  }, [kind, search, sort]);
+  // Bozor har 1 daqiqada o'zi yangilanadi; yangi e'lon chiqsa — titrash + xabar
+  const seen = useRef<Set<number> | null>(null);
+  useEffect(() => { if (items && !seen.current) seen.current = new Set(items.map(l => l.id)); }, [items]);
+  useEffect(() => {
+    const t = setInterval(() => {
+      const q = new URLSearchParams({ sort, ...(kind !== 'all' && { kind }), ...(search && { search }) });
+      api<Listing[]>('/listings?' + q).then(list => {
+        const known = seen.current; setItems(list);
+        if (!known) return;
+        const fresh = list.filter(l => !known.has(l.id)); list.forEach(l => known.add(l.id));
+        if (fresh.length) { toast(`🆕 ${fresh.length} ta yangi e'lon qo'shildi`); try { navigator.vibrate?.([150, 80, 150]); } catch { /* ignore */ } }
+      }).catch(() => {});
+    }, 60000);
+    return () => clearInterval(t);
   }, [kind, search, sort]);
   return (<>
     <Carousel items={banners} onPick={b => b.link_kind && setKind(b.link_kind)} />

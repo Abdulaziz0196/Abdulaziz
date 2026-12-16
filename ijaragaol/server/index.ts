@@ -32,8 +32,8 @@ const app = buildApi(svc, join(root, 'web', 'dist'), join(dirname(config.dbFile)
 await app.listen({ port: config.port, host: '0.0.0.0' });
 console.log(`IjaragaOl http://localhost:${config.port}${config.devMode ? '  (DEV_MODE)' : ''}`);
 
-// Marketapp katalogi: har 10 daqiqada yangilanadi (token bo'lsa).
-if (ma.enabled) { const go = () => mk.sync.sync().then(r => { if (Object.keys(r.added).length || r.updated || r.hidden) console.log('marketsync', JSON.stringify(r)); }).catch(e => console.error('marketsync', e)); setTimeout(go, 15_000).unref(); setInterval(go, 600_000).unref(); }
+// Marketapp katalogi: har 1 daqiqada yangilanadi (token bo'lsa).
+if (ma.enabled) { const go = () => mk.sync.sync().then(r => { if (Object.keys(r.added).length || r.updated || r.hidden) console.log('marketsync', JSON.stringify(r)); }).catch(e => console.error('marketsync', e)); setTimeout(go, 15_000).unref(); setInterval(go, 60_000).unref(); }
 
 // Ijara tugashi bilan: Fragment ulanishi darhol uziladi (ton.disconnect), avtomatik (username) ijaralarni
 // hisob-kitob qilib qaytadan bozorga chiqarishni esa svc.sweep() o'zi ichida bajaradi.

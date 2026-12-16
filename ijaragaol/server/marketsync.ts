@@ -85,6 +85,8 @@ export function makeMarketSync(svc: Service, ma: Marketapp, notify: (u: number, 
       }
       const total = Object.values(res.added).reduce((a, b) => a + b, 0);
       if (total > 0) {
+        const put = (k: string, v: number) => svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, String(v));
+        put('ma_new_at', Math.floor(Date.now() / 1000)); put('ma_new_n', total);
         const parts = KINDS.filter(k => res.added[k]).map(k => `${res.added[k]} ta ${LABEL[k]}`).join(', ');
         config.adminIds.forEach(a => notify(a, `🆕 Bozorga yangi narsalar qo'shildi: ${parts}.\nNarx: Marketapp narxi + ${pct}%.`));
         // optional digest to users: off by default, never on the very first import, at most once per 6 hours
