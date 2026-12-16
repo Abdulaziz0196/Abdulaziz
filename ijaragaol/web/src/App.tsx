@@ -32,16 +32,37 @@ const fail = (e: any) => toast(e?.message || 'Xatolik', true);
 
 const nameSize = (t: string) => { const n = t.replace(/^@/, '').length; return n <= 6 ? 30 : n <= 9 ? 24 : n <= 12 ? 19 : n <= 16 ? 15 : 12; };
 const fmtNum = (t: string) => { const d = t.replace(/\D/g, '').replace(/^888/, ''); return d.length >= 7 ? d.replace(/(\d{4})(?=\d)/g, '$1 ').trim() : t; };
-function Art({ l, cheap = false }: { l: Listing; cheap?: boolean }) {
+const giftSlug = (name: string) => { const m = /^(.*?)\s*#\s*(\d+)\s*$/.exec(name || ''); const b = m?.[1].toLowerCase().replace(/[^a-z0-9]/g, ''); return m && b ? `${b}-${m[2]}` : null; };
+/** Telegram gift animation (Lottie) from Fragment's CDN; stays invisible if it can't be loaded, the picture underneath remains. */
+function GiftAnim({ slug }: { slug: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let anim: any, dead = false;
+    (async () => {
+      try {
+        const r = await fetch(`https://nft.fragment.com/gift/${slug}.lottie.json`);
+        if (!r.ok) return;
+        const data = await r.json();
+        const lottie = (await import('lottie-web/build/player/lottie_light')).default;
+        if (dead || !ref.current) return;
+        anim = lottie.loadAnimation({ container: ref.current, renderer: 'svg', loop: true, autoplay: true, animationData: data });
+      } catch { /* keep the static picture */ }
+    })();
+    return () => { dead = true; anim?.destroy(); };
+  }, [slug]);
+  return <div ref={ref} className="anim" />;
+}
+function Art({ l, cheap = false, animate = false }: { l: Listing; cheap?: boolean; animate?: boolean }) {
   const [bad, setBad] = useState(false);
   const c = l.meta?.color || (l.kind === 'username' ? '#2b2f8f' : l.kind === 'number' ? '#0f4c9c' : '#5b3a8c');
   return (
     <div className="art" style={{ ['--c1' as any]: `linear-gradient(145deg, ${c}, #0b0e22)` }}>
-      {l.image_url && !bad && <img className="pic" src={l.image_url} alt="" loading="lazy" onError={() => setBad(true)} />}
+      {l.image_url && !bad && <img className="pic" src={l.image_url} alt="" loading="lazy" onError={e => { const im = e.currentTarget, sl = giftSlug(l.title); if (sl && !im.dataset.f) { im.dataset.f = '1'; im.src = `https://nft.fragment.com/gift/${sl}.webp`; } else setBad(true); }} />}
       {l.image_url && !bad ? null : l.kind === 'gift' ? <span className="em"><Icon n={giftIcon(l.title)} size={64} sw={1.5} /></span> : l.kind === 'username'
         ? <span className="uname"><i>@</i><b style={{ fontSize: nameSize(l.title) }}>{l.title.replace(/^@/, '')}</b></span>
         : l.kind === 'number' ? <span className="unum"><small>+888</small><b>{fmtNum(l.title)}</b></span>
         : <span className="nm" style={{ fontSize: l.title.length > 12 ? 15 : l.title.length > 8 ? 19 : 24 }}>{l.title}</span>}
+      {animate && l.kind === 'gift' && giftSlug(l.title) && <GiftAnim slug={giftSlug(l.title)!} />}
       {cheap && l.status === 'active' && <span className="badge cheap">💰 {t('Arzon')}</span>}
       {l.status !== 'active' && <span className="badge r">Ijarada</span>}
       {l.status === 'active' && Date.now() / 1000 - l.created_at < 3 * 86400 && <span className="badge">Yangi</span>}
@@ -155,7 +176,7 @@ function ListingSheet({ l, me, onClose, onTopup, onDone }: { l: Listing; me: Me;
   };
   const props = Object.entries({ Model: l.meta.model, Fon: l.meta.backdrop, Belgi: l.meta.symbol }).filter(([, v]) => v);
   return (<Sheet onClose={onClose}>
-    <Art l={l} /><h2>{l.title}</h2><p className="sub">{l.subtitle}</p>
+    <Art l={l} animate /><h2>{l.title}</h2><p className="sub">{l.subtitle}</p>
     <div className="price">{som(short && !tm0 ? Number(me.fees.shortPrice) : l.price_per_day).replace(" so'm", '')} <small>{tm ? "so'm / " + tm + ' daqiqa' : "so'm / kun"}</small></div>
     {sm > 0 && !tm0 && <div className="chips"><button className={'chip' + (!short ? ' on' : '')} onClick={() => setShort(false)}>Kunlik</button><button className={'chip' + (short ? ' on' : '')} onClick={() => setShort(true)}>⚡ {sm} daqiqa · {som(me.fees.shortPrice || 0)}</button></div>}
     {!tm && <p className="sub">Muddat: {l.min_days}–{l.max_days} kun</p>}

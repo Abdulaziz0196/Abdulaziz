@@ -22,7 +22,8 @@
     "@ton/ton": "^16.3.0",
     "@tonconnect/protocol": "^3.0.0",
     "fastify": "^5.0.0",
-    "grammy": "^1.30.0"
+    "grammy": "^1.30.0",
+    "lottie-web": "^5.13.0"
   },
   "devDependencies": {
     "@tonconnect/sdk": "^5.1.2",
