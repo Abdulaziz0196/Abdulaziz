@@ -204,7 +204,7 @@ const B = ({ children, cls = '', onClick }: { children: React.ReactNode; onClick
 /* ---------- TON ---------- */
 function PwModal({ title, warn, action, onClose, onDone, extra }: { title: string; warn: string; action: (pw: string) => Promise<any>; onClose: () => void; onDone: (r: any) => void; extra?: React.ReactNode }) {
   const [pw, setPw] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
-  const go = async () => { setBusy(true); try { onDone(await action(pw)); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } };
+  const go = async () => { setBusy(true); try { onDone(await action(pw)); } catch (e: any) { if (!hasAdminToken()) { setErr('Sessiya tugadi. Sahifa qayta yuklanadi, qaytadan kiring'); setTimeout(() => location.reload(), 1500); } else setErr(e.message); } finally { setBusy(false); } };
   return (<Modal title={title} onClose={onClose}>
     <p className="muted" style={{ marginBottom: 12 }}>{warn}</p>{extra}
     <Field label="Admin parolini qayta kiriting"><input type="password" value={pw} onChange={e => setPw(e.target.value)} autoFocus /></Field>
@@ -214,7 +214,7 @@ function PwModal({ title, warn, action, onClose, onDone, extra }: { title: strin
 }
 
 function TonTab({ t, reload }: { t: Row; reload: () => void }) {
-  const [addr, setAddr] = useState(''), [modal, setModal] = useState<'words' | 'reset' | null>(null), [words, setWords] = useState<string[] | null>(null), [empty, setEmpty] = useState(false);
+  const [addr, setAddr] = useState(''), [modal, setModal] = useState<'words' | 'reset' | null>(null), [words, setWords] = useState<string[] | null>(null), [empty, setEmpty] = useState(false), [copied, setCopied] = useState(false);
   const call = async (b: Row) => { try { await ad('/ton/settings', b); reload(); } catch (e: any) { alert(e.message); } };
   if (t.enabled === undefined) return null;
   if (!t.enabled) return (<div className="card-a" style={{ maxWidth: 520 }}><h3>TON hamyon yoqilmagan</h3><p className="muted">Serverdagi <b>.env</b> fayliga <b>TON_ENABLED=1</b> qatorini qo'shing va dasturni qayta ishga tushiring.</p></div>);
@@ -245,7 +245,7 @@ function TonTab({ t, reload }: { t: Row; reload: () => void }) {
       {(t.log || []).map((l: Row) => <div key={l.id} className="muted" style={{ padding: '6px 0', borderTop: '1px solid #ffffff14', wordBreak: 'break-all' }}><b>#{l.rental_id ?? '–'} {l.kind}</b> · {l.status} · {dt(l.created_at)}<br /><small>{l.data}</small></div>)}
       {!(t.log || []).length && <p className="muted">Hali hech narsa yo'q.</p>}</div>
     {modal === 'words' && <PwModal title="Zaxira so'zlar" warn="Bu 24 so'z hamyonning kaliti. Atrofda hech kim ko'rmayotganiga ishoning, qog'ozga yozing. Ekranni suratga olmang va hech kimga yubormang." action={pw => ad('/ton/words', { password: pw })} onClose={() => setModal(null)} onDone={r => { setWords(r.words); setModal(null); }} />}
-    {words && <Modal title="24 ta so'z" onClose={() => setWords(null)}><div className="wordgrid">{words.map((w, i) => <div key={i}><small>{i + 1}</small>{w}</div>)}</div><p className="muted" style={{ marginTop: 12 }}>Tonkeeper → hamyon qo'shish → «Mavjud hamyon» → shu so'zlar → versiya <b>V4R2</b>. Yozib bo'lgach «Yopish» ni bosing.</p><div className="a-modal-f"><button className="b" onClick={() => setWords(null)}>Yopish</button></div></Modal>}
+    {words && <Modal title="24 ta so'z" onClose={() => setWords(null)}><button className="b" style={{ width: '100%', marginBottom: 12 }} onClick={() => { navigator.clipboard?.writeText(words.join(' ')).then(() => { setCopied(true); setTimeout(() => navigator.clipboard?.writeText(' ').catch(() => {}), 60_000); }).catch(() => alert("Nusxalab bo'lmadi: so'zlarni qo'lda yozing")); }}><Icon n="copy" size={15} /> {copied ? "Nusxalandi (1 daqiqadan so'ng buferdan tozalanadi)" : "Hammasini nusxalash (Tonkeeper'ga qo'yish uchun)"}</button><div className="wordgrid">{words.map((w, i) => <div key={i}><small>{i + 1}</small>{w}</div>)}</div><p className="muted" style={{ marginTop: 12 }}>Tonkeeper → hamyon qo'shish → «Mavjud hamyon» → birinchi maydonga <b>qo'ying</b> (hammasi o'zi taqsimlanadi) → versiya <b>V4R2</b>. Tugagach «Yopish» ni bosing.</p><div className="a-modal-f"><button className="b" onClick={() => { setWords(null); setCopied(false); }}>Yopish</button></div></Modal>}
     {modal === 'reset' && <PwModal title="Yangi hamyon yaratish" warn="Eski hamyon o'chadi va yangi manzil beriladi. Eski hamyonda TON yoki username/NFT bo'lsa, ular yo'qolishi mumkin: avval ularni chiqarib oling." extra={<label className="chk" style={{ marginBottom: 12 }}><input type="checkbox" checked={empty} onChange={e => setEmpty(e.target.checked)} /> Eski hamyonda username/NFT yo'q</label>} action={pw => ad('/ton/reset', { password: pw, confirmEmpty: empty })} onClose={() => setModal(null)} onDone={() => { setModal(null); setEmpty(false); reload(); }} />}
   </div>);
 }
