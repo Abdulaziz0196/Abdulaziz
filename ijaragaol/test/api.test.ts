@@ -144,3 +144,14 @@ test('channel gate blocks rent/topup until subscribed; admin settings save card 
   const t = (await app.inject({ method: 'POST', url: '/api/topup', headers: as(2), payload: { amount: 5000 } })).json();
   assert.equal(t.card.number, '8600 1234 5678 9012'); assert.equal(t.amount, 5000 + t.tail);
 });
+
+test('only admins may add listings unless the admin switches user_listings on', async () => {
+  const { app, as, svc } = setup();
+  await app.inject({ url: '/api/me', headers: as(2) });
+  const body = { kind: 'username', title: '@mine', price_per_day: 500, min_days: 1, max_days: 5 };
+  assert.equal((await app.inject({ method: 'POST', url: '/api/my/listings', headers: as(2), payload: body })).statusCode, 403);
+  assert.equal((await app.inject({ url: '/api/me', headers: as(2) })).json().canList, false);
+  svc.run("INSERT INTO settings(key,value) VALUES('user_listings','1')");
+  assert.equal((await app.inject({ method: 'POST', url: '/api/my/listings', headers: as(2), payload: body })).statusCode, 200);
+  assert.equal((await app.inject({ method: 'POST', url: '/api/my/listings', headers: as(1), payload: { ...body, title: '@adm' } })).statusCode, 200);
+});

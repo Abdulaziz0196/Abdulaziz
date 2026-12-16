@@ -5,7 +5,7 @@ import { Carousel, BannerT, fillBanners } from './Banner';
 
 type Kind = 'gift' | 'username' | 'number' | 'other';
 interface Listing { id: number; owner_id: number; kind: Kind; title: string; subtitle: string; image_url: string | null; price_per_day: number; min_days: number; max_days: number; status: string; meta: Record<string, string>; created_at: number }
-interface Me { user: { id: number; first_name: string; username: string | null; photo_url: string | null; balance: number }; fees: { serviceFee: number; commissionPct: number; referralBonus: number }; activeRentals: number; isAdmin: boolean }
+interface Me { user: { id: number; first_name: string; username: string | null; photo_url: string | null; balance: number }; fees: { serviceFee: number; commissionPct: number; referralBonus: number }; activeRentals: number; isAdmin: boolean; canList: boolean }
 type Tab = 'market' | 'rentals' | 'top' | 'profile';
 
 const KIND_ICON: Record<string, IconName> = { all: 'grid', username: 'at', number: 'hash', gift: 'gift', other: 'more' };
@@ -173,7 +173,7 @@ function Steps({ status }: { status: string }) {
 }
 const STATUS: Record<string, string> = { pending: 'Topshirilishi kutilmoqda', active: 'Faol', ended: 'Muddat tugadi', returned: 'Yakunlangan', cancelled: 'Bekor qilingan' };
 
-function Rentals({ goMarket }: { goMarket: () => void }) {
+function Rentals({ goMarket, canList }: { goMarket: () => void; canList: boolean }) {
   const [role, setRole] = useState<'renter' | 'owner'>('renter');
   const [data, setData] = useState<{ asRenter: any[]; asOwner: any[] } | null>(null);
   const [mine, setMine] = useState<Listing[]>([]), [adding, setAdding] = useState(false);
@@ -199,7 +199,7 @@ function Rentals({ goMarket }: { goMarket: () => void }) {
       <h1 style={{ fontSize: 22 }}>Mening e'lonlarim</h1>
       {mine.map(l => (<div className="row" key={l.id}><div className="mid"><b>{l.title}</b><small>{KIND_LABEL[l.kind]} · {som(l.price_per_day)}/kun</small></div><span className="status">{l.status === 'active' ? 'Faol' : l.status === 'rented' ? 'Ijarada' : 'Yashirin'}</span>
         {l.status !== 'rented' && <button className="chip" onClick={async () => { try { await api(`/my/listings/${l.id}`, { method: 'PATCH', body: { status: l.status === 'active' ? 'hidden' : 'active' } }); load(); } catch (e) { fail(e); } }}>{l.status === 'active' ? 'Yashirish' : 'Faollashtirish'}</button>}</div>))}
-      <button className="btn full" onClick={() => setAdding(true)}><Icon n="plus" size={16} sw={2.4} /> E'lon qo'shish</button>
+      {canList ? <button className="btn full" onClick={() => setAdding(true)}><Icon n="plus" size={16} sw={2.4} /> E'lon qo'shish</button> : <p className="sub">Hozircha e'lonlarni faqat admin qo'shadi.</p>}
     </>}
     {adding && <AddListing onClose={() => setAdding(false)} onDone={() => { setAdding(false); load(); }} />}
   </>);
@@ -286,7 +286,7 @@ export default function App() {
         <div className="bal" onClick={() => setTopup(0)}>{new Intl.NumberFormat('fr-FR').format(u.balance).replace(/\s/g, ' ')}<i><Icon n="plus" size={18} sw={2.4} /></i></div>
       </div>
       {tab === 'market' && <Market onOpen={setSheet} />}
-      {tab === 'rentals' && <Rentals goMarket={() => setTab('market')} />}
+      {tab === 'rentals' && <Rentals goMarket={() => setTab('market')} canList={me.canList} />}
       {tab === 'top' && <Top />}
       {tab === 'profile' && <Profile me={me} onTopup={() => setTopup(0)} />}
     </div>

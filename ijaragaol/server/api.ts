@@ -69,7 +69,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     api.get('/me', async req => {
       const u = svc.user(req.uid)!;
       const mine = svc.rentalsOf(req.uid, 'renter');
-      return { user: u, fees: svc.fees(), activeRentals: mine.filter(r => ['pending', 'active', 'ended'].includes(r.status)).length, isAdmin: config.adminIds.includes(req.uid) };
+      return { user: u, fees: svc.fees(), activeRentals: mine.filter(r => ['pending', 'active', 'ended'].includes(r.status)).length, isAdmin: config.adminIds.includes(req.uid), canList: config.adminIds.includes(req.uid) || svc.textSetting('user_listings') === '1' };
     });
 
     api.get('/gate', async req => { const m = await missing(req.uid); return { ok: m.length === 0, channels: m.map(c => ({ name: c, url: 'https://t.me/' + c.slice(1) })) }; });
@@ -110,7 +110,9 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     api.post('/rentals/:id/cancel', async req => svc.cancelRental(int((req.params as any).id), req.uid));
 
     api.get('/my/listings', async req => svc.all('SELECT * FROM listings WHERE owner_id=? ORDER BY id DESC', req.uid));
-    api.post('/my/listings', async req => svc.saveListing(req.uid, req.body as any));
+    // Users may list their own items only when the admin has switched "user_listings" on (default: admins only).
+    const canList = (uid: number) => config.adminIds.includes(uid) || svc.textSetting('user_listings') === '1';
+    api.post('/my/listings', async req => { if (!canList(req.uid)) throw new AppError("Hozircha e'lonlarni faqat admin qo'shadi", 403); return svc.saveListing(req.uid, req.body as any); });
     api.patch('/my/listings/:id', async req => svc.saveListing(req.uid, req.body as any, int((req.params as any).id)));
 
     api.get('/top', async req => svc.top((req.query as any).period === 'month' ? 'month' : 'week', req.uid));
@@ -351,7 +353,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       return { ok: true };
     });
 
-    const TEXT_KEYS = ['card_number', 'card_holder', 'required_channels'];
+    const TEXT_KEYS = ['card_number', 'card_holder', 'required_channels', 'user_listings'];
     const allSettings = () => ({ ...svc.fees(), ...Object.fromEntries(TEXT_KEYS.map(k => [k, svc.textSetting(k)])) });
     adm.get('/settings', async () => allSettings());
     adm.post('/settings', async req => {
@@ -366,7 +368,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       for (const k of TEXT_KEYS) {
         const v = (b as any)[k];
         if (v === undefined) continue;
-        const t = String(v).trim().slice(0, 300);
+        const t = k === 'user_listings' ? (v === true || v === '1' || v === 1 ? '1' : '0') : String(v).trim().slice(0, 300);
         if (k === 'card_number' && t && !/^[0-9 ]{12,25}$/.test(t)) throw new AppError('Karta raqami noto\'g\'ri');
         if (k === 'required_channels' && t && !/^[@A-Za-z0-9_,\s]+$/.test(t)) throw new AppError('Kanal nomlari noto\'g\'ri');
         svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, t);
