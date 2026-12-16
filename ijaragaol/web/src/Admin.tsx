@@ -19,7 +19,7 @@ function Login({ onOk }: { onOk: () => void }) {
 }
 
 const TONE: Record<string, [string, string]> = {
-  pending: ['Kutilmoqda', 'warn'], approved: ['Tasdiqlangan', 'ok'], rejected: ['Rad etilgan', 'bad'],
+  pending: ['Kutilmoqda', 'warn'], paid: ["O'tkazildi", 'ok'], approved: ['Tasdiqlangan', 'ok'], rejected: ['Rad etilgan', 'bad'],
   active: ['Faol', 'ok'], rented: ['Ijarada', 'info'], hidden: ['Yashirin', 'mute'],
   ended: ['Muddat tugadi', 'warn'], returned: ['Qaytarildi', 'mute'], cancelled: ['Bekor', 'bad'],
 };
@@ -343,7 +343,7 @@ export default function Admin() {
   };
   const go = (t: string) => { setData([]); setTab(t); setMore(false); window.scrollTo(0, 0); };
 
-  const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['chat', 'Chat', 'chat', stats?.unreadChat], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['analytics', 'Tahlil', 'trend'], ['broadcast', 'Xabar', 'rocket'], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['ton', 'TON hamyon', 'lock'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
+  const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['chat', 'Chat', 'chat', stats?.unreadChat], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['withdrawals', 'Yechish', 'wallet', stats?.pendingWithdrawals], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['analytics', 'Tahlil', 'trend'], ['broadcast', 'Xabar', 'rocket'], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['ton', 'TON hamyon', 'lock'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
   return (<div className="adm">
     <header className="ah"><div className="brand"><img src="/logo-192.png" alt="" /><div><b>IjaragaOl</b><small>Boshqaruv paneli</small></div></div>
       <div><button className="ib" onClick={load} title="Yangilash"><Icon n="refresh" size={18} /></button><button className="ib" onClick={() => { setAdminToken(''); setAuthed(false); }} title="Chiqish"><Icon n="logout" size={18} /></button></div></header>
@@ -358,6 +358,9 @@ export default function Admin() {
 
       {tab === 'topups' && <Table rows={data} empty="To'lov so'rovlari yo'q" cols={[['#', r => r.id], ['Kim', r => <>{r.first_name} {r.username && <span className="muted">@{r.username}</span>}</>], ['Summa', r => <b>{som(r.amount)}</b>], ['Holat', r => <Badge s={r.status} />], ['Vaqt', r => dt(r.created_at)],
         ['', r => r.status === 'pending' && <div className="acts"><B onClick={act(`/topups/${r.id}/approve`, {}, `${som(r.amount)} ni ${r.first_name} balansiga qo'shilsinmi? To'lov kelganini tekshirdingizmi?`)}><Icon n="check" size={14} sw={2.4} /> Tasdiqlash</B><B cls="r" onClick={act(`/topups/${r.id}/reject`)}>Rad</B></div>]]} />}
+
+      {tab === 'withdrawals' && <Table rows={data} empty="Yechish so'rovlari yo'q" cols={[['#', r => r.id], ['Kim', r => <>{r.first_name} {r.username && <span className="muted">@{r.username}</span>}</>], ['Summa', r => <b>{som(r.amount)}</b>], ['Karta', r => <b className="copy" onClick={() => { navigator.clipboard?.writeText(r.card); setMsg('Karta nusxalandi'); }}>{r.card.replace(/(.{4})/g, '$1 ').trim()}</b>], ['Holat', r => <Badge s={r.status} />], ['Vaqt', r => dt(r.created_at)],
+        ['', r => r.status === 'pending' && <div className="acts"><B onClick={act(`/withdrawals/${r.id}/paid`, {}, `${som(r.amount)} ni kartaga qo'lda o'tkazdingizmi?`)}><Icon n="check" size={14} sw={2.4} /> To'landi</B><B cls="r" onClick={act(`/withdrawals/${r.id}/reject`, {}, "Rad etilsa pul foydalanuvchi balansiga qaytadi. Davom etasizmi?")}>Rad</B></div>]]} />}
 
       {tab === 'rentals' && <>
         <div className="bar"><label className="sbox"><Icon n="search" size={16} /><input placeholder="Narsa yoki ism" value={rq} onChange={e => setRq(e.target.value)} /></label><button className="b sm g" onClick={() => downloadCsv('ijaralar', ['ID', 'Narsa', 'Ijarachi', 'Egasi', 'Kun', 'Jami', 'Holat', 'Yaratilgan'], data.map(r => [r.id, r.title, r.renter_name, r.owner_name, r.days, r.total, RENTAL_LABEL[r.status], dt(r.created_at)]))}>CSV</button></div>

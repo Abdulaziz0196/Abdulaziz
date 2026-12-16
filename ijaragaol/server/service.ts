@@ -133,7 +133,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       const q = quote(renterId, listingId, days, short);
       const l = get<Listing>('SELECT * FROM listings WHERE id=?', listingId)!;
       if (l.status !== 'active') throw new AppError('Bu e\'lon hozir ijarada');
-      if (l.owner_id === renterId) throw new AppError('O\'z e\'loningizni ijaraga ololmaysiz');
+      if (l.owner_id === renterId && !config.adminIds.includes(renterId)) throw new AppError('O\'z e\'loningizni ijaraga ololmaysiz');
       if (q.shortfall > 0) throw new AppError(`Balans yetmaydi: ${q.shortfall} so'm kerak`, 402);
       const r = run('INSERT INTO rentals(listing_id,renter_id,owner_id,days,rent,fee,total,status,created_at,minutes,deposit) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
         l.id, renterId, l.owner_id, q.days, q.rent, q.fee, q.total, 'pending', now(), q.short ? q.minutes : 0, q.deposit);
@@ -282,6 +282,44 @@ const payout = split(r.rent).owner;
     return { ...get<any>('SELECT * FROM topups WHERE id=?', Number(r.lastInsertRowid)), base: amount, tail };
   }
 
+  // ---------- withdrawals (owner earnings -> card, paid manually by admin) ----------
+  const minWithdraw = () => setting('min_withdraw', 5000);
+  function withdrawable(userId: number) {
+    const u = user(userId);
+    const earned = get<{ n: number }>("SELECT COALESCE(SUM(amount),0) n FROM ledger WHERE user_id=? AND kind IN ('rent_payout','referral')", userId)!.n;
+    const out = get<{ n: number }>("SELECT COALESCE(-SUM(amount),0) n FROM ledger WHERE user_id=? AND kind IN ('withdraw','withdraw_refund')", userId)!.n;
+    return Math.max(0, Math.min(u?.balance ?? 0, earned - out));
+  }
+  function requestWithdraw(userId: number, amount: number, card: string, holder = '') {
+    amount = Math.round(Number(amount));
+    card = String(card || '').replace(/\D/g, '');
+    return tx(db, () => {
+      const u = user(userId);
+      if (!u) throw new AppError('Foydalanuvchi topilmadi', 404);
+      if (u.banned) throw new AppError('Hisobingiz bloklangan', 403);
+      if (!(amount >= minWithdraw())) throw new AppError(`Minimal yechish summasi ${minWithdraw()} so'm`);
+      if (card.length < 16 || card.length > 19) throw new AppError('Karta raqami 16 raqamdan iborat bo\'lishi kerak');
+      const can = withdrawable(userId);
+      if (amount > can) throw new AppError(`Yechish mumkin: ${can} so'm (faqat ijaradan va referaldan tushgan pul)`);
+      const r = run('INSERT INTO withdrawals(user_id,amount,card,holder,created_at) VALUES(?,?,?,?,?)', userId, amount, card, String(holder || '').slice(0, 60), now());
+      const id = Number(r.lastInsertRowid);
+      ledger(userId, -amount, 'withdraw', id, 'Pul yechish so\'rovi');
+      for (const a of config.adminIds) notify(a, `💸 Yechish so'rovi #${id}: ${u.first_name} — ${amount} so'm\nKarta: ${card}\nAdmin panel → Yechish`);
+      return get<any>('SELECT * FROM withdrawals WHERE id=?', id);
+    });
+  }
+  function decideWithdraw(id: number, paid: boolean) {
+    return tx(db, () => {
+      const w = get<any>('SELECT * FROM withdrawals WHERE id=?', id);
+      if (!w) throw new AppError('So\'rov topilmadi', 404);
+      if (w.status !== 'pending') throw new AppError('So\'rov allaqachon ko\'rilgan');
+      run('UPDATE withdrawals SET status=?, decided_at=? WHERE id=?', paid ? 'paid' : 'rejected', now(), id);
+      if (paid) notify(w.user_id, `✅ ${w.amount} so'm kartangizga (…${w.card.slice(-4)}) o'tkazildi.`);
+      else { ledger(w.user_id, w.amount, 'withdraw_refund', id, 'Yechish rad etildi'); notify(w.user_id, `❌ Yechish so'rovi #${id} rad etildi, pul balansingizga qaytdi.`); }
+      return get<any>('SELECT * FROM withdrawals WHERE id=?', id);
+    });
+  }
+
   function decideTopup(id: number, approve: boolean) {
     return tx(db, () => {
       const t = get<any>('SELECT * FROM topups WHERE id=?', id);
@@ -321,6 +359,7 @@ const payout = split(r.rent).owner;
       activeRentals: n("SELECT COUNT(*) c FROM rentals WHERE status IN ('pending','active','ended')"),
       pendingDelivery: n("SELECT COUNT(*) c FROM rentals WHERE status='pending'"),
       pendingTopups: n("SELECT COUNT(*) c FROM topups WHERE status='pending'"),
+      pendingWithdrawals: n("SELECT COUNT(*) c FROM withdrawals WHERE status='pending'"),
       endedRentals: n("SELECT COUNT(*) c FROM rentals WHERE status='ended'"),
       turnover: n("SELECT SUM(total) c FROM rentals WHERE status='returned'"),
       balances: n('SELECT SUM(balance) c FROM users'),
@@ -393,7 +432,7 @@ const payout = split(r.rent).owner;
   /** Wipes rentals, ledger and top-ups and zeroes balances; users, listings, banners and settings stay. */
   function reset() {
     tx(db, () => {
-      run('DELETE FROM rentals'); run('DELETE FROM ledger'); run('DELETE FROM topups');
+      run('DELETE FROM rentals'); run('DELETE FROM ledger'); run('DELETE FROM topups'); run('DELETE FROM withdrawals');
       run('UPDATE users SET balance=0, referral_paid=0');
       run("UPDATE listings SET status='active' WHERE status='rented'");
     });
@@ -409,7 +448,7 @@ const payout = split(r.rent).owner;
     return { kind, count: rows.length, min: rows[0]?.p ?? null, max: rows.at(-1)?.p ?? null, suggested: round(median), options: [round(median * 0.7), round(median), round(median * 1.5)], ownerPct: 100 - f.commissionPct, platformPct: f.commissionPct, vatPct: f.vatPct };
   }
 
-  return { priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, requestTopup, decideTopup, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;

@@ -107,7 +107,7 @@ function ListingSheet({ l, me, onClose, onTopup, onDone }: { l: Listing; me: Me;
     const t = setTimeout(() => api(`/quote?listing=${l.id}&days=${d}${short ? '&short=1' : ''}`).then(setQ).catch(e => { setQ(null); setErr(e.message); }), 150);
     return () => clearTimeout(t);
   }, [days, l, short]);
-  const mine = l.owner_id === me.user.id;
+  const mine = l.owner_id === me.user.id && !me.isAdmin;
   const tm0 = Number((l.meta as any).test_minutes) || 0, tm = tm0 || (short ? sm : 0);
   const go = async () => {
     if (!q) return;
@@ -164,6 +164,30 @@ function TopupSheet({ preset, onClose }: { preset: number; onClose: () => void }
       <input className="field" inputMode="numeric" value={amount} onChange={e => setAmount(e.target.value.replace(/\D/g, '').slice(0, 8))} />
       <div className="chips">{[5000, 10000, 25000, 50000, 100000].map(a => <button key={a} className="chip" onClick={() => setAmount(String(a))}>{som(a)}</button>)}</div>
       <button className="btn full" disabled={busy || Number(amount) < 1000} onClick={send}>{busy ? 'Kuting…' : "So'rov yuborish"}</button>
+    </>}
+  </Sheet>);
+}
+
+function WithdrawSheet({ onClose }: { onClose: () => void }) {
+  const [d, setD] = useState<any>(null), [amount, setAmount] = useState(''), [card, setCard] = useState(() => localStorage.getItem('wcard') || ''), [busy, setBusy] = useState(false);
+  const load = () => api('/withdrawals').then(setD).catch(fail);
+  useEffect(() => { load(); }, []);
+  const fmtCard = (v: string) => v.replace(/\D/g, '').slice(0, 19).replace(/(.{4})/g, '$1 ').trim();
+  const send = async () => {
+    setBusy(true);
+    try { await api('/withdraw', { body: { amount: Number(amount), card } }); localStorage.setItem('wcard', card); toast("So'rov yuborildi. Admin tasdiqlab kartangizga o'tkazadi"); setAmount(''); load(); } catch (e) { fail(e); } finally { setBusy(false); }
+  };
+  const ST: Record<string, string> = { pending: 'Kutilmoqda', paid: "O'tkazildi", rejected: 'Rad etildi' };
+  return (<Sheet onClose={onClose}>
+    <h2>Pul yechish</h2>
+    {d && <>
+      <p className="sub">Yechish mumkin: <b>{som(d.can)}</b> · minimal {som(d.min)}</p>
+      <input className="field" inputMode="numeric" placeholder="Summa" value={amount} onChange={e => setAmount(e.target.value.replace(/\D/g, '').slice(0, 8))} />
+      <div className="chips"><button className="chip" onClick={() => setAmount(String(d.can))}>Hammasi</button></div>
+      <input className="field" inputMode="numeric" placeholder="Karta raqami" value={fmtCard(card)} onChange={e => setCard(e.target.value.replace(/\D/g, '').slice(0, 19))} />
+      <button className="btn full" disabled={busy || Number(amount) < d.min || Number(amount) > d.can || card.length < 16} onClick={send}>{busy ? 'Kuting…' : "So'rov yuborish"}</button>
+      <div className="note" style={{ marginTop: 12 }}>Faqat ijaradan va referaldan tushgan pulni yechish mumkin. Administrator tasdiqlab, kartangizga qo'lda o'tkazadi.</div>
+      {d.list.map((w: any) => <div className="row" key={w.id}><div className="mid"><b style={{ fontSize: 14 }}>{som(w.amount)}</b><small>…{w.card.slice(-4)} · {fmtDate(w.created_at)}</small></div><small>{ST[w.status]}</small></div>)}
     </>}
   </Sheet>);
 }
@@ -295,6 +319,7 @@ function Top() {
 
 /* ---------------- Profile ---------------- */
 function Profile({ me, onTopup }: { me: Me; onTopup: () => void }) {
+  const [wd, setWd] = useState(false);
   const [ref, setRef] = useState<any>(null), [hist, setHist] = useState<any[]>([]);
   useEffect(() => { api('/referral').then(setRef).catch(fail); api<any[]>('/ledger').then(setHist).catch(fail); }, []);
   const u = me.user;
@@ -302,6 +327,8 @@ function Profile({ me, onTopup }: { me: Me; onTopup: () => void }) {
   return (<>
     <div className="row" style={{ marginTop: 14 }}><div className="ava" style={{ width: 64, height: 64, fontSize: 26 }}>{u.photo_url ? <img src={u.photo_url} /> : u.first_name[0]}</div><div className="mid"><b style={{ fontSize: 20 }}>{u.first_name}</b><small>{u.username ? '@' + u.username : 'ID ' + u.id}</small></div></div>
     <div className="row" style={{ justifyContent: 'space-between' }}><div><small className="sub">BALANS</small><div style={{ fontSize: 28, fontWeight: 800 }}>{som(u.balance)}</div></div><button className="btn alt sm" onClick={onTopup}><Icon n="plus" size={16} sw={2.4} /> To'ldirish</button></div>
+    <button className="btn full alt" style={{ marginBottom: 12 }} onClick={() => setWd(true)}><Icon n="wallet" size={18} /> Pul yechish</button>
+    {wd && <WithdrawSheet onClose={() => setWd(false)} />}
     <div className="grid" style={{ marginBottom: 12 }}>
       <div className="card" style={{ background: 'linear-gradient(160deg,#241659,#0f1224)' }}><h4 className="h4i"><Icon n="users" size={17} /> Referal</h4>{ref && <><small style={{ whiteSpace: 'normal' }}>Do'stingiz birinchi ijarasini qilsa — sizga {som(ref.bonus)}. Taklif qilinganlar: {ref.invited}</small><button className="buy" onClick={share}>Ulashish</button><button className="chip" onClick={() => { navigator.clipboard?.writeText(ref.link); toast('Havola nusxalandi'); }}>Nusxalash</button></>}</div>
       <div className="card" style={{ background: 'linear-gradient(160deg,#3a2810,#0f1224)' }}><h4 className="h4i"><Icon n="star" size={17} /> Premium & Stars</h4><small style={{ whiteSpace: 'normal' }}>Telegram Premium va Stars xizmatlari — tez orada.</small><button className="buy" disabled>Tez orada</button></div>

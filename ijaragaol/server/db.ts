@@ -65,6 +65,16 @@ CREATE TABLE IF NOT EXISTS ton_log(
   data TEXT NOT NULL DEFAULT '{}',
   created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS withdrawals(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  amount INTEGER NOT NULL CHECK(amount > 0),
+  card TEXT NOT NULL,
+  holder TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','paid','rejected')),
+  created_at INTEGER NOT NULL,
+  decided_at INTEGER
+);
 CREATE TABLE IF NOT EXISTS topups(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL,

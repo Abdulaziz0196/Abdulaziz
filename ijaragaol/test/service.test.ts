@@ -292,3 +292,28 @@ test('deposit: forfeit requires an active/ended rental with a deposit, and is ad
   svc.confirmDelivered(r2.id, owner.id);
   assert.throws(() => svc.forfeitDeposit(r2.id, 'admin'), /garov/);
 });
+
+test('withdrawal: only earnings, min 5000, reject refunds, paid keeps debit', () => {
+  const { svc, listing } = setup();
+  svc.adjustBalance(1, 50000, 'topped up'); // admin credit is not withdrawable
+  assert.equal(svc.withdrawable(1), 0);
+  svc.adjustBalance(2, 200000, 't');
+  const r = svc.rent(2, listing.id, 77);
+  svc.confirmDelivered(r.id, 1); svc.confirmReturned(r.id, 1);
+  const can = svc.withdrawable(1);
+  assert.ok(can >= 5000);
+  const card = '8600 1234 5678 9012';
+  assert.throws(() => svc.requestWithdraw(1, 4000, card), /Minimal/);
+  assert.throws(() => svc.requestWithdraw(1, 5000, '1234'), /Karta/);
+  assert.throws(() => svc.requestWithdraw(1, can + 1, card), /Yechish mumkin/);
+  const before = svc.user(1)!.balance;
+  const w = svc.requestWithdraw(1, 5000, card);
+  assert.equal(svc.user(1)!.balance, before - 5000);
+  assert.equal(svc.decideWithdraw(w.id, false).status, 'rejected');
+  assert.equal(svc.user(1)!.balance, before);
+  assert.equal(svc.withdrawable(1), can);
+  const w2 = svc.requestWithdraw(1, 5000, card);
+  assert.equal(svc.decideWithdraw(w2.id, true).status, 'paid');
+  assert.equal(svc.user(1)!.balance, before - 5000);
+  assert.throws(() => svc.decideWithdraw(w2.id, false), /allaqachon/);
+});

@@ -223,6 +223,12 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     api.get('/referral', async req => svc.referralInfo(req.uid));
     api.get('/ledger', async req => svc.ledger(req.uid));
 
+    api.get('/withdrawals', async req => ({ min: svc.minWithdraw(), can: svc.withdrawable(req.uid), list: svc.all('SELECT id,amount,card,status,created_at FROM withdrawals WHERE user_id=? ORDER BY id DESC LIMIT 20', req.uid) }));
+    api.post('/withdraw', async req => {
+      const b = req.body as { amount?: number; card?: string; holder?: string };
+      return svc.requestWithdraw(req.uid, int(b?.amount), String(b?.card ?? ''), String(b?.holder ?? ''));
+    });
+
     api.post('/topup', async req => {
       const b = req.body as { amount?: number };
       await needSub(req.uid);
@@ -445,6 +451,12 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const st = q(req).status;
       return svc.all(`SELECT t.*, u.first_name, u.username FROM topups t JOIN users u ON u.id=t.user_id ${st ? 'WHERE t.status=?' : ''} ORDER BY t.id DESC LIMIT 300`, ...(st ? [st] : []));
     });
+    adm.get('/withdrawals', async req => {
+      const st = q(req).status;
+      return svc.all(`SELECT w.*, u.first_name, u.username FROM withdrawals w JOIN users u ON u.id=w.user_id ${st ? 'WHERE w.status=?' : ''} ORDER BY w.id DESC LIMIT 300`, ...(st ? [st] : []));
+    });
+    adm.post('/withdrawals/:id/paid', async req => svc.decideWithdraw(int((req.params as any).id), true));
+    adm.post('/withdrawals/:id/reject', async req => svc.decideWithdraw(int((req.params as any).id), false));
     adm.post('/topups/:id/approve', async req => svc.decideTopup(int((req.params as any).id), true));
     adm.post('/topups/:id/reject', async req => svc.decideTopup(int((req.params as any).id), false));
 
