@@ -184,23 +184,28 @@ function Steps({ status }: { status: string }) {
 }
 const STATUS: Record<string, string> = { pending: 'Topshirilishi kutilmoqda', active: 'Faol', ended: 'Muddat tugadi', returned: 'Yakunlangan', cancelled: 'Bekor qilingan' };
 
+const RENT_SORT: Record<string, string> = { new: 'Yangi', price: 'Narx', soon: 'Tez tugaydi' };
 function Rentals({ goMarket, canList, me }: { goMarket: () => void; canList: boolean; me: Me }) {
   const [role, setRole] = useState<'renter' | 'owner'>('renter');
+  const [sort, setSort] = useState('new');
   const [data, setData] = useState<{ asRenter: any[]; asOwner: any[] } | null>(null);
   const [mine, setMine] = useState<Listing[]>([]), [adding, setAdding] = useState(false);
   const load = useCallback(() => { api('/rentals').then(setData).catch(fail); api<Listing[]>('/my/listings').then(setMine).catch(fail); }, []);
   useEffect(load, [load]);
   const act = async (id: number, a: string) => { try { await api(`/rentals/${id}/${a}`, { method: 'POST', body: {} }); toast('Bajarildi'); load(); } catch (e) { fail(e); } };
-  const list = data ? (role === 'renter' ? data.asRenter : data.asOwner) : [];
+  const raw = data ? (role === 'renter' ? data.asRenter : data.asOwner) : [];
+  const list = [...raw].sort((a, b) => sort === 'price' ? (role === 'renter' ? b.total : b.rent) - (role === 'renter' ? a.total : a.rent) : sort === 'soon' ? (a.ends_at || Infinity) - (b.ends_at || Infinity) : b.id - a.id);
   return (<>
     <h1>Ijaralar</h1>
     <div className="seg"><button className={role === 'renter' ? 'on' : ''} onClick={() => setRole('renter')}>Olganlarim</button><button className={role === 'owner' ? 'on' : ''} onClick={() => setRole('owner')}>Berganlarim</button></div>
+    {list.length > 0 && <div className="chips">{Object.entries(RENT_SORT).map(([k, n]) => <button key={k} className={'chip' + (sort === k ? ' on' : '')} onClick={() => setSort(k)}>{n}</button>)}</div>}
     {list.length === 0 && data && <div className="empty"><div className="ic"><Icon n="gift" size={38} sw={1.6} /></div><b>Hali ijara yo'q</b><p className="sub">{role === 'renter' ? "Bozordan tanlang — bir necha daqiqada sizniki bo'ladi." : "E'lon qo'shing va daromad qiling."}</p>{role === 'renter' && <button className="btn" onClick={goMarket}>Bozorga o'tish</button>}</div>}
     {list.map(r => (<div className="row" key={r.id} style={{ alignItems: 'flex-start', flexDirection: 'column' }}>
       <div style={{ display: 'flex', width: '100%', gap: 10, alignItems: 'center' }}><div className="mid"><b>{r.title}</b><small>#{r.id} · {r.days} kun · {som(role === 'renter' ? r.total : r.rent)} · {role === 'renter' ? 'Egasi' : 'Ijarachi'}: {r.other_name}</small></div><span className={'status s-' + r.status}>{STATUS[r.status]}</span></div>
       {role === 'renter' && <Steps status={r.status} />}
       {role === 'renter' && (r.status === 'pending' || r.status === 'active') && /"auto":true/.test(r.lmeta || '') && <ConnectPanel id={r.id} onDone={load} />}
       {r.deposit > 0 && (r.status === 'pending' || r.status === 'active' || r.status === 'ended') && <small style={{ color: 'var(--mute)' }}>Garov: {som(r.deposit)} {role === 'renter' ? '(narsa qaytsa sizga qaytariladi)' : '(narsa qaytmasa sizga beriladi)'}</small>}
+      {r.starts_at && <small style={{ color: 'var(--mute)' }}>Boshlandi: {fmtDate(r.starts_at)}</small>}
       {r.ends_at && <small style={{ color: 'var(--mute)' }}>Tugaydi: {fmtDate(r.ends_at)}</small>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {role === 'owner' && r.status === 'pending' && <button className="btn sm" onClick={() => act(r.id, 'delivered')}><Icon n="check" size={16} sw={2.4} /> Topshirdim</button>}
