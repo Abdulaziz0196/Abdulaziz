@@ -107,6 +107,7 @@ function Market({ onOpen, onService, avail, onDaily, dailyDone }: { onDaily: () 
   }, [kind, search, sort, attr]);
   // Bozor har 1 daqiqada o'zi yangilanadi; yangi narsa chiqsa — tovush + vibratsiya + bir marta xabar
   const [pop, setPop] = useState<{ n: number; txt: string } | null>(null);
+  useEffect(() => { if (!pop) return; const h = setTimeout(() => setPop(null), 7000); return () => clearTimeout(h); }, [pop]);
   const lqRef = useRef(lq); lqRef.current = lq;
   useEffect(() => {
     let alive = true;
@@ -134,7 +135,7 @@ function Market({ onOpen, onService, avail, onDaily, dailyDone }: { onDaily: () 
     return ids;
   }, [items]);
   return (<>
-    {pop && createPortal(<div className="newpop" onClick={() => setPop(null)}><div onClick={e => e.stopPropagation()}><div className="big">🆕</div><h3>{t("Bozorga yangi narsalar qo'shildi!")}</h3><p>{pop.txt}</p><button className="btn full" onClick={() => { setPop(null); setSort('new'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Ko'rish</button></div></div>, document.body)}
+    {pop && createPortal(<div className="newtop" onClick={() => { setPop(null); setSort('new'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}><span className="big">🆕</span><div><b>{t("Bozorga yangi narsalar qo'shildi!")}</b><small>{pop.txt}</small></div><button aria-label="x" onClick={e => { e.stopPropagation(); setPop(null); }}>✕</button></div>, document.body)}
     <Carousel items={[{ title: 'Kunlik coin', subtitle: '', image_url: '/daily-banner.jpg', color: 'blue', link_kind: 'daily' } as BannerT, ...banners]} onPick={b => b.link_kind === 'daily' ? onDaily() : b.link_kind && setKind(b.link_kind)} />
     <div className="cats">{Object.keys(KIND_LABEL).map(k => (<button key={k} className={'cat' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}><span><Icon n={KIND_ICON[k]} size={24} /></span>{k === 'other' ? 'Stars/Premium' : t(KIND_LABEL[k])}</button>))}
     </div>
