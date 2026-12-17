@@ -59,6 +59,8 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       const ref = referrerId && referrerId !== u.id && get('SELECT 1 FROM users WHERE id=?', referrerId) ? referrerId : null;
       run('INSERT INTO users(id,first_name,username,photo_url,referrer_id,created_at) VALUES(?,?,?,?,?,?)', u.id, name, u.username ?? null, u.photo_url ?? null, ref, now());
     }
+    if (existing && (existing as any).last_seen < now() - 60) run('UPDATE users SET last_seen=? WHERE id=?', now(), u.id);
+    else if (!existing) run('UPDATE users SET last_seen=? WHERE id=?', now(), u.id);
     return get<User>('SELECT * FROM users WHERE id=?', u.id)!;
   }
 
@@ -749,6 +751,46 @@ const payout = split(r.rent).owner;
     };
   }
 
+  /** Admin: user overview — how many signed up, how many are active, buyers, subscribers. */
+  function userStats(t = now()) {
+    const n = (sql: string, ...a: any[]) => (get<{ c: number | null }>(sql, ...a)!.c ?? 0);
+    const TZ = 5 * 3600, today0 = Math.floor((t + TZ) / DAY) * DAY - TZ;
+    return {
+      total: n('SELECT COUNT(*) c FROM users'),
+      newToday: n('SELECT COUNT(*) c FROM users WHERE created_at>=?', today0), new7: n('SELECT COUNT(*) c FROM users WHERE created_at>=?', t - 7 * DAY), new30: n('SELECT COUNT(*) c FROM users WHERE created_at>=?', t - 30 * DAY),
+      active24: n('SELECT COUNT(*) c FROM users WHERE last_seen>=?', t - DAY), active7: n('SELECT COUNT(*) c FROM users WHERE last_seen>=?', t - 7 * DAY), active30: n('SELECT COUNT(*) c FROM users WHERE last_seen>=?', t - 30 * DAY),
+      online: n('SELECT COUNT(*) c FROM users WHERE last_seen>=?', t - 300),
+      buyers: n("SELECT COUNT(DISTINCT renter_id) c FROM rentals WHERE status!='cancelled'"),
+      repeat: n("SELECT COUNT(*) c FROM (SELECT renter_id FROM rentals WHERE status!='cancelled' GROUP BY renter_id HAVING COUNT(*)>=2)"),
+      withBalance: n('SELECT COUNT(*) c FROM users WHERE balance>0'), balances: n('SELECT SUM(balance) c FROM users'),
+      subs: n('SELECT COUNT(*) c FROM users WHERE sub_until>?', t), subsAuto: n('SELECT COUNT(*) c FROM users WHERE sub_until>? AND sub_auto=1', t),
+      referred: n('SELECT COUNT(*) c FROM users WHERE referrer_id IS NOT NULL'), banned: n('SELECT COUNT(*) c FROM users WHERE banned=1'),
+    };
+  }
+
+  /** Admin gift: coins, subscription days, balance or a free-gift voucher. */
+  function giveGift(userId: number, type: string, amount: number) {
+    amount = Math.round(amount);
+    const u = user(userId); if (!u) throw new AppError('Foydalanuvchi topilmadi', 404);
+    if (type === 'coins') {
+      if (!amount) throw new AppError('Miqdor 0 bo\'lmasligi kerak');
+      run('UPDATE users SET coins=MAX(0,coins+?) WHERE id=?', amount, userId);
+      if (amount > 0) notify(userId, `🎁 Admin sizga ${amount} coin sovg'a qildi.`);
+    } else if (type === 'sub') {
+      if (amount < 1 || amount > 365) throw new AppError('Kun 1–365 bo\'lishi kerak');
+      const base = Math.max(now(), (u as any).sub_until ?? 0);
+      run('UPDATE users SET sub_until=? WHERE id=?', base + amount * DAY, userId);
+      notify(userId, `⭐ Admin sizga ${amount} kunlik obuna sovg'a qildi.`);
+    } else if (type === 'voucher') {
+      run('INSERT INTO settings(key,value) VALUES(?,1) ON CONFLICT(key) DO UPDATE SET value=1', `gift_voucher_${userId}`);
+      notify(userId, '🎁 Admin sizga 1 kunlik bepul gift sovg\'a qildi. Ilovada «Kunlik coin» bo\'limidan oling.');
+    } else if (type === 'number') {
+      run('INSERT INTO settings(key,value) VALUES(?,1) ON CONFLICT(key) DO UPDATE SET value=1', `number_voucher_${userId}`);
+      notify(userId, '🎁 Admin sizga bepul raqam sovg\'a qildi. Ilovada «Kunlik coin» bo\'limidan oling.');
+    } else throw new AppError('Noma\'lum sovg\'a turi');
+    return user(userId)!;
+  }
+
   /** Telegram ids a broadcast should reach. */
   function audience(kind: 'all' | 'renters' | 'owners'): number[] {
     const sql = kind === 'renters' ? 'SELECT DISTINCT u.id FROM users u JOIN rentals r ON r.renter_id=u.id WHERE u.banned=0'
@@ -777,7 +819,7 @@ const payout = split(r.rent).owner;
     return { kind, count: rows.length, min: rows[0]?.p ?? null, max: rows.at(-1)?.p ?? null, suggested: round(median), options: [round(median * 0.7), round(median), round(median * 1.5)], ownerPct: 100 - f.commissionPct, platformPct: f.commissionPct, vatPct: f.vatPct };
   }
 
-  return { perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;

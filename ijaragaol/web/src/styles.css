@@ -415,3 +415,7 @@ s.old{opacity:.5;font-size:.75em;margin-right:6px;font-weight:500}
 
 .perks{list-style:none;padding:0;margin:8px 0 14px;display:grid;gap:8px}.perks li{background:var(--card2);border-radius:12px;padding:10px 12px;font-size:14px}
 .pro{display:inline-block;margin-left:6px;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;background:linear-gradient(90deg,#f59e0b,#f97316);color:#1a1205;vertical-align:middle}
+
+.vf{display:inline-block;vertical-align:-3px;margin-left:5px;flex:none}
+.perks li{display:flex;align-items:center;gap:12px}.perks .pi{flex:none;width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:linear-gradient(135deg,rgba(34,211,238,.18),rgba(168,85,247,.22));color:#a5b4fc}.perks .pi .vf{margin:0}
+.ust{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:0 0 12px}.ust div{background:var(--card,#141a33);border-radius:14px;padding:10px 12px}.ust small{display:block;opacity:.65;font-size:11px}.ust b{font-size:18px}.ust i{display:block;font-style:normal;font-size:11px;opacity:.6}

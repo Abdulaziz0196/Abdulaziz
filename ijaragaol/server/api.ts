@@ -472,7 +472,13 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.get('/stats', async () => ({ ...svc.stats(), unreadChat: svc.get<{ n: number }>('SELECT COUNT(DISTINCT user_id) n FROM messages WHERE from_admin=0 AND read=0')!.n }));
     adm.get('/users', async req => {
       const s = `%${String(q(req).search || '').trim().replace(/^@/, '')}%`;
-      return svc.all('SELECT * FROM users WHERE first_name LIKE ? OR username LIKE ? OR CAST(id AS TEXT) LIKE ? ORDER BY created_at DESC LIMIT 200', s, s, s);
+      const sort = String(q(req).sort || 'new'), order = sort === 'active' ? 'u.last_seen DESC' : sort === 'spent' ? 'spent DESC' : sort === 'balance' ? 'u.balance DESC' : 'u.created_at DESC';
+      return svc.all(`SELECT u.*, (u.sub_until>${Math.floor(Date.now() / 1000)}) AS pro, (SELECT COUNT(*) FROM rentals r WHERE r.renter_id=u.id AND r.status!='cancelled') AS cnt, (SELECT COALESCE(SUM(total),0) FROM rentals r WHERE r.renter_id=u.id AND r.status!='cancelled') AS spent FROM users u WHERE u.first_name LIKE ? OR u.username LIKE ? OR CAST(u.id AS TEXT) LIKE ? ORDER BY ${order} LIMIT 300`, s, s, s);
+    });
+    adm.get('/user-stats', async () => svc.userStats());
+    adm.post('/users/:id/gift', async req => {
+      const b = req.body as { type?: string; amount?: number };
+      return svc.giveGift(int((req.params as any).id), String(b?.type ?? ''), int(b?.amount));
     });
     adm.get('/sales', async req => svc.sales(Math.min(3650, Math.max(0, Number(q(req).days) || 0))));
     adm.get('/avtotolov', async () => { const k = svc.textSetting('avtotolov_key'); return { enabled: at.enabled(), tail: (k || process.env.AVTOTOLOV_KEY || '').slice(-4), fromPanel: !!k }; });

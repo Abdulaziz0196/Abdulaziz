@@ -532,7 +532,7 @@ function alertNew(n: number) {
 
 export default function Admin() {
   const [authed, setAuthed] = useState(hasAdminToken()), [tab, setTab] = useState('home'), [more, setMore] = useState(false), [stats, setStats] = useState<Row | null>(null);
-  const [data, setData] = useState<Row[]>([]), [an, setAn] = useState<Row | null>(null), [rf, setRf] = useState(''), [rq, setRq] = useState(''), [uid, setUid] = useState<number | null>(null), [msg, setMsg] = useState(''), [search, setSearch] = useState(''), [settings, setSettings] = useState<Row>({});
+  const [data, setData] = useState<Row[]>([]), [an, setAn] = useState<Row | null>(null), [rf, setRf] = useState(''), [rq, setRq] = useState(''), [uid, setUid] = useState<number | null>(null), [msg, setMsg] = useState(''), [search, setSearch] = useState(''), [usort, setUsort] = useState('new'), [ust, setUst] = useState<Row | null>(null), [settings, setSettings] = useState<Row>({});
 
   const load = useCallback(async () => {
     try {
@@ -540,10 +540,10 @@ export default function Admin() {
       if (tab === 'settings') setSettings(await ad('/settings'));
       else if (tab === 'ton') setSettings(await ad('/ton'));
       else if (tab === 'analytics' || tab === 'home') setAn(await ad('/analytics'));
-      else if (tab !== 'broadcast') setData(await ad(tab === 'users' ? `/users?search=${encodeURIComponent(search)}` : '/' + tab));
+      else if (tab !== 'broadcast') { if (tab === 'users') setUst(await ad('/user-stats')); setData(await ad(tab === 'users' ? `/users?search=${encodeURIComponent(search)}&sort=${usort}` : '/' + tab)); }
       setMsg('');
     } catch (e: any) { if (!hasAdminToken()) setAuthed(false); else setMsg(e.message); }
-  }, [tab, search]);
+  }, [tab, search, usort]);
   useEffect(() => { if (authed) load(); }, [authed, load]);
   const [fresh, setFresh] = useState(''), seenNew = useRef<number | null>(null), loadRef = useRef(load);
   loadRef.current = load;
@@ -604,9 +604,24 @@ export default function Admin() {
       {tab === 'banners' && <Banners data={data} reload={load} />}
 
       {tab === 'users' && <>
-        <div className="bar"><label className="sbox"><Icon n="search" size={16} /><input placeholder="Ism, @username yoki ID" value={search} onChange={e => setSearch(e.target.value)} /></label><button className="b sm g" onClick={() => downloadCsv('foydalanuvchilar', ['ID', 'Ism', 'Username', 'Balans', 'Bloklangan'], data.map(r => [r.id, r.first_name, r.username, r.balance, r.banned ? 'ha' : '']))}>CSV</button></div>
-        <Table rows={data} empty="Hech kim topilmadi" cols={[['ID', r => r.id], ['Ism', r => <b>{r.first_name}</b>], ['@', r => r.username ? '@' + r.username : ''], ['Balans', r => som(r.balance)], ['Holat', r => r.banned ? <Badge s="cancelled" text="Bloklangan" /> : ''],
-          ['', r => <div className="acts"><B onClick={() => setUid(r.id)}>Ko'rish</B><B onClick={async () => { const a = prompt(`${r.first_name}: balansga qo'shish (manfiy = ayirish), so'm:`); if (a) act(`/users/${r.id}/balance`, { amount: Number(a), note: 'Admin' })(); }}>± Balans</B><B cls={r.banned ? 'g' : 'r'} onClick={act(`/users/${r.id}/ban`, { banned: !r.banned })}>{r.banned ? 'Blokdan chiqarish' : 'Bloklash'}</B></div>]]} /></>}
+        {ust && <div className="ust">
+          <div><small>Jami ro'yxatdan o'tgan</small><b>{ust.total}</b><i>bugun +{ust.newToday} · 7 kun +{ust.new7} · 30 kun +{ust.new30}</i></div>
+          <div><small>Hozir onlayn (5 daq)</small><b>{ust.online}</b><i>24 soatda faol: {ust.active24}</i></div>
+          <div><small>Faol (7 kun)</small><b>{ust.active7}</b><i>30 kun: {ust.active30}</i></div>
+          <div><small>Ijara olganlar</small><b>{ust.buyers}</b><i>qayta olgan: {ust.repeat}</i></div>
+          <div><small>Obunachilar (PRO)</small><b>{ust.subs}</b><i>avto yangilash: {ust.subsAuto}</i></div>
+          <div><small>Balansi borlar</small><b>{ust.withBalance}</b><i>jami {som(ust.balances)}</i></div>
+          <div><small>Taklif orqali kelgan</small><b>{ust.referred}</b><i>bloklangan: {ust.banned}</i></div>
+        </div>}
+        <div className="bar"><label className="sbox"><Icon n="search" size={16} /><input placeholder="Ism, @username yoki ID" value={search} onChange={e => setSearch(e.target.value)} /></label>
+          <select value={usort} onChange={e => setUsort(e.target.value)}><option value="new">Yangilari</option><option value="active">Oxirgi faol</option><option value="spent">Ko'p sarflagan</option><option value="balance">Balansi ko'p</option></select>
+          <button className="b sm g" onClick={() => downloadCsv('foydalanuvchilar', ['ID', 'Ism', 'Username', 'Balans', 'Ijara', 'Sarflagan', 'Bloklangan'], data.map(r => [r.id, r.first_name, r.username, r.balance, r.cnt, r.spent, r.banned ? 'ha' : '']))}>CSV</button></div>
+        <Table rows={data} empty="Hech kim topilmadi" cols={[['ID', r => r.id], ['Ism', r => <b>{r.first_name}{!!r.pro && ' ⭐'}</b>], ['@', r => r.username ? '@' + r.username : ''], ['Balans', r => som(r.balance)], ['Ijara', r => r.cnt ? `${r.cnt} · ${som(r.spent)}` : ''], ['Oxirgi faol', r => r.last_seen ? dt(r.last_seen) : ''], ['Holat', r => r.banned ? <Badge s="cancelled" text="Bloklangan" /> : ''],
+          ['', r => <div className="acts"><B onClick={() => setUid(r.id)}>Ko'rish</B><B onClick={async () => { const a = prompt(`${r.first_name}: balansga qo'shish (manfiy = ayirish), so'm:`); if (a) act(`/users/${r.id}/balance`, { amount: Number(a), note: 'Admin' })(); }}>± Balans</B><B onClick={async () => {
+            const t = prompt(`${r.first_name} uchun sovg'a:\n1 = coin\n2 = obuna (kun)\n3 = 1 kunlik bepul gift\n4 = bepul raqam`); const type = ({ '1': 'coins', '2': 'sub', '3': 'voucher', '4': 'number' } as Record<string, string>)[String(t)]; if (!type) return;
+            let amount = 1; if (type === 'coins' || type === 'sub') { const a = prompt(type === 'coins' ? 'Nechta coin?' : 'Necha kun obuna?'); if (!a) return; amount = Number(a); }
+            act(`/users/${r.id}/gift`, { type, amount })();
+          }}>🎁 Sovg'a</B><B cls={r.banned ? 'g' : 'r'} onClick={act(`/users/${r.id}/ban`, { banned: !r.banned })}>{r.banned ? 'Blokdan chiqarish' : 'Bloklash'}</B></div>]]} /></>}
 
       {uid !== null && <UserCard id={uid} onClose={() => setUid(null)} />}
       {tab === 'ton' && <TonTab t={settings} reload={load} />}

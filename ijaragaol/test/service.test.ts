@@ -570,3 +570,18 @@ test('obuna imtiyozlari: xizmat haqi −50%, coin ×2, oylik bepul gift vaucheri
   assert.equal(svc.setting('gift_voucher_3', 0), 1);
   assert.equal(svc.daily(3).voucher, true);
 });
+
+test('admin: foydalanuvchi statistikasi va sovg\'a (coin, obuna, vaucher)', () => {
+  const { svc } = setup();
+  svc.upsertUser({ id: 7, first_name: 'Yangi' });
+  const s0 = svc.userStats();
+  assert.ok(s0.total >= 2 && s0.online >= 1 && s0.subs === 0);
+  svc.giveGift(7, 'coins', 5);
+  assert.equal((svc.user(7) as any).coins, 5);
+  svc.giveGift(7, 'sub', 10);
+  assert.equal(svc.userStats().subs, 1);
+  assert.equal(svc.perkOf(7), 'sub');
+  svc.giveGift(7, 'voucher', 1);
+  assert.equal(svc.daily(7).voucher, true);
+  assert.throws(() => svc.giveGift(7, 'sub', 0), AppError);
+});
