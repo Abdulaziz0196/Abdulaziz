@@ -60,6 +60,7 @@ export function makeMarketSync(svc: Service, ma: Marketapp, notify: (u: number, 
         const byAddr = new Map<string, (typeof rows)[number]>();
         for (const r of rows) { try { byAddr.set(JSON.parse(r.meta).marketapp.nft_address, r); } catch { /* ignore */ } }
         const seen = new Set<string>();
+        const traits = (it: RentItem) => { const o: Record<string, string> = {}; for (const a of it.attributes || []) { const t = String(a.trait_type || '').toLowerCase(); if (a.value && (t === 'model' || t === 'backdrop' || t === 'symbol')) o[t] = String(a.value); } return o; };
         for (const it of items) {
           seen.add(it.nft_address);
           const basePrice = somPerDay(it.price_per_day, rate, pct);
@@ -67,7 +68,7 @@ export function makeMarketSync(svc: Service, ma: Marketapp, notify: (u: number, 
           const ex = byAddr.get(it.nft_address);
           if (!ex) {
             const sub = (it.attributes || []).slice(0, 3).map(a => a.value).filter(Boolean).join(' · ');
-            const meta = JSON.stringify({ marketapp: { nft_address: it.nft_address, kind, nano_per_day: it.price_per_day, sellable: !!it.is_sellable_during_rent } });
+            const meta = JSON.stringify({ ...traits(it), marketapp: { nft_address: it.nft_address, kind, nano_per_day: it.price_per_day, sellable: !!it.is_sellable_during_rent } });
             svc.run('INSERT INTO listings(owner_id,kind,title,subtitle,price_per_day,min_days,max_days,status,meta,created_at,image_url) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
               owner, KIND[kind], it.nft_name || it.nft_address.slice(0, 10), sub, basePrice, minD, maxD, 'active', meta, Math.floor(Date.now() / 1000), kind === 'gifts' ? giftImage(it.nft_name) : null);
             res.added[kind] = (res.added[kind] || 0) + 1;
@@ -76,7 +77,8 @@ export function makeMarketSync(svc: Service, ma: Marketapp, notify: (u: number, 
             const base = basePrice; // chegirmasiz narx
             const price = m.discount ? Math.max(100, roundUp(base * (1 - m.discount / 100))) : base;
             if (m.discount) m.base = base;
-            const changed = ex.price_per_day !== price || (m.discount && m.base !== base) || ex.min_days !== minD || ex.max_days !== maxD || m.marketapp.nano_per_day !== it.price_per_day;
+            const tr = traits(it); const trNew = Object.entries(tr).some(([k, v]) => m[k] !== v); if (trNew) Object.assign(m, tr);
+            const changed = trNew || ex.price_per_day !== price || (m.discount && m.base !== base) || ex.min_days !== minD || ex.max_days !== maxD || m.marketapp.nano_per_day !== it.price_per_day;
             if (kind === 'gifts' && !ex.image_url) { const im = giftImage(it.nft_name); if (im) svc.run('UPDATE listings SET image_url=? WHERE id=?', im, ex.id); }
             if (ex.status === 'rented') continue; // never touch an item mid-rental
             m.marketapp.nano_per_day = it.price_per_day;
