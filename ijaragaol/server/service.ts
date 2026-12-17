@@ -255,7 +255,7 @@ const payout = split(r.rent).owner;
     all<Rental & { title: string; kind: string; image_url: string | null; other_name: string }>(
       `SELECT r.*, l.title, l.kind, l.image_url, l.meta AS lmeta, u.first_name AS other_name FROM rentals r
        JOIN listings l ON l.id=r.listing_id JOIN users u ON u.id=${role === 'renter' ? 'r.owner_id' : 'r.renter_id'}
-       WHERE r.${role}_id=? ORDER BY r.id DESC LIMIT 100`, userId);
+       WHERE r.${role}_id=?${role === 'owner' ? " AND l.meta NOT LIKE '%\"marketapp\"%'" : ''} ORDER BY r.id DESC LIMIT 100`, userId);
 
   // ---------- top ----------
   function top(period: 'week' | 'month', userId?: number) {
