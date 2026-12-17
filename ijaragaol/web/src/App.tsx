@@ -174,11 +174,11 @@ function Market({ onOpen, onService, avail, onDaily, dailyDone }: { onDaily: () 
 
 /* ---------------- Listing sheet ---------------- */
 function ListingSheet({ l, me, onClose, onTopup, onDone }: { l: Listing; me: Me; onClose: () => void; onTopup: (amount: number) => void; onDone: () => void }) {
-  const [days, setDays] = useState(String(Math.max(l.min_days, 3 > (l.kind === 'number' ? Math.min(l.max_days, 7) : l.max_days) ? (l.kind === 'number' ? Math.min(l.max_days, 7) : l.max_days) : 3)));
+  const [days, setDays] = useState(String(Math.max(l.min_days, 3 > (l.kind === 'username' ? Math.min(l.max_days, 7) : l.max_days) ? (l.kind === 'username' ? Math.min(l.max_days, 7) : l.max_days) : 3)));
   const [q, setQ] = useState<any>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [short, setShort] = useState(false);
   const [pc, setPc] = useState(''), [bump, setBump] = useState(0), [pbusy, setPbusy] = useState(false);
   const applyPromo = async () => { setPbusy(true); try { const r = await api<{ amount: number }>('/promo', { body: { code: pc } }); toast('+' + som(r.amount)); setPc(''); setBump(x => x + 1); } catch (e) { fail(e); } finally { setPbusy(false); } };
-  const isNum = l.kind === 'number', maxD = isNum ? Math.min(l.max_days, 7) : l.max_days, sm = isNum ? 0 : Number(me.fees.shortMinutes) || 0;
+  const maxD = l.kind === 'username' ? Math.min(l.max_days, 7) : l.max_days, sm = l.kind === 'other' ? Number(me.fees.shortMinutes) || 0 : 0;
   useEffect(() => {
     const d = Number(days);
     if (!short && (!Number.isInteger(d) || d < l.min_days || d > maxD)) { setQ(null); setErr(`Muddat ${l.min_days}–${maxD} kun`); return; }

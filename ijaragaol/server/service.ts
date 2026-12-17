@@ -131,8 +131,8 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     const l = get<Listing>('SELECT * FROM listings WHERE id=?', listingId);
     if (!l || l.status === 'hidden') throw new AppError('E\'lon topilmadi', 404);
     const f = fees();
-    const useShort = short && l.kind !== 'number' && !testMinutes(l.meta) && f.shortMinutes > 0;
-    const maxDays = l.kind === 'number' ? Math.min(l.max_days, 7) : l.max_days; // raqamlar: faqat kunlik, ko'pi bilan 7 kun
+    const useShort = short && l.kind === 'other' && !testMinutes(l.meta) && f.shortMinutes > 0;
+    const maxDays = l.kind === 'username' ? Math.min(l.max_days, 7) : l.max_days; // username: ko'pi bilan 7 kun; 10 daqiqalik qisqa ijara faqat 'other'
     const tm = useShort ? f.shortMinutes : testMinutes(l.meta);
     if (tm) days = 1;
     days = Math.floor(Number(days));

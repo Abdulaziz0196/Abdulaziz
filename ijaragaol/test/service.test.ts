@@ -10,7 +10,7 @@ function setup() {
   const svc = makeService(db, (u, t) => msgs.push([u, t]));
   const owner = svc.upsertUser({ id: 1, first_name: 'Owner' });
   const renter = svc.upsertUser({ id: 2, first_name: 'Renter' });
-  const listing = svc.saveListing(1, { kind: 'username', title: '@zipona', price_per_day: 473, min_days: 1, max_days: 77 });
+  const listing = svc.saveListing(1, { kind: 'other', title: '@zipona', price_per_day: 473, min_days: 1, max_days: 77 });
   return { db, svc, msgs, owner, renter, listing };
 }
 
@@ -203,7 +203,7 @@ test('analytics: periods, income, forecast, tops and audiences', () => {
   assert.equal(a.series.length, 30);
   assert.equal(a.series.at(-1)!.rentals, 1);
   assert.equal(a.topListings[0].id, listing.id);
-  assert.equal(a.kinds[0].kind, 'username');
+  assert.equal(a.kinds[0].kind, 'other');
   assert.equal(a.weekdays.reduce((x, y) => x + y, 0), 1);
   assert.equal(a.forecast.reliable, false, 'less than 7 days of data');
   assert.equal(a.forecast.daysOfData, 1);
@@ -253,7 +253,7 @@ test('VAT (QQS) is paid off the top, then the net profit is split 60/40; price h
   const r = svc.rent(2, listing.id, 3);
   svc.confirmDelivered(r.id, 1); svc.confirmReturned(r.id, 1);
   assert.equal(svc.user(1)!.balance, svc.split(1419).owner);
-  const h = svc.priceHint('username');
+  const h = svc.priceHint('other');
   assert.equal(h.suggested, 500); assert.equal(h.ownerPct, 60); assert.equal(h.vatPct, 12);
   assert.deepEqual(svc.priceHint('gift').options, [2100, 3000, 4500]);
 });
@@ -481,11 +481,14 @@ test('streak gift costs a fixed 15 coins; day-31 streak gives a free number vouc
   assert.equal(svc.daily(3).numberVoucher, false);
 });
 
-test("raqam: faqat kunlik, ko'pi bilan 7 kun", () => {
+test("username: ko'pi bilan 7 kun; gift/raqam/username uchun 10 daqiqalik yo'q", () => {
   const { svc } = setup();
   svc.run("INSERT INTO settings(key,value) VALUES('short_minutes','10'),('short_price','500')");
-  const n = svc.saveListing(1, { kind: 'number', title: '+888 1234', price_per_day: 1000, min_days: 1, max_days: 30 });
-  assert.equal(svc.quote(2, n.id, 7).days, 7);
-  assert.throws(() => svc.quote(2, n.id, 8));
-  assert.equal(svc.quote(2, n.id, 3, true).short, false); // 10 daqiqalik yo'q
+  const u = svc.saveListing(1, { kind: 'username', title: '@abcde', price_per_day: 1000, min_days: 1, max_days: 30 });
+  assert.equal(svc.quote(2, u.id, 7).days, 7);
+  assert.throws(() => svc.quote(2, u.id, 8));
+  assert.equal(svc.quote(2, u.id, 3, true).short, false);
+  const g = svc.saveListing(1, { kind: 'gift', title: 'Gift', price_per_day: 1000, min_days: 1, max_days: 30 });
+  assert.equal(svc.quote(2, g.id, 3, true).short, false);
+  assert.equal(svc.quote(2, g.id, 20).days, 20);
 });
