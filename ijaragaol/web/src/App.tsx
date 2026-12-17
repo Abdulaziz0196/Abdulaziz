@@ -287,7 +287,7 @@ function ConnectPanel({ id, onDone }: { id: number; onDone: () => void }) {
 function MaAccess({ id, kind }: { id: number; kind: string }) {
   const [res, setRes] = useState<any>(null), [busy, setBusy] = useState(false), [link, setLink] = useState('');
   const [stop, setStop] = useState(false);
-  const go = async (quiet = false) => { if (!quiet) setBusy(true); try { const r: any = await api(`/rentals/${id}/access`, { body: { link, poll: quiet } }); setRes((o: any) => ({ ...r, link: r?.link ?? o?.link })); setStop(false); } catch (e) { if (quiet) setStop(true); else fail(e); } finally { setBusy(false); } };
+  const go = async (quiet = false) => { if (!quiet) setBusy(true); try { const r: any = await api(`/rentals/${id}/access`, { body: { link, poll: quiet, display: !quiet && !!res?.display_error } }); setRes((o: any) => ({ ...r, link: r?.link ?? o?.link })); setStop(false); } catch (e) { if (quiet) setStop(true); else fail(e); } finally { setBusy(false); } };
   const done = res && (res.status === 'confirmed' || res.status === 'ready');
   // gift: Marketapp Telegram login holati o'zgarishini kuzatamiz (waiting -> consumed -> confirmed)
   useEffect(() => {
@@ -306,7 +306,9 @@ function MaAccess({ id, kind }: { id: number; kind: string }) {
       <button className="btn full" onClick={() => openTg(res.link)}>Telegram'da tasdiqlash</button>
       <button className="btn sm alt" disabled={busy} onClick={() => go()}>Yangi havola olish</button>
       <p className="sub">[{res.status}] {res.status === 'consumed' ? 'Tasdiq kutilmoqda… Telegram so\'rovini «Tasdiqlash» (Confirm) qiling.' : 'Havola Telegram ichida ochiladi. Bu sahifa o\'zi yangilanadi.'}</p></>}
-    {kind === 'gift' && done && <p className="sub">✅ Telegram akkauntingiz ulandi. Gift profilingizda ko'rinishi uchun bir necha daqiqa kuting. Ko'rinmasa, adminga yozing.</p>}
+    {kind === 'gift' && done && res.displayed && <p className="sub">✅ Gift «{typeof res.displayed === 'string' ? res.displayed : 'profilingiz'}» akkauntida ko'rsatildi. Telegram profilingizni yangilab qarang (bir necha daqiqa ketishi mumkin).</p>}
+    {kind === 'gift' && done && !res.displayed && !res.display_error && <p className="sub">⏳ Akkaunt ulandi, gift profilga chiqarilmoqda…</p>}
+    {kind === 'gift' && done && res.display_error && <><p className="sub">⚠️ {res.display_error}</p><button className="btn sm alt" disabled={busy} onClick={() => go()}>Qayta urinish</button></>}
     {kind === 'number' && val && <p className="sub"><b style={{ fontSize: 28 }}>{String(val)}</b></p>}
     {kind === 'username' && res && <p className="sub">✅ Yuborildi. Fragment sahifasini yangilab tekshiring.</p>}
   </div>);

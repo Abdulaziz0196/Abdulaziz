@@ -95,7 +95,7 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
   }
 
   /** Access data for the renter: numbers -> login code, gifts -> Telegram login link, usernames -> TonConnect. */
-  async function access(userId: number, rentalId: number, body: { link?: string; poll?: boolean } = {}) {
+  async function access(userId: number, rentalId: number, body: { link?: string; poll?: boolean; display?: boolean } = {}) {
     const r = svc.get<any>('SELECT r.*, l.meta lmeta, l.kind FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=?', rentalId);
     const m = meta(r?.lmeta).marketapp;
     if (!r || r.renter_id !== userId || !m) throw new AppError('Ijara topilmadi', 404);
@@ -104,7 +104,19 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
       await raw(`/v1/rent/${m.nft_address}/toggle-login-code/`, { can_receive: 1 });
       return raw(`/v1/rent/${m.nft_address}/login-code/`, {});
     }
-    if (m.kind === 'gifts') return body.poll ? raw(`/v1/rent/tg/status/?customer_id=${encodeURIComponent(String(userId))}`) : raw('/v1/rent/tg/connect/', { customer_id: String(userId) });
+    if (m.kind === 'gifts') {
+      const cid = String(userId);
+      const st: any = body.poll ? await raw(`/v1/rent/tg/status/?customer_id=${encodeURIComponent(cid)}`) : await raw('/v1/rent/tg/connect/', { customer_id: cid });
+      // Marketapp 4-qadam: Telegram ulangach, giftni mijoz profilida ko'rsatish (display). Soatiga 3 martadan oshmasin.
+      if (st && (st.status === 'confirmed' || st.status === 'ready') && (body.display || svc.setting(`ma_disp_${rentalId}`, 0) !== 1)) {
+        try {
+          const d: any = await raw(`/v1/rent/tg/${m.nft_address}/display/`, { customer_id: cid });
+          svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_disp_${rentalId}`, '1');
+          return { ...st, displayed: d?.displayed || true, display_message: d?.message || '' };
+        } catch (e: any) { return { ...st, display_error: String(e?.message || e) }; }
+      }
+      return st;
+    }
     const link = String(body.link ?? '').trim();
     if (!/^(tc|https):\/\//.test(link)) throw new AppError("Havola noto'g'ri");
     return raw(`/v1/rent/${m.nft_address}/tonconnect/`, { tonconnect_url: link });
