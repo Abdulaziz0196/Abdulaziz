@@ -86,8 +86,7 @@ function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
   const [items, setItems] = useState<Listing[] | null>(null), [banners, setBanners] = useState<BannerT[]>(fillBanners([]));
   const opts = (key: 'model' | 'backdrop' | 'symbol') => Array.from(new Set((items || []).map(l => l.meta?.[key]).filter(Boolean))).sort();
   const modelOpts = useMemo(() => opts('model'), [items]), backdropOpts = useMemo(() => opts('backdrop'), [items]), symbolOpts = useMemo(() => opts('symbol'), [items]);
-  const hotIds = new Set((items || []).filter(l => l.meta?.hot && l.status === 'active').map(l => l.id));
-  const shown = (items || []).filter(l => !hotIds.has(l.id) && (!rented || l.status !== 'active') && (!attr.model || l.meta?.model === attr.model) && (!attr.backdrop || l.meta?.backdrop === attr.backdrop) && (!attr.symbol || l.meta?.symbol === attr.symbol));
+  const shown = (items || []).filter(l => (!rented || l.status !== 'active') && (!attr.model || l.meta?.model === attr.model) && (!attr.backdrop || l.meta?.backdrop === attr.backdrop) && (!attr.symbol || l.meta?.symbol === attr.symbol));
   useEffect(() => { api<BannerT[]>('/banners').then(b => setBanners(fillBanners(b))).catch(() => {}); }, []);
   useEffect(() => {
     const t = setTimeout(() => {
@@ -124,7 +123,6 @@ function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
     for (const arr of Object.values(by)) { if (arr.length < 6) continue; const sorted = arr.map(l => l.price_per_day).sort((a, b) => a - b); const lim = sorted[Math.floor(sorted.length * 0.2)]; arr.forEach(l => { if (l.price_per_day <= lim) ids.add(l.id); }); }
     return ids;
   }, [items]);
-  const hot = (items || []).filter(l => l.meta?.hot && l.status === 'active');
   return (<>
     {pop && createPortal(<div className="newpop" onClick={() => setPop(null)}><div onClick={e => e.stopPropagation()}><div className="big">🆕</div><h3>{t("Bozorga yangi narsalar qo'shildi!")}</h3><p>{pop.txt}</p><button className="btn full" onClick={() => setPop(null)}>Ko'rish</button></div></div>, document.body)}
     <Carousel items={banners} onPick={b => b.link_kind && setKind(b.link_kind)} />
@@ -146,11 +144,10 @@ function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
       {backdropOpts.length > 0 && <select className="chip" value={attr.backdrop} onChange={e => setAttr(s => ({ ...s, backdrop: e.target.value }))}><option value="">Fon</option>{backdropOpts.map(o => <option key={o} value={o}>{o}</option>)}</select>}
       {symbolOpts.length > 0 && <select className="chip" value={attr.symbol} onChange={e => setAttr(s => ({ ...s, symbol: e.target.value }))}><option value="">Belgi</option>{symbolOpts.map(o => <option key={o} value={o}>{o}</option>)}</select>}
     </div>
-    {hot.length > 0 && <><div className="sec">🔥 {t('Qaynoq takliflar')}</div><div className="hot">{hot.map(l => (<div key={'h' + l.id} className="card"><Art l={l} />{(l.meta as any).discount ? <span className="disc">-{(l.meta as any).discount}%</span> : null}<h4>{l.title}</h4><button className="buy" onClick={() => onOpen(l)}>{(l.meta as any).discount ? <s className="old">{som((l.meta as any).base).replace(" so'm", '')}</s> : null}{som(l.price_per_day)}</button></div>))}</div></>}
     {items === null ? <p className="sub">{t('Yuklanmoqda…')}</p> : shown.length === 0 ? <div className="empty"><div className="ic"><Icon n="search" size={38} sw={1.6} /></div><b>{t('Hech narsa topilmadi')}</b></div> :
       <div className="grid">{shown.map((l, i) => (
         <div key={l.id} className={'card' + (l.status !== 'active' ? ' off' : '')} style={{ ['--i' as any]: i }}>
-          <Art l={l} cheap={cheapIds.has(l.id)} />{(l.meta as any).discount ? <span className="disc">-{(l.meta as any).discount}%</span> : null}<h4>{l.title}</h4><small>{l.subtitle}</small>
+          <Art l={l} cheap={cheapIds.has(l.id)} />{(l.meta as any).discount ? <span className="disc">-{(l.meta as any).discount}%</span> : null}{(l.meta as any).hot && l.status === 'active' ? <span className="firebadge">🔥</span> : null}<h4>{l.title}</h4><small>{l.subtitle}</small>
           {l.status !== 'active' && l.free_at && <small className="muted">{t("Bo'shaydi:")} {fmtDate(l.free_at)}</small>}
           <button className="buy" disabled={l.status !== 'active'} onClick={() => onOpen(l)}>{l.status === 'active' ? <>{(l.meta as any).discount ? <s className="old">{som((l.meta as any).base).replace(" so'm", '')}</s> : null}{som(l.price_per_day)}</> : t('Ijarada')}</button>
         </div>))}</div>}

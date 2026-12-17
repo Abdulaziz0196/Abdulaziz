@@ -355,3 +355,5 @@ textarea.field{font-size:13px;font-weight:500;word-break:break-all;line-height:1
 .card{position:relative}
 .disc{position:absolute;top:8px;right:8px;background:linear-gradient(135deg,#ff5d5d,#ff9f43);color:#fff;font-weight:800;font-size:12px;padding:3px 8px;border-radius:999px;z-index:2}
 s.old{opacity:.5;font-size:.75em;margin-right:6px;font-weight:500}
+
+.firebadge{position:absolute;top:8px;left:8px;font-size:18px;z-index:2;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}

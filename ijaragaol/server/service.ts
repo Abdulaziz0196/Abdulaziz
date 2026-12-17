@@ -76,7 +76,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     // available listings first, rented ones after; rented ones carry the active rental's end time (free_at)
     return all<Listing & { free_at: number | null }>(
       `SELECT l.*, (SELECT ends_at FROM rentals r WHERE r.listing_id=l.id AND r.status='active' ORDER BY r.id DESC LIMIT 1) AS free_at
-       FROM listings l WHERE ${where.join(' AND ')} ORDER BY (l.status='active') DESC${!q.sort || q.sort === 'new' ? ", (l.meta LIKE '%\"marketapp\"%') ASC" : ''}, ${order} LIMIT ? OFFSET ?`, ...p);
+       FROM listings l WHERE ${where.join(' AND ')} ORDER BY (l.status='active') DESC${!q.sort || q.sort === 'new' ? ", (l.meta LIKE '%\"hot\":1%') DESC, (l.meta LIKE '%\"marketapp\"%') ASC" : ''}, ${order} LIMIT ? OFFSET ?`, ...p);
   }
 
   function saveListing(ownerId: number, d: Partial<Listing> & { price_per_day?: number }, id?: number): Listing {
