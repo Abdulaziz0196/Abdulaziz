@@ -310,19 +310,25 @@ const payout = split(r.rent).owner;
   }
 
   // ---------- balance ----------
+  const hooks: { topup?: (t: any) => void } = {};
+  /** Telegram ID'lar: adminlar + «Kassir» (to'lovlarni tasdiqlovchi alohida akkaunt). */
+  const cashiers = () => [...new Set([...config.adminIds, ...textSetting('cashier_ids').split(/[\s,;]+/).map(Number).filter(n => Number.isInteger(n) && n > 0)])];
+  const TOPUP_LOCK = 300; // sekund: bir xil summa shu vaqt davomida faqat bitta odamga beriladi
   function requestTopup(userId: number, amount: number, provider = 'manual') {
     amount = Math.round(Number(amount));
     if (!(amount >= 1000) || amount > 50_000_000) throw new AppError('Summa 1 000 dan 50 000 000 so\'mgacha bo\'lishi kerak');
-    // Card transfers are matched by a unique "tail" (1..99 so'm) added to the amount, so each pending request has its own exact sum.
-    let tail = 0;
+    // Karta o'tkazmalari aniq summa bo'yicha topiladi: shu summaga 5 daqiqa faqat bitta so'rov. Summa o'zgarmaydi, to'liq tushadi.
     if (provider === 'manual') {
-      const used = new Set(all<{ amount: number }>("SELECT amount FROM topups WHERE status='pending'").map(r => r.amount));
-      const free = Array.from({ length: 99 }, (_, i) => i + 1).filter(t => !used.has(amount + t));
-      if (!free.length) throw new AppError('Hozir band, birozdan keyin urinib ko\'ring');
-      tail = free[Math.floor(Math.random() * free.length)];
+      const busy = get<{ id: number; user_id: number; created_at: number }>("SELECT id,user_id,created_at FROM topups WHERE status='pending' AND provider='manual' AND amount=? AND created_at>? ORDER BY id DESC LIMIT 1", amount, now() - TOPUP_LOCK);
+      if (busy && busy.user_id !== userId) throw new AppError(`Bu summada to'lov hozir kutilmoqda. Boshqa summa yozing yoki ${Math.max(1, Math.ceil((busy.created_at + TOPUP_LOCK - now()) / 60))} daqiqadan keyin qayta urinib ko'ring.`);
+      // muddati o'tgan eski so'rovlar yopiladi
+      run("UPDATE topups SET status='rejected', note='muddat tugadi', decided_at=? WHERE status='pending' AND provider='manual' AND amount=? AND created_at<=?", now(), amount, now() - TOPUP_LOCK);
+      if (busy) return { ...get<any>('SELECT * FROM topups WHERE id=?', busy.id), base: amount, tail: 0, expires_at: busy.created_at + TOPUP_LOCK };
     }
-    const r = run('INSERT INTO topups(user_id,amount,provider,created_at) VALUES(?,?,?,?)', userId, amount + tail, provider, now());
-    return { ...get<any>('SELECT * FROM topups WHERE id=?', Number(r.lastInsertRowid)), base: amount, tail };
+    const r = run('INSERT INTO topups(user_id,amount,provider,created_at) VALUES(?,?,?,?)', userId, amount, provider, now());
+    const row = get<any>('SELECT * FROM topups WHERE id=?', Number(r.lastInsertRowid));
+    if (provider === 'manual') { try { hooks.topup?.(row); } catch { /* ignore */ } }
+    return { ...row, base: amount, tail: 0, expires_at: row.created_at + TOPUP_LOCK };
   }
 
   // ---------- promo codes (bonus credited to balance; limits: total uses, uses per person, expiry, one specific user) ----------
@@ -548,7 +554,7 @@ const payout = split(r.rent).owner;
     return { kind, count: rows.length, min: rows[0]?.p ?? null, max: rows.at(-1)?.p ?? null, suggested: round(median), options: [round(median * 0.7), round(median), round(median * 1.5)], ownerPct: 100 - f.commissionPct, platformPct: f.commissionPct, vatPct: f.vatPct };
   }
 
-  return { sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;

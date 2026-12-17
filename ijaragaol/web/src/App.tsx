@@ -220,7 +220,7 @@ function TopupSheet({ preset, onClose }: { preset: number; onClose: () => void }
         {res.card.holder && <div>Egasi<b>{res.card.holder}</b></div>}
         <div>Aniq summa<b className="copy" onClick={() => { navigator.clipboard?.writeText(String(res.amount)); toast('Summa nusxalandi'); }}>{som(res.amount)} <Icon n="copy" size={15} /></b></div>
       </div> : <p className="sub">To'lov rekvizitlari hali kiritilmagan, administrator siz bilan bog'lanadi.</p>}
-      <div className="note" style={{ marginBottom: 14 }}>Kartaga aynan <b>{som(res.amount)}</b> o'tkazing. Oxirgi <b>+{res.tail} so'm</b> to'lovni sizniki ekanini aniqlash uchun qo'shildi va balansingizga to'liq tushadi. To'lov tasdiqlangach xabar keladi.</div>
+      <div className="note" style={{ marginBottom: 14 }}>Kartaga aynan <b>{som(res.amount)}</b> o'tkazing, summa to'liq balansingizga tushadi. Bu summa <b>5 daqiqa</b> faqat sizga ajratilgan: shu vaqt ichida o'tkazing. To'lov tasdiqlangach xabar keladi.</div>
       <button className="btn full" onClick={onClose}>Tushunarli</button></> : <>
       <p className="sub">Summani kiriting</p>
       <input className="field" inputMode="numeric" value={amount} onChange={e => setAmount(e.target.value.replace(/\D/g, '').slice(0, 8))} />

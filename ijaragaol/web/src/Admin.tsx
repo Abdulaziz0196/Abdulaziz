@@ -248,6 +248,7 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <F k="marketappNotifyUsers" label="Yangi narsa haqida foydalanuvchilarga xabar (1 = ha, 0 = yo'q)" hint="Adminlarga xabar doim boradi. Foydalanuvchilarga — 6 soatda ko'pi bilan bir marta" />
     <h3 style={{ margin: '18px 0 8px' }}>To'lov va obuna</h3>
     <Field label="Karta raqami" hint="Mijozlar shu kartaga pul o'tkazadi"><input inputMode="numeric" value={v.card_number ?? ''} onChange={e => setV({ ...v, card_number: e.target.value })} placeholder="8600 0000 0000 0000" /></Field>
+    <Field label="Kassir (to'lovlarni tasdiqlovchi akkaunt)" hint="Telegram ID. Bir nechta bo'lsa vergul bilan. U botga kirib, to'lovlarni tasdiqlaydi (admin bo'lishi shart emas)"><input value={v.cashier_ids ?? ''} onChange={e => setV({ ...v, cashier_ids: e.target.value })} placeholder="123456789" /></Field>
     <Field label="Karta egasi" hint="Ism familiya (ixtiyoriy)"><input value={v.card_holder ?? ''} onChange={e => setV({ ...v, card_holder: e.target.value })} /></Field>
     <Field label="Majburiy kanallar" hint="Vergul bilan: @kanal1, @kanal2. Bot kanalda admin bo'lishi kerak. Bo'sh qoldirsangiz obuna so'ralmaydi."><input value={v.required_channels ?? ''} onChange={e => setV({ ...v, required_channels: e.target.value })} placeholder="@mening_kanalim" /></Field>
     <h3 style={{ margin: '18px 0 8px' }}>Chat (admin profili)</h3>

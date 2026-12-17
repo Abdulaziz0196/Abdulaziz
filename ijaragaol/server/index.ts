@@ -4,7 +4,7 @@ import { config } from './config.ts';
 import { openDb } from './db.ts';
 import { makeService } from './service.ts';
 import { buildApi } from './api.ts';
-import { makeBot, makeNotifier, makeMediaSender } from './bot.ts';
+import { makeBot, makeNotifier, makeMediaSender, makeTopupAlert } from './bot.ts';
 import { makeTon } from './ton.ts';
 import { makeMarketapp } from './marketapp.ts';
 import { makeMarketSync } from './marketsync.ts';
@@ -20,6 +20,7 @@ let notify: (u: number, t: string) => void = () => {};
 const svc = makeService(db, (u, t) => notify(u, t));
 const realBot = config.botToken ? makeBot(svc, root) : null;
 notify = makeNotifier(realBot);
+svc.hooks.topup = makeTopupAlert(realBot, svc);
 
 const dataDir = dirname(config.dbFile);
 const ton = process.env.TON_ENABLED === '1' ? makeTon(svc, dataDir, t => config.adminIds.forEach(a => notify(a, t))) : null;

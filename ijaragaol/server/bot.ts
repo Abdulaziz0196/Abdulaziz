@@ -27,6 +27,18 @@ export function makeBot(svc: Service, root: string) {
     return ctx.reply('Boshqaruv paneli:', { reply_markup: new InlineKeyboard().webApp('⚙️ Admin panelni ochish', config.baseUrl.replace(/\/$/, '') + '/admin') });
   });
 
+  // Kassir / admin: to'ldirish so'rovini bot ichida tasdiqlash yoki rad etish
+  bot.callbackQuery(/^tp:(ok|no):(\d+)$/, async ctx => {
+    const uid = ctx.from.id;
+    if (!svc.cashiers().includes(uid)) return ctx.answerCallbackQuery({ text: 'Ruxsat yo\'q', show_alert: true });
+    const [, act, id] = ctx.match as RegExpMatchArray;
+    try {
+      const t = svc.decideTopup(Number(id), act === 'ok');
+      await ctx.answerCallbackQuery({ text: act === 'ok' ? 'Tasdiqlandi' : 'Rad etildi' });
+      await ctx.editMessageText(`${act === 'ok' ? '✅ Tasdiqlandi' : '❌ Rad etildi'}: #${t.id} · ${t.amount} so'm · ID ${t.user_id}`).catch(() => {});
+    } catch (e: any) { await ctx.answerCallbackQuery({ text: String(e.message || e).slice(0, 150), show_alert: true }); }
+  });
+
   bot.command('help', ctx => ctx.reply('Ilovani ochish uchun /start bosing.', { reply_markup: appKb('Ochish') }));
 
   bot.catch(e => console.error('bot error', e.message));
@@ -49,5 +61,14 @@ export function makeMediaSender(bot: Bot | null) {
       else if (kind === 'video' && ['mp4', 'mov'].includes(ext)) await bot.api.sendVideo(userId, new InputFile(file), o);
       else await bot.api.sendDocument(userId, new InputFile(file), o);
     } catch { await bot.api.sendDocument(userId, new InputFile(file), o).catch(() => {}); }
+  };
+}
+
+/** Yangi to'ldirish so'rovi: kassirlarga tugmali xabar. */
+export function makeTopupAlert(bot: Bot | null, svc: Service) {
+  return (t: { id: number; user_id: number; amount: number }) => {
+    if (!bot) return;
+    const kb = new InlineKeyboard().text('✅ Tasdiqlash', `tp:ok:${t.id}`).text('❌ Rad etish', `tp:no:${t.id}`);
+    for (const id of svc.cashiers()) bot.api.sendMessage(id, `💳 To'ldirish so'rovi #${t.id}\nSumma: ${t.amount} so'm\nFoydalanuvchi ID: ${t.user_id}\n\nPul kartaga tushganini tekshirib, tasdiqlang.`, { reply_markup: kb }).catch(() => {});
   };
 }

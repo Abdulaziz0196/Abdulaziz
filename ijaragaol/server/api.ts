@@ -291,7 +291,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     const amount = smsIncoming(text);
     if (amount === null) return { ok: true, matched: false, reason: 'not-incoming' };
     const t = svc.get<{ id: number }>("SELECT id FROM topups WHERE status='pending' AND provider='manual' AND amount=? AND created_at>=? ORDER BY id DESC LIMIT 1", amount, Math.floor(Date.now() / 1000) - 86400);
-    if (!t) { config.adminIds.forEach(a => svc.notify(a, `💳 SMS keldi: ${amount} so'm, lekin mos to'ldirish so'rovi topilmadi. Qo'lda tekshiring.`)); return { ok: true, matched: false, amount }; }
+    if (!t) { svc.cashiers().forEach(a => svc.notify(a, `💳 SMS keldi: ${amount} so'm, lekin mos to'ldirish so'rovi topilmadi. Qo'lda tekshiring.`)); return { ok: true, matched: false, amount }; }
     svc.decideTopup(t.id, true);
     return { ok: true, matched: true, topup: t.id, amount };
   });
@@ -640,7 +640,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       return { ok: true };
     });
 
-    const TEXT_KEYS = ['card_number', 'card_holder', 'required_channels', 'user_listings', 'admin_name', 'admin_avatar'];
+    const TEXT_KEYS = ['card_number', 'card_holder', 'cashier_ids', 'required_channels', 'user_listings', 'admin_name', 'admin_avatar'];
     const allSettings = () => ({ ...svc.fees(), prizePool: svc.prizeCfg().pool, prizeWinners: svc.prizeCfg().winners, prizeMin: svc.prizeCfg().min, marketappMarkup: svc.setting('marketapp_markup', 25), marketappNotifyUsers: svc.setting('marketapp_notify_users', 0), marketappNotifyAdmin: svc.setting('marketapp_notify_admin', 0), ...Object.fromEntries(TEXT_KEYS.map(k => [k, svc.textSetting(k)])) });
     adm.get('/settings', async () => allSettings());
     adm.post('/settings', async req => {
