@@ -86,7 +86,8 @@ function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
   const [items, setItems] = useState<Listing[] | null>(null), [banners, setBanners] = useState<BannerT[]>(fillBanners([]));
   const opts = (key: 'model' | 'backdrop' | 'symbol') => Array.from(new Set((items || []).map(l => l.meta?.[key]).filter(Boolean))).sort();
   const modelOpts = useMemo(() => opts('model'), [items]), backdropOpts = useMemo(() => opts('backdrop'), [items]), symbolOpts = useMemo(() => opts('symbol'), [items]);
-  const shown = (items || []).filter(l => (!rented || l.status !== 'active') && (!attr.model || l.meta?.model === attr.model) && (!attr.backdrop || l.meta?.backdrop === attr.backdrop) && (!attr.symbol || l.meta?.symbol === attr.symbol));
+  const hotIds = new Set((items || []).filter(l => l.meta?.hot && l.status === 'active').map(l => l.id));
+  const shown = (items || []).filter(l => !hotIds.has(l.id) && (!rented || l.status !== 'active') && (!attr.model || l.meta?.model === attr.model) && (!attr.backdrop || l.meta?.backdrop === attr.backdrop) && (!attr.symbol || l.meta?.symbol === attr.symbol));
   useEffect(() => { api<BannerT[]>('/banners').then(b => setBanners(fillBanners(b))).catch(() => {}); }, []);
   useEffect(() => {
     const t = setTimeout(() => {
@@ -145,7 +146,7 @@ function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
       {backdropOpts.length > 0 && <select className="chip" value={attr.backdrop} onChange={e => setAttr(s => ({ ...s, backdrop: e.target.value }))}><option value="">Fon</option>{backdropOpts.map(o => <option key={o} value={o}>{o}</option>)}</select>}
       {symbolOpts.length > 0 && <select className="chip" value={attr.symbol} onChange={e => setAttr(s => ({ ...s, symbol: e.target.value }))}><option value="">Belgi</option>{symbolOpts.map(o => <option key={o} value={o}>{o}</option>)}</select>}
     </div>
-    {hot.length > 0 && <><div className="sec">🔥 {t('Qaynoq takliflar')}</div><div className="hot">{hot.map(l => (<div key={'h' + l.id} className="card"><Art l={l} /><h4>{l.title}</h4><button className="buy" onClick={() => onOpen(l)}>{som(l.price_per_day)}</button></div>))}</div></>}
+    {hot.length > 0 && <><div className="sec">🔥 {t('Qaynoq takliflar')}</div><div className="hot">{hot.map(l => (<div key={'h' + l.id} className="card"><Art l={l} />{(l.meta as any).discount ? <span className="disc">-{(l.meta as any).discount}%</span> : null}<h4>{l.title}</h4><button className="buy" onClick={() => onOpen(l)}>{(l.meta as any).discount ? <s className="old">{som((l.meta as any).base).replace(" so'm", '')}</s> : null}{som(l.price_per_day)}</button></div>))}</div></>}
     {items === null ? <p className="sub">{t('Yuklanmoqda…')}</p> : shown.length === 0 ? <div className="empty"><div className="ic"><Icon n="search" size={38} sw={1.6} /></div><b>{t('Hech narsa topilmadi')}</b></div> :
       <div className="grid">{shown.map((l, i) => (
         <div key={l.id} className={'card' + (l.status !== 'active' ? ' off' : '')} style={{ ['--i' as any]: i }}>

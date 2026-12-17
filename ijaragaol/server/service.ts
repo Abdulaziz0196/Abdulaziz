@@ -86,6 +86,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     if (!id && (title.length < 2 || title.length > 80)) throw new AppError('Nomi 2-80 belgi bo\'lishi kerak');
     const price = Math.round(Number(d.price_per_day));
     if (!id && !(price >= 1)) throw new AppError('Narx noto\'g\'ri');
+    if (!id && get('SELECT 1 FROM listings WHERE owner_id=? AND kind=? AND LOWER(title)=LOWER(?) AND status!=\'hidden\'', ownerId, kind, title)) throw new AppError('Bu e\'lon allaqachon mavjud');
     const minDays = Math.max(1, Math.round(Number(d.min_days ?? 1)));
     const maxDays = Math.max(minDays, Math.round(Number(d.max_days ?? 30)));
     if (maxDays > 365) throw new AppError('Maksimal muddat 365 kun');
