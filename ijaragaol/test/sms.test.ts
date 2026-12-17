@@ -16,3 +16,7 @@ test('amount normalisation', () => {
   assert.deepEqual(smsAmounts('+10 047.00 UZS'), [10047]);
   assert.deepEqual(smsAmounts('1,250,000.00 UZS'), [1250000]);
 });
+test('humo bot style markers', () => {
+  assert.equal(smsIncoming('➕ 20 000.00 UZS\n💳 HUMOCARD *1234'), 20000);
+  assert.equal(smsIncoming('➖ 20 000.00 UZS\n💳 HUMOCARD *1234'), null);
+});

@@ -17,6 +17,8 @@ export function smsAmounts(text: string): number[] {
 
 /** Looks like money coming in (not a purchase or withdrawal). */
 export function smsIsIncoming(text: string): boolean {
+  if (/➖/.test(text) && !/➕/.test(text)) return false;
+  if (/➕/.test(text)) return true;
   if (/(списани|оплата|покупк|снят|harid|to'lov|tolov|yechil|spisanie|purchase|payment|withdraw|ATM|оплат)/i.test(text)) return false;
   return /(пополнени|поступлени|зачислени|перевод|kirim|to'ldirish|toldirish|o'tkazma|otkazma|perevod|popolnenie|credit|\+\s*\d)/i.test(text);
 }
