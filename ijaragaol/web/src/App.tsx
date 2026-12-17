@@ -274,7 +274,7 @@ function ServicesSheet({ title, products, cat, me, onClose, onTopup, onDone }: {
     const h = setTimeout(async () => {
       try {
         const r = auto.length ? await api<any>(`/fragment/recipient?kind=${isPrem ? 'premium' : 'stars'}&u=${encodeURIComponent(u)}`) : null;
-        if (r) return setFound({ name: r.name, photo_url: r.photo, username: u, tg: true });
+        if (r) return setFound({ name: r.name, photo_url: r.photo, username: u, tg: true, premium: !!r.premium });
         const d = await api<any>('/lookup?u=' + encodeURIComponent(u));
         setFound(d || null);
       } catch { setFound(null); }
@@ -312,7 +312,8 @@ function ServicesSheet({ title, products, cat, me, onClose, onTopup, onDone }: {
     <h3 className="stt">{t('Kimga?')}</h3>
     {!other && own ? <div className="who"><span className="av">{me.user.photo_url ? <img src={me.user.photo_url} alt="" /> : (me.user.first_name || own)[0]}</span><b>{me.user.first_name || own}</b><small>({t('siz')})</small><button className="wx" aria-label="x" onClick={() => { setOther(true); setTarget('@'); }}>✕</button></div>
       : <div className="who"><input className="field" style={{ margin: 0 }} placeholder="@username" value={target} onChange={e => setTarget(e.target.value.trim().slice(0, 33))} />{own && <button className="wx" aria-label="x" onClick={() => { setOther(false); setTarget(own); }}>↺</button>}</div>}
-    {other && found && <div className="who2"><span className="av si" style={{ width: 36, height: 36, borderRadius: '50%', overflow: 'hidden', background: '#2f4a8a' }}>{found.photo_url ? <img src={found.photo_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : (found.name || '?')[0]}</span><div><b>{found.name}</b><small style={{ display: 'block', opacity: .6 }}>@{found.username}</small></div><span style={{ marginLeft: 'auto' }}>✅</span></div>}
+    {other && found && <div className="who2"><span className="av si" style={{ width: 36, height: 36, borderRadius: '50%', overflow: 'hidden', background: '#2f4a8a' }}>{found.photo_url ? <img src={found.photo_url} alt="" referrerPolicy="no-referrer" onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : (found.name || '?')[0]}</span><div><b>{found.name}</b><small style={{ display: 'block', opacity: .6 }}>@{found.username}</small></div><span style={{ marginLeft: 'auto' }}>{found.premium ? '⭐' : '✅'}</span></div>}
+    {other && found?.premium && <div className="warn" style={{ margin: '8px 0', padding: '10px 12px', borderRadius: 12, background: '#2a2420', color: '#ffb86b' }}>⭐ Bu foydalanuvchida Premium allaqachon bor — qayta berib bo'lmaydi.</div>}
     {other && found === null && target.length > 4 && <div className="who2 no">⚠️ {auto.length ? t("Bu username Telegram'da topilmadi. To'g'riligini tekshiring.") : t("Bu foydalanuvchi ilovamizda topilmadi. @username to'g'riligini tekshiring — noto'g'ri bo'lsa, boshqa odamga ketishi mumkin.")}</div>}
     <h3 className="stt">{isPrem ? t('Muddatni tanlang') : t("To'plamni tanlang")}{isPrem && maxDisc > 0 && <span className="pct2">-{maxDisc}%</span>}</h3>
     {shown.map(p => (
@@ -329,7 +330,7 @@ function ServicesSheet({ title, products, cat, me, onClose, onTopup, onDone }: {
         {cn > 0 && cn < 50 && <p className="sub">{t('Kamida 50 Stars')}</p>}</>}
     </>}
     <div className="note" style={{ margin: '12px 0' }}>{sel?.auto ? `⚡ ${t('Avtomatik: to\'lovdan so\'ng bir necha daqiqada Telegram akkauntga tushadi.')}` : `🕑 ${t('Admin qo\'lda beradi, odatda tez. Bera olmasa — pul to\'liq qaytariladi.')}`}</div>
-    <button className="btn full" disabled={busy || target.length < 5 || !sel || (!!sel?.auto && other && !found)} onClick={buy}>{short > 0 ? `${t("Balansni to'ldirish")}: ${som(short)}` : busy ? t('Kuting…') : `${sel?.title} — ${som(sel?.price || 0)}`}</button>
+    <button className="btn full" disabled={busy || target.length < 5 || !sel || (!!sel?.auto && other && !found) || (isPrem && other && !!found?.premium)} onClick={buy}>{short > 0 ? `${t("Balansni to'ldirish")}: ${som(short)}` : busy ? t('Kuting…') : `${sel?.title} — ${som(sel?.price || 0)}`}</button>
     <p className="sub" style={{ textAlign: 'center', margin: '10px 0 0' }}>{t('Balansingiz')}: {som(me.user.balance)}{short > 0 && <> · <a onClick={() => onTopup(short)}>{t("To'ldirish")}</a></>}</p>
     <p className="sub" style={{ textAlign: 'center', margin: '6px 0 0' }}><a onClick={showHist}>{t('Xaridlar tarixi')}</a></p>
   </Sheet>);

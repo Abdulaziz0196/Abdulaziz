@@ -97,10 +97,51 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     if (!(rate > 0)) throw new AppError('TON kursi olinmadi, birozdan keyin urinib ko\'ring', 503);
     return Math.ceil(ton * rate * (1 + svc.setting('frag_markup', 25) / 100) / 100) * 100;
   }
-  /** Telegram'dagi haqiqiy odam (ism + rasm). Topilmasa null. */
-  async function fragRecipient(kind: 'stars' | 'premium', username: string): Promise<{ name: string; photo: string } | null> {
-    try { const r = await raw(`/v1/fragment/${kind}/recipient/`, { username: username.replace(/^@/, '') }); return r?.name ? { name: String(r.name), photo: String(r.photo || '') } : null; }
-    catch (e: any) { if (/^Marketapp (400|404|422)/.test(String(e?.message))) return null; throw e; }
+  /** t.me sahifasidan ochiq profil (ism + rasm). Topilmasa null. 10 daqiqa keshlanadi. */
+  const tgCache = new Map<string, { at: number; v: { name: string; photo: string } | null }>();
+  async function tgProfile(username: string): Promise<{ name: string; photo: string } | null> {
+    const u = username.replace(/^@/, '').toLowerCase(), c = tgCache.get(u);
+    if (c && Date.now() - c.at < 600000) return c.v;
+    let v: { name: string; photo: string } | null = null;
+    try {
+      const r = await fetcher(`https://t.me/${u}`, { signal: AbortSignal.timeout(6000) });
+      const h = await r.text();
+      const og = (k: string) => (h.match(new RegExp(`<meta property="og:${k}" content="([^"]*)"`)) || [])[1] || '';
+      const dec = (x: string) => x.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+      const name = dec(og('title')).replace(/^Telegram: Contact @.*/i, '').trim(), photo = dec(og('image'));
+      if (name || photo.includes('cdn')) v = { name: name || u, photo: /^https:\/\/(cdn|telegram)/.test(photo) && !/telegram\.org\/img/.test(photo) ? photo : '' };
+    } catch { v = null; }
+    tgCache.set(u, { at: Date.now(), v });
+    return v;
+  }
+  /** Marketapp "photo" ba'zan HTML (<img src=...>) yoki nisbiy havola bo'ladi: oddiy https havolaga keltiramiz */
+  function cleanPhoto(x: unknown): string {
+    let p = String(x || '').trim();
+    const m = p.match(/src=["']([^"']+)["']/); if (m) p = m[1];
+    p = p.replace(/&amp;/g, '&');
+    if (p.startsWith('//')) p = 'https:' + p;
+    else if (p.startsWith('/')) p = 'https://fragment.com' + p;
+    return /^(https:\/\/|data:image\/)/.test(p) ? p : '';
+  }
+  /** Telegram'dagi haqiqiy odam (ism + rasm). Premium bo'lsa premium:true. Topilmasa null. */
+  async function fragRecipient(kind: 'stars' | 'premium', username: string): Promise<{ name: string; photo: string; premium?: boolean } | null> {
+    const u = username.replace(/^@/, '');
+    try {
+      const r = await raw(`/v1/fragment/${kind}/recipient/`, { username: u });
+      if (!r?.name) return null;
+      let photo = cleanPhoto(r.photo);
+      if (!photo) photo = (await tgProfile(u))?.photo || '';
+      return { name: String(r.name), photo };
+    } catch (e: any) {
+      const m = String(e?.message);
+      // Fragment: "This account is already subscribed to Telegram Premium" → odamda Premium bor
+      if (kind === 'premium' && /^Marketapp (400|404|422)/.test(m) && /already|subscri|has premium|premium/i.test(m)) {
+        const t = await tgProfile(u);
+        return { name: t?.name || '@' + u, photo: t?.photo || '', premium: true };
+      }
+      if (/^Marketapp (400|404|422)/.test(m)) return null;
+      throw e;
+    }
   }
   /** Sotib olish: Marketapp tranzaksiya beradi, hamyon imzolab yuboradi. Xato `sent` bayrog'i bilan: tranzaksiya ketgan-ketmaganini bildiradi. */
   async function fragBuy(kind: 'stars' | 'premium', username: string, n: number): Promise<number> {

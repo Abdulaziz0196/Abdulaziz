@@ -320,6 +320,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       if (!/^@?[A-Za-z0-9_]{4,32}$/.test(target)) throw new AppError('Telegram username kiriting (masalan @ism)');
       const who = await mk!.pay.fragRecipient(kind, target);
       if (!who) throw new AppError("Bu username Telegram'da topilmadi");
+      if (who.premium) throw new AppError("Bu foydalanuvchida Premium allaqachon bor");
       const price = await mk!.pay.fragSom(kind, n), title = kind === 'stars' ? `${n} Stars` : `Premium ${n} oy`;
       const o = svc.createDirectOrder(req.uid, title, price, '@' + target.replace(/^@/, ''));
       const manual = (why: string) => { try { svc.hooks.order?.(o); } catch { /* ignore */ } alertAdmins?.(why); return { ok: true, status: 'pending', order: o.id }; };
