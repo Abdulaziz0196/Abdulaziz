@@ -142,7 +142,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     const maKind = (String(l.meta).match(/"kind":"(\w+)"/) || [])[1], maKindPct = maKind ? setting(`marketapp_markup_${maKind}`, -1) : -1;
     const extra = maFee > 0 ? Math.ceil(maFee * (1 + Math.max(0, maKindPct >= 0 ? maKindPct : setting('marketapp_markup', 25)) / 100)) : 0;
     const rent = useShort ? f.shortPrice : l.price_per_day * days + extra;
-    const fee = f.serviceFee;
+    const fee = isSub(userId) ? Math.round(f.serviceFee / 2) : f.serviceFee; // obunali: xizmat haqiga 50% chegirma
     const deposit = listingDeposit(l.meta);
     const total = rent + fee + deposit;
     const balance = user(userId)?.balance ?? 0;
@@ -196,7 +196,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       const ru = user(r.renter_id);
       if (ru?.referrer_id && !ru.referral_paid && setting(`coin_rental_${r.id}`, 0) !== 1) {
         run('UPDATE users SET referral_paid=1 WHERE id=?', r.renter_id);
-        const f = fees(), bonus = Math.min(Math.floor(r.rent * f.referralPct / 100), f.referralMax);
+        const f = fees(), k = isSub(ru.referrer_id) ? 2 : 1, bonus = Math.min(Math.floor(r.rent * f.referralPct * k / 100), f.referralMax * k); // obunali taklif qiluvchiga ×2
         if (bonus > 0) { ledger(ru.referrer_id, bonus, 'referral', r.id, `Referal bonusi: ${ru.first_name}`); notify(ru.referrer_id, `🎉 Taklif qilgan do'stingiz birinchi ijarasini boshladi. Balansingizga ${bonus} so'm (${f.referralPct}%) qo'shildi.`); }
       }
       return loadRental(r.id);
@@ -287,6 +287,7 @@ const payout = split(r.rent).owner;
   /** Adminning O'Z username'lari: ko'pi bilan 7 kunga ijaraga beriladi (bozordagilar — bozordagidek) */
   const ownUsername = (l: Listing) => l.kind === 'username' && config.adminIds.includes(l.owner_id) && !/"marketapp"/.test(String(l.meta));
   /** Imtiyoz: obunasi bor yoki hali hech narsa ijaraga olmagan (birinchi buyurtma) foydalanuvchi — hamma narsani 31 kungacha ola oladi */
+  const isSub = (userId: number): boolean => (get<{ sub_until: number }>('SELECT sub_until FROM users WHERE id=?', userId)?.sub_until ?? 0) > now();
   const perkOf = (userId: number): 'sub' | 'first' | null => {
     const u = get<{ sub_until: number }>('SELECT sub_until FROM users WHERE id=?', userId);
     if (u && u.sub_until > now()) return 'sub';
@@ -294,19 +295,20 @@ const payout = split(r.rent).owner;
   };
   /** Foydalanuvchi uchun e'londagi eng ko'p kun (imtiyozsiz): bozordagi/bot narsalari uchun narx pog'onasi, o'z username — 7 */
   const capFor = (l: Listing): number | null => ownUsername(l) ? 7 : botStock(l) ? tierCap(l.price_per_day) : null;
-  const subInfo = (userId: number) => { const u = get<{ sub_until: number; sub_auto: number }>('SELECT sub_until, sub_auto FROM users WHERE id=?', userId); return { until: u?.sub_until ?? 0, active: (u?.sub_until ?? 0) > now(), auto: !!u?.sub_auto, price: Math.max(0, setting('sub_price', 30000)) }; };
+  const subInfo = (userId: number) => { const u = get<{ sub_until: number; sub_auto: number }>('SELECT sub_until, sub_auto FROM users WHERE id=?', userId); return { until: u?.sub_until ?? 0, active: (u?.sub_until ?? 0) > now(), auto: !!u?.sub_auto, price: Math.max(0, setting('sub_price', 15000)) }; };
   /** Obuna sotib olish yoki uzaytirish: 30 kun, balansdan yechiladi */
   function buySub(userId: number) {
     return tx(db, () => {
       const u = user(userId); if (!u) throw new AppError('Foydalanuvchi topilmadi', 404);
       if (u.banned) throw new AppError('Hisobingiz bloklangan', 403);
-      const price = Math.max(0, setting('sub_price', 30000));
+      const price = Math.max(0, setting('sub_price', 15000));
       if (!(price > 0)) throw new AppError('Obuna hozir mavjud emas', 503);
       if (u.balance < price) throw new AppError(`Balans yetmaydi: ${price - u.balance} so'm kerak`, 402);
       const cur = get<{ sub_until: number }>('SELECT sub_until FROM users WHERE id=?', userId)!.sub_until, base = Math.max(now(), cur);
       ledger(userId, -price, 'subscription', null, 'Obuna: 30 kun');
       run('UPDATE users SET sub_until=?, sub_auto=1 WHERE id=?', base + 30 * DAY, userId);
-      notify(userId, `⭐ Obuna faollashdi: ${new Date((base + 30 * DAY) * 1000).toISOString().slice(0, 10)} gacha. Endi hamma narsani 31 kungacha ijaraga olasiz.`);
+      run("INSERT INTO settings(key,value) VALUES(?,'1') ON CONFLICT(key) DO UPDATE SET value='1'", `gift_voucher_${userId}`); // har oy: 1 kunlik bepul gift
+      notify(userId, `⭐ Obuna faollashdi: ${new Date((base + 30 * DAY) * 1000).toISOString().slice(0, 10)} gacha. Hamma narsa 31 kungacha, xizmat haqi −50%, coin ×2, oylik bepul gift (Kunlik coin bo'limida).`);
       return subInfo(userId);
     });
   }
@@ -356,8 +358,8 @@ const payout = split(r.rent).owner;
   // ---------- top ----------
   function top(period: 'week' | 'month', userId?: number) {
     const since = now() - (period === 'week' ? 7 : 30) * DAY;
-    const rows = all<{ id: number; first_name: string; username: string | null; photo_url: string | null; spent: number; cnt: number }>(
-      `SELECT u.id,u.first_name,u.username,u.photo_url,SUM(r.total) AS spent,COUNT(*) AS cnt FROM rentals r JOIN users u ON u.id=r.renter_id
+    const rows = all<{ id: number; first_name: string; username: string | null; photo_url: string | null; pro: number; spent: number; cnt: number }>(
+      `SELECT u.id,u.first_name,u.username,u.photo_url,(u.sub_until>${now()}) AS pro,SUM(r.total) AS spent,COUNT(*) AS cnt FROM rentals r JOIN users u ON u.id=r.renter_id
        WHERE r.status!='cancelled' AND r.created_at>=? GROUP BY u.id ORDER BY spent DESC LIMIT 10`, since);
     const me = userId ? rows.findIndex(r => r.id === userId) : -1;
     const tenth = rows.length >= 10 ? rows[9].spent : 0;
@@ -480,12 +482,12 @@ const payout = split(r.rent).owner;
       if (u.banned) throw new AppError('Hisobingiz bloklangan', 403);
       if (u.last_checkin === tzDay()) throw new AppError('Bugungi coin allaqachon olingan');
       const streak = u.last_checkin === tzDay(-1) ? u.streak + 1 : 1;
-      const cyc = ((streak - 1) % 30) + 1, got = 1 + (COIN_BONUS[cyc] ?? 0);
+      const cyc = ((streak - 1) % 30) + 1, mult = isSub(userId) ? 2 : 1, got = (1 + (COIN_BONUS[cyc] ?? 0)) * mult; // obunali: coin ×2
       run('UPDATE users SET coins=coins+?, streak=?, last_checkin=? WHERE id=?', got, streak, tzDay(), userId);
       const putS = (k: string) => run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, '1');
       if (streak % 31 === 15) putS(`gift_voucher_${userId}`);
       if (streak % 31 === 0) putS(`number_voucher_${userId}`);
-      return { got, bonus: COIN_BONUS[cyc] ?? 0, ...daily(userId) };
+      return { got, bonus: (COIN_BONUS[cyc] ?? 0) * mult, ...daily(userId) };
     });
   }
   /** Coin do'koni: faqat admin (egasi) o'zining e'lonlari, 1 kunlik ijara. Marketapp (TON ketadigan) e'lonlar kirmaydi. */

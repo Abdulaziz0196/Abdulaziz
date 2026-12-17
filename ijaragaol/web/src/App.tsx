@@ -571,7 +571,7 @@ function Top() {
   const wk = period === 'week';
   const rows: any[] = (wk ? c?.rows : d?.rows) || [];
   const val = (r: any) => wk ? pts(r.spent) : som(r.spent);
-  const pod = (r: any, first = false) => r ? <div className={'pod' + (first ? ' first' : '')}>{first && <div className="crown"><Icon n="crown" size={30} sw={1.8} /></div>}<Ava r={r} /><b>{r.first_name}</b><div className="am">{wk ? pts(r.spent) + ' ball' : som(r.spent).replace(" so'm", '')}</div>{wk && r.prize > 0 && <small style={{ color: 'var(--green)' }}>+{som(r.prize)}</small>}</div> : <div className="pod" />;
+  const pod = (r: any, first = false) => r ? <div className={'pod' + (first ? ' first' : '')}>{first && <div className="crown"><Icon n="crown" size={30} sw={1.8} /></div>}<Ava r={r} /><b>{r.first_name}{!!r.pro && <span className="pro">PRO</span>}</b><div className="am">{wk ? pts(r.spent) + ' ball' : som(r.spent).replace(" so'm", '')}</div>{wk && r.prize > 0 && <small style={{ color: 'var(--green)' }}>+{som(r.prize)}</small>}</div> : <div className="pod" />;
   return (<>
     <h1>{t('Reyting')}</h1>
     <div className="seg"><button className={wk ? 'on' : ''} onClick={() => setPeriod('week')}>{t('Haftalik')}</button><button className={!wk ? 'on' : ''} onClick={() => setPeriod('month')}>{t('Oylik')}</button></div>
@@ -594,7 +594,7 @@ function Top() {
     {!wk && d && (d.me ? <div className="note">Siz <b>{d.me}-o'rindasiz</b></div> : <div className="note">Siz hali reytingda yo'qsiz{d.needToEnter ? <> · Top 10 ga kirish uchun <b>{som(d.needToEnter)}</b> dan sarflang</> : <> · Birinchi bo'lib reytingga kiring!</>}</div>)}
     {rows.length === 0 && (wk ? c : d) && <div className="empty"><div className="ic"><Icon n="trophy" size={38} sw={1.6} /></div><b>{t("Reyting hozircha bo'sh")}</b></div>}
     {rows.length > 0 && <div className="podium">{pod(rows[1])}{pod(rows[0], true)}{pod(rows[2])}</div>}
-    {rows.slice(3).map(r => <div className="row" key={r.id}><div className="rank">{r.rank}</div><Ava r={r} /><div className="mid"><b>{r.first_name}</b><small>{r.cnt} {t('ta xarid')}{wk && r.prize > 0 ? ' · sovrin ' + som(r.prize) : ''}</small></div><b>{val(r)}</b></div>)}
+    {rows.slice(3).map(r => <div className="row" key={r.id}><div className="rank">{r.rank}</div><Ava r={r} /><div className="mid"><b>{r.first_name}{!!r.pro && <span className="pro">PRO</span>}</b><small>{r.cnt} {t('ta xarid')}{wk && r.prize > 0 ? ' · sovrin ' + som(r.prize) : ''}</small></div><b>{val(r)}</b></div>)}
   </>);
 }
 
@@ -617,7 +617,15 @@ function SubSheet({ me, onClose, onRefresh, onTopup }: { me: Me; onClose: () => 
   const buy = async () => { if (short > 0) return onTopup(short); setBusy(true); try { await api('/sub/buy', { body: {} }); toast(t('Obuna faollashdi')); onRefresh(); } catch (e) { fail(e); } finally { setBusy(false); } };
   const auto = async () => { try { await api('/sub/auto', { body: { on: !sub?.auto } }); onRefresh(); } catch (e) { fail(e); } };
   return (<Sheet onClose={onClose}><h2>⭐ {t('Obuna')}</h2>
-    <p className="sub" style={{ margin: '6px 0 12px' }}>{t("Obuna bilan hamma narsani — gift, username, raqamlarni — 31 kungacha ijaraga olasiz. Obunasiz: arzon narsalar 7 kungacha, o'rtachalari 14 kungacha.")}</p>
+    <ul className="perks">
+      <li>📅 {t("Hamma narsa 31 kungacha ijaraga (obunasiz: arzonlari 7, o'rtachalari 14 kun)")}</li>
+      <li>💸 {t('Xizmat haqiga 50% chegirma')}</li>
+      <li>🪙 {t('Kunlik coin ×2 (seriya bonuslari ham)')}</li>
+      <li>🎁 {t('Har oy 1 kunlik bepul gift')}</li>
+      <li>👥 {t('Do\'st taklif qilsangiz bonus ×2 (5% → 10%)')}</li>
+      <li>⭐ {t('Stars/Premium arzonroq (ustama 5% kam)')}</li>
+      <li>✅ {t('Profilda va Top ro\'yxatida PRO belgisi')}</li>
+    </ul>
     <div className="sum"><div>{t('Narxi')}<b>{som(price)} / {t('30 kun')}</b></div>{sub?.active && <div>{t('Tugaydi')}<b>{fmtDate(sub.until)}</b></div>}</div>
     {me.perk === 'first' && <p className="sub">🎁 {t("Birinchi buyurtmangizda obunasiz ham 31 kungacha olasiz.")}</p>}
     <button className="btn full" disabled={busy || price <= 0} onClick={buy}>{short > 0 ? `${t("Balansni to'ldirish")}: ${som(short)}` : busy ? t('Kuting…') : sub?.active ? t('Uzaytirish (+30 kun)') : t('Obunani yoqish')}</button>
@@ -669,7 +677,7 @@ function Profile({ me, onTopup, onChat, onLang, onRefresh, onDaily }: { me: Me; 
   const stat = (ic: IconName, v: React.ReactNode, label: string) => <div className="stat"><div className="sv"><Icon n={ic} size={20} />{v}</div><small>{label}</small></div>;
   const Mrow = ({ ic, label, right, onClick }: { ic: IconName; label: string; right?: React.ReactNode; onClick: () => void }) => <button className="mrow" onClick={onClick}><Icon n={ic} size={20} /><span>{label}</span>{right && <i>{right}</i>}<Icon n="chev" size={16} /></button>;
   return (<>
-    <div className="phero"><div className="pava">{u.photo_url ? <img src={u.photo_url} /> : u.first_name[0]}</div><b>{u.first_name}</b><small>{u.username ? '@' + u.username : 'ID ' + u.id}</small></div>
+    <div className="phero"><div className="pava">{u.photo_url ? <img src={u.photo_url} /> : u.first_name[0]}</div><b>{u.first_name}{me.sub?.active && <span className="pro">PRO</span>}</b><small>{u.username ? '@' + u.username : 'ID ' + u.id}</small></div>
     <div className="stats">
       {stat('gift', me.stats.listings, t("E'lonlar"))}
       {stat('users', ref ? ref.invited : '–', t('Taklif qilinganlar'))}

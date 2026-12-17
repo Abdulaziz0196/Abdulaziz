@@ -555,3 +555,18 @@ test('obuna: sotib olinadi, 31 kungacha ruxsat, balans yetmasa xato', () => {
     assert.throws(() => svc.quote(2, a.id, 32));
   } finally { config.adminIds.length = 0; config.adminIds.push(...saved); }
 });
+
+test('obuna imtiyozlari: xizmat haqi −50%, coin ×2, oylik bepul gift vaucheri, referal ×2', () => {
+  const { svc, listing } = setup();
+  svc.run("INSERT INTO settings(key,value) VALUES('sub_price','5000')");
+  svc.adjustBalance(2, 50000, 'test');
+  const fee0 = svc.quote(2, listing.id, 1).fee;
+  assert.equal(svc.checkin(2).got, 1);
+  svc.upsertUser({ id: 3, first_name: 'Sub' });
+  svc.adjustBalance(3, 50000, 'test');
+  svc.buySub(3);
+  assert.equal(svc.quote(3, listing.id, 1).fee, Math.round(fee0 / 2));
+  assert.equal(svc.checkin(3).got, 2);
+  assert.equal(svc.setting('gift_voucher_3', 0), 1);
+  assert.equal(svc.daily(3).voucher, true);
+});

@@ -93,10 +93,10 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
   }
   const fragPct = (kind: 'stars' | 'premium') => { const v = svc.setting(`frag_markup_${kind}`, -1); return Math.max(0, v >= 0 ? v : svc.setting('frag_markup', 15)); };
   /** So'mdagi sotuv narxi: TON narxi * kurs * (1 + ustama%), 100 so'mgacha yuqoriga */
-  async function fragSom(kind: 'stars' | 'premium', n: number): Promise<number> {
+  async function fragSom(kind: 'stars' | 'premium', n: number, sub = false): Promise<number> {
     const [ton, rate] = await Promise.all([fragTon(kind, n), tonRate()]);
     if (!(rate > 0)) throw new AppError('TON kursi olinmadi, birozdan keyin urinib ko\'ring', 503);
-    return Math.ceil(ton * rate * (1 + fragPct(kind) / 100) / 100) * 100;
+    return Math.ceil(ton * rate * (1 + Math.max(0, fragPct(kind) - (sub ? 5 : 0)) / 100) / 100) * 100; // obunali: ustama 5% kam
   }
   /** t.me sahifasidan ochiq profil (ism + rasm). Topilmasa null. 10 daqiqa keshlanadi. */
   const tgCache = new Map<string, { at: number; v: { name: string; photo: string } | null }>();

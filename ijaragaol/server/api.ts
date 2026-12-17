@@ -309,15 +309,16 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       if (kind === 'stars' ? !(n >= 50 && n <= 100000) : ![3, 6, 12].includes(n)) throw new AppError(kind === 'stars' ? "Stars miqdori 50 dan 100 000 gacha bo'lsin" : 'Premium 3, 6 yoki 12 oy');
       return n;
     };
-    api.get('/fragment/catalog', async () => {
+    api.get('/fragment/catalog', async req => {
       if (!fragOn()) return { enabled: false };
+      const sb = svc.perkOf(req.uid) === 'sub';
       const packs = [50, 100, 250, 500, 1000, 2500];
-      const [st, pr] = await Promise.all([Promise.allSettled(packs.map(n => mk!.pay.fragSom('stars', n))), Promise.allSettled([3, 6, 12].map(n => mk!.pay.fragSom('premium', n)))]);
+      const [st, pr] = await Promise.all([Promise.allSettled(packs.map(n => mk!.pay.fragSom('stars', n, sb))), Promise.allSettled([3, 6, 12].map(n => mk!.pay.fragSom('premium', n, sb)))]);
       const stars = packs.map((n, i) => ({ n, price: (st[i] as any).value as number })).filter((_, i) => st[i].status === 'fulfilled');
       const premium = [3, 6, 12].map((m, i) => ({ months: m, price: (pr[i] as any).value as number })).filter((_, i) => pr[i].status === 'fulfilled');
       return { enabled: stars.length + premium.length > 0, stars, premium };
     });
-    api.get('/fragment/price', async req => { const q = req.query as any, kind = fragKind(q.kind); return { price: await mk!.pay.fragSom(kind, fragN(kind, q.n)) }; });
+    api.get('/fragment/price', async req => { const q = req.query as any, kind = fragKind(q.kind); return { price: await mk!.pay.fragSom(kind, fragN(kind, q.n), svc.perkOf(req.uid) === 'sub') }; });
     api.get('/fragment/recipient', async req => { const q = req.query as any, u = String(q.u ?? ''); if (!fragOn() || !/^@?[A-Za-z0-9_]{4,32}$/.test(u)) return null; return mk!.pay.fragRecipient(fragKind(q.kind), u); });
     api.post('/fragment/order', async req => {
       await needSub(req.uid);
@@ -327,7 +328,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const who = await mk!.pay.fragRecipient(kind, target);
       if (!who) throw new AppError("Bu username Telegram'da topilmadi");
       if (who.premium) throw new AppError("Bu foydalanuvchida Premium allaqachon bor");
-      const price = await mk!.pay.fragSom(kind, n), title = kind === 'stars' ? `${n} Stars` : `Premium ${n} oy`;
+      const price = await mk!.pay.fragSom(kind, n, svc.perkOf(req.uid) === 'sub'), title = kind === 'stars' ? `${n} Stars` : `Premium ${n} oy`;
       const o = svc.createDirectOrder(req.uid, title, price, '@' + target.replace(/^@/, ''));
       const manual = (why: string) => { try { svc.hooks.order?.(o); } catch { /* ignore */ } alertAdmins?.(why); return { ok: true, status: 'pending', order: o.id }; };
       if (mk!.pay.dry()) return manual(`🧪 SINOV: buyurtma #${o.id} (${title} → ${o.target}) avtomatik bajarilmadi: hamyon seed'i yo'q yoki dry-run yoqilgan. Qo'lda bering.`);
