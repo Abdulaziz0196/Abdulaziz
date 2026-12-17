@@ -160,6 +160,8 @@ function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
 function ListingSheet({ l, me, onClose, onTopup, onDone }: { l: Listing; me: Me; onClose: () => void; onTopup: (amount: number) => void; onDone: () => void }) {
   const [days, setDays] = useState(String(Math.max(l.min_days, 3 > l.max_days ? l.max_days : 3)));
   const [q, setQ] = useState<any>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [short, setShort] = useState(false);
+  const [pc, setPc] = useState(''), [bump, setBump] = useState(0), [pbusy, setPbusy] = useState(false);
+  const applyPromo = async () => { setPbusy(true); try { const r = await api<{ amount: number }>('/promo', { body: { code: pc } }); toast('+' + som(r.amount)); setPc(''); setBump(x => x + 1); } catch (e) { fail(e); } finally { setPbusy(false); } };
   const sm = Number(me.fees.shortMinutes) || 0;
   useEffect(() => {
     const d = Number(days);
@@ -167,7 +169,7 @@ function ListingSheet({ l, me, onClose, onTopup, onDone }: { l: Listing; me: Me;
     setErr('');
     const t = setTimeout(() => api(`/quote?listing=${l.id}&days=${d}${short ? '&short=1' : ''}`).then(setQ).catch(e => { setQ(null); setErr(e.message); }), 150);
     return () => clearTimeout(t);
-  }, [days, l, short]);
+  }, [days, l, short, bump]);
   const mine = l.owner_id === me.user.id && !me.isAdmin;
   const tm0 = Number((l.meta as any).test_minutes) || 0, tm = tm0 || (short ? sm : 0);
   const go = async () => {
@@ -190,13 +192,13 @@ function ListingSheet({ l, me, onClose, onTopup, onDone }: { l: Listing; me: Me;
     {!tm && <div className="chips">{[1, 3, 7, 14, 30].filter(d => d >= l.min_days && d <= l.max_days).map(d => <button key={d} className={'chip' + (Number(days) === d ? ' on' : '')} onClick={() => setDays(String(d))}>{d} kun</button>)}</div>}
     {err && <p className="sub" style={{ color: 'var(--red)' }}>{err}</p>}
     {q && <div className="sum">
-      <div>{tm ? `Ijara: ${tm} daqiqa` : `Ijara: ${som(q.price_per_day).replace(" so'm", '')} × ${q.days} kun`}<b>{som(q.rent)}</b></div>
-      {q.fee > 0 && <div>Xizmat haqi<b>{som(q.fee)}</b></div>}
+      <div>{tm ? `Ijara: ${tm} daqiqa` : `Ijara: ${q.days} kun`}<b>{som(q.rent + (q.fee || 0))}</b></div>
       {q.deposit > 0 && <div>Garov <small className="muted">(qaytariladi)</small><b>{som(q.deposit)}</b></div>}
       <div>Jami<b>{som(q.total)}</b></div>
       <div>Balansingiz<b>{som(q.balance)}</b></div>
       {q.shortfall > 0 && <div className="bad">Yetmaydi<b>{som(q.shortfall)}</b></div>}
     </div>}
+    <div style={{ display: 'flex', gap: 8, margin: '0 0 12px' }}><input className="field" style={{ margin: 0, flex: 1 }} placeholder="Promokod" value={pc} autoCapitalize="characters" onChange={e => setPc(e.target.value.toUpperCase())} /><button className="btn sm alt" disabled={pbusy || pc.trim().length < 3} onClick={applyPromo}>{pbusy ? '…' : "Qo'llash"}</button></div>
     <div className="note" style={{ marginBottom: 14 }}>Pul ijara tugaguncha platformada <b>ushlab turiladi</b>. Egasi topshirmasa — pul to'liq qaytariladi.</div>
     <button className="btn full" disabled={!q || busy || mine || l.status !== 'active'} onClick={go}>
       {mine ? "Bu sizning e'loningiz" : l.status !== 'active' ? 'Ijarada' : q && q.shortfall > 0 ? `Balansni ${som(q.shortfall)}ga to'ldirish` : busy ? 'Kuting…' : 'Ijaraga olish'}
