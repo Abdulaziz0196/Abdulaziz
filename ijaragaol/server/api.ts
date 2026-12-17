@@ -14,6 +14,8 @@ import type { MarketPay } from './marketpay.ts';
 import type { MarketSync } from './marketsync.ts';
 import { makeMarketapp, tonRate as tonRateFn, type RentKind } from './marketapp.ts';
 import type { Ton } from './ton.ts';
+import { smsIncoming } from './sms.ts';
+import { createHash } from 'node:crypto';
 
 declare module 'fastify' { interface FastifyRequest { uid: number } }
 
@@ -275,6 +277,25 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
   // ---------- Admin ----------
   const eq = (a: string, b: string) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };
 
+  // Avto-to'lov: telefondan kelgan bank SMS'i shu manzilga yuboriladi (iPhone «Shortcuts» / Android «SMS forwarder»)
+  const smsKey = () => { let k = svc.textSetting('sms_secret'); if (!k) { k = randomBytes(16).toString('hex'); svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'sms_secret', k); } return k; };
+  app.addContentTypeParser('text/plain', { parseAs: 'string' }, (_r, body, done) => done(null, { text: body }));
+  app.post('/api/sms/:key', async (req, reply) => {
+    if (!eq(String((req.params as any).key), smsKey())) return reply.code(404).send({ error: 'Topilmadi' });
+    const b: any = req.body ?? {};
+    const text = String(b.text ?? b.message ?? b.body ?? '').slice(0, 2000);
+    if (!text.trim()) return { ok: false, reason: 'empty' };
+    const h = createHash('sha256').update(text).digest('hex').slice(0, 24);
+    if (svc.setting(`sms_seen_${h}`, 0) && Date.now() / 1000 - svc.setting(`sms_seen_${h}`, 0) < 600) return { ok: true, duplicate: true };
+    svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `sms_seen_${h}`, String(Math.floor(Date.now() / 1000)));
+    const amount = smsIncoming(text);
+    if (amount === null) return { ok: true, matched: false, reason: 'not-incoming' };
+    const t = svc.get<{ id: number }>("SELECT id FROM topups WHERE status='pending' AND provider='manual' AND amount=? AND created_at>=? ORDER BY id DESC LIMIT 1", amount, Math.floor(Date.now() / 1000) - 86400);
+    if (!t) { config.adminIds.forEach(a => svc.notify(a, `💳 SMS keldi: ${amount} so'm, lekin mos to'ldirish so'rovi topilmadi. Qo'lda tekshiring.`)); return { ok: true, matched: false, amount }; }
+    svc.decideTopup(t.id, true);
+    return { ok: true, matched: true, topup: t.id, amount };
+  });
+
   app.post('/api/admin/login', async (req, reply) => {
     if (limited(req.ip)) return reply.code(429).send({ error: 'Ko\'p urinish. Keyinroq urinib ko\'ring' });
     const pw = String((req.body as any)?.password ?? '');
@@ -314,6 +335,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       return svc.all('SELECT * FROM users WHERE first_name LIKE ? OR username LIKE ? OR CAST(id AS TEXT) LIKE ? ORDER BY created_at DESC LIMIT 200', s, s, s);
     });
     adm.get('/sales', async req => svc.sales(Math.min(3650, Math.max(0, Number(q(req).days) || 0))));
+    adm.get('/sms-info', async () => ({ path: `/api/sms/${smsKey()}` }));
     adm.get('/analytics', async () => svc.analytics());
     adm.get('/users/:id', async req => svc.userCard(int((req.params as any).id)));
     // Reset statistics & payments: needs a one-time code that is sent to the admins in Telegram (shown in the reply only in DEV).

@@ -214,6 +214,18 @@ function ResetBox() {
 }
 
 /* ---------- Settings ---------- */
+function SmsBox() {
+  const [path, setPath] = useState('');
+  useEffect(() => { ad('/sms-info').then((r: any) => setPath(r.path)).catch(() => {}); }, []);
+  const url = path ? location.origin + path : '…';
+  return (<div className="card-a" style={{ maxWidth: 460, marginBottom: 14 }}>
+    <h4>💳 Avto-to'lov (bank SMS)</h4>
+    <p className="muted">Telefoningizga Humo SMS kelganda shu manzilga yuboriladi, balans o'zi to'ldiriladi. Manzilni hech kimga bermang.</p>
+    <input readOnly value={url} onFocus={e => e.currentTarget.select()} />
+    <button className="b sm g" onClick={() => { navigator.clipboard?.writeText(url); alert('Nusxalandi'); }}>Nusxa olish</button>
+    <p className="muted">iPhone: Shortcuts → Automation → Message (yuboruvchi: HUMO / karta xabarlari) → «Run Immediately» → «Get Contents of URL»: POST, JSON, kalit <b>text</b> = «Shortcut Input» (xabar matni).</p>
+  </div>);
+}
 function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
   const [v, setV] = useState<Row>(s);
   useEffect(() => setV(s), [s]);
@@ -512,6 +524,7 @@ export default function Admin() {
 
       {uid !== null && <UserCard id={uid} onClose={() => setUid(null)} />}
       {tab === 'ton' && <TonTab t={settings} reload={load} />}
+      {tab === 'settings' && <SmsBox />}
       {tab === 'settings' && <Settings s={settings} onSave={async v => { try { setSettings(await ad('/settings', v)); setMsg(''); } catch (e: any) { setMsg(e.message); } }} />}
     </main>
     <nav className="bnav">{MAIN.map(k => { const t = tabs.find(x => x[0] === k)!; return <button key={k} className={tab === k ? 'on' : ''} onClick={() => go(k)}><Icon n={t[2]} size={21} /><span>{t[1].split(' ')[0]}</span>{!!t[3] && <i className="cnt">{t[3]}</i>}</button>; })}
