@@ -275,6 +275,14 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       svc.run("UPDATE topups SET status='rejected', note='bekor (foydalanuvchi)', decided_at=? WHERE id=?", Math.floor(Date.now() / 1000), id);
       return { ok: true };
     });
+    api.get('/topup/open', async req => {
+      if (!at.enabled()) return null;
+      const nowS = Math.floor(Date.now() / 1000);
+      const o = svc.get<any>("SELECT * FROM topups WHERE user_id=? AND provider='avtotolov' AND status='pending' AND created_at>? ORDER BY id DESC LIMIT 1", req.uid, nowS - 330);
+      const m = o && /card:([^;]*)/.exec(o.note || '');
+      if (!o || !m || !m[1]) return null;
+      return { ...o, tail: 0, payUrl: null, expires_at: Number(/exp:(\d+)/.exec(o.note || '')?.[1]) || null, card: { number: m[1], holder: '' }, reused: true };
+    });
     api.post('/topup', async req => {
       const b = req.body as { amount?: number };
       await needSub(req.uid);
@@ -285,7 +293,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
         const parse = (n: string) => ({ inv: /inv:([^;\s]+)/.exec(n)?.[1], card: /card:([^;]*)/.exec(n)?.[1] || '', exp: Number(/exp:(\d+)/.exec(n)?.[1]) || null, base: Number(/base:(\d+)/.exec(n)?.[1]) || 0 });
         for (const o of open) {
           const m = parse(o.note || '');
-          if (m.base === want && m.card) return { ...o, tail: 0, payUrl: null, expires_at: m.exp, card: { number: m.card, holder: '' }, reused: true };
+          if (m.card) return { ...o, amount: o.amount, tail: 0, payUrl: null, expires_at: m.exp, card: { number: m.card, holder: '' }, reused: true, other: m.base !== want ? m.base : undefined };
           if (m.inv) await at.cancel(m.inv);
           svc.run("UPDATE topups SET status='rejected', note=?, decided_at=? WHERE id=? AND status='pending'", 'bekor (yangi so\'rov)', nowS, o.id);
         }

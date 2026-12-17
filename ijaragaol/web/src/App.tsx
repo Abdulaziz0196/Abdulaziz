@@ -84,8 +84,9 @@ function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
   const [sortOpen, setSortOpen] = useState(false);
   const [attr, setAttr] = useState({ model: '', backdrop: '', symbol: '' });
   const [items, setItems] = useState<Listing[] | null>(null), [banners, setBanners] = useState<BannerT[]>(fillBanners([]));
-  const [fac, setFac] = useState<{ models: string[]; backdrops: string[]; symbols: string[] }>({ models: [], backdrops: [], symbols: [] });
-  const modelOpts = fac.models, backdropOpts = fac.backdrops, symbolOpts = fac.symbols;
+  type Fv = { name: string; n: number };
+  const [fac, setFac] = useState<{ models: Fv[]; backdrops: Fv[]; symbols: Fv[]; total: number }>({ models: [], backdrops: [], symbols: [], total: 0 });
+  const [pick, setPick] = useState<null | 'model' | 'backdrop' | 'symbol'>(null);
   const shown = items || [];
   const lq = () => new URLSearchParams({ sort, limit: '100', ...(kind !== 'all' && { kind }), ...(search && { search }), ...(attr.model && { model: attr.model }), ...(attr.backdrop && { backdrop: attr.backdrop }), ...(attr.symbol && { symbol: attr.symbol }) });
   useEffect(() => { api<typeof fac>('/listings/facets?kind=' + (kind === 'all' ? 'gift' : kind)).then(setFac).catch(() => {}); setAttr({ model: '', backdrop: '', symbol: '' }); }, [kind]);
@@ -137,10 +138,11 @@ function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
           <span className={'radio' + (sort === k ? ' on' : '')} />
         </button>))}
     </Sheet>}
+    {pick && <FilterSheet title={pick === 'model' ? 'Model' : pick === 'backdrop' ? 'Fon' : 'Belgi'} list={pick === 'model' ? fac.models : pick === 'backdrop' ? fac.backdrops : fac.symbols} total={fac.total} value={attr[pick]} onPick={v => { setAttr(a => ({ ...a, [pick]: v })); setPick(null); }} onClose={() => setPick(null)} />}
     <div className="chips">
-      {modelOpts.length > 0 && <select className="chip" value={attr.model} onChange={e => setAttr(s => ({ ...s, model: e.target.value }))}><option value="">Model</option>{modelOpts.map(o => <option key={o} value={o}>{o}</option>)}</select>}
-      {backdropOpts.length > 0 && <select className="chip" value={attr.backdrop} onChange={e => setAttr(s => ({ ...s, backdrop: e.target.value }))}><option value="">Fon</option>{backdropOpts.map(o => <option key={o} value={o}>{o}</option>)}</select>}
-      {symbolOpts.length > 0 && <select className="chip" value={attr.symbol} onChange={e => setAttr(s => ({ ...s, symbol: e.target.value }))}><option value="">Belgi</option>{symbolOpts.map(o => <option key={o} value={o}>{o}</option>)}</select>}
+      {([['model', 'Model', fac.models], ['backdrop', 'Fon', fac.backdrops], ['symbol', 'Belgi', fac.symbols]] as const).map(([k, label, list]) => list.length > 0 && (
+        <button key={k} className={'chip fchip' + (attr[k] ? ' on' : '')} onClick={() => setPick(k)}>{attr[k] || t(label)} <span style={{ display: "inline-flex", transform: "rotate(90deg)" }}><Icon n="chev" size={14} /></span></button>))}
+      {(attr.model || attr.backdrop || attr.symbol) && <button className="chip" onClick={() => setAttr({ model: '', backdrop: '', symbol: '' })}>✕ {t('Tozalash')}</button>}
     </div>
     {items === null ? <p className="sub">{t('Yuklanmoqda…')}</p> : shown.length === 0 ? <div className="empty"><div className="ic"><Icon n="search" size={38} sw={1.6} /></div><b>{t('Hech narsa topilmadi')}</b></div> :
       <div className="grid">{shown.map((l, i) => (
@@ -204,8 +206,30 @@ function ListingSheet({ l, me, onClose, onTopup, onDone }: { l: Listing; me: Me;
 }
 
 /* ---------------- Topup ---------------- */
+function FilterSheet({ title, list, total, value, onPick, onClose }: { title: string; list: { name: string; n: number }[]; total: number; value: string; onPick: (v: string) => void; onClose: () => void }) {
+  const [q, setQ] = useState('');
+  const shownList = list.filter(x => x.name.toLowerCase().includes(q.trim().toLowerCase()));
+  return (<Sheet onClose={onClose}>
+    <h2>{t(title)}</h2>
+    <label className="search" style={{ marginBottom: 10 }}><Icon n="search" size={18} /><input placeholder={t('Atribut bo\'yicha qidirish')} value={q} onChange={e => setQ(e.target.value)} /></label>
+    <div className="fl">
+      <button className="frow" onClick={() => onPick('')}><span className={'radio' + (!value ? ' on' : '')} /><span className="fav">∗</span><b>{t('Hammasi')}</b></button>
+      {shownList.map(x => (
+        <button key={x.name} className="frow" onClick={() => onPick(x.name)}>
+          <span className={'radio' + (value === x.name ? ' on' : '')} />
+          <span className="fav" style={{ background: `hsl(${[...x.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)} 45% 32%)` }}>{x.name[0]}</span>
+          <b>{x.name}</b>
+          {total > 0 && <span className="pct">{Math.max(0.1, Math.round(x.n / total * 1000) / 10)}%</span>}
+          <small>{x.n}</small>
+        </button>))}
+      {shownList.length === 0 && <p className="sub">{t('Hech narsa topilmadi')}</p>}
+    </div>
+  </Sheet>);
+}
+
 function TopupSheet({ preset, onClose }: { preset: number; onClose: () => void }) {
   const [amount, setAmount] = useState(String(Math.max(1000, Math.ceil(preset / 1000) * 1000))), [res, setRes] = useState<any>(null), [busy, setBusy] = useState(false);
+  useEffect(() => { api<any>('/topup/open').then(r => r && setRes(r)).catch(() => {}); }, []);
   const send = async () => {
     setBusy(true);
     try { const r = await api('/topup', { body: { amount: Number(amount) } }); setRes(r); if (r.payUrl) (tg?.openLink ? tg.openLink(r.payUrl) : window.open(r.payUrl)); } catch (e) { fail(e); } finally { setBusy(false); }
@@ -213,6 +237,7 @@ function TopupSheet({ preset, onClose }: { preset: number; onClose: () => void }
   return (<Sheet onClose={onClose}>
     <h2>{t("Balansni to'ldirish")}</h2>
     {res ? <><div className="note" style={{ margin: '16px 0' }}><b>So'rov #{res.id}</b></div>
+      {res.other ? <div className="note" style={{ marginBottom: 12, borderColor: '#f5a524' }}>Sizda to'lanmagan <b>{som(res.other)}</b> lik to'lov bor. Avval uni to'lang yoki «Bekor qilish» ni bosing, keyin boshqa summa yozing.</div> : null}
       {res.card ? <div className="sum">
         <div>Karta<b className="copy" onClick={() => { navigator.clipboard?.writeText(res.card.number.replace(/\s/g, '')); toast('Karta raqami nusxalandi'); }}>{res.card.number} <Icon n="copy" size={15} /></b></div>
         {res.card.holder && <div>Egasi<b>{res.card.holder}</b></div>}

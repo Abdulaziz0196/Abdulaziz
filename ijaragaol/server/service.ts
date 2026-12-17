@@ -69,8 +69,9 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   function facets(kind?: string) {
     const w = ["status!='hidden'"], p: any[] = [];
     if (kind && KINDS.includes(kind as Kind)) { w.push('kind=?'); p.push(kind); }
-    const col = (k: string) => all<{ v: string }>(`SELECT DISTINCT json_extract(meta,'$.${k}') v FROM listings WHERE ${w.join(' AND ')} AND json_extract(meta,'$.${k}') IS NOT NULL ORDER BY v`, ...p).map(r => r.v).filter(Boolean);
-    return { models: col('model'), backdrops: col('backdrop'), symbols: col('symbol') };
+    const col = (k: string) => all<{ v: string; c: number }>(`SELECT json_extract(meta,'$.${k}') v, COUNT(*) c FROM listings WHERE ${w.join(' AND ')} AND json_extract(meta,'$.${k}') IS NOT NULL GROUP BY v ORDER BY c ASC, v`, ...p).filter(r => r.v).map(r => ({ name: r.v, n: r.c }));
+    const total = get<{ n: number }>(`SELECT COUNT(*) n FROM listings WHERE ${w.join(' AND ')}`, ...p)?.n || 0;
+    return { models: col('model'), backdrops: col('backdrop'), symbols: col('symbol'), total };
   }
   function listListings(q: { kind?: string; search?: string; model?: string; backdrop?: string; symbol?: string; sort?: string; minPrice?: number; maxPrice?: number; limit?: number; offset?: number }) {
     const where = ["status != 'hidden'"], p: any[] = [];
