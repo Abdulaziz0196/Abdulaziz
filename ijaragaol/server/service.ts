@@ -69,7 +69,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   function facets(kind?: string) {
     const w = ["status!='hidden'"], p: any[] = [];
     if (kind && KINDS.includes(kind as Kind)) { w.push('kind=?'); p.push(kind); }
-    const col = (k: string) => all<{ v: string; c: number }>(`SELECT json_extract(meta,'$.${k}') v, COUNT(*) c FROM listings WHERE ${w.join(' AND ')} AND json_extract(meta,'$.${k}') IS NOT NULL GROUP BY v ORDER BY c ASC, v`, ...p).filter(r => r.v).map(r => ({ name: r.v, n: r.c }));
+    const col = (k: string) => all<{ v: string; c: number; img: string | null }>(`SELECT json_extract(meta,'$.${k}') v, COUNT(*) c, MAX(image_url) img FROM listings WHERE ${w.join(' AND ')} AND json_extract(meta,'$.${k}') IS NOT NULL GROUP BY v ORDER BY c ASC, v`, ...p).filter(r => r.v).map(r => ({ name: r.v, n: r.c, img: r.img }));
     const total = get<{ n: number }>(`SELECT COUNT(*) n FROM listings WHERE ${w.join(' AND ')}`, ...p)?.n || 0;
     return { models: col('model'), backdrops: col('backdrop'), symbols: col('symbol'), total };
   }
@@ -115,6 +115,10 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     }
     const r = run('INSERT INTO listings(owner_id,kind,title,subtitle,image_url,price_per_day,min_days,max_days,meta,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)',
       ownerId, kind, title, String(d.subtitle ?? '').slice(0, 120), d.image_url ?? null, price, minDays, maxDays, typeof d.meta === 'string' ? d.meta : '{}', now());
+    try { // bozor yangilandi belgisi: foydalanuvchi qo'shgan e'lon ham "yangi narsa" xabarini chiqaradi
+      const put = (k: string, v: string) => run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, v);
+      put('ma_new_at', String(now())); put('ma_new_n', '1'); put('ma_new_txt', `1 ta ${({ gift: 'gift', username: 'username', number: 'raqam' } as Record<string, string>)[kind] || 'e\'lon'}`);
+    } catch { /* ignore */ }
     return get<Listing>('SELECT * FROM listings WHERE id=?', Number(r.lastInsertRowid))!;
   }
 
@@ -331,7 +335,7 @@ const payout = split(r.rent).owner;
   const TOPUP_LOCK = 300; // sekund: bir xil summa shu vaqt davomida faqat bitta odamga beriladi
   function requestTopup(userId: number, amount: number, provider = 'manual') {
     amount = Math.round(Number(amount));
-    if (!(amount >= 1000) || amount > 50_000_000) throw new AppError('Summa 1 000 dan 50 000 000 so\'mgacha bo\'lishi kerak');
+    if (!(amount >= 5000) || amount > 50_000_000) throw new AppError('Summa 5 000 dan 50 000 000 so\'mgacha bo\'lishi kerak');
     // Karta o'tkazmalari aniq summa bo'yicha topiladi: shu summaga 5 daqiqa faqat bitta so'rov. Summa o'zgarmaydi, to'liq tushadi.
     if (provider === 'manual') {
       const busy = get<{ id: number; user_id: number; created_at: number }>("SELECT id,user_id,created_at FROM topups WHERE status='pending' AND provider='manual' AND amount=? AND created_at>? ORDER BY id DESC LIMIT 1", amount, now() - TOPUP_LOCK);

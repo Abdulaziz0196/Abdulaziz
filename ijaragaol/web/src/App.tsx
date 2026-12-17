@@ -79,12 +79,20 @@ function Sheet({ onClose, children }: { onClose: () => void; children: React.Rea
 /* ---------------- Market ---------------- */
 
 const SORT_LABEL: Record<string, string> = { new: 'Yangilari', cheap: 'Arzonlari', expensive: 'Qimmatlari', short_cheap: 'Qisqa nom · arzoni tepada', short_exp: 'Qisqa nom · qimmati tepada', short: 'Eng qisqa nomlar' };
+function beep() {
+  try {
+    const AC = (window as any).AudioContext || (window as any).webkitAudioContext; if (!AC) return;
+    const c = new AC(), t0 = c.currentTime;
+    [880, 1175].forEach((f, i) => { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; o.connect(g); g.connect(c.destination); g.gain.setValueAtTime(0.0001, t0 + i * 0.16); g.gain.exponentialRampToValueAtTime(0.25, t0 + i * 0.16 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.16 + 0.2); o.start(t0 + i * 0.16); o.stop(t0 + i * 0.16 + 0.22); });
+    setTimeout(() => c.close?.(), 800);
+  } catch { /* ignore */ }
+}
 function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
   const [kind, setKind] = useState('all'), [search, setSearch] = useState(''), [sort, setSort] = useState('new');
   const [sortOpen, setSortOpen] = useState(false);
   const [attr, setAttr] = useState({ model: '', backdrop: '', symbol: '' });
   const [items, setItems] = useState<Listing[] | null>(null), [banners, setBanners] = useState<BannerT[]>(fillBanners([]));
-  type Fv = { name: string; n: number };
+  type Fv = { name: string; n: number; img?: string | null };
   const [fac, setFac] = useState<{ models: Fv[]; backdrops: Fv[]; symbols: Fv[]; total: number }>({ models: [], backdrops: [], symbols: [], total: 0 });
   const [pick, setPick] = useState<null | 'model' | 'backdrop' | 'symbol'>(null);
   const shown = items || [];
@@ -97,8 +105,9 @@ function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
     }, 250);
     return () => clearTimeout(t);
   }, [kind, search, sort, attr]);
-  // Bozor har 1 daqiqada o'zi yangilanadi; yangi narsa chiqsa — ekranda bir marta xabar chiqadi
+  // Bozor har 1 daqiqada o'zi yangilanadi; yangi narsa chiqsa — tovush + vibratsiya + bir marta xabar
   const [pop, setPop] = useState<{ n: number; txt: string } | null>(null);
+  const lqRef = useRef(lq); lqRef.current = lq;
   useEffect(() => {
     let alive = true;
     const tick = () => {
@@ -106,18 +115,18 @@ function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
         if (!alive) return;
         const seen = Number(localStorage.getItem('ma_seen') ?? -1);
         if (seen < 0) { localStorage.setItem('ma_seen', String(r.at)); return; }
-        const lastPop = Number(localStorage.getItem('ma_pop') ?? 0);
-        if (r.at > seen && Date.now() - lastPop > 600_000) {
-          localStorage.setItem('ma_seen', String(r.at)); localStorage.setItem('ma_pop', String(Date.now()));
+        if (r.at > seen) {
+          localStorage.setItem('ma_seen', String(r.at));
           setPop({ n: r.n, txt: r.txt });
           tg?.HapticFeedback?.notificationOccurred?.('success'); try { navigator.vibrate?.([150, 80, 150]); } catch { /* ignore */ }
-          api<Listing[]>('/listings?' + lq()).then(setItems).catch(() => {});
+          beep();
+          api<Listing[]>('/listings?' + lqRef.current()).then(setItems).catch(() => {});
         }
       }).catch(() => {});
     };
     tick(); const t = setInterval(tick, 60000);
     return () => { alive = false; clearInterval(t); };
-  }, [kind, search, sort, attr]);
+  }, []);
   const cheapIds = useMemo(() => {
     const ids = new Set<number>(); const by: Record<string, Listing[]> = {};
     (items || []).filter(l => l.status === 'active').forEach(l => (by[l.kind] ||= []).push(l));
@@ -125,7 +134,7 @@ function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
     return ids;
   }, [items]);
   return (<>
-    {pop && createPortal(<div className="newpop" onClick={() => setPop(null)}><div onClick={e => e.stopPropagation()}><div className="big">🆕</div><h3>{t("Bozorga yangi narsalar qo'shildi!")}</h3><p>{pop.txt}</p><button className="btn full" onClick={() => setPop(null)}>Ko'rish</button></div></div>, document.body)}
+    {pop && createPortal(<div className="newpop" onClick={() => setPop(null)}><div onClick={e => e.stopPropagation()}><div className="big">🆕</div><h3>{t("Bozorga yangi narsalar qo'shildi!")}</h3><p>{pop.txt}</p><button className="btn full" onClick={() => { setPop(null); setSort('new'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Ko'rish</button></div></div>, document.body)}
     <Carousel items={banners} onPick={b => b.link_kind && setKind(b.link_kind)} />
     <div className="cats">{Object.keys(KIND_LABEL).map(k => (<button key={k} className={'cat' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}><span><Icon n={KIND_ICON[k]} size={24} /></span>{t(KIND_LABEL[k])}</button>))}</div>
     <div className="tools"><label className="search"><Icon n="search" size={18} /><input placeholder={t("Qidirish…")} value={search} onChange={e => setSearch(e.target.value)} /></label>
@@ -206,7 +215,7 @@ function ListingSheet({ l, me, onClose, onTopup, onDone }: { l: Listing; me: Me;
 }
 
 /* ---------------- Topup ---------------- */
-function FilterSheet({ title, list, total, value, onPick, onClose }: { title: string; list: { name: string; n: number }[]; total: number; value: string; onPick: (v: string) => void; onClose: () => void }) {
+function FilterSheet({ title, list, total, value, onPick, onClose }: { title: string; list: { name: string; n: number; img?: string | null }[]; total: number; value: string; onPick: (v: string) => void; onClose: () => void }) {
   const [q, setQ] = useState('');
   const shownList = list.filter(x => x.name.toLowerCase().includes(q.trim().toLowerCase()));
   return (<Sheet onClose={onClose}>
@@ -217,7 +226,7 @@ function FilterSheet({ title, list, total, value, onPick, onClose }: { title: st
       {shownList.map(x => (
         <button key={x.name} className="frow" onClick={() => onPick(x.name)}>
           <span className={'radio' + (value === x.name ? ' on' : '')} />
-          <span className="fav" style={{ background: `hsl(${[...x.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)} 45% 32%)` }}>{x.name[0]}</span>
+          {x.img ? <img className="fav" src={x.img} alt="" loading="lazy" /> : <span className="fav" style={{ background: `hsl(${[...x.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)} 45% 32%)` }}>{x.name[0]}</span>}
           <b>{x.name}</b>
           {total > 0 && <span className="pct">{Math.max(0.1, Math.round(x.n / total * 1000) / 10)}%</span>}
           <small>{x.n}</small>
@@ -228,7 +237,7 @@ function FilterSheet({ title, list, total, value, onPick, onClose }: { title: st
 }
 
 function TopupSheet({ preset, onClose }: { preset: number; onClose: () => void }) {
-  const [amount, setAmount] = useState(String(Math.max(1000, Math.ceil(preset / 1000) * 1000))), [res, setRes] = useState<any>(null), [busy, setBusy] = useState(false);
+  const [amount, setAmount] = useState(String(Math.max(5000, Math.ceil(preset / 1000) * 1000))), [res, setRes] = useState<any>(null), [busy, setBusy] = useState(false);
   useEffect(() => { api<any>('/topup/open').then(r => r && setRes(r)).catch(() => {}); }, []);
   const send = async () => {
     setBusy(true);
@@ -249,7 +258,7 @@ function TopupSheet({ preset, onClose }: { preset: number; onClose: () => void }
       <p className="sub">Summani kiriting</p>
       <input className="field" inputMode="numeric" value={amount} onChange={e => setAmount(e.target.value.replace(/\D/g, '').slice(0, 8))} />
       <div className="chips">{[5000, 10000, 25000, 50000, 100000].map(a => <button key={a} className="chip" onClick={() => setAmount(String(a))}>{som(a)}</button>)}</div>
-      <button className="btn full" disabled={busy || Number(amount) < 1000} onClick={send}>{busy ? t('Kuting…') : t("So'rov yuborish")}</button>
+      <button className="btn full" disabled={busy || Number(amount) < 5000} onClick={send}>{busy ? t('Kuting…') : t("So'rov yuborish")}</button>
     </>}
   </Sheet>);
 }
