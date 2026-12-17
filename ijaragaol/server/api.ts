@@ -15,11 +15,13 @@ import type { MarketSync } from './marketsync.ts';
 import { makeMarketapp, tonRate as tonRateFn, type RentKind } from './marketapp.ts';
 import type { Ton } from './ton.ts';
 import { smsIncoming } from './sms.ts';
+import { makeAvtotolov, type Avtotolov } from './avtotolov.ts';
 import { createHash } from 'node:crypto';
 
 declare module 'fastify' { interface FastifyRequest { uid: number } }
 
-export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>, ton?: Ton | null, sendMedia?: (userId: number, kind: string, file: string, caption: string) => Promise<void>, mk?: { pay: MarketPay; sync: MarketSync }) {
+export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>, ton?: Ton | null, sendMedia?: (userId: number, kind: string, file: string, caption: string) => Promise<void>, mk?: { pay: MarketPay; sync: MarketSync }, avt?: Avtotolov) {
+  const at = avt ?? makeAvtotolov(process.env);
   const app = Fastify({ logger: false, bodyLimit: 64 * 1024, trustProxy: true });
 
   app.setErrorHandler((err: any, _req, reply) => {
@@ -266,6 +268,17 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     api.post('/topup', async req => {
       const b = req.body as { amount?: number };
       await needSub(req.uid);
+      if (at.enabled()) {
+        const t = svc.requestTopup(req.uid, int(b?.amount), 'avtotolov');
+        try {
+          const inv = await at.create(t.amount, String(t.id));
+          svc.run('UPDATE topups SET amount=?, note=? WHERE id=?', inv.amount, `inv:${inv.id}`, t.id);
+          return { ...t, amount: inv.amount, tail: 0, payUrl: null, expires_at: inv.expires_at, card: { number: inv.card, holder: '' } };
+        } catch (e) {
+          svc.run("UPDATE topups SET status='rejected', note='xato', decided_at=? WHERE id=?", Math.floor(Date.now() / 1000), t.id);
+          throw e;
+        }
+      }
       const t = svc.requestTopup(req.uid, int(b?.amount));
       const p = providers[t.provider];
       const payUrl = p ? (await p.createInvoice(t.id, t.amount, req.uid)).payUrl : null;
@@ -277,6 +290,18 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
   // ---------- Admin ----------
   const eq = (a: string, b: string) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };
 
+  // Avto-to'lov tizimi webhooki: X-Signature = HMAC-SHA256(xom tana, KALIT)
+  app.register(async s => {
+    s.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => { (req as any).rawBody = body; try { done(null, JSON.parse(String(body))); } catch (e) { done(e as Error); } });
+    s.post('/api/pay/avtotolov', async (req, reply) => {
+      const raw = String((req as any).rawBody ?? '');
+      if (!at.verify(raw, String(req.headers['x-signature'] ?? ''))) return reply.code(403).send({ error: 'imzo noto\'g\'ri' });
+      const b: any = req.body ?? {};
+      if (!at.isPaid(b.event ?? b.status)) return { ok: true, ignored: true };
+      const ok = at.settle(svc, Number(b.order_id), Number(b.amount));
+      return { ok: true, credited: ok };
+    });
+  });
   // Avto-to'lov: telefondan kelgan bank SMS'i shu manzilga yuboriladi (iPhone «Shortcuts» / Android «SMS forwarder»)
   const smsKey = () => { let k = svc.textSetting('sms_secret'); if (!k) { k = randomBytes(16).toString('hex'); svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'sms_secret', k); } return k; };
   app.addContentTypeParser('text/plain', { parseAs: 'string' }, (_r, body, done) => done(null, { text: body }));
