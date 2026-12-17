@@ -169,6 +169,9 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
       if (ton > maxTon()) throw new AppError(`Bir to'lov limiti oshdi (${ton.toFixed(2)} TON)`);
       const spent = svc.setting(today(), 0) / 1000;
       if (spent + ton > dailyTon()) throw new AppError(`Kunlik limit oshdi (${(spent + ton).toFixed(2)} TON)`);
+      // Kurs keskin o'zgargan bo'lsa zarar ko'rmaslik uchun: haqiqiy tannarx (TON narx + gaz) mijoz to'lagan ijara narxidan oshsa — to'lamaymiz, pul qaytadi
+      const rate = await tonRate().catch(() => 0);
+      if (rate > 0) { const costSom = (ton + Math.max(0, svc.setting('marketapp_gas_mton', 100)) / 1000) * rate; if (costSom > r.rent) throw new AppError(`TON kursi keskin o'zgardi: tannarx ${Math.round(costSom)} so'm, ijara narxi ${r.rent} so'm (zarar bo'lardi)`); }
       if (dry()) { tell(`🧪 SINOV (dry-run): ijara #${rentalId} «${r.title}» uchun Marketapp'ga ${ton.toFixed(3)} TON to'lanardi. Hamyon seed'i (MARKETAPP_MNEMONIC) kiritilmagani uchun haqiqiy to'lov o'chiq. Ijarani qo'lda bajaring.`); return; }
       const sent = await raw(`/v1/rent/${m.nft_address}/pay/`, { duration: r.days * 86400, price_per_day: String(m.nano_per_day), sale_during_rent: !!m.sellable });
       // Haqiqiy yuborilgan summa (gaz/komissiya bilan) — foyda hisobi shunga asoslanadi
