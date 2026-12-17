@@ -450,8 +450,8 @@ const payout = split(r.rent).owner;
   type Period = 'week' | 'month';
   const clampW = (v: number) => Math.min(10, Math.max(1, Math.round(v) || 5));
   const prizeCfg = (period: Period = 'week') => period === 'month'
-    ? { pool: setting('prize_pool_month', 0), winners: clampW(setting('prize_winners_month', 5)), min: setting('prize_min_month', 100000) }
-    : { pool: setting('prize_pool', 100000), winners: clampW(setting('prize_winners', 5)), min: setting('prize_min', 50000) };
+    ? { pool: setting('prize_pool_month', 100000), winners: clampW(setting('prize_winners_month', 3)), min: setting('prize_min_month', 150000) }
+    : { pool: setting('prize_pool', 50000), winners: clampW(setting('prize_winners', 3)), min: setting('prize_min', 70000) };
   /** O'rin bo'yicha ulush: 1-o'rin eng ko'p (n, n-1, ... 1 ulushlar nisbatida) */
   const prizeShares = (n: number, pool: number) => { const tot = (n * (n + 1)) / 2; return Array.from({ length: n }, (_, i) => Math.floor(pool * (n - i) / tot)); };
   /** Davr chegaralari (Toshkent vaqti): hafta — dushanbadan, oy — 1-sanadan */

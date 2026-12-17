@@ -32,6 +32,10 @@ if (ton) ton.ready.then(() => console.log('TON hamyon:', ton.address)).catch(e =
 
 const tokenOf = () => svc.textSetting('marketapp_token') || process.env.MARKETAPP_TOKEN || '';
 const ma = makeMarketapp(tokenOf);
+// Bir martalik: mukofot sozlamalari (haftalik 50 000 / 3 g'olib / min 70 000; oylik 100 000 / 3 g'olib / min 150 000)
+if (!svc.get('SELECT 1 FROM settings WHERE key=?', 'prize_v2')) {
+  for (const [k, v] of Object.entries({ prize_pool: 50000, prize_winners: 3, prize_min: 70000, prize_pool_month: 100000, prize_winners_month: 3, prize_min_month: 150000, prize_v2: 1 })) svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, String(v));
+}
 const mk = { sync: makeMarketSync(svc, ma, (u, t) => notify(u, t)), pay: makeMarketPay(svc, ma, (u, t) => notify(u, t), config.adminIds, process.env, fetch, tokenOf) };
 mk.pay.onRateShift(() => { mk.sync.sync().catch(() => {}); }); // kurs keskin o'zgarsa narxlar darhol yangilanadi
 const at = makeAvtotolov(process.env, fetch, () => svc.textSetting('avtotolov_key'));

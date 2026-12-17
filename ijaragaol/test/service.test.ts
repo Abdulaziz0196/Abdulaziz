@@ -629,7 +629,7 @@ test('oylik reyting: alohida jamg\'arma/min/g\'oliblar, PRO belgisi, oy yangilan
   assert.deepEqual(c.shares, [50000, 40000, 30000, 20000, 10000]); // 5:4:3:2:1
   assert.equal(c.rows[0].prize, 50000);
   assert.ok(c.rows[0].pro, 'obunachida PRO belgisi');
-  assert.equal(svc.contest(2).pool, 100000); // haftalik jamg'arma boshqa
+  assert.equal(svc.contest(2).pool, 50000); // haftalik jamg'arma boshqa
   const t = Math.floor(Date.now() / 1000);
   svc.payPrizes(t); // birinchi marta faqat yozib qo'yadi
   const before = svc.user(2)!.balance;
