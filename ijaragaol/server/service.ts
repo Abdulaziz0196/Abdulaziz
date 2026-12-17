@@ -362,6 +362,18 @@ const payout = split(r.rent).owner;
       return o;
     });
   }
+  /** Avtomatik buyurtma (oddiy Telegram sovg'asi): pul darhol yechiladi, keyin api.ts yuboradi yoki qaytaradi */
+  function createDirectOrder(userId: number, title: string, price: number, target: string) {
+    return tx(db, () => {
+      const u = user(userId); if (!u) throw new AppError('Foydalanuvchi topilmadi', 404);
+      if (u.banned) throw new AppError('Hisobingiz bloklangan', 403);
+      if (u.balance < price) throw new AppError(`Balans yetmaydi: ${price - u.balance} so'm kerak`, 402);
+      const r = run('INSERT INTO orders(user_id,product_id,title,price,target,created_at) VALUES(?,?,?,?,?,?)', userId, 0, title, price, target, now());
+      const id = Number(r.lastInsertRowid);
+      ledger(userId, -price, 'purchase', id, title);
+      return get<any>('SELECT * FROM orders WHERE id=?', id)!;
+    });
+  }
   function decideOrder(id: number, ok: boolean) {
     return tx(db, () => {
       const o = get<any>('SELECT * FROM orders WHERE id=?', id);
@@ -620,7 +632,7 @@ const payout = split(r.rent).owner;
     return { kind, count: rows.length, min: rows[0]?.p ?? null, max: rows.at(-1)?.p ?? null, suggested: round(median), options: [round(median * 0.7), round(median), round(median * 1.5)], ownerPct: 100 - f.commissionPct, platformPct: f.commissionPct, vatPct: f.vatPct };
   }
 
-  return { products, saveProduct, createOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;

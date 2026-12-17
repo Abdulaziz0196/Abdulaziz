@@ -10,6 +10,7 @@ import { validateInitData, signToken, verifyToken, type TgUser } from './auth.ts
 import { AppError, type Service } from './service.ts';
 import { Address } from '@ton/core';
 import { providers } from './payments.ts';
+import type { StarGifts } from './stargifts.ts';
 import type { MarketPay } from './marketpay.ts';
 import type { MarketSync } from './marketsync.ts';
 import { makeMarketapp, tonRate as tonRateFn, type RentKind } from './marketapp.ts';
@@ -20,7 +21,7 @@ import { createHash } from 'node:crypto';
 
 declare module 'fastify' { interface FastifyRequest { uid: number } }
 
-export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>, ton?: Ton | null, sendMedia?: (userId: number, kind: string, file: string, caption: string) => Promise<void>, mk?: { pay: MarketPay; sync: MarketSync }, avt?: Avtotolov) {
+export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>, ton?: Ton | null, sendMedia?: (userId: number, kind: string, file: string, caption: string) => Promise<void>, mk?: { pay: MarketPay; sync: MarketSync }, avt?: Avtotolov, sg?: StarGifts, alertAdmins?: (t: string) => void) {
   const at = avt ?? makeAvtotolov(process.env, fetch, () => svc.textSetting('avtotolov_key'));
   const app = Fastify({ logger: false, bodyLimit: 64 * 1024, trustProxy: true });
 
@@ -275,6 +276,21 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       svc.run("UPDATE topups SET status='rejected', note='bekor (foydalanuvchi)', decided_at=? WHERE id=?", Math.floor(Date.now() / 1000), id);
       return { ok: true };
     });
+    api.get('/stargifts', async () => { if (!sg) return []; return (await sg.list()).map(g => ({ id: g.id, stars: g.stars, emoji: g.emoji, remaining: g.remaining, price: sg.price(g.stars), img: !!g.thumb })); });
+    api.post('/stargift/buy', async req => {
+      if (!sg) throw new AppError('Sovg\'alar hozir mavjud emas', 503);
+      await needSub(req.uid);
+      const id = String((req.body as any)?.gift_id ?? '');
+      const g = (await sg.list()).find(x => x.id === id);
+      if (!g) throw new AppError('Bu sovg\'a hozir mavjud emas', 404);
+      const o = svc.createDirectOrder(req.uid, `Telegram sovg'a ${g.emoji} (${g.stars}⭐)`, sg.price(g.stars), '@' + (svc.user(req.uid)?.username || req.uid));
+      try { await sg.send(req.uid, id); svc.decideOrder(o.id, true); return { ok: true, id: o.id }; }
+      catch (e) {
+        svc.decideOrder(o.id, false);
+        alertAdmins?.(`⚠️ Sovg'a yuborilmadi (buyurtma #${o.id}, ID ${req.uid}): ${String((e as Error).message || e).slice(0, 200)}\nPul mijozga qaytarildi. Bot Stars balansini tekshiring.`);
+        throw new AppError('Hozir sovg\'ani yubora olmadik. Pulingiz qaytarildi, keyinroq urinib ko\'ring', 503);
+      }
+    });
     api.get('/products', async () => svc.products());
     api.get('/my/orders', async req => svc.all('SELECT * FROM orders WHERE user_id=? ORDER BY id DESC LIMIT 30', req.uid));
     api.post('/order', async req => { await needSub(req.uid); const b = req.body as any; return svc.createOrder(req.uid, int(b?.product_id), String(b?.target ?? '')); });
@@ -337,6 +353,11 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
   // Avto-to'lov: telefondan kelgan bank SMS'i shu manzilga yuboriladi (iPhone «Shortcuts» / Android «SMS forwarder»)
   const smsKey = () => { let k = svc.textSetting('sms_secret'); if (!k) { k = randomBytes(16).toString('hex'); svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'sms_secret', k); } return k; };
   app.addContentTypeParser('text/plain', { parseAs: 'string' }, (_r, body, done) => done(null, { text: body }));
+  app.get('/api/stargift-img/:id', async (req, reply) => {
+    const r = sg ? await sg.img(String((req.params as any).id).slice(0, 40)).catch(() => null) : null;
+    if (!r) return reply.code(404).send();
+    return reply.header('Cache-Control', 'public, max-age=86400').type(r.type).send(r.buf);
+  });
   app.post('/api/sms/:key', async (req, reply) => {
     if (!eq(String((req.params as any).key), smsKey())) return reply.code(404).send({ error: 'Topilmadi' });
     const b: any = req.body ?? {};
@@ -705,7 +726,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     });
 
     const TEXT_KEYS = ['card_number', 'card_holder', 'cashier_ids', 'required_channels', 'user_listings', 'admin_name', 'admin_avatar'];
-    const allSettings = () => ({ ...svc.fees(), prizePool: svc.prizeCfg().pool, prizeWinners: svc.prizeCfg().winners, prizeMin: svc.prizeCfg().min, marketappFee: svc.setting('marketapp_fee', 0), marketappMarkup: svc.setting('marketapp_markup', 25), marketappNotifyUsers: svc.setting('marketapp_notify_users', 0), marketappNotifyAdmin: svc.setting('marketapp_notify_admin', 0), ...Object.fromEntries(TEXT_KEYS.map(k => [k, svc.textSetting(k)])) });
+    const allSettings = () => ({ ...svc.fees(), prizePool: svc.prizeCfg().pool, prizeWinners: svc.prizeCfg().winners, prizeMin: svc.prizeCfg().min, marketappFee: svc.setting('marketapp_fee', 0), starSom: svc.setting('star_som', 200), giftMarkup: svc.setting('gift_markup', 25), marketappMarkup: svc.setting('marketapp_markup', 25), marketappNotifyUsers: svc.setting('marketapp_notify_users', 0), marketappNotifyAdmin: svc.setting('marketapp_notify_admin', 0), ...Object.fromEntries(TEXT_KEYS.map(k => [k, svc.textSetting(k)])) });
     adm.get('/settings', async () => allSettings());
     adm.get('/products', async () => svc.products(true));
     adm.post('/products', async req => svc.saveProduct((req.body ?? {}) as any));
@@ -713,7 +734,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.post('/orders/:id/decide', async req => svc.decideOrder(int((req.params as any).id), !!(req.body as any)?.ok));
     adm.post('/settings', async req => {
       const b = req.body as Record<string, number>;
-      const map: Record<string, string> = { serviceFee: 'service_fee', commissionPct: 'owner_commission_pct', referralBonus: 'referral_bonus', vatPct: 'vat_pct', shortMinutes: 'short_minutes', shortPrice: 'short_price', prizePool: 'prize_pool', prizeWinners: 'prize_winners', prizeMin: 'prize_min', marketappFee: 'marketapp_fee', marketappMarkup: 'marketapp_markup', marketappNotifyUsers: 'marketapp_notify_users', marketappNotifyAdmin: 'marketapp_notify_admin' };
+      const map: Record<string, string> = { serviceFee: 'service_fee', commissionPct: 'owner_commission_pct', referralBonus: 'referral_bonus', vatPct: 'vat_pct', shortMinutes: 'short_minutes', shortPrice: 'short_price', prizePool: 'prize_pool', prizeWinners: 'prize_winners', prizeMin: 'prize_min', marketappFee: 'marketapp_fee', starSom: 'star_som', giftMarkup: 'gift_markup', marketappMarkup: 'marketapp_markup', marketappNotifyUsers: 'marketapp_notify_users', marketappNotifyAdmin: 'marketapp_notify_admin' };
       for (const [k, key] of Object.entries(map)) {
         if (b[k] === undefined) continue;
         const v = Math.round(Number(b[k]));

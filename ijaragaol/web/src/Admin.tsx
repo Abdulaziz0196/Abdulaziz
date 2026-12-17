@@ -257,7 +257,9 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <F k="prizeWinners" label="G'oliblar soni (1–10)" hint="Yuqori o'rin ko'proq oladi" />
     <F k="prizeMin" label="Minimal ball" hint="Mukofot olish uchun hafta davomida kamida shuncha so'm sarflash kerak (1 so'm = 1 ball)" />
     <h3 style={{ margin: '18px 0 8px' }}>Marketapp</h3>
- <F k="marketappFee" label="Marketapp xizmat haqi (so'm, har ijaraga bir marta)" hint="Masalan 500. Ustama foiz shu summa ustiga ham qo'yiladi. 0 = qo'shilmaydi" />
+ <F k="starSom" label="1 Stars tannarxi (so'm)" hint="Oddiy Telegram sovg'alari narxi shundan hisoblanadi. Masalan 200" />
+    <F k="giftMarkup" label="Sovg'alarga ustama (%)" hint="Telegram sovg'alari (Stars bilan olinadiganlar) ustiga. Masalan 25" />
+    <F k="marketappFee" label="Marketapp xizmat haqi (so'm, har ijaraga bir marta)" hint="Masalan 500. Ustama foiz shu summa ustiga ham qo'yiladi. 0 = qo'shilmaydi" />
     <F k="marketappMarkup" label="Ustama foiz (%)" hint="Marketapp narxi ustiga qo'yiladi. Masalan 25 = 25% foyda" />
     <F k="marketappNotifyAdmin" label="Yangi narsa haqida Telegramda adminga xabar (1 = ha, 0 = yo'q)" hint="Standart: 0. Admin panelda ovozli bildirishnoma baribir ishlaydi" />
     <F k="marketappNotifyUsers" label="Yangi narsa haqida foydalanuvchilarga xabar (1 = ha, 0 = yo'q)" hint="Adminlarga xabar doim boradi. Foydalanuvchilarga — 6 soatda ko'pi bilan bir marta" />

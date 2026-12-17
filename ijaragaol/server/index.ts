@@ -5,6 +5,7 @@ import { openDb } from './db.ts';
 import { makeService } from './service.ts';
 import { buildApi } from './api.ts';
 import { makeAvtotolov } from './avtotolov.ts';
+import { makeStarGifts } from './stargifts.ts';
 import { makeBot, makeNotifier, makeMediaSender, makeTopupAlert, makeOrderAlert } from './bot.ts';
 import { makeTon } from './ton.ts';
 import { makeMarketapp } from './marketapp.ts';
@@ -33,7 +34,7 @@ const ma = makeMarketapp(tokenOf);
 const mk = { sync: makeMarketSync(svc, ma, (u, t) => notify(u, t)), pay: makeMarketPay(svc, ma, (u, t) => notify(u, t), config.adminIds, process.env, fetch, tokenOf) };
 const at = makeAvtotolov(process.env, fetch, () => svc.textSetting('avtotolov_key'));
 const app = buildApi(svc, join(root, 'web', 'dist'), join(dirname(config.dbFile), 'uploads'),
-  realBot ? async (uid, chat) => { const m = await realBot.api.getChatMember(chat, uid); return !['left', 'kicked'].includes(m.status); } : undefined, ton, makeMediaSender(realBot), mk, at);
+  realBot ? async (uid, chat) => { const m = await realBot.api.getChatMember(chat, uid); return !['left', 'kicked'].includes(m.status); } : undefined, ton, makeMediaSender(realBot), mk, at, makeStarGifts(realBot, config.botToken, svc), t => config.adminIds.forEach(a => notify(a, t)));
 setInterval(() => { at.poll(svc).catch(() => {}); }, 15_000);
 await app.listen({ port: config.port, host: '0.0.0.0' });
 console.log(`IjaragaOl http://localhost:${config.port}${config.devMode ? '  (DEV_MODE)' : ''}`);

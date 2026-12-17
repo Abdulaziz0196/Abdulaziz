@@ -371,3 +371,9 @@ s.old{opacity:.5;font-size:.75em;margin-right:6px;font-weight:500}
 .grid .card{content-visibility:auto;contain-intrinsic-size:auto 300px}
 .svcbtn{display:flex;align-items:center;gap:12px;width:100%;margin:6px 0 12px;padding:12px 14px;border-radius:18px;border:1px solid rgba(250,204,21,.35);background:linear-gradient(135deg,rgba(250,204,21,.14),rgba(168,85,247,.14));color:inherit;text-align:left;font:inherit}
 .svcbtn span{font-size:28px}.svcbtn div{flex:1;display:flex;flex-direction:column}.svcbtn small{opacity:.6;font-size:12px}
+.cats{display:flex;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.cats::-webkit-scrollbar{display:none}
+.cats .cat{flex:0 0 calc(20% - 7px);min-width:64px}
+.cat.gold span{background:linear-gradient(145deg,rgba(250,204,21,.16),rgba(168,85,247,.16));border-color:rgba(250,204,21,.35)}
+.sgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-height:60vh;overflow-y:auto}
+.sg{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 6px;border-radius:18px;border:1px solid var(--line);background:var(--card);color:inherit;font:inherit}
+.sg img{width:72px;height:72px;object-fit:contain}.sg .e{font-size:48px;line-height:72px}.sg b{font-size:13px}.sg small{opacity:.6;font-size:11px}
