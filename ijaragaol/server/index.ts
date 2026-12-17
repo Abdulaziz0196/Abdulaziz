@@ -72,6 +72,32 @@ setInterval(() => {
   } catch (e) { console.error('sweep', e); }
 }, 60_000).unref();
 
+// Avto uzaytirish: tugashiga ≤10 daqiqa qolgan ijaralar uchun balansdan yechiladi; balans yetmasa ijara odatdagidek tugaydi va narsa olinadi
+let renewing = false;
+setInterval(async () => {
+  if (renewing) return; renewing = true;
+  try {
+    const nowS = Math.floor(Date.now() / 1000);
+    // 24 soat oldin: balans yetmasa ogohlantirish (bir marta)
+    for (const r of svc.renewalsDue(nowS, 86400)) {
+      if (svc.setting(`renew_warn_${r.id}`, 0) === 1) continue;
+      try { const q = svc.renewQuote(r.id); if (q.shortfall > 0) { svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `renew_warn_${r.id}`, '1'); notify(r.renter_id, `⚠️ Ijara #${r.id} tez orada tugaydi. Avto uzaytirish uchun balansda ${q.total} so'm kerak (hozir ${q.balance}). Balansni to'ldiring, aks holda ijara tugab, narsa olinadi.`); } } catch { /* e'lon yo'q va h.k. */ }
+    }
+    for (const r of svc.renewalsDue(nowS, 600)) {
+      try {
+        const q = svc.renewQuote(r.id);
+        if (q.shortfall > 0) { svc.run('UPDATE rentals SET auto_renew=0 WHERE id=?', r.id); notify(r.renter_id, `❌ Ijara #${r.id}: balans yetmadi (kerak ${q.total} so'm), avto uzaytirish o'chirildi. Ijara muddati tugagach narsa olinadi.`); continue; }
+        if (!(await mk.pay.extend(r.id, q.days))) { svc.run('UPDATE rentals SET auto_renew=0 WHERE id=?', r.id); notify(r.renter_id, `ℹ️ Ijara #${r.id}: avto uzaytirish hozir bajarilmadi. Admin bilan bog'laning.`); continue; }
+        svc.applyRenewal(r.id);
+      } catch (e: any) {
+        svc.run('UPDATE rentals SET auto_renew=0 WHERE id=?', r.id);
+        notify(r.renter_id, `❌ Ijara #${r.id}: avto uzaytirib bo'lmadi. Muddat tugagach narsa olinadi.`);
+        config.adminIds.forEach(a => notify(a, `⚠️ Ijara #${r.id} avto uzaytirilmadi: ${String(e?.message || e).slice(0, 200)}`));
+      }
+    }
+  } catch (e) { console.error('renew', e); } finally { renewing = false; }
+}, 60_000).unref();
+
 if (realBot) {
   await realBot.api.setMyCommands([{ command: 'start', description: 'Bozorni ochish' }, { command: 'help', description: 'Yordam' }]).catch(() => {});
   if (config.baseUrl) await realBot.api.setChatMenuButton({ menu_button: { type: 'web_app', text: 'Bozor', web_app: { url: config.baseUrl } } }).catch(() => {});

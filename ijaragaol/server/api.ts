@@ -185,7 +185,11 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       return { messages: threadMsgs(req.uid), adminOnline: adminOnline(), admin: adminInfo() };
     });
 
-    api.get('/rentals', async req => ({ asRenter: svc.rentalsOf(req.uid, 'renter'), asOwner: svc.rentalsOf(req.uid, 'owner') }));
+    api.get('/rentals', async req => {
+      const mark = (rows: any[]) => rows.map(r => ({ ...r, displayed: svc.setting(`ma_disp_${r.id}`, 0) === 1 }));
+      return { asRenter: mark(svc.rentalsOf(req.uid, 'renter')), asOwner: svc.rentalsOf(req.uid, 'owner') };
+    });
+    api.post('/rentals/:id/auto', async req => { const r = svc.setAutoRenew(req.uid, int((req.params as any).id), !!(req.body as any)?.on); return { ok: true, auto_renew: (r as any).auto_renew, ext_days: (r as any).ext_days }; });
     // Renter pastes the Fragment "Copy Link" (tc://...) so our TON wallet connects to their Fragment session.
     api.post('/rentals/:id/connect', async req => {
       if (!ton) throw new AppError('Avtomatik ulash hozircha yoqilmagan', 503);

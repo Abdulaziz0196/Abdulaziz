@@ -409,3 +409,6 @@ s.old{opacity:.5;font-size:.75em;margin-right:6px;font-weight:500}
 .newtop .big{font-size:26px;line-height:1}.newtop>div{flex:1;min-width:0}.newtop b{display:block;font-size:14px}.newtop small{color:var(--mute);font-size:12px}
 .newtop button{background:#ffffff14;border:0;color:var(--mute);width:28px;height:28px;border-radius:50%;font-size:13px}
 @keyframes slideDown{from{transform:translateY(-120%);opacity:0}to{transform:none;opacity:1}}
+
+.grp{margin:18px 2px 6px;font-size:14px;color:var(--mute);font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.onprof{font-size:12px;font-weight:700;color:var(--green);background:#22c55e1f;padding:3px 10px;border-radius:999px}

@@ -132,11 +132,11 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     if (!l || l.status === 'hidden') throw new AppError('E\'lon topilmadi', 404);
     const f = fees();
     const useShort = false; // 10 daqiqalik qisqa ijara olib tashlangan (short parametri e'tiborga olinmaydi)
-    const maxDays = ownUsername(l) ? Math.min(l.max_days, 7) : l.max_days; // username: ko'pi bilan 7 kun; 10 daqiqalik qisqa ijara faqat 'other'
+    const maxDays = Math.min(ownUsername(l) ? Math.min(l.max_days, 7) : l.max_days, botStock(l) ? tierCap(l.price_per_day) : 99999); // username: ko'pi bilan 7 kun; 10 daqiqalik qisqa ijara faqat 'other'
     const tm = useShort ? f.shortMinutes : testMinutes(l.meta);
     if (tm) days = 1;
     days = Math.floor(Number(days));
-    if (!Number.isFinite(days) || days < l.min_days || days > maxDays) throw new AppError(`Muddat ${l.min_days}–${maxDays} kun bo'lishi kerak`);
+    if (!Number.isFinite(days) || days < Math.min(l.min_days, maxDays) || days > maxDays) throw new AppError(`Muddat ${l.min_days}–${maxDays} kun bo'lishi kerak`);
     // Marketapp'ning o'z xizmat haqi (har ijaraga bir marta): u ham tannarx hisoblanadi, ustama foiz uning ustiga ham qo'yiladi
     const maFee = !useShort && !tm && /"marketapp"/.test(String(l.meta)) ? Math.max(0, setting('marketapp_fee', 0)) + Math.max(0, setting('marketapp_gas_som', 0)) : 0; // + gaz (TON → so'm, avtomatik)
     const maKind = (String(l.meta).match(/"kind":"(\w+)"/) || [])[1], maKindPct = maKind ? setting(`marketapp_markup_${maKind}`, -1) : -1;
@@ -251,9 +251,47 @@ const payout = split(r.rent).owner;
   }
 
   /** Periodic maintenance: expire undelivered rentals, flag ended ones. Returns counts. */
+  // ---------- avto uzaytirish ----------
+  /** Renter yoqadi/o'chiradi. Yoqilganda uzaytirish muddati = hozirgi ijara muddati (kun). */
+  function setAutoRenew(userId: number, rentalId: number, on: boolean) {
+    const r = loadRental(rentalId);
+    if (r.renter_id !== userId) throw new AppError('Ruxsat yo\'q', 403);
+    if (r.status !== 'pending' && r.status !== 'active') throw new AppError('Bu ijarani uzaytirib bo\'lmaydi');
+    if (on && ((r as any).minutes || 0) > 0) throw new AppError('Qisqa ijara uzaytirilmaydi');
+    run('UPDATE rentals SET auto_renew=?, ext_days=CASE WHEN ?=1 AND ext_days=0 THEN days ELSE ext_days END WHERE id=?', on ? 1 : 0, on ? 1 : 0, rentalId);
+    return loadRental(rentalId);
+  }
+  /** Uzaytirish narxi (hozirgi narx bo'yicha, garovsiz) */
+  function renewQuote(rentalId: number) {
+    const r = loadRental(rentalId), l = get<Listing>('SELECT * FROM listings WHERE id=?', r.listing_id);
+    let days = Math.max(1, (r as any).ext_days || r.days);
+    if (l && botStock(l)) days = Math.max(Math.min(l.min_days, tierCap(l.price_per_day)), Math.min(days, tierCap(l.price_per_day), l.max_days)); // narx pog'onasi o'zgargan bo'lsa muddat qisqaradi
+    const q = quote(r.renter_id, r.listing_id, days);
+    return { rental: r, days, rent: q.rent, fee: q.fee, total: q.rent + q.fee, balance: q.balance, shortfall: Math.max(0, q.rent + q.fee - q.balance) };
+  }
+  /** Uzaytirishni qo'llaydi: balansdan yechadi, ijara muddati va summalarini oshiradi */
+  function applyRenewal(rentalId: number) {
+    return tx(db, () => {
+      const q = renewQuote(rentalId), r = q.rental;
+      if (r.status !== 'active' || !(r as any).auto_renew) throw new AppError('Ijara holati mos emas');
+      if (q.shortfall > 0) throw new AppError(`Balans yetmaydi: ${q.shortfall} so'm kerak`, 402);
+      ledger(r.renter_id, -q.total, 'rent_hold', r.id, `Ijara #${r.id}: avto uzaytirish (${q.days} kun)`);
+      run('UPDATE rentals SET days=days+?, rent=rent+?, fee=fee+?, total=total+?, ends_at=ends_at+? WHERE id=?', q.days, q.rent, q.fee, q.total, q.days * DAY, r.id);
+      notify(r.renter_id, `🔁 Ijara #${r.id} ${q.days} kunga avtomatik uzaytirildi. Balansdan ${q.total} so'm yechildi.`);
+      return loadRental(r.id);
+    });
+  }
+  /** Tez orada tugaydigan, avto uzaytirish yoqilgan ijaralar */
+  const renewalsDue = (t = now(), ahead = 600) => all<Rental>("SELECT * FROM rentals WHERE status='active' AND auto_renew=1 AND ends_at<=?", t + ahead);
+
   /** Adminning O'Z username'lari: ko'pi bilan 7 kunga ijaraga beriladi (bozordagilar — bozordagidek) */
   const ownUsername = (l: Listing) => l.kind === 'username' && config.adminIds.includes(l.owner_id) && !/"marketapp"/.test(String(l.meta));
+  /** Kunlik narxga qarab eng ko'p muddat: ≤400 so'm — 7 kun, ≤1000 — 14 kun, undan qimmati — 31 kun (faqat botning o'z/Marketapp narsalari) */
+  const tierCap = (price: number) => (price <= 400 ? 7 : price <= 1000 ? 14 : 31);
+  const botStock = (l: Listing) => /"marketapp"/.test(String(l.meta)) || config.adminIds.includes(l.owner_id);
   function capOwnUsernames() {
+    if (config.adminIds.length) run(`UPDATE listings SET max_days=MIN(max_days, CASE WHEN price_per_day<=400 THEN 7 WHEN price_per_day<=1000 THEN 14 ELSE 31 END) WHERE max_days>7 AND meta NOT LIKE '%"marketapp"%' AND owner_id IN (${config.adminIds.map(() => '?').join(',')})`, ...config.adminIds);
+    run('UPDATE listings SET min_days=max_days WHERE min_days>max_days');
     if (!config.adminIds.length) return;
     run(`UPDATE listings SET max_days=7, min_days=MIN(min_days,7) WHERE kind='username' AND max_days>7 AND owner_id IN (${config.adminIds.map(() => '?').join(',')}) AND meta NOT LIKE '%"marketapp"%'`, ...config.adminIds);
   }
@@ -711,7 +749,7 @@ const payout = split(r.rent).owner;
     return { kind, count: rows.length, min: rows[0]?.p ?? null, max: rows.at(-1)?.p ?? null, suggested: round(median), options: [round(median * 0.7), round(median), round(median * 1.5)], ownerPct: 100 - f.commissionPct, platformPct: f.commissionPct, vatPct: f.vatPct };
   }
 
-  return { daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;

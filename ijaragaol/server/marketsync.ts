@@ -65,9 +65,12 @@ export function makeMarketSync(svc: Service, ma: Marketapp, notify: (u: number, 
         for (const it of items) {
           seen.add(it.nft_address);
           const basePrice = somPerDay(it.price_per_day, rate, markupPct(svc, kind));
-          const minD = Math.max(1, Math.ceil(it.min_duration / 86400)), maxD = Math.max(minD, Math.floor(it.max_duration / 86400));
+          const minD0 = Math.max(1, Math.ceil(it.min_duration / 86400)), maxD0 = Math.max(minD0, Math.floor(it.max_duration / 86400));
+          // Narxga qarab eng ko'p muddat: ≤400 so'm — 7 kun, ≤1000 — 14, undan qimmati — 31 kun
+          const lim = (p: number): [number, number] => { const mx = Math.min(maxD0, svc.tierCap(p)); return [Math.min(minD0, mx), mx]; };
           const ex = byAddr.get(it.nft_address);
           if (!ex) {
+            const [minD, maxD] = lim(basePrice);
             const sub = (it.attributes || []).slice(0, 3).map(a => a.value).filter(Boolean).join(' · ');
             const meta = JSON.stringify({ ...traits(it), marketapp: { nft_address: it.nft_address, kind, nano_per_day: it.price_per_day, sellable: !!it.is_sellable_during_rent } });
             svc.run('INSERT INTO listings(owner_id,kind,title,subtitle,price_per_day,min_days,max_days,status,meta,created_at,image_url) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
@@ -78,6 +81,7 @@ export function makeMarketSync(svc: Service, ma: Marketapp, notify: (u: number, 
             const base = basePrice; // chegirmasiz narx
             const price = m.discount ? Math.max(100, roundUp(base * (1 - m.discount / 100))) : base;
             if (m.discount) m.base = base;
+            const [minD, maxD] = lim(price);
             const tr = traits(it); const trNew = Object.entries(tr).some(([k, v]) => m[k] !== v); if (trNew) Object.assign(m, tr);
             const changed = trNew || ex.price_per_day !== price || (m.discount && m.base !== base) || ex.min_days !== minD || ex.max_days !== maxD || m.marketapp.nano_per_day !== it.price_per_day;
             if (kind === 'gifts' && !ex.image_url) { const im = giftImage(it.nft_name); if (im) svc.run('UPDATE listings SET image_url=? WHERE id=?', im, ex.id); }

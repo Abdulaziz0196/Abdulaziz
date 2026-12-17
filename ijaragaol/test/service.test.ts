@@ -487,7 +487,7 @@ test("o'z username'im ko'pi bilan 7 kun; bozordagilar cheklanmaydi; 10 daqiqalik
   const { svc } = setup();
   svc.run("INSERT INTO settings(key,value) VALUES('short_minutes','10'),('short_price','500')");
   const u = svc.saveListing(1, { kind: 'username', title: '@abcde', price_per_day: 1000, min_days: 1, max_days: 30 });
-  const m = svc.saveListing(1, { kind: 'username', title: '@market', price_per_day: 1000, min_days: 1, max_days: 30, meta: JSON.stringify({ marketapp: { nft_address: 'x' } }) });
+  const m = svc.saveListing(1, { kind: 'username', title: '@market', price_per_day: 2000, min_days: 1, max_days: 30, meta: JSON.stringify({ marketapp: { nft_address: 'x' } }) });
   const saved = config.adminIds.slice();
   config.adminIds.push(1);
   try {
@@ -497,4 +497,35 @@ test("o'z username'im ko'pi bilan 7 kun; bozordagilar cheklanmaydi; 10 daqiqalik
     assert.equal(svc.quote(2, m.id, 20).days, 20);
     assert.equal(svc.quote(2, m.id, 3, true).short, false);
   } finally { config.adminIds.length = 0; config.adminIds.push(...saved); }
+});
+
+test("muddat narxga qarab: ≤400 — 7 kun, ≤1000 — 14, undan ortig'i — 31 (botning narsalari)", () => {
+  const { svc } = setup();
+  const saved = config.adminIds.slice(); config.adminIds.push(1);
+  try {
+    const mk = (title: string, price: number) => svc.saveListing(1, { kind: 'gift', title, price_per_day: price, min_days: 1, max_days: 60, meta: JSON.stringify({ marketapp: { nft_address: title } }) });
+    const a = mk('cheap', 100), b = mk('mid', 700), c = mk('top', 2000);
+    assert.equal(svc.quote(2, a.id, 7).days, 7); assert.throws(() => svc.quote(2, a.id, 8));
+    assert.equal(svc.quote(2, b.id, 14).days, 14); assert.throws(() => svc.quote(2, b.id, 15));
+    assert.equal(svc.quote(2, c.id, 31).days, 31); assert.throws(() => svc.quote(2, c.id, 32));
+  } finally { config.adminIds.length = 0; config.adminIds.push(...saved); }
+});
+
+test('avto uzaytirish: balansdan yechiladi, muddat oshadi; balans yetmasa xato', () => {
+  const { svc, listing } = setup();
+  svc.adjustBalance(2, 20000, 'test');
+  const r = svc.rent(2, listing.id, 3);
+  svc.confirmDelivered(r.id, 'admin');
+  const before = svc.get<any>('SELECT * FROM rentals WHERE id=?', r.id), bal = svc.user(2)!.balance;
+  svc.setAutoRenew(2, r.id, true);
+  assert.equal(svc.renewalsDue(before.ends_at - 100).length, 1);
+  const q = svc.renewQuote(r.id);
+  assert.equal(q.days, 3);
+  svc.applyRenewal(r.id);
+  const after = svc.get<any>('SELECT * FROM rentals WHERE id=?', r.id);
+  assert.equal(after.days, 6); assert.equal(after.ends_at, before.ends_at + 3 * 86400); assert.equal(after.total, before.total + q.total);
+  assert.equal(svc.user(2)!.balance, bal - q.total);
+  svc.adjustBalance(2, -svc.user(2)!.balance, 'zero');
+  assert.throws(() => svc.applyRenewal(r.id));
+  assert.throws(() => svc.setAutoRenew(1, r.id, false)); // faqat ijarachi
 });

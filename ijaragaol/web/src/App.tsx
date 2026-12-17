@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, fmtDate, som, tg } from './api';
 import { Icon, IconName, giftIcon } from './Icon';
 import { Carousel, BannerT, fillBanners } from './Banner';
@@ -478,7 +478,7 @@ function Steps({ status }: { status: string }) {
 const STATUS: Record<string, string> = { pending: 'Topshirilishi kutilmoqda', active: 'Faol', ended: 'Muddat tugadi', returned: 'Yakunlangan', cancelled: 'Bekor qilingan' };
 
 const RENT_SORT: Record<string, string> = { new: 'Yangi', price: 'Narx', soon: 'Tez tugaydi' };
-function Rentals({ goMarket, canList, me }: { goMarket: () => void; canList: boolean; me: Me }) {
+function Rentals({ goMarket, canList, me, onOpen }: { goMarket: () => void; canList: boolean; me: Me; onOpen: (l: Listing) => void }) {
   const [role, setRole] = useState<'renter' | 'owner'>('renter');
   const [sort, setSort] = useState('new');
   const [data, setData] = useState<{ asRenter: any[]; asOwner: any[] } | null>(null);
@@ -487,14 +487,19 @@ function Rentals({ goMarket, canList, me }: { goMarket: () => void; canList: boo
   useEffect(load, [load]);
   const act = async (id: number, a: string) => { try { await api(`/rentals/${id}/${a}`, { method: 'POST', body: {} }); toast('Bajarildi'); load(); } catch (e) { fail(e); } };
   const raw = data ? (role === 'renter' ? data.asRenter : data.asOwner) : [];
-  const list = [...raw].sort((a, b) => sort === 'price' ? (role === 'renter' ? b.total : b.rent) - (role === 'renter' ? a.total : a.rent) : sort === 'soon' ? (a.ends_at || Infinity) - (b.ends_at || Infinity) : b.id - a.id);
+  const GROUP = (r: any) => r.status === 'active' ? 0 : r.status === 'pending' ? 1 : r.status === 'ended' ? 2 : 3;
+  const GROUP_NAME = ['Faol ijaralar', 'Topshirilishi kutilmoqda', 'Muddati tugagan', 'Yakunlangan'];
+  const list = [...raw].sort((a, b) => GROUP(a) - GROUP(b) || (sort === 'price' ? (role === 'renter' ? b.total : b.rent) - (role === 'renter' ? a.total : a.rent) : sort === 'soon' ? (a.ends_at || Infinity) - (b.ends_at || Infinity) : b.id - a.id));
+  const reRent = async (r: any) => { try { const rows = await api<Listing[]>('/listings?search=' + encodeURIComponent(r.title)); const l = rows.find(x => x.id === r.listing_id) || rows.find(x => x.title === r.title); if (l) onOpen(l); else toast(t('Hozir band yoki bozorda yo\'q')); } catch (e) { fail(e); } };
+  const autoToggle = async (r: any) => { try { await api(`/rentals/${r.id}/auto`, { body: { on: !r.auto_renew } }); toast(r.auto_renew ? t('Avto uzaytirish o\'chirildi') : t('Avto uzaytirish yoqildi')); load(); } catch (e) { fail(e); } };
   return (<>
     <h1>{t('Ijaralar')}</h1>
     <div className="seg"><button className={role === 'renter' ? 'on' : ''} onClick={() => setRole('renter')}>{t('Olganlarim')}</button><button className={role === 'owner' ? 'on' : ''} onClick={() => setRole('owner')}>{t('Berganlarim')}</button></div>
     {list.length > 0 && <div className="chips">{Object.entries(RENT_SORT).map(([k, n]) => <button key={k} className={'chip' + (sort === k ? ' on' : '')} onClick={() => setSort(k)}>{t(n)}</button>)}</div>}
     {list.length === 0 && data && <div className="empty"><div className="ic"><Icon n="gift" size={38} sw={1.6} /></div><b>{t("Hali ijara yo'q")}</b><p className="sub">{role === 'renter' ? "Bozordan tanlang — bir necha daqiqada sizniki bo'ladi." : "E'lon qo'shing va daromad qiling."}</p>{role === 'renter' && <button className="btn" onClick={goMarket}>Bozorga o'tish</button>}</div>}
-    {list.map(r => (<div className="row" key={r.id} style={{ alignItems: 'flex-start', flexDirection: 'column' }}>
+    {list.map((r, i) => (<Fragment key={r.id}>{(i === 0 || GROUP(list[i - 1]) !== GROUP(r)) && <h3 className="grp">{t(GROUP_NAME[GROUP(r)])}</h3>}<div className="row" style={{ alignItems: 'flex-start', flexDirection: 'column' }}>
       <div style={{ display: 'flex', width: '100%', gap: 10, alignItems: 'center' }}><div className="mid"><b>{r.title}</b><small>#{r.id} · {r.days} kun · {som(role === 'renter' ? r.total : r.rent)} · {role === 'renter' ? 'Egasi' : 'Ijarachi'}: {r.other_name}</small></div><span className={'status s-' + r.status}>{STATUS[r.status]}</span></div>
+      {role === 'renter' && r.status === 'active' && /"marketapp"/.test(r.lmeta || '') && (r.lkind === 'gift' || r.kind === 'gift' ? r.displayed : true) && <span className="onprof">🟢 {(r.kind === 'gift' || r.lkind === 'gift') ? t('Profilda') : t('Ulangan')}</span>}
       {role === 'renter' && <Steps status={r.status} />}
       {r.status === 'active' && r.ends_at && <small style={{ color: 'var(--blue, #7aa7ff)', fontWeight: 700 }}>⏳ <Countdown secs={Math.max(0, r.ends_at - Math.floor(Date.now() / 1000))} /></small>}
       {role === 'renter' && (r.status === 'pending' || r.status === 'active') && /"auto":true/.test(r.lmeta || '') && <ConnectPanel id={r.id} onDone={load} />}
@@ -506,7 +511,10 @@ function Rentals({ goMarket, canList, me }: { goMarket: () => void; canList: boo
         {role === 'owner' && r.status === 'pending' && <button className="btn sm" onClick={() => act(r.id, 'delivered')}><Icon n="check" size={16} sw={2.4} /> {t('Topshirdim')}</button>}
         {role === 'owner' && (r.status === 'active' || r.status === 'ended') && <button className="btn sm" onClick={() => act(r.id, 'returned')}><Icon n="undo" size={16} sw={2.2} /> {t('Qaytib oldim')}</button>}
         {r.status === 'pending' && <button className="btn sm alt" onClick={() => act(r.id, 'cancel')}>{t('Bekor qilish')}</button>}
-      </div></div>))}
+        {role === 'renter' && (r.status === 'active' || r.status === 'pending') && !r.minutes && <button className={'btn sm' + (r.auto_renew ? '' : ' alt')} onClick={() => autoToggle(r)}>🔁 {t('Avto uzaytirish')}: {r.auto_renew ? t('yoqilgan') : t("o'chirilgan")}</button>}
+        {role === 'renter' && (r.status === 'ended' || r.status === 'returned') && <button className="btn sm alt" onClick={() => reRent(r)}>{t('Qayta ijaraga olish')}</button>}
+      </div>
+      {role === 'renter' && !!r.auto_renew && r.status === 'active' && <small style={{ color: 'var(--mute)' }}>{t('Muddat tugashidan oldin balansdan yechiladi. Balans yetmasa ijara tugaydi va narsa olinadi.')}</small>}</div></Fragment>))}
     {role === 'owner' && <>
       <h1 style={{ fontSize: 22 }}>{t("Mening e'lonlarim")}</h1>
       {mine.map(l => (<div className="row" key={l.id}><div className="mid"><b>{l.title}</b><small>{KIND_LABEL[l.kind]} · {som(l.price_per_day)}/kun</small></div><span className="status">{l.status === 'active' ? 'Faol' : l.status === 'rented' ? 'Ijarada' : 'Yashirin'}</span>
@@ -714,7 +722,7 @@ export default function App() {
         <div className="bal" onClick={() => setTopup(0)}>{new Intl.NumberFormat('fr-FR').format(u.balance).replace(/\s/g, ' ')}<i><Icon n="plus" size={18} sw={2.4} /></i></div>
       </div>
       {tab === 'market' && <Market onDaily={() => setDailyOpen(true)} dailyDone={!!me.daily?.checked} onOpen={setSheet} onService={setSvc} avail={{ stars: !!cat?.stars?.length || prods.some(p => p.kind === 'stars'), premium: !!cat?.premium?.length || prods.some(p => p.kind === 'premium'), gifts: sgN > 0 }} />}
-      {tab === 'rentals' && <Rentals goMarket={() => setTab('market')} canList={me.canList} me={me} />}
+      {tab === 'rentals' && <Rentals goMarket={() => setTab('market')} canList={me.canList} me={me} onOpen={setSheet} />}
       {tab === 'top' && <Top />}
       {tab === 'chat' && <ChatTab onBack={() => setTab('market')} />}
       {tab === 'profile' && <Profile me={me} onTopup={() => setTopup(0)} onChat={() => setTab('chat')} onLang={l => { setLang(l); setRev(v => v + 1); }} onRefresh={loadMe} onDaily={() => setDailyOpen(true)} />}

@@ -193,6 +193,26 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     }
   }
 
+  /** Marketapp ijarasini `days` kunga uzaytirish (TON to'lovi). Hamyon yo'q/sinov rejimida false qaytaradi (qo'lda uzaytiriladi). */
+  async function extend(rentalId: number, days: number): Promise<boolean> {
+    const r = svc.get<any>('SELECT r.*, l.meta lmeta, l.title FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=?', rentalId);
+    const m = meta(r?.lmeta).marketapp;
+    if (!r || !m) return true; // Marketapp narsasi emas: tashqi to'lov kerak emas
+    const ton = Number(m.nano_per_day) * days / 1e9;
+    if (ton > maxTon()) throw new AppError(`Bir to'lov limiti oshdi (${ton.toFixed(2)} TON)`);
+    const spent = svc.setting(today(), 0) / 1000;
+    if (spent + ton > dailyTon()) throw new AppError(`Kunlik limit oshdi (${(spent + ton).toFixed(2)} TON)`);
+    if (dry()) { tell(`🧪 SINOV: ijara #${rentalId} «${r.title}» ${days} kunga uzaytirilardi (${ton.toFixed(3)} TON), lekin hamyon seed'i yo'q yoki dry-run yoqilgan. Qo'lda uzaytiring.`); return false; }
+    const sent = await raw(`/v1/rent/${m.nft_address}/extend/`, { duration: days * 86400, price_per_day: String(m.nano_per_day) });
+    const real = (sent.transaction?.messages || []).reduce((a: number, x: any) => a + Number(x.amount || 0), 0) / 1e9;
+    // Himoya: Marketapp "duration"ni jami muddat deb tushunsa, summa kutilganidan ancha ko'p bo'ladi — yubormaymiz
+    if (!(real > 0) || real > ton + 0.35) throw new AppError(`Uzaytirish summasi kutilganidan farq qiladi (${real.toFixed(3)} TON, kutilgan ${ton.toFixed(3)})`);
+    await sendTx(sent.transaction);
+    svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', today(), String(Math.round((spent + ton) * 1000)));
+    tell(`🔁 Ijara #${rentalId} «${r.title}» ${days} kunga uzaytirildi: ${ton.toFixed(3)} TON (narx) / ${real.toFixed(3)} TON yuborildi (gaz bilan).`);
+    return true;
+  }
+
   /** Access data for the renter: numbers -> login code, gifts -> Telegram login link, usernames -> TonConnect. */
   async function access(userId: number, rentalId: number, body: { link?: string; poll?: boolean; display?: boolean } = {}) {
     const r = svc.get<any>('SELECT r.*, l.meta lmeta, l.kind FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=?', rentalId);
@@ -220,6 +240,6 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     if (!/^(tc|https):\/\//.test(link)) throw new AppError("Havola noto'g'ri");
     return raw(`/v1/rent/${m.nft_address}/tonconnect/`, { tonconnect_url: link });
   }
-  return { fulfil, access, dry, address, raw, fragPct, fragTon, fragCost, fragSom, fragRecipient, fragBuy };
+  return { fulfil, extend, access, dry, address, raw, fragPct, fragTon, fragCost, fragSom, fragRecipient, fragBuy };
 }
 export type MarketPay = ReturnType<typeof makeMarketPay>;
