@@ -703,7 +703,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.post('/marketapp/sync', async () => { if (!mk) throw new AppError('Marketapp yoqilmagan', 503); return mk.sync.sync(); });
     adm.get('/fragment/overview', async () => {
       if (!mk || !tokenOf()) return { enabled: false };
-      const mu = svc.setting('frag_markup', 25);
+      const mu = svc.setting('frag_markup', 15);
       const rows = await Promise.all([['stars', 50], ['stars', 100], ['stars', 500], ['stars', 1000], ['premium', 3], ['premium', 6], ['premium', 12]].map(async ([k, n]) => {
         try { const cost = await mk.pay.fragCost(k as any, n as number, true), price = await mk.pay.fragSom(k as any, n as number); return { label: k === 'stars' ? `${n} Stars` : `Premium ${n} oy`, cost: Math.round(cost), price, profit: Math.round(price - cost) }; } catch { return null; }
       }));
@@ -797,7 +797,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     });
 
     const TEXT_KEYS = ['card_number', 'card_holder', 'cashier_ids', 'required_channels', 'user_listings', 'admin_name', 'admin_avatar', 'streak_gift_link', 'streak_number_title'];
-    const allSettings = () => ({ ...svc.fees(), prizePool: svc.prizeCfg().pool, prizeWinners: svc.prizeCfg().winners, prizeMin: svc.prizeCfg().min, marketappFee: svc.setting('marketapp_fee', 0), starSom: svc.setting('star_som', 200), fragMarkup: svc.setting('frag_markup', 25), coinSom: svc.setting('coin_som', 100), streakGiftCoins: svc.setting('streak_gift_coins', 15), giftMarkup: svc.setting('gift_markup', 25), marketappMarkup: svc.setting('marketapp_markup', 25), marketappNotifyUsers: svc.setting('marketapp_notify_users', 0), marketappNotifyAdmin: svc.setting('marketapp_notify_admin', 0), ...Object.fromEntries(TEXT_KEYS.map(k => [k, svc.textSetting(k)])) });
+    const allSettings = () => ({ ...svc.fees(), prizePool: svc.prizeCfg().pool, prizeWinners: svc.prizeCfg().winners, prizeMin: svc.prizeCfg().min, marketappFee: svc.setting('marketapp_fee', 0), starSom: svc.setting('star_som', 200), fragMarkup: svc.setting('frag_markup', 15), coinSom: svc.setting('coin_som', 100), streakGiftCoins: svc.setting('streak_gift_coins', 15), giftMarkup: svc.setting('gift_markup', 25), marketappMarkup: svc.setting('marketapp_markup', 25), marketappNotifyUsers: svc.setting('marketapp_notify_users', 0), marketappNotifyAdmin: svc.setting('marketapp_notify_admin', 0), ...Object.fromEntries(TEXT_KEYS.map(k => [k, svc.textSetting(k)])) });
     adm.get('/settings', async () => allSettings());
     adm.get('/products', async () => svc.products(true));
     adm.post('/products', async req => svc.saveProduct((req.body ?? {}) as any));
