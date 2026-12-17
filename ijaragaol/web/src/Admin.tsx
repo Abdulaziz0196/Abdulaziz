@@ -173,12 +173,14 @@ function BulkForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => vo
 }
 
 function Listings({ data, reload }: { data: Row[]; reload: () => void }) {
-  const [edit, setEdit] = useState<Row | null | undefined>(undefined), [bulk, setBulk] = useState(false), [q, setQ] = useState(''), [kind, setKind] = useState('');
-  const rows = data.filter(l => (!kind || l.kind === kind) && (!q || l.title.toLowerCase().includes(q.toLowerCase())));
+  const [src, setSrc] = useState(''), [edit, setEdit] = useState<Row | null | undefined>(undefined), [bulk, setBulk] = useState(false), [q, setQ] = useState(''), [kind, setKind] = useState('');
+  const isMa = (l: Row) => /"marketapp"/.test(typeof l.meta === 'string' ? l.meta : JSON.stringify(l.meta || {}));
+  const rows = data.filter(l => (!kind || l.kind === kind) && (!src || (src === 'ma') === isMa(l)) && (!q || (l.title + ' ' + (l.owner_name || '')).toLowerCase().includes(q.toLowerCase())));
   const call = (path: string, body: unknown = {}, c?: string) => async () => { if (c && !confirm(c)) return; await ad(path, body).catch(e => alert(e.message)); reload(); };
   return (<>
     <div className="bar"><div className="filters"><label className="sbox"><Icon n="search" size={16} /><input placeholder="Qidirish…" value={q} onChange={e => setQ(e.target.value)} /></label>
-      <select value={kind} onChange={e => setKind(e.target.value)}><option value="">Hammasi</option>{KINDS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></div>
+      <select value={kind} onChange={e => setKind(e.target.value)}><option value="">Hammasi</option>{KINDS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
+      <select value={src} onChange={e => setSrc(e.target.value)}><option value="">Barcha manba</option><option value="user">Foydalanuvchilar (meniki)</option><option value="ma">Marketapp</option></select></div>
       <div><button className="b g" onClick={() => setBulk(true)}><Icon n="list" size={15} /> Ko'p qo'shish</button><button className="b" onClick={() => setEdit(null)}><Icon n="plus" size={15} sw={2.4} /> Yangi e'lon</button></div></div>
     <Table rows={rows} empty="E'lonlar yo'q. «Yangi e'lon» yoki «Ko'p qo'shish» ni bosing." cols={[
       ['', r => r.image_url ? <img className="th" src={r.image_url} alt="" /> : <span className="th ph"><Icon n={r.kind === 'username' ? 'at' : r.kind === 'number' ? 'phone' : 'gift'} size={18} /></span>],

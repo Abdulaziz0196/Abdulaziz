@@ -310,7 +310,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     });
     adm.get('/stats', async () => ({ ...svc.stats(), unreadChat: svc.get<{ n: number }>('SELECT COUNT(DISTINCT user_id) n FROM messages WHERE from_admin=0 AND read=0')!.n }));
     adm.get('/users', async req => {
-      const s = `%${q(req).search || ''}%`;
+      const s = `%${String(q(req).search || '').trim().replace(/^@/, '')}%`;
       return svc.all('SELECT * FROM users WHERE first_name LIKE ? OR username LIKE ? OR CAST(id AS TEXT) LIKE ? ORDER BY created_at DESC LIMIT 200', s, s, s);
     });
     adm.get('/sales', async req => svc.sales(Math.min(3650, Math.max(0, Number(q(req).days) || 0))));
@@ -356,7 +356,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       return svc.user(id);
     });
 
-    adm.get('/listings', async () => svc.all('SELECT l.*, u.first_name AS owner_name FROM listings l JOIN users u ON u.id=l.owner_id ORDER BY l.id DESC LIMIT 300'));
+    adm.get('/listings', async () => svc.all('SELECT l.*, u.first_name AS owner_name FROM listings l JOIN users u ON u.id=l.owner_id ORDER BY (l.meta LIKE \'%"marketapp"%\'), l.id DESC LIMIT 1500'));
     const imgOk = (v: unknown) => v === null || v === '' || (typeof v === 'string' && v.length < 500 && (/^\/uploads\/[a-f0-9]+\.(jpg|png|webp)$/.test(v) || /^https:\/\/[^\s"'<>]+$/.test(v)));
     // meta (fill colour / NFT link) is built server-side from validated fields
     const applyMeta = (meta: Record<string, any>, b: any) => {
