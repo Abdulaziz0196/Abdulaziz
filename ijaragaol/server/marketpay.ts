@@ -6,7 +6,7 @@
 import { mnemonicToPrivateKey } from '@ton/crypto';
 import { Cell, internal, SendMode, TonClient, WalletContractV4, WalletContractV5R1 } from '@ton/ton';
 import { AppError, type Service } from './service.ts';
-import type { Marketapp } from './marketapp.ts';
+import { tonRate, type Marketapp } from './marketapp.ts';
 
 const API = process.env.TON_API_ENDPOINT || 'https://toncenter.com/api/v2/jsonRPC';
 const BASE = process.env.MARKETAPP_BASE || 'https://api.marketapp.org';
@@ -65,6 +65,50 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
       seqno, secretKey: kp.secretKey, sendMode: SendMode.PAY_GAS_SEPARATELY + SendMode.IGNORE_ERRORS,
       messages: tx.messages.map(m => internal({ to: m.address, value: BigInt(m.amount), bounce: true, body: m.payload ? Cell.fromBase64(m.payload) : undefined })),
     }));
+  }
+
+
+  // ---------- Fragment (Stars / Premium) — Marketapp API orqali, hamyondan TON bilan ----------
+  const fcache = new Map<string, { t: number; v: number }>();
+  const fput = (k: string, v: number) => { fcache.set(k, { t: Date.now(), v }); return v; };
+  /** Narx TON'da (Marketapp'ga to'lanadigan), 60 soniya keshlanadi */
+  async function fragTon(kind: 'stars' | 'premium', n: number): Promise<number> {
+    const key = kind + n, c = fcache.get(key);
+    if (c && Date.now() - c.t < 60_000) return c.v;
+    let v = 0;
+    if (kind === 'stars') { const r = await raw('/v1/fragment/stars/price/', { quantity: n }); v = Number(r.ton ?? r.gram); }
+    else {
+      const r = await raw('/v1/fragment/premium/price/', {});
+      for (const m of [3, 6, 12]) { const x = Number(r?.[`months${m}`]?.ton ?? r?.[`months${m}`]?.gram); if (x > 0) fput('premium' + m, x); }
+      v = fcache.get(key)?.v ?? 0;
+    }
+    if (!(v > 0)) throw new AppError('Narx olinmadi', 502);
+    return fput(key, v);
+  }
+  /** So'mdagi sotuv narxi: TON narxi * kurs * (1 + ustama%), 100 so'mgacha yuqoriga */
+  async function fragSom(kind: 'stars' | 'premium', n: number): Promise<number> {
+    const [ton, rate] = await Promise.all([fragTon(kind, n), tonRate()]);
+    if (!(rate > 0)) throw new AppError('TON kursi olinmadi, birozdan keyin urinib ko\'ring', 503);
+    return Math.ceil(ton * rate * (1 + svc.setting('frag_markup', 25) / 100) / 100) * 100;
+  }
+  /** Telegram'dagi haqiqiy odam (ism + rasm). Topilmasa null. */
+  async function fragRecipient(kind: 'stars' | 'premium', username: string): Promise<{ name: string; photo: string } | null> {
+    try { const r = await raw(`/v1/fragment/${kind}/recipient/`, { username: username.replace(/^@/, '') }); return r?.name ? { name: String(r.name), photo: String(r.photo || '') } : null; }
+    catch (e: any) { if (/^Marketapp (400|404|422)/.test(String(e?.message))) return null; throw e; }
+  }
+  /** Sotib olish: Marketapp tranzaksiya beradi, hamyon imzolab yuboradi. Xato `sent` bayrog'i bilan: tranzaksiya ketgan-ketmaganini bildiradi. */
+  async function fragBuy(kind: 'stars' | 'premium', username: string, n: number): Promise<number> {
+    const ton = await fragTon(kind, n);
+    if (ton > maxTon()) throw new AppError(`Bir to'lov limiti oshdi (${ton.toFixed(2)} TON)`);
+    const spent = svc.setting(today(), 0) / 1000;
+    if (spent + ton > dailyTon()) throw new AppError(`Kunlik limit oshdi (${(spent + ton).toFixed(2)} TON)`);
+    const u = username.replace(/^@/, '');
+    const sent = await raw(`/v1/fragment/${kind}/buy/`, kind === 'stars' ? { username: u, quantity: n, currency: 'TON' } : { username: u, months: n, currency: 'TON' });
+    const real = (sent.transaction?.messages || []).reduce((a: number, x: any) => a + Number(x.amount || 0), 0) / 1e9;
+    if (!(real > 0) || real > maxTon()) throw new AppError(`Tranzaksiya summasi noto'g'ri (${real} TON)`);
+    try { await sendTx(sent.transaction); } catch (e: any) { e.sent = true; throw e; }
+    svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', today(), String(Math.round((spent + real) * 1000)));
+    return real;
   }
 
   /** Called right after a customer rents a Marketapp-sourced listing. Never throws. */
@@ -128,6 +172,6 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     if (!/^(tc|https):\/\//.test(link)) throw new AppError("Havola noto'g'ri");
     return raw(`/v1/rent/${m.nft_address}/tonconnect/`, { tonconnect_url: link });
   }
-  return { fulfil, access, dry, address, raw };
+  return { fulfil, access, dry, address, raw, fragTon, fragSom, fragRecipient, fragBuy };
 }
 export type MarketPay = ReturnType<typeof makeMarketPay>;

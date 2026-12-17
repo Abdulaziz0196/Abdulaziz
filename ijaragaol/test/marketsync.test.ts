@@ -103,3 +103,23 @@ test('item already taken on Marketapp: customer refunded, listing hidden', async
   assert.equal(svc.get<any>('SELECT status s FROM listings WHERE id=?', l.id)!.s, 'hidden');
   assert.ok(msgs.some(([u, t]) => u === 2 && /boshqa mijoz/.test(t)));
 });
+
+test('fragment: premium prices cached from one call, stars price, recipient 404 -> null, buy blocked over limit', async () => {
+  const { svc, msgs, ma } = setup(() => []);
+  const calls: string[] = [];
+  const fetcher = (async (url: string, init: any) => {
+    calls.push(String(url));
+    if (/premium\/price/.test(url)) return new Response(JSON.stringify({ months3: { ton: 10, gram: 10 }, months6: { ton: 18, gram: 18 }, months12: { ton: 30, gram: 30 } }), { status: 200 });
+    if (/stars\/price/.test(url)) return new Response(JSON.stringify({ ton: 0.4 * JSON.parse(init.body).quantity / 50, gram: 0.4 }), { status: 200 });
+    if (/recipient/.test(url)) return new Response('{"detail":"no"}', { status: 404 });
+    if (/stars\/buy/.test(url)) return new Response(JSON.stringify({ transaction: { validUntil: 1, messages: [{ address: 'EQx', amount: String(9e9), payload: null }] } }), { status: 200 });
+    return new Response('{}', { status: 404 });
+  }) as any;
+  const pay = makeMarketPay(svc, ma, (u, t) => msgs.push([u, t]), [1], { MARKETAPP_TOKEN: 'tok', MARKETAPP_MAX_TON: '5' } as any, fetcher);
+  assert.equal(await pay.fragTon('premium', 6), 18);
+  assert.equal(await pay.fragTon('premium', 12), 30);
+  assert.equal(calls.filter(c => /premium\/price/.test(c)).length, 1);
+  assert.equal(await pay.fragTon('stars', 100), 0.8);
+  assert.equal(await pay.fragRecipient('stars', '@nobody1'), null);
+  await assert.rejects(pay.fragBuy('stars', '@x1234', 5000), /limit/);
+});

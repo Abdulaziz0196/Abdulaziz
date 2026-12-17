@@ -291,6 +291,47 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
         throw new AppError('Hozir sovg\'ani yubora olmadik. Pulingiz qaytarildi, keyinroq urinib ko\'ring', 503);
       }
     });
+    // ---------- Stars / Premium: Marketapp Fragment API orqali avtomatik ----------
+    const fragOn = () => !!mk && !!(svc.textSetting('marketapp_token') || process.env.MARKETAPP_TOKEN);
+    const fragKind = (v: unknown): 'stars' | 'premium' => { if (v !== 'stars' && v !== 'premium') throw new AppError("Noto'g'ri tur"); return v; };
+    const fragN = (kind: 'stars' | 'premium', v: unknown) => {
+      const n = Math.round(Number(v));
+      if (kind === 'stars' ? !(n >= 50 && n <= 100000) : ![3, 6, 12].includes(n)) throw new AppError(kind === 'stars' ? "Stars miqdori 50 dan 100 000 gacha bo'lsin" : 'Premium 3, 6 yoki 12 oy');
+      return n;
+    };
+    api.get('/fragment/catalog', async () => {
+      if (!fragOn()) return { enabled: false };
+      const packs = [50, 100, 250, 500, 1000, 2500];
+      const [st, pr] = await Promise.all([Promise.allSettled(packs.map(n => mk!.pay.fragSom('stars', n))), Promise.allSettled([3, 6, 12].map(n => mk!.pay.fragSom('premium', n)))]);
+      const stars = packs.map((n, i) => ({ n, price: (st[i] as any).value as number })).filter((_, i) => st[i].status === 'fulfilled');
+      const premium = [3, 6, 12].map((m, i) => ({ months: m, price: (pr[i] as any).value as number })).filter((_, i) => pr[i].status === 'fulfilled');
+      return { enabled: stars.length + premium.length > 0, stars, premium };
+    });
+    api.get('/fragment/price', async req => { const q = req.query as any, kind = fragKind(q.kind); return { price: await mk!.pay.fragSom(kind, fragN(kind, q.n)) }; });
+    api.get('/fragment/recipient', async req => { const q = req.query as any, u = String(q.u ?? ''); if (!fragOn() || !/^@?[A-Za-z0-9_]{4,32}$/.test(u)) return null; return mk!.pay.fragRecipient(fragKind(q.kind), u); });
+    api.post('/fragment/order', async req => {
+      await needSub(req.uid);
+      if (!fragOn()) throw new AppError('Xizmat hozir mavjud emas', 503);
+      const b = (req.body ?? {}) as any, kind = fragKind(b.kind), n = fragN(kind, b.n), target = String(b.target ?? '').trim();
+      if (!/^@?[A-Za-z0-9_]{4,32}$/.test(target)) throw new AppError('Telegram username kiriting (masalan @ism)');
+      const who = await mk!.pay.fragRecipient(kind, target);
+      if (!who) throw new AppError("Bu username Telegram'da topilmadi");
+      const price = await mk!.pay.fragSom(kind, n), title = kind === 'stars' ? `${n} Stars` : `Premium ${n} oy`;
+      const o = svc.createDirectOrder(req.uid, title, price, '@' + target.replace(/^@/, ''));
+      const manual = (why: string) => { try { svc.hooks.order?.(o); } catch { /* ignore */ } alertAdmins?.(why); return { ok: true, status: 'pending', order: o.id }; };
+      if (mk!.pay.dry()) return manual(`🧪 SINOV: buyurtma #${o.id} (${title} → ${o.target}) avtomatik bajarilmadi: hamyon seed'i yo'q yoki dry-run yoqilgan. Qo'lda bering.`);
+      try {
+        await mk!.pay.fragBuy(kind, target, n);
+        svc.decideOrder(o.id, true);
+        return { ok: true, status: 'done', order: o.id };
+      } catch (e: any) {
+        const msg = String(e?.message || e).slice(0, 200);
+        if (e?.sent) return manual(`⚠️ Buyurtma #${o.id} (${title} → ${o.target}): tranzaksiya yuborilishida xato (${msg}). Pul KETGAN bo'lishi mumkin: Marketapp tarixini tekshiring, keyin buyurtmani tasdiqlang yoki qaytaring.`);
+        svc.decideOrder(o.id, false);
+        alertAdmins?.(`⚠️ Buyurtma #${o.id} (${title} → ${o.target}) bajarilmadi: ${msg}\nMijozga pul qaytarildi.`);
+        throw new AppError("Hozir bajarib bo'lmadi, pul qaytarildi. Birozdan keyin urinib ko'ring", 503);
+      }
+    });
     api.get('/products', async () => svc.products());
     api.get('/lookup', async req => {
       const u = String((req.query as any)?.u ?? '').replace(/^@/, '').trim().toLowerCase();
@@ -732,7 +773,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     });
 
     const TEXT_KEYS = ['card_number', 'card_holder', 'cashier_ids', 'required_channels', 'user_listings', 'admin_name', 'admin_avatar'];
-    const allSettings = () => ({ ...svc.fees(), prizePool: svc.prizeCfg().pool, prizeWinners: svc.prizeCfg().winners, prizeMin: svc.prizeCfg().min, marketappFee: svc.setting('marketapp_fee', 0), starSom: svc.setting('star_som', 200), giftMarkup: svc.setting('gift_markup', 25), marketappMarkup: svc.setting('marketapp_markup', 25), marketappNotifyUsers: svc.setting('marketapp_notify_users', 0), marketappNotifyAdmin: svc.setting('marketapp_notify_admin', 0), ...Object.fromEntries(TEXT_KEYS.map(k => [k, svc.textSetting(k)])) });
+    const allSettings = () => ({ ...svc.fees(), prizePool: svc.prizeCfg().pool, prizeWinners: svc.prizeCfg().winners, prizeMin: svc.prizeCfg().min, marketappFee: svc.setting('marketapp_fee', 0), starSom: svc.setting('star_som', 200), fragMarkup: svc.setting('frag_markup', 25), giftMarkup: svc.setting('gift_markup', 25), marketappMarkup: svc.setting('marketapp_markup', 25), marketappNotifyUsers: svc.setting('marketapp_notify_users', 0), marketappNotifyAdmin: svc.setting('marketapp_notify_admin', 0), ...Object.fromEntries(TEXT_KEYS.map(k => [k, svc.textSetting(k)])) });
     adm.get('/settings', async () => allSettings());
     adm.get('/products', async () => svc.products(true));
     adm.post('/products', async req => svc.saveProduct((req.body ?? {}) as any));
@@ -740,7 +781,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.post('/orders/:id/decide', async req => svc.decideOrder(int((req.params as any).id), !!(req.body as any)?.ok));
     adm.post('/settings', async req => {
       const b = req.body as Record<string, number>;
-      const map: Record<string, string> = { serviceFee: 'service_fee', commissionPct: 'owner_commission_pct', referralBonus: 'referral_bonus', vatPct: 'vat_pct', shortMinutes: 'short_minutes', shortPrice: 'short_price', prizePool: 'prize_pool', prizeWinners: 'prize_winners', prizeMin: 'prize_min', marketappFee: 'marketapp_fee', starSom: 'star_som', giftMarkup: 'gift_markup', marketappMarkup: 'marketapp_markup', marketappNotifyUsers: 'marketapp_notify_users', marketappNotifyAdmin: 'marketapp_notify_admin' };
+      const map: Record<string, string> = { serviceFee: 'service_fee', commissionPct: 'owner_commission_pct', referralBonus: 'referral_bonus', vatPct: 'vat_pct', shortMinutes: 'short_minutes', shortPrice: 'short_price', prizePool: 'prize_pool', prizeWinners: 'prize_winners', prizeMin: 'prize_min', marketappFee: 'marketapp_fee', starSom: 'star_som', fragMarkup: 'frag_markup', giftMarkup: 'gift_markup', marketappMarkup: 'marketapp_markup', marketappNotifyUsers: 'marketapp_notify_users', marketappNotifyAdmin: 'marketapp_notify_admin' };
       for (const [k, key] of Object.entries(map)) {
         if (b[k] === undefined) continue;
         const v = Math.round(Number(b[k]));

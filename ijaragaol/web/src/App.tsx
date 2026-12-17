@@ -249,21 +249,40 @@ function StarGiftsSheet({ me, onClose, onTopup, onDone }: { me: Me; onClose: () 
   </Sheet>);
 }
 
-function ServicesSheet({ title, products, me, onClose, onTopup, onDone }: { title: string; products: any[]; me: Me; onClose: () => void; onTopup: (amount: number) => void; onDone: () => void }) {
-  const list = [...products].sort((x, y) => x.price - y.price);
-  const isPrem = list[0]?.kind === 'premium';
-  const num = (p: any) => Number((String(p.title).match(/\d+/) || ['1'])[0]) || 1;
+function ServicesSheet({ title, products, cat, me, onClose, onTopup, onDone }: { title: string; products: any[]; cat: any; me: Me; onClose: () => void; onTopup: (amount: number) => void; onDone: () => void }) {
+  const kind0 = products[0]?.kind || (title === 'Premium' ? 'premium' : 'stars');
+  const isPrem = kind0 === 'premium';
+  const num = (p: any) => p.n ?? (Number((String(p.title).match(/\d+/) || ['1'])[0]) || 1);
+  const auto: any[] = cat?.enabled ? (isPrem ? (cat.premium || []).map((x: any) => ({ id: 'fp' + x.months, auto: true, kind: 'premium', n: x.months, title: `Premium ${x.months} oy`, price: x.price })) : (cat.stars || []).map((x: any) => ({ id: 'fs' + x.n, auto: true, kind: 'stars', n: x.n, title: `${x.n} Stars`, price: x.price }))) : [];
+  const [custom, setCustom] = useState(''), [cOpen, setCOpen] = useState(false), [cPrice, setCPrice] = useState<number | null>(null);
+  const cn = Math.round(Number(custom));
+  useEffect(() => {
+    setCPrice(null);
+    if (isPrem || !cat?.enabled || !(cn >= 50 && cn <= 100000)) return;
+    const h = setTimeout(() => api<any>(`/fragment/price?kind=stars&n=${cn}`).then(r => setCPrice(r.price)).catch(() => {}), 350);
+    return () => clearTimeout(h);
+  }, [cn, isPrem, cat]);
+  const manual = isPrem && auto.length ? products.filter(p => ![3, 6, 12].includes(num(p))) : (auto.length ? [] : products);
+  const list = [...auto, ...manual].sort((x, y) => (isPrem ? num(x) - num(y) : x.price - y.price));
   const own = me.user.username ? '@' + me.user.username : '';
-  const [selId, setSelId] = useState<number>(isPrem ? (list[1] || list[0])?.id : list[0]?.id);
+  const [selId, setSelId] = useState<number | string>(isPrem ? (list[1] || list[0])?.id : list[0]?.id);
   const [target, setTarget] = useState(own), [other, setOther] = useState(!own), [all, setAll] = useState(false), [busy, setBusy] = useState(false);
   const [hist, setHist] = useState<any[] | null>(null), [found, setFound] = useState<any>(undefined);
   useEffect(() => {
     const u = target.replace(/^@/, '');
     if (!other || u.length < 4) { setFound(undefined); return; }
-    const h = setTimeout(() => api<any>('/lookup?u=' + encodeURIComponent(u)).then(r => setFound(r || null)).catch(() => setFound(null)), 350);
+    const h = setTimeout(async () => {
+      try {
+        const r = auto.length ? await api<any>(`/fragment/recipient?kind=${isPrem ? 'premium' : 'stars'}&u=${encodeURIComponent(u)}`) : null;
+        if (r) return setFound({ name: r.name, photo_url: r.photo, username: u, tg: true });
+        const d = await api<any>('/lookup?u=' + encodeURIComponent(u));
+        setFound(d || null);
+      } catch { setFound(null); }
+    }, 350);
     return () => clearTimeout(h);
   }, [target, other]);
-  const sel = list.find(p => p.id === selId) || list[0];
+  const cSel = !isPrem && selId === 'custom' && cPrice ? { id: 'custom', auto: true, kind: 'stars', n: cn, title: `${cn} Stars`, price: cPrice } : null;
+  const sel = cSel || (selId === 'custom' ? null : list.find(p => p.id === selId) || list[0]);
   const short = sel ? Math.max(0, sel.price - me.user.balance) : 0;
   const per = (p: any) => p.price / num(p);
   const base = list.length ? Math.max(...list.map(per)) : 0;
@@ -273,7 +292,11 @@ function ServicesSheet({ title, products, me, onClose, onTopup, onDone }: { titl
   const buy = async () => {
     if (short > 0) return onTopup(short);
     setBusy(true);
-    try { await api('/order', { body: { product_id: sel.id, target } }); toast('Buyurtma qabul qilindi. Admin tez orada beradi'); onDone(); } catch (e) { fail(e); } finally { setBusy(false); }
+    try {
+      if (sel.auto) { const r = await api<any>('/fragment/order', { body: { kind: sel.kind, n: sel.n, target } }); toast(r.status === 'done' ? `✅ ${sel.title} yuborildi!` : 'Buyurtma qabul qilindi. Tez orada beriladi'); }
+      else { await api('/order', { body: { product_id: sel.id, target } }); toast('Buyurtma qabul qilindi. Admin tez orada beradi'); }
+      onDone();
+    } catch (e) { fail(e); } finally { setBusy(false); }
   };
   const showHist = () => api<any[]>('/my/orders').then(setHist).catch(fail);
   const stLabel: Record<string, string> = { pending: '⏳ Kutilmoqda', done: '✅ Berildi', refunded: '↩️ Qaytarildi' };
@@ -290,7 +313,7 @@ function ServicesSheet({ title, products, me, onClose, onTopup, onDone }: { titl
     {!other && own ? <div className="who"><span className="av">{me.user.photo_url ? <img src={me.user.photo_url} alt="" /> : (me.user.first_name || own)[0]}</span><b>{me.user.first_name || own}</b><small>({t('siz')})</small><button className="wx" aria-label="x" onClick={() => { setOther(true); setTarget('@'); }}>✕</button></div>
       : <div className="who"><input className="field" style={{ margin: 0 }} placeholder="@username" value={target} onChange={e => setTarget(e.target.value.trim().slice(0, 33))} />{own && <button className="wx" aria-label="x" onClick={() => { setOther(false); setTarget(own); }}>↺</button>}</div>}
     {other && found && <div className="who2"><span className="av si" style={{ width: 36, height: 36, borderRadius: '50%', overflow: 'hidden', background: '#2f4a8a' }}>{found.photo_url ? <img src={found.photo_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : (found.name || '?')[0]}</span><div><b>{found.name}</b><small style={{ display: 'block', opacity: .6 }}>@{found.username}</small></div><span style={{ marginLeft: 'auto' }}>✅</span></div>}
-    {other && found === null && target.length > 4 && <div className="who2 no">⚠️ {t("Bu foydalanuvchi ilovamizda topilmadi. @username to'g'riligini tekshiring — noto'g'ri bo'lsa, boshqa odamga ketishi mumkin.")}</div>}
+    {other && found === null && target.length > 4 && <div className="who2 no">⚠️ {auto.length ? t("Bu username Telegram'da topilmadi. To'g'riligini tekshiring.") : t("Bu foydalanuvchi ilovamizda topilmadi. @username to'g'riligini tekshiring — noto'g'ri bo'lsa, boshqa odamga ketishi mumkin.")}</div>}
     <h3 className="stt">{isPrem ? t('Muddatni tanlang') : t("To'plamni tanlang")}{isPrem && maxDisc > 0 && <span className="pct2">-{maxDisc}%</span>}</h3>
     {shown.map(p => (
       <button key={p.id} className={'opt' + (p.id === sel?.id ? ' on' : '')} onClick={() => setSelId(p.id)}>
@@ -300,8 +323,13 @@ function ServicesSheet({ title, products, me, onClose, onTopup, onDone }: { titl
         <b className="op">{som(p.price)}</b>
       </button>))}
     {!isPrem && list.length > 3 && <button className="more" onClick={() => setAll(v => !v)}>{all ? t('Kamroq') : t("Barcha to'plamlar")} {all ? '▴' : '▾'}</button>}
-    <div className="note" style={{ margin: '12px 0' }}>🕑 {t('Admin qo\'lda beradi, odatda tez. Bera olmasa — pul to\'liq qaytariladi.')}</div>
-    <button className="btn full" disabled={busy || target.length < 5 || !sel} onClick={buy}>{short > 0 ? `${t("Balansni to'ldirish")}: ${som(short)}` : busy ? t('Kuting…') : `${sel?.title} — ${som(sel?.price || 0)}`}</button>
+    {!isPrem && auto.length > 0 && <>
+      <button className="more" onClick={() => { setCOpen(v => !v); setSelId('custom'); }}>{t('Boshqa miqdor')} {cOpen ? '▴' : '▾'}</button>
+      {cOpen && <><input className="field" inputMode="numeric" placeholder={t('Stars soni (50 dan)')} value={custom} onChange={e => { setCustom(e.target.value.replace(/\D/g, '').slice(0, 6)); setSelId('custom'); }} />
+        {cn > 0 && cn < 50 && <p className="sub">{t('Kamida 50 Stars')}</p>}</>}
+    </>}
+    <div className="note" style={{ margin: '12px 0' }}>{sel?.auto ? `⚡ ${t('Avtomatik: to\'lovdan so\'ng bir necha daqiqada Telegram akkauntga tushadi.')}` : `🕑 ${t('Admin qo\'lda beradi, odatda tez. Bera olmasa — pul to\'liq qaytariladi.')}`}</div>
+    <button className="btn full" disabled={busy || target.length < 5 || !sel || (!!sel?.auto && other && !found)} onClick={buy}>{short > 0 ? `${t("Balansni to'ldirish")}: ${som(short)}` : busy ? t('Kuting…') : `${sel?.title} — ${som(sel?.price || 0)}`}</button>
     <p className="sub" style={{ textAlign: 'center', margin: '10px 0 0' }}>{t('Balansingiz')}: {som(me.user.balance)}{short > 0 && <> · <a onClick={() => onTopup(short)}>{t("To'ldirish")}</a></>}</p>
     <p className="sub" style={{ textAlign: 'center', margin: '6px 0 0' }}><a onClick={showHist}>{t('Xaridlar tarixi')}</a></p>
   </Sheet>);
@@ -626,8 +654,8 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('market'), [me, setMe] = useState<Me | null>(null), [sheet, setSheet] = useState<Listing | null>(null);
   const [topup, setTopup] = useState<number | null>(null), [splash, setSplash] = useState(true), [fail401, setFail401] = useState('');
   const [rev, setRev] = useState(0), [gate, setGate] = useState<{ ok: boolean; channels: { name: string; url: string }[] } | null>(null), [gateBusy, setGateBusy] = useState(false);
-  const [prods, setProds] = useState<any[]>([]), [svc, setSvc] = useState<null | 'stars' | 'premium' | 'gifts'>(null), [sgN, setSgN] = useState(0);
-  useEffect(() => { api<any[]>('/products').then(setProds).catch(() => {}); api<any[]>('/stargifts').then(r => setSgN(r.length)).catch(() => {}); }, []);
+  const [prods, setProds] = useState<any[]>([]), [svc, setSvc] = useState<null | 'stars' | 'premium' | 'gifts'>(null), [sgN, setSgN] = useState(0), [cat, setCat] = useState<any>(null);
+  useEffect(() => { api<any[]>('/products').then(setProds).catch(() => {}); api<any[]>('/stargifts').then(r => setSgN(r.length)).catch(() => {}); api<any>('/fragment/catalog').then(setCat).catch(() => {}); }, []);
   const loadGate = useCallback(() => api<any>('/gate').then(setGate).catch(() => setGate({ ok: true, channels: [] })), []);
   useEffect(() => { loadGate(); }, [loadGate]);
   const loadMe = useCallback(() => api<Me>('/me').then(setMe).catch(e => setFail401(e.message)), []);
@@ -647,7 +675,7 @@ export default function App() {
         <button className="cbtn" onClick={() => { setTab('chat'); setTimeout(loadMe, 2500); }} title={t("Admin bilan chat")}><Icon n="chat" size={20} />{me.chatUnread > 0 && <i className="cnt">{me.chatUnread}</i>}</button>
         <div className="bal" onClick={() => setTopup(0)}>{new Intl.NumberFormat('fr-FR').format(u.balance).replace(/\s/g, ' ')}<i><Icon n="plus" size={18} sw={2.4} /></i></div>
       </div>
-      {tab === 'market' && <Market onOpen={setSheet} onService={setSvc} avail={{ stars: prods.some(p => p.kind === 'stars'), premium: prods.some(p => p.kind === 'premium'), gifts: sgN > 0 }} />}
+      {tab === 'market' && <Market onOpen={setSheet} onService={setSvc} avail={{ stars: !!cat?.stars?.length || prods.some(p => p.kind === 'stars'), premium: !!cat?.premium?.length || prods.some(p => p.kind === 'premium'), gifts: sgN > 0 }} />}
       {tab === 'rentals' && <Rentals goMarket={() => setTab('market')} canList={me.canList} me={me} />}
       {tab === 'top' && <Top />}
       {tab === 'chat' && <ChatTab onBack={() => setTab('market')} />}
@@ -659,7 +687,7 @@ export default function App() {
       <button className="round" onClick={() => setTab('profile')}>{u.photo_url ? <img src={u.photo_url} /> : <b>{u.first_name[0]}</b>}</button>
     </div>
     {svc === 'gifts' && <StarGiftsSheet me={me} onClose={() => setSvc(null)} onTopup={a => { setSvc(null); setTopup(a); }} onDone={() => { setSvc(null); loadMe(); }} />}
-    {(svc === 'stars' || svc === 'premium') && <ServicesSheet title={svc === 'stars' ? 'Stars' : 'Premium'} products={prods.filter(p => p.kind === svc)} me={me} onClose={() => setSvc(null)} onTopup={a => { setSvc(null); setTopup(a); }} onDone={() => { setSvc(null); loadMe(); }} />}
+    {(svc === 'stars' || svc === 'premium') && <ServicesSheet title={svc === 'stars' ? 'Stars' : 'Premium'} products={prods.filter(p => p.kind === svc)} cat={cat} me={me} onClose={() => setSvc(null)} onTopup={a => { setSvc(null); setTopup(a); }} onDone={() => { setSvc(null); loadMe(); }} />}
     {sheet && <ListingSheet l={sheet} me={me} onClose={() => setSheet(null)} onTopup={a => { setSheet(null); setTopup(a); }} onDone={() => { setSheet(null); loadMe(); setTab('rentals'); setRev(v => v + 1); }} />}
     {topup !== null && <TopupSheet preset={topup} onClose={() => { setTopup(null); loadMe(); }} />}
   </>);
