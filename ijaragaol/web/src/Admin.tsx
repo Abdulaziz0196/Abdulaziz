@@ -269,7 +269,7 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <Field label="Admin nomi" hint="Chatda foydalanuvchiga ko'rinadi"><input value={v.admin_name ?? ''} maxLength={40} onChange={e => setV({ ...v, admin_name: e.target.value })} placeholder="Admin" /></Field>
     <Field label="Admin rasmi" hint="Chat tepasida katta dumaloq rasm bo'lib chiqadi"><ImageField value={v.admin_avatar || null} onChange={x => setV({ ...v, admin_avatar: x || '' })} maxW={400} /></Field>
     <label className="chk" style={{ margin: '10px 0' }}><input type="checkbox" checked={v.user_listings !== '0'} onChange={e => setV({ ...v, user_listings: e.target.checked ? '1' : '0' })} /> Foydalanuvchilar o'z narsasini ijaraga qo'ya olsin (NFT ni bot hamyoniga yuboradi)</label>
-    <button className="b" onClick={() => onSave(v)}>Saqlash</button><p className="muted" style={{ marginTop: 12 }}>O'zgarish faqat yangi ijaralarga ta'sir qiladi.</p>
+    <button className="b" onClick={() => onSave(v)}>Saqlash</button><p className="muted" style={{ marginTop: 12 }}>Marketapp foizi saqlanganda bozordagi barcha e'lonlar narxi darhol yangilanadi. Boshlangan ijaralar narxi o'zgarmaydi. Xizmat haqi va QQS — yangi ijaralarga.</p>
     <ResetBox /></div>);
 }
 

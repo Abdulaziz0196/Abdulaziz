@@ -722,6 +722,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
         if (k === 'required_channels' && t && !/^[@A-Za-z0-9_,\s]+$/.test(t)) throw new AppError('Kanal nomlari noto\'g\'ri');
         svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, t);
       }
+      if (b.marketappMarkup !== undefined && mk) mk.sync.sync().catch(() => {}); // foiz o'zgardi: barcha e'lonlar narxi darhol qayta hisoblanadi
       return allSettings();
     });
   }, { prefix: '/api/admin' });
