@@ -57,3 +57,17 @@ test('poll credits when status says paid', async () => {
   await at.poll(svc);
   assert.equal(svc.user(3)!.balance, 30003);
 });
+
+test('unpaid invoice older than 5 minutes is cancelled at provider and rejected', async () => {
+  const svc = makeService(openDb(':memory:'), () => {});
+  svc.upsertUser({ id: 4, first_name: 'D' });
+  const calls: any[] = [];
+  const f = (async (url: string, init: any) => { calls.push(String(url)); return new Response(JSON.stringify(String(url).includes('a=status') ? { id: 88, status: 'pending' } : { ok: true }), { status: 200 }); }) as unknown as typeof fetch;
+  const at = makeAvtotolov({ AVTOTOLOV_KEY: KEY }, f);
+  const t = svc.requestTopup(4, 30000, 'avtotolov');
+  svc.run('UPDATE topups SET note=?, created_at=? WHERE id=?', 'inv:88', Math.floor(Date.now() / 1000) - 400, t.id);
+  await at.poll(svc);
+  assert.equal(svc.get<any>('SELECT status FROM topups WHERE id=?', t.id).status, 'rejected');
+  assert.ok(calls.some(u => u.includes('a=cancel')));
+  assert.equal(svc.user(4)!.balance, 0);
+});

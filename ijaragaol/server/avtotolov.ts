@@ -59,6 +59,15 @@ export function makeAvtotolov(env: Env, fetcher: Fetcher = fetch, keySrc?: () =>
       const inv = /inv:([^;\s]+)/.exec(r.note || '')?.[1]; if (!inv) continue;
       try { const j = await status(inv); const d = j.data && typeof j.data === 'object' ? j.data : j; if (isPaid(d.status ?? d.state ?? j.status)) settle(svc, r.id, d.amount); } catch { /* keyingi safar */ }
     }
+    // 5 daqiqada to'lanmagan so'rovlar avtomatik bekor qilinadi (to'lov provayderida ham)
+    const stale = svc.all<any>("SELECT id, note FROM topups WHERE status='pending' AND provider='avtotolov' AND created_at<=? ORDER BY id LIMIT 50", Math.floor(Date.now() / 1000) - 305);
+    for (const r of stale) {
+      const inv = /inv:([^;\s]+)/.exec(r.note || '')?.[1];
+      try {
+        if (inv) { const j = await status(inv); const d = j.data && typeof j.data === 'object' ? j.data : j; if (isPaid(d.status ?? d.state ?? j.status)) { settle(svc, r.id, d.amount); continue; } await cancel(inv).catch(() => {}); }
+      } catch { /* provayder javob bermasa ham so'rov yopiladi */ }
+      svc.run("UPDATE topups SET status='rejected', note='muddat tugadi (5 daqiqa)', decided_at=? WHERE id=? AND status='pending'", Math.floor(Date.now() / 1000), r.id);
+    }
   }
   return { enabled, create, cancel, status, verify, isPaid, settle, poll };
 }
