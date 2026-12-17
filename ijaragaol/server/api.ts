@@ -299,6 +299,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
           throw e;
         }
       }
+      if (!process.env.MANUAL_TOPUP) throw new AppError('Avto-to\'lov hozir sozlanmagan. Keyinroq urinib ko\'ring', 503);
       const t = svc.requestTopup(req.uid, int(b?.amount));
       const p = providers[t.provider];
       const payUrl = p ? (await p.createInvoice(t.id, t.amount, req.uid)).payUrl : null;
