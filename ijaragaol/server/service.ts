@@ -337,6 +337,8 @@ const payout = split(r.rent).owner;
       if (busy && busy.user_id !== userId) throw new AppError(`Bu summada to'lov hozir kutilmoqda. Boshqa summa yozing yoki ${Math.max(1, Math.ceil((busy.created_at + TOPUP_LOCK - now()) / 60))} daqiqadan keyin qayta urinib ko'ring.`);
       // muddati o'tgan eski so'rovlar yopiladi
       run("UPDATE topups SET status='rejected', note='muddat tugadi', decided_at=? WHERE status='pending' AND provider='manual' AND amount=? AND created_at<=?", now(), amount, now() - TOPUP_LOCK);
+      // Foydalanuvchida bitta ochiq so'rov: boshqa summa yozsa, eskilari yopiladi
+      run("UPDATE topups SET status='rejected', note='bekor (yangi so''rov)', decided_at=? WHERE status='pending' AND provider='manual' AND user_id=? AND amount<>?", now(), userId, amount);
       if (busy) return { ...get<any>('SELECT * FROM topups WHERE id=?', busy.id), base: amount, tail: 0, expires_at: busy.created_at + TOPUP_LOCK };
     }
     const r = run('INSERT INTO topups(user_id,amount,provider,created_at) VALUES(?,?,?,?)', userId, amount, provider, now());
