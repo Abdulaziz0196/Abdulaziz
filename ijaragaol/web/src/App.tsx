@@ -695,7 +695,7 @@ function Profile({ me, onTopup, onChat, onLang, onRefresh, onDaily }: { me: Me; 
     <div className="menu">
       <Mrow ic="chat" label={t('Admin bilan chat')} right={me.chatUnread > 0 ? <b className="cnt2">{me.chatUnread}</b> : undefined} onClick={onChat} />
       <Mrow ic="sparkles" label={t('Kunlik coin')} right={`🔥${me.daily?.streak ?? 0} · 🪙${me.daily?.coins ?? 0}`} onClick={onDaily} />
-      <Mrow ic="gem" label={t('Obuna')} right={me.sub?.active ? '⭐ ' + fmtDate(me.sub.until) : som(me.sub?.price ?? 0)} onClick={() => setSubOpen(true)} />
+      <Mrow ic="gem" label={t('Obuna')} right={me.sub?.active ? (me.sub.gifts?.some(g => g.state === 'ready') ? '🎁 ' + t('Sovg\'a tayyor') : '⭐ ' + fmtDate(me.sub.until)) : som(me.sub?.price ?? 0)} onClick={() => setSubOpen(true)} />
       <Mrow ic="gift" label={t('Promokod')} onClick={() => setPromo(true)} />
       <Mrow ic="globe" label={t('Til')} right={LANGS.find(l => l[0] === getLang())![1]} onClick={() => setLangOpen(true)} />
       {me.isAdmin && <Mrow ic="shield" label={t('Admin panel')} onClick={() => { location.href = '/admin'; }} />}

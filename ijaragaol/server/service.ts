@@ -397,6 +397,36 @@ const payout = split(r.rent).owner;
     return { cancelled, ended, endedIds };
   }
 
+  /** Muddat tugashiga 1 kun qolganda 3 mahal eslatma: ertalab 09:00, kunduzi 14:00, kechqurun 20:00 (Toshkent). Ijara va obuna uchun. */
+  function expiryReminders(t = now()) {
+    const TZ = 5 * 3600, day0 = Math.floor((t + TZ) / DAY) * DAY - TZ;
+    const slots = [-1, 0].flatMap(d => [[9, '🌅 Ertalab'], [14, '☀️ Kunduzi'], [20, '🌙 Kechqurun']].map(([h, nm]) => ({ ts: day0 + d * DAY + (h as number) * 3600, nm: nm as string }))).filter(x => x.ts <= t && t - x.ts < 3 * 3600);
+    if (!slots.length) return 0;
+    const mark = (key: string) => { if (setting(key, 0) === 1) return false; run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, '1'); return true; };
+    const left = (end: number) => { const h = Math.max(1, Math.round((end - t) / 3600)); return h >= 24 ? '1 kun' : `~${h} soat`; };
+    const hhmm = (end: number) => new Date((end + TZ) * 1000).toISOString().slice(11, 16);
+    let n = 0;
+    for (const sl of slots) {
+      const rs = all<{ id: number; renter_id: number; ends_at: number; auto_renew: number; title: string }>(
+        "SELECT r.id, r.renter_id, r.ends_at, r.auto_renew, l.title FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.status='active' AND r.ends_at>? AND r.ends_at<=? AND r.ends_at-?<=?", t, sl.ts + DAY, sl.ts, DAY);
+      for (const r of rs) {
+        if (r.ends_at - sl.ts > DAY || !mark(`rem_${r.id}_${sl.ts}`)) continue;
+        notify(r.renter_id, `${sl.nm}: ⏰ «${r.title}» ijarasi tugashiga ${left(r.ends_at)} qoldi (${hhmm(r.ends_at)} da).\n${r.auto_renew ? '🔁 Avto uzaytirish yoqilgan — balansda pul bo\'lsin.' : 'Davom ettirish uchun: ilova → Ijaralar → «🔁 Avto uzaytirish» ni yoqing yoki qayta ijaraga oling.'}`);
+        n++;
+      }
+      const us = all<{ id: number; sub_until: number; sub_auto: number; balance: number }>('SELECT id, sub_until, sub_auto, balance FROM users WHERE sub_until>? AND sub_until<=?', t, sl.ts + DAY);
+      for (const u of us) {
+        if (u.sub_until - sl.ts > DAY) continue;
+        const price = Math.max(0, setting('sub_price', 15000));
+        if (u.sub_auto && u.balance >= price) continue; // avto yangilanadi, ogohlantirish shart emas
+        if (!mark(`rem_sub_${u.id}_${sl.ts}`)) continue;
+        notify(u.id, `${sl.nm}: ⭐ Obunangiz tugashiga ${left(u.sub_until)} qoldi (${hhmm(u.sub_until)} da).\n${u.sub_auto ? `Avto yangilash uchun balansda ${price} so'm kerak (hozir ${u.balance}). Balansni to'ldiring.` : 'Uzaytirish: Profil → Obuna.'}`);
+        n++;
+      }
+    }
+    return n;
+  }
+
   const rentalsOf = (userId: number, role: 'renter' | 'owner') =>
     all<Rental & { title: string; kind: string; image_url: string | null; other_name: string }>(
       `SELECT r.*, l.title, l.kind, l.image_url, l.meta AS lmeta, u.first_name AS other_name FROM rentals r
@@ -865,7 +895,7 @@ const payout = split(r.rent).owner;
     return { kind, count: rows.length, min: rows[0]?.p ?? null, max: rows.at(-1)?.p ?? null, suggested: round(median), options: [round(median * 0.7), round(median), round(median * 1.5)], ownerPct: 100 - f.commissionPct, platformPct: f.commissionPct, vatPct: f.vatPct };
   }
 
-  return { subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;

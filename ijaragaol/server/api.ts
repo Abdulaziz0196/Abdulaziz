@@ -522,7 +522,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const aud = b?.audience === 'renters' || b?.audience === 'owners' ? b.audience : 'all';
       const ids = b?.test ? [...config.adminIds] : svc.audience(aud);
       casting = true;
-      (async () => { try { for (const id of ids) { try { svc.notify(id, text); } catch { /* user blocked the bot */ } await new Promise(r => setTimeout(r, 60)); } } finally { casting = false; } })();
+      (async () => { try { for (const id of ids) { try { if (!b?.test) addMsg(id, true, { kind: 'text', body: text, media: null }); svc.notify(id, text); } catch { /* user blocked the bot */ } await new Promise(r => setTimeout(r, 60)); } } finally { casting = false; } })();
       return { queued: ids.length };
     });
     adm.post('/users/:id/balance', async req => {

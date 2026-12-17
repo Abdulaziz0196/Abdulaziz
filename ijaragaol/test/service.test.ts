@@ -601,3 +601,17 @@ test('obuna sovg\'asi: o\'z e\'lon 5 kunga bepul, oyiga bir marta; band bo\'lsa 
   assert.equal(svc.subGifts(9)[0].state, 'used');
   assert.throws(() => svc.claimSubGift(9, 'username'), AppError);
 });
+
+test('muddat tugashiga 1 kun qolganda 3 mahal eslatma (har biri bir martadan)', () => {
+  const { svc, listing } = setup();
+  svc.adjustBalance(2, 50000, 'test');
+  const r = svc.rent(2, listing.id, 1); svc.confirmDelivered(r.id, 'admin');
+  const day0 = Math.floor((Date.now() / 1000 + 5 * 3600) / 86400) * 86400 - 5 * 3600 + 2 * 86400; // Toshkent yarim kechasi, 2 kun keyin
+  svc.run('UPDATE rentals SET ends_at=? WHERE id=?', day0 + 30 * 3600, r.id); // ertasi 06:00 da tugaydi
+  assert.equal(svc.expiryReminders(day0 + 5 * 3600), 0, 'hali 1 kundan ko\'p qolgan');
+  assert.equal(svc.expiryReminders(day0 + 9 * 3600 + 60), 1, 'ertalab');
+  assert.equal(svc.expiryReminders(day0 + 9 * 3600 + 120), 0, 'bir marta');
+  assert.equal(svc.expiryReminders(day0 + 14 * 3600 + 60), 1, 'kunduzi');
+  assert.equal(svc.expiryReminders(day0 + 20 * 3600 + 60), 1, 'kechqurun');
+  assert.equal(svc.expiryReminders(day0 + 23 * 3600), 0);
+});
