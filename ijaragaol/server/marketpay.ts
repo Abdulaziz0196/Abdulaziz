@@ -79,11 +79,18 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
       if (spent + ton > dailyTon()) throw new AppError(`Kunlik limit oshdi (${(spent + ton).toFixed(2)} TON)`);
       if (dry()) { tell(`🧪 SINOV (dry-run): ijara #${rentalId} «${r.title}» uchun Marketapp'ga ${ton.toFixed(3)} TON to'lanardi. Hamyon seed'i (MARKETAPP_MNEMONIC) kiritilmagani uchun haqiqiy to'lov o'chiq. Ijarani qo'lda bajaring.`); return; }
       const sent = await raw(`/v1/rent/${m.nft_address}/pay/`, { duration: r.days * 86400, price_per_day: String(m.nano_per_day), sale_during_rent: !!m.sellable });
+      // Haqiqiy yuborilgan summa (gaz/komissiya bilan) — foyda hisobi shunga asoslanadi
+      const real = (sent.transaction?.messages || []).reduce((a: number, x: any) => a + Number(x.amount || 0), 0) / 1e9;
       await sendTx(sent.transaction);
+      if (real > 0 && ton > 0) {
+        const est = svc.setting(`ma_cost_${rentalId}`, 0);
+        svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_cost_${rentalId}`, String(Math.round(est * real / ton)));
+        svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_real_${rentalId}`, String(Math.round(real * 1000)));
+      }
       svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', today(), String(Math.round((spent + ton) * 1000)));
       svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_paid_${rentalId}`, '1');
       svc.confirmDelivered(rentalId, 'admin');
-      tell(`✅ Ijara #${rentalId} «${r.title}»: Marketapp'ga ${ton.toFixed(3)} TON yuborildi.`);
+      tell(`✅ Ijara #${rentalId} «${r.title}»: Marketapp'ga ${ton.toFixed(3)} TON (narx) / haqiqatda ${real.toFixed(3)} TON yuborildi (gaz bilan).`);
       notify(r.renter_id, `✅ «${r.title}» tayyor! Ilovada «Ijaralar» bo'limini oching va «Kirish ma'lumotini olish» tugmasini bosing.`);
     } catch (e: any) {
       const msg = String(e?.message || e);
