@@ -98,6 +98,15 @@ setInterval(async () => {
   } catch (e) { console.error('renew', e); } finally { renewing = false; }
 }, 60_000).unref();
 
+// Obuna: tugashiga 1 soat qolganda balansdan avtomatik uzaytiriladi; balans yetmasa avto o'chadi
+setInterval(() => {
+  try {
+    for (const u of svc.subRenewalsDue()) {
+      try { svc.buySub(u.id); } catch { svc.setSubAuto(u.id, false); notify(u.id, "ℹ️ Obuna muddati tugayapti, lekin balans yetmadi — avto yangilanmadi. Balansni to'ldirib, Profil → Obuna'dan yangilang."); }
+    }
+  } catch (e) { console.error('sub', e); }
+}, 60_000).unref();
+
 if (realBot) {
   await realBot.api.setMyCommands([{ command: 'start', description: 'Bozorni ochish' }, { command: 'help', description: 'Yordam' }]).catch(() => {});
   if (config.baseUrl) await realBot.api.setChatMenuButton({ menu_button: { type: 'web_app', text: 'Bozor', web_app: { url: config.baseUrl } } }).catch(() => {});

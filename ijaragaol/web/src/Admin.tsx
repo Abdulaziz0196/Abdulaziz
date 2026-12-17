@@ -271,6 +271,7 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <F k="giftMarkup" label="Oddiy Telegram sovg'alari ustamasi (%)" hint="Telegram sovg'alari (Stars bilan olinadiganlar) ustiga. Masalan 25" />
     <F k="marketappFee" label="Marketapp xizmat haqi (so'm, har ijaraga bir marta)" hint="Masalan 500. Ustama foiz shu summa ustiga ham qo'yiladi. 0 = qo'shilmaydi" />
     <F k="marketappGasMton" label="Gaz xarajati (1/1000 TON)" hint="Har Marketapp ijarasiga ketadigan gaz. 100 = 0.1 TON. Narxga avtomatik (kurs bilan) va ustama foiz bilan qo'shiladi. 0 = qo'shilmaydi" />
+    <F k="subPrice" label="Obuna narxi (so'm / 30 kun)" hint="Obunali foydalanuvchi hamma narsani 31 kungacha oladi. Standart 30000. 0 = obuna o'chiq" />
     <F k="marketappMarkup" label="Umumiy ustama foiz (%)" hint="NFT gift, username, raqam — Marketapp narxi ustiga. Quyidagi alohida foiz bo'sh bo'lsa shu ishlaydi. Masalan 25" />
     <F k="marketappMarkupGifts" label="Faqat NFT gift uchun (%)" hint="Bo'sh = umumiy foiz" />
     <F k="marketappMarkupUsernames" label="Faqat username uchun (%)" hint="Bo'sh = umumiy foiz" />

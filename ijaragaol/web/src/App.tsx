@@ -8,7 +8,7 @@ import { t, getLang, setLang, LANGS, type Lang } from './i18n';
 
 type Kind = 'gift' | 'username' | 'number' | 'other';
 interface Listing { id: number; owner_id: number; kind: Kind; title: string; subtitle: string; image_url: string | null; price_per_day: number; min_days: number; max_days: number; status: string; meta: Record<string, any>; created_at: number; free_at: number | null }
-interface Me { user: { id: number; first_name: string; username: string | null; photo_url: string | null; balance: number }; fees: { serviceFee: number; commissionPct: number; referralPct: number; referralMax: number; shortMinutes?: number; shortPrice?: number }; activeRentals: number; chatUnread: number; stats: { listings: number; spent: number }; canWithdraw: boolean; daily?: { streak: number; coins: number; checked: boolean; voucher?: boolean; numberVoucher?: boolean; giftCoins?: number; giftLink?: string; coinSom: number; nextBonus: number | null }; isAdmin: boolean; canList: boolean }
+interface Me { user: { id: number; first_name: string; username: string | null; photo_url: string | null; balance: number }; fees: { serviceFee: number; commissionPct: number; referralPct: number; referralMax: number; shortMinutes?: number; shortPrice?: number }; activeRentals: number; chatUnread: number; stats: { listings: number; spent: number }; canWithdraw: boolean; perk?: 'sub' | 'first' | null; sub?: { until: number; active: boolean; auto: boolean; price: number }; daily?: { streak: number; coins: number; checked: boolean; voucher?: boolean; numberVoucher?: boolean; giftCoins?: number; giftLink?: string; coinSom: number; nextBonus: number | null }; isAdmin: boolean; canList: boolean }
 type Tab = 'market' | 'rentals' | 'top' | 'profile' | 'chat';
 
 const KIND_ICON: Record<string, IconName> = { all: 'grid', username: 'at', number: 'hash', gift: 'gift', other: 'star' };
@@ -179,7 +179,7 @@ function ListingSheet({ l, me, onClose, onTopup, onDone }: { l: Listing; me: Me;
   const [q, setQ] = useState<any>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [short, setShort] = useState(false);
   const [pc, setPc] = useState(''), [bump, setBump] = useState(0), [pbusy, setPbusy] = useState(false);
   const applyPromo = async () => { setPbusy(true); try { const r = await api<{ amount: number }>('/promo', { body: { code: pc } }); toast('+' + som(r.amount)); setPc(''); setBump(x => x + 1); } catch (e) { fail(e); } finally { setPbusy(false); } };
-  const maxD = l.max_days, sm = 0;
+  const lx = l as any, maxD = lx.hard_cap ? Math.min(l.max_days, lx.hard_cap) : !lx.tier_cap ? l.max_days : me.perk ? Math.min(l.max_days, 31) : Math.min(l.max_days, lx.tier_cap), sm = 0;
   useEffect(() => {
     const d = Number(days);
     if (!short && (!Number.isInteger(d) || d < l.min_days || d > maxD)) { setQ(null); setErr(`Muddat ${l.min_days}–${maxD} kun`); return; }
@@ -200,7 +200,7 @@ function ListingSheet({ l, me, onClose, onTopup, onDone }: { l: Listing; me: Me;
     <Art l={l} animate /><h2>{l.title}</h2><p className="sub">{l.subtitle}</p>
     <div className="price">{(l.meta as any).discount && !short ? <s className="old">{som((l.meta as any).base).replace(" so'm", '')}</s> : null}{som(short && !tm0 ? Number(me.fees.shortPrice) : l.price_per_day).replace(" so'm", '')} <small>{tm ? "so'm / " + tm + ' daqiqa' : "so'm / kun"}</small></div>
     {sm > 0 && !tm0 && <div className="chips"><button className={'chip' + (!short ? ' on' : '')} onClick={() => setShort(false)}>Kunlik</button><button className={'chip' + (short ? ' on' : '')} onClick={() => setShort(true)}>⚡ {sm} daqiqa · {som(me.fees.shortPrice || 0)}</button></div>}
-    {!tm && <p className="sub">Muddat: {l.min_days}–{maxD} kun</p>}
+    {!tm && <p className="sub">Muddat: {Math.min(l.min_days, maxD)}–{maxD} kun{!me.perk && maxD < l.max_days && !lx.hard_cap && maxD < 31 && <> · <a onClick={() => toast(t("Obuna yoki birinchi buyurtma bilan 31 kungacha olasiz (Profil → Obuna)"))}>31 kun?</a></>}{me.perk === 'first' && maxD > 7 && <> · 🎁 {t('birinchi buyurtma')}</>}</p>}
     {props.length > 0 && <div className="props">{props.map(([k, v]) => <div key={k}><small>{k}</small><b>{v}</b></div>)}</div>}
     {l.meta.nft_url && <a className="btn full alt" href={l.meta.nft_url} target="_blank" rel="noreferrer" style={{ margin: '0 0 12px', textDecoration: 'none' }}><Icon n="link" size={16} /> NFT ni ko'rish</a>}
     {tm > 0 && <p className="sub"><b>{tm0 ? 'Test ijara' : 'Qisqa ijara'}: {tm} daqiqa</b>, narx {som(short ? Number(me.fees.shortPrice) : l.price_per_day)}</p>}
@@ -612,6 +612,19 @@ function PromoSheet({ onClose, onDone }: { onClose: () => void; onDone: () => vo
     <button className="btn full" disabled={busy || code.trim().length < 3} onClick={go}>{busy ? t('Kuting…') : t('Faollashtirish')}</button>
   </Sheet>);
 }
+function SubSheet({ me, onClose, onRefresh, onTopup }: { me: Me; onClose: () => void; onRefresh: () => void; onTopup: (a: number) => void }) {
+  const sub = me.sub, [busy, setBusy] = useState(false), price = sub?.price ?? 0, short = Math.max(0, price - me.user.balance);
+  const buy = async () => { if (short > 0) return onTopup(short); setBusy(true); try { await api('/sub/buy', { body: {} }); toast(t('Obuna faollashdi')); onRefresh(); } catch (e) { fail(e); } finally { setBusy(false); } };
+  const auto = async () => { try { await api('/sub/auto', { body: { on: !sub?.auto } }); onRefresh(); } catch (e) { fail(e); } };
+  return (<Sheet onClose={onClose}><h2>⭐ {t('Obuna')}</h2>
+    <p className="sub" style={{ margin: '6px 0 12px' }}>{t("Obuna bilan hamma narsani — gift, username, raqamlarni — 31 kungacha ijaraga olasiz. Obunasiz: arzon narsalar 7 kungacha, o'rtachalari 14 kungacha.")}</p>
+    <div className="sum"><div>{t('Narxi')}<b>{som(price)} / {t('30 kun')}</b></div>{sub?.active && <div>{t('Tugaydi')}<b>{fmtDate(sub.until)}</b></div>}</div>
+    {me.perk === 'first' && <p className="sub">🎁 {t("Birinchi buyurtmangizda obunasiz ham 31 kungacha olasiz.")}</p>}
+    <button className="btn full" disabled={busy || price <= 0} onClick={buy}>{short > 0 ? `${t("Balansni to'ldirish")}: ${som(short)}` : busy ? t('Kuting…') : sub?.active ? t('Uzaytirish (+30 kun)') : t('Obunani yoqish')}</button>
+    {sub?.active && <button className="btn full alt" style={{ marginTop: 8 }} onClick={auto}>🔁 {t('Avto yangilash')}: {sub.auto ? t('yoqilgan') : t("o'chirilgan")}</button>}
+    <p className="sub" style={{ textAlign: 'center', margin: '10px 0 0' }}>{t('Balansingiz')}: {som(me.user.balance)}</p>
+  </Sheet>);
+}
 function DailySheet({ me, onClose, onRefresh, onRented }: { me: Me; onClose: () => void; onRefresh: () => void; onRented: () => void }) {
   const d = me.daily, [busy, setBusy] = useState(false), [shop, setShop] = useState<any[] | null>(null);
   useEffect(() => { api<any[]>('/coins/shop').then(setShop).catch(() => setShop([])); }, [d?.coins]);
@@ -648,7 +661,7 @@ function DailySheet({ me, onClose, onRefresh, onRented }: { me: Me; onClose: () 
 }
 
 function Profile({ me, onTopup, onChat, onLang, onRefresh, onDaily }: { me: Me; onDaily: () => void; onTopup: () => void; onChat: () => void; onLang: (l: Lang) => void; onRefresh: () => void }) {
-  const [promo, setPromo] = useState(false), [wd, setWd] = useState(false), [lang, setLangOpen] = useState(false);
+  const [subOpen, setSubOpen] = useState(false), [promo, setPromo] = useState(false), [wd, setWd] = useState(false), [lang, setLangOpen] = useState(false);
   const [ref, setRef] = useState<any>(null), [hist, setHist] = useState<any[]>([]), [rank, setRank] = useState<number | null>(null);
   useEffect(() => { api('/referral').then(setRef).catch(fail); api<any[]>('/ledger').then(setHist).catch(fail); api<any>('/contest').then(c => setRank(c.me?.rank ?? null)).catch(() => {}); }, []);
   const u = me.user;
@@ -674,10 +687,12 @@ function Profile({ me, onTopup, onChat, onLang, onRefresh, onDaily }: { me: Me; 
     <div className="menu">
       <Mrow ic="chat" label={t('Admin bilan chat')} right={me.chatUnread > 0 ? <b className="cnt2">{me.chatUnread}</b> : undefined} onClick={onChat} />
       <Mrow ic="sparkles" label={t('Kunlik coin')} right={`🔥${me.daily?.streak ?? 0} · 🪙${me.daily?.coins ?? 0}`} onClick={onDaily} />
+      <Mrow ic="gem" label={t('Obuna')} right={me.sub?.active ? '⭐ ' + fmtDate(me.sub.until) : som(me.sub?.price ?? 0)} onClick={() => setSubOpen(true)} />
       <Mrow ic="gift" label={t('Promokod')} onClick={() => setPromo(true)} />
       <Mrow ic="globe" label={t('Til')} right={LANGS.find(l => l[0] === getLang())![1]} onClick={() => setLangOpen(true)} />
       {me.isAdmin && <Mrow ic="shield" label={t('Admin panel')} onClick={() => { location.href = '/admin'; }} />}
     </div>
+    {subOpen && <SubSheet me={me} onClose={() => setSubOpen(false)} onRefresh={onRefresh} onTopup={a => { setSubOpen(false); onTopup(); }} />}
     {promo && <PromoSheet onClose={() => setPromo(false)} onDone={onRefresh} />}
     {lang && <LangSheet onPick={onLang} onClose={() => setLangOpen(false)} />}
     <div className="note noteI"><Icon n="shield" size={20} /><span>{t("Pul ijara tugaguncha platformada ushlab turiladi. Muammo bo'lsa — administratorga yozing.")}</span></div>

@@ -505,6 +505,11 @@ test("muddat narxga qarab: ≤400 — 7 kun, ≤1000 — 14, undan ortig'i — 3
   try {
     const mk = (title: string, price: number) => svc.saveListing(1, { kind: 'gift', title, price_per_day: price, min_days: 1, max_days: 60, meta: JSON.stringify({ marketapp: { nft_address: title } }) });
     const a = mk('cheap', 100), b = mk('mid', 700), c = mk('top', 2000);
+    // birinchi buyurtma imtiyozi: hamma narsa 31 kungacha
+    assert.equal(svc.perkOf(2), 'first'); assert.equal(svc.quote(2, a.id, 31).days, 31);
+    svc.adjustBalance(2, 50000, 'test');
+    svc.rent(2, c.id, 2); // birinchi buyurtma ishlatildi
+    assert.equal(svc.perkOf(2), null);
     assert.equal(svc.quote(2, a.id, 7).days, 7); assert.throws(() => svc.quote(2, a.id, 8));
     assert.equal(svc.quote(2, b.id, 14).days, 14); assert.throws(() => svc.quote(2, b.id, 15));
     assert.equal(svc.quote(2, c.id, 31).days, 31); assert.throws(() => svc.quote(2, c.id, 32));
@@ -528,4 +533,25 @@ test('avto uzaytirish: balansdan yechiladi, muddat oshadi; balans yetmasa xato',
   svc.adjustBalance(2, -svc.user(2)!.balance, 'zero');
   assert.throws(() => svc.applyRenewal(r.id));
   assert.throws(() => svc.setAutoRenew(1, r.id, false)); // faqat ijarachi
+});
+
+test('obuna: sotib olinadi, 31 kungacha ruxsat, balans yetmasa xato', () => {
+  const { svc } = setup();
+  const saved = config.adminIds.slice(); config.adminIds.push(1);
+  try {
+    svc.run("INSERT INTO settings(key,value) VALUES('sub_price','20000')");
+    const a = svc.saveListing(1, { kind: 'gift', title: 'cheap', price_per_day: 100, min_days: 1, max_days: 60, meta: JSON.stringify({ marketapp: { nft_address: 'x' } }) });
+    svc.adjustBalance(2, 12000, 'test');
+    const o = svc.saveListing(1, { kind: 'other', title: 'tmp', price_per_day: 100, min_days: 1, max_days: 5 });
+    svc.rent(2, o.id, 1); // birinchi buyurtma sarflandi
+    assert.throws(() => svc.quote(2, a.id, 10)); // 7 kundan ko'p — yo'q
+    assert.throws(() => svc.buySub(2)); // balans yetmaydi (12000 - ijara)
+    svc.adjustBalance(2, 30000, 'test');
+    const before = svc.user(2)!.balance;
+    svc.buySub(2);
+    assert.equal(svc.user(2)!.balance, before - 20000);
+    assert.equal(svc.perkOf(2), 'sub');
+    assert.equal(svc.quote(2, a.id, 31).days, 31);
+    assert.throws(() => svc.quote(2, a.id, 32));
+  } finally { config.adminIds.length = 0; config.adminIds.push(...saved); }
 });

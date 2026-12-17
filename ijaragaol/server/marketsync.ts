@@ -66,8 +66,7 @@ export function makeMarketSync(svc: Service, ma: Marketapp, notify: (u: number, 
           seen.add(it.nft_address);
           const basePrice = somPerDay(it.price_per_day, rate, markupPct(svc, kind));
           const minD0 = Math.max(1, Math.ceil(it.min_duration / 86400)), maxD0 = Math.max(minD0, Math.floor(it.max_duration / 86400));
-          // Narxga qarab eng ko'p muddat: ≤400 so'm — 7 kun, ≤1000 — 14, undan qimmati — 31 kun
-          const lim = (p: number): [number, number] => { const mx = Math.min(maxD0, svc.tierCap(p)); return [Math.min(minD0, mx), mx]; };
+          const lim = (_p: number): [number, number] => [minD0, maxD0]; // muddat chegarasi har foydalanuvchi uchun so'rov paytida qo'llanadi (obuna / birinchi buyurtma — 31 kun)
           const ex = byAddr.get(it.nft_address);
           if (!ex) {
             const [minD, maxD] = lim(basePrice);

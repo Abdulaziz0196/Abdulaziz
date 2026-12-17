@@ -132,7 +132,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     if (!l || l.status === 'hidden') throw new AppError('E\'lon topilmadi', 404);
     const f = fees();
     const useShort = false; // 10 daqiqalik qisqa ijara olib tashlangan (short parametri e'tiborga olinmaydi)
-    const maxDays = Math.min(ownUsername(l) ? Math.min(l.max_days, 7) : l.max_days, botStock(l) ? tierCap(l.price_per_day) : 99999); // username: ko'pi bilan 7 kun; 10 daqiqalik qisqa ijara faqat 'other'
+    const perk = perkOf(userId), maxDays = ownUsername(l) ? Math.min(l.max_days, 7) : perk && botStock(l) ? Math.min(l.max_days, 31) : botStock(l) ? Math.min(l.max_days, tierCap(l.price_per_day)) : l.max_days; // username: ko'pi bilan 7 kun; 10 daqiqalik qisqa ijara faqat 'other'
     const tm = useShort ? f.shortMinutes : testMinutes(l.meta);
     if (tm) days = 1;
     days = Math.floor(Number(days));
@@ -286,11 +286,37 @@ const payout = split(r.rent).owner;
 
   /** Adminning O'Z username'lari: ko'pi bilan 7 kunga ijaraga beriladi (bozordagilar — bozordagidek) */
   const ownUsername = (l: Listing) => l.kind === 'username' && config.adminIds.includes(l.owner_id) && !/"marketapp"/.test(String(l.meta));
+  /** Imtiyoz: obunasi bor yoki hali hech narsa ijaraga olmagan (birinchi buyurtma) foydalanuvchi — hamma narsani 31 kungacha ola oladi */
+  const perkOf = (userId: number): 'sub' | 'first' | null => {
+    const u = get<{ sub_until: number }>('SELECT sub_until FROM users WHERE id=?', userId);
+    if (u && u.sub_until > now()) return 'sub';
+    return get<{ n: number }>("SELECT COUNT(*) n FROM rentals WHERE renter_id=? AND status!='cancelled'", userId)!.n === 0 ? 'first' : null;
+  };
+  /** Foydalanuvchi uchun e'londagi eng ko'p kun (imtiyozsiz): bozordagi/bot narsalari uchun narx pog'onasi, o'z username — 7 */
+  const capFor = (l: Listing): number | null => ownUsername(l) ? 7 : botStock(l) ? tierCap(l.price_per_day) : null;
+  const subInfo = (userId: number) => { const u = get<{ sub_until: number; sub_auto: number }>('SELECT sub_until, sub_auto FROM users WHERE id=?', userId); return { until: u?.sub_until ?? 0, active: (u?.sub_until ?? 0) > now(), auto: !!u?.sub_auto, price: Math.max(0, setting('sub_price', 30000)) }; };
+  /** Obuna sotib olish yoki uzaytirish: 30 kun, balansdan yechiladi */
+  function buySub(userId: number) {
+    return tx(db, () => {
+      const u = user(userId); if (!u) throw new AppError('Foydalanuvchi topilmadi', 404);
+      if (u.banned) throw new AppError('Hisobingiz bloklangan', 403);
+      const price = Math.max(0, setting('sub_price', 30000));
+      if (!(price > 0)) throw new AppError('Obuna hozir mavjud emas', 503);
+      if (u.balance < price) throw new AppError(`Balans yetmaydi: ${price - u.balance} so'm kerak`, 402);
+      const cur = get<{ sub_until: number }>('SELECT sub_until FROM users WHERE id=?', userId)!.sub_until, base = Math.max(now(), cur);
+      ledger(userId, -price, 'subscription', null, 'Obuna: 30 kun');
+      run('UPDATE users SET sub_until=?, sub_auto=1 WHERE id=?', base + 30 * DAY, userId);
+      notify(userId, `⭐ Obuna faollashdi: ${new Date((base + 30 * DAY) * 1000).toISOString().slice(0, 10)} gacha. Endi hamma narsani 31 kungacha ijaraga olasiz.`);
+      return subInfo(userId);
+    });
+  }
+  const setSubAuto = (userId: number, on: boolean) => { run('UPDATE users SET sub_auto=? WHERE id=?', on ? 1 : 0, userId); return subInfo(userId); };
+  const subRenewalsDue = (t = now(), ahead = 3600) => all<{ id: number; sub_until: number }>('SELECT id, sub_until FROM users WHERE sub_auto=1 AND sub_until>0 AND sub_until<=?', t + ahead);
+
   /** Kunlik narxga qarab eng ko'p muddat: ≤400 so'm — 7 kun, ≤1000 — 14 kun, undan qimmati — 31 kun (faqat botning o'z/Marketapp narsalari) */
   const tierCap = (price: number) => (price <= 400 ? 7 : price <= 1000 ? 14 : 31);
   const botStock = (l: Listing) => /"marketapp"/.test(String(l.meta)) || config.adminIds.includes(l.owner_id);
   function capOwnUsernames() {
-    if (config.adminIds.length) run(`UPDATE listings SET max_days=MIN(max_days, CASE WHEN price_per_day<=400 THEN 7 WHEN price_per_day<=1000 THEN 14 ELSE 31 END) WHERE max_days>7 AND meta NOT LIKE '%"marketapp"%' AND owner_id IN (${config.adminIds.map(() => '?').join(',')})`, ...config.adminIds);
     run('UPDATE listings SET min_days=max_days WHERE min_days>max_days');
     if (!config.adminIds.length) return;
     run(`UPDATE listings SET max_days=7, min_days=MIN(min_days,7) WHERE kind='username' AND max_days>7 AND owner_id IN (${config.adminIds.map(() => '?').join(',')}) AND meta NOT LIKE '%"marketapp"%'`, ...config.adminIds);
@@ -749,7 +775,7 @@ const payout = split(r.rent).owner;
     return { kind, count: rows.length, min: rows[0]?.p ?? null, max: rows.at(-1)?.p ?? null, suggested: round(median), options: [round(median * 0.7), round(median), round(median * 1.5)], ownerPct: 100 - f.commissionPct, platformPct: f.commissionPct, vatPct: f.vatPct };
   }
 
-  return { setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;
