@@ -329,6 +329,19 @@ function MarketappTab() {
   </>);
 }
 
+function FragBox() {
+  const [o, setO] = useState<any>(null), [pct, setPct] = useState(''), [m, setM] = useState('');
+  const load = () => ad('/fragment/overview').then(r => { setO(r); setPct(String(r.markup ?? '')); }).catch(() => {});
+  useEffect(() => { load(); const t = setInterval(load, 60_000); return () => clearInterval(t); }, []);
+  if (!o?.enabled) return <p className="muted">Stars/Premium avtomatikasi: Marketapp token ulanmagan.</p>;
+  const save = async () => { try { await ad('/settings', { fragMarkup: Number(pct) }); setM('Saqlandi'); load(); } catch (e: any) { setM(e.message); } };
+  return (<div className="card-a" style={{ marginBottom: 14 }}>
+    <b>Stars / Premium — avtomatik narx</b> {o.dry && <span className="muted">(sinov rejimi: to'lov yuborilmaydi)</span>}
+    <div className="muted">Tannarx Marketapp narxi × TON kursi. Har daqiqada yangilanadi. Narx o'zgarib zarar bo'ladigan bo'lsa, buyurtma bajarilmay, pul qaytadi.</div>
+    <div style={{ display: 'flex', gap: 8, margin: '8px 0', alignItems: 'center' }}>Ustama %: <input style={{ width: 80 }} inputMode="numeric" value={pct} onChange={e => setPct(e.target.value.replace(/\D/g, ''))} /><button className="b" onClick={save}>Saqlash</button>{m && <small>{m}</small>}</div>
+    {o.items.map((i: any) => <div key={i.label} style={{ display: 'flex', justifyContent: 'space-between' }}><span>{i.label}</span><span className="muted">tannarx {i.cost} → narx <b>{i.price}</b> · <span style={{ color: i.profit > 0 ? 'var(--green, #22c55e)' : 'var(--red)' }}>foyda {i.profit}</span></span></div>)}
+  </div>);
+}
 function ServicesTab() {
   const [prods, setProds] = useState<any[]>([]), [orders, setOrders] = useState<any[]>([]), [f, setF] = useState({ kind: 'stars', title: '', price: '' }), [msg, setMsg] = useState('');
   const load = () => { ad('/products').then(setProds).catch(() => {}); ad('/orders').then(setOrders).catch(() => {}); };
@@ -336,6 +349,7 @@ function ServicesTab() {
   const add = async () => { try { await ad('/products', { ...f, price: Number(f.price) }); setF({ kind: f.kind, title: '', price: '' }); setMsg('Qo\'shildi'); load(); } catch (e: any) { setMsg(e.message); } };
   const decide = async (id: number, ok: boolean) => { try { await ad(`/orders/${id}/decide`, { ok }); load(); } catch (e: any) { setMsg(e.message); } };
   return (<div style={{ maxWidth: 560 }}>
+    <FragBox />
     <h3>Buyurtmalar</h3>
     {orders.length === 0 && <p className="muted">Buyurtmalar yo'q</p>}
     {orders.map(o => <div className="card-a" key={o.id} style={{ marginBottom: 8 }}>

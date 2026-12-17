@@ -325,6 +325,9 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const manual = (why: string) => { try { svc.hooks.order?.(o); } catch { /* ignore */ } alertAdmins?.(why); return { ok: true, status: 'pending', order: o.id }; };
       if (mk!.pay.dry()) return manual(`🧪 SINOV: buyurtma #${o.id} (${title} → ${o.target}) avtomatik bajarilmadi: hamyon seed'i yo'q yoki dry-run yoqilgan. Qo'lda bering.`);
       try {
+        // Narx o'zgargan bo'lsa zarar ko'rmaslik uchun: eng yangi tannarx sotuv narxidan (3% zaxira bilan) oshsa — bajarmaymiz, pul qaytadi
+        const cost = await mk!.pay.fragCost(kind, n, true);
+        if (cost > price * 0.97) throw new AppError(`Narx o'zgardi (tannarx ${Math.round(cost)} so'm)`);
         await mk!.pay.fragBuy(kind, target, n);
         svc.decideOrder(o.id, true);
         return { ok: true, status: 'done', order: o.id };
@@ -697,6 +700,14 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       return out;
     });
     adm.post('/marketapp/sync', async () => { if (!mk) throw new AppError('Marketapp yoqilmagan', 503); return mk.sync.sync(); });
+    adm.get('/fragment/overview', async () => {
+      if (!mk || !tokenOf()) return { enabled: false };
+      const mu = svc.setting('frag_markup', 25);
+      const rows = await Promise.all([['stars', 50], ['stars', 100], ['stars', 500], ['stars', 1000], ['premium', 3], ['premium', 6], ['premium', 12]].map(async ([k, n]) => {
+        try { const cost = await mk.pay.fragCost(k as any, n as number, true), price = await mk.pay.fragSom(k as any, n as number); return { label: k === 'stars' ? `${n} Stars` : `Premium ${n} oy`, cost: Math.round(cost), price, profit: Math.round(price - cost) }; } catch { return null; }
+      }));
+      return { enabled: true, markup: mu, items: rows.filter(Boolean), dry: mk.pay.dry() };
+    });
     adm.get('/botstars', async () => ({ balance: sg ? await sg.balance() : null, enabled: !!sg?.enabled() }));
     adm.post('/botstars/invoice', async req => {
       const n = Math.round(Number((req.body as any)?.stars)), to = config.adminIds[0];

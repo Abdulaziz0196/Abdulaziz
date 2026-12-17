@@ -72,9 +72,9 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
   const fcache = new Map<string, { t: number; v: number }>();
   const fput = (k: string, v: number) => { fcache.set(k, { t: Date.now(), v }); return v; };
   /** Narx TON'da (Marketapp'ga to'lanadigan), 60 soniya keshlanadi */
-  async function fragTon(kind: 'stars' | 'premium', n: number): Promise<number> {
+  async function fragTon(kind: 'stars' | 'premium', n: number, fresh = false): Promise<number> {
     const key = kind + n, c = fcache.get(key);
-    if (c && Date.now() - c.t < 60_000) return c.v;
+    if (!fresh && c && Date.now() - c.t < 60_000) return c.v;
     let v = 0;
     if (kind === 'stars') { const r = await raw('/v1/fragment/stars/price/', { quantity: n }); v = Number(r.ton ?? r.gram); }
     else {
@@ -84,6 +84,12 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     }
     if (!(v > 0)) throw new AppError('Narx olinmadi', 502);
     return fput(key, v);
+  }
+  /** Tannarx so'mda (TON narxi * kurs), yaxlitlanmagan. fresh=true: keshsiz, eng yangi narx */
+  async function fragCost(kind: 'stars' | 'premium', n: number, fresh = false): Promise<number> {
+    const [ton, rate] = await Promise.all([fragTon(kind, n, fresh), tonRate()]);
+    if (!(rate > 0)) throw new AppError("TON kursi olinmadi", 503);
+    return ton * rate;
   }
   /** So'mdagi sotuv narxi: TON narxi * kurs * (1 + ustama%), 100 so'mgacha yuqoriga */
   async function fragSom(kind: 'stars' | 'premium', n: number): Promise<number> {
@@ -172,6 +178,6 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     if (!/^(tc|https):\/\//.test(link)) throw new AppError("Havola noto'g'ri");
     return raw(`/v1/rent/${m.nft_address}/tonconnect/`, { tonconnect_url: link });
   }
-  return { fulfil, access, dry, address, raw, fragTon, fragSom, fragRecipient, fragBuy };
+  return { fulfil, access, dry, address, raw, fragTon, fragCost, fragSom, fragRecipient, fragBuy };
 }
 export type MarketPay = ReturnType<typeof makeMarketPay>;

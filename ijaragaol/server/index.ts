@@ -36,6 +36,11 @@ const at = makeAvtotolov(process.env, fetch, () => svc.textSetting('avtotolov_ke
 const app = buildApi(svc, join(root, 'web', 'dist'), join(dirname(config.dbFile), 'uploads'),
   realBot ? async (uid, chat) => { const m = await realBot.api.getChatMember(chat, uid); return !['left', 'kicked'].includes(m.status); } : undefined, ton, makeMediaSender(realBot), mk, at, makeStarGifts(realBot, config.botToken, svc), t => config.adminIds.forEach(a => notify(a, t)));
 setInterval(() => { at.poll(svc).catch(() => {}); }, 15_000);
+// 1 Stars tannarxi (oddiy sovg'alar narxi uchun) Marketapp narxidan har daqiqada yangilanadi — kurs o'zgarsa zarar bo'lmasin
+setInterval(async () => {
+  if (!ma.enabled) return;
+  try { const per = (await mk.pay.fragCost('stars', 500, true)) / 500; if (per > 0) svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'star_som_auto', String(Math.ceil(per))); } catch { /* keyingi daqiqada */ }
+}, 60_000).unref();
 await app.listen({ port: config.port, host: '0.0.0.0' });
 console.log(`IjaragaOl http://localhost:${config.port}${config.devMode ? '  (DEV_MODE)' : ''}`);
 
