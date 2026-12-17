@@ -131,8 +131,8 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     const l = get<Listing>('SELECT * FROM listings WHERE id=?', listingId);
     if (!l || l.status === 'hidden') throw new AppError('E\'lon topilmadi', 404);
     const f = fees();
-    const useShort = short && l.kind === 'other' && !testMinutes(l.meta) && f.shortMinutes > 0;
-    const maxDays = l.kind === 'username' ? Math.min(l.max_days, 7) : l.max_days; // username: ko'pi bilan 7 kun; 10 daqiqalik qisqa ijara faqat 'other'
+    const useShort = false; // 10 daqiqalik qisqa ijara olib tashlangan (short parametri e'tiborga olinmaydi)
+    const maxDays = ownUsername(l) ? Math.min(l.max_days, 7) : l.max_days; // username: ko'pi bilan 7 kun; 10 daqiqalik qisqa ijara faqat 'other'
     const tm = useShort ? f.shortMinutes : testMinutes(l.meta);
     if (tm) days = 1;
     days = Math.floor(Number(days));
@@ -251,8 +251,15 @@ const payout = split(r.rent).owner;
   }
 
   /** Periodic maintenance: expire undelivered rentals, flag ended ones. Returns counts. */
+  /** Adminning O'Z username'lari: ko'pi bilan 7 kunga ijaraga beriladi (bozordagilar — bozordagidek) */
+  const ownUsername = (l: Listing) => l.kind === 'username' && config.adminIds.includes(l.owner_id) && !/"marketapp"/.test(String(l.meta));
+  function capOwnUsernames() {
+    if (!config.adminIds.length) return;
+    run(`UPDATE listings SET max_days=7, min_days=MIN(min_days,7) WHERE kind='username' AND max_days>7 AND owner_id IN (${config.adminIds.map(() => '?').join(',')}) AND meta NOT LIKE '%"marketapp"%'`, ...config.adminIds);
+  }
   function sweep(t = now()) {
     let cancelled = 0, ended = 0;
+    capOwnUsernames();
     try { payPrizes(t); } catch (e) { console.error('prizes', e); }
     const stale = all<Rental>("SELECT * FROM rentals WHERE status='pending' AND created_at<?", t - config.deliveryTimeoutHours * 3600);
     for (const r of stale) { try { cancelRental(r.id, 'admin', '(topshirilmadi)'); cancelled++; } catch { /* already handled */ } }

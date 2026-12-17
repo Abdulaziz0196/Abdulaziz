@@ -1,3 +1,4 @@
+import { config } from '../server/config.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb } from '../server/db.ts';
@@ -220,13 +221,14 @@ test('analytics: periods, income, forecast, tops and audiences', () => {
   void r1;
 });
 
-test('short rental (10 min) works on any listing, repeatedly by anyone; fee charged; reset wipes stats but keeps users', () => {
-  const { svc, msgs, listing } = setup();
+test('test rental (listing test_minutes) works repeatedly by anyone; fee charged; reset wipes stats but keeps users', () => {
+  const { svc, msgs, listing: base } = setup();
+  const listing = svc.saveListing(1, { kind: 'other', title: 'Test', price_per_day: 1000, min_days: 1, max_days: 30, meta: JSON.stringify({ test_minutes: 10 }) });
   svc.adjustBalance(2, 20000, 'test');
   const q = svc.quote(2, listing.id, 3, true);
-  assert.deepEqual([q.short, q.minutes, q.days, q.rent, q.fee, q.total], [true, 10, 1, 1000, 1800, 2800]);
+  assert.deepEqual([q.short, q.minutes, q.days, q.rent, q.fee, q.total], [false, 10, 1, 1000, 1800, 2800]);
   for (let i = 0; i < 3; i++) {
-    const r = svc.rent(2, listing.id, 3, true);
+    const r = svc.rent(2, listing.id, 3);
     const a = svc.confirmDelivered(r.id, 'admin');
     assert.equal(a.ends_at! - a.starts_at!, 600);
     svc.confirmReturned(r.id, 'admin');
@@ -235,13 +237,13 @@ test('short rental (10 min) works on any listing, repeatedly by anyone; fee char
   assert.equal(svc.user(2)!.balance, 20000 - 3 * 2800);
   assert.equal(svc.user(1)!.balance, 3 * 600);
   // regular days quote unaffected
-  assert.equal(svc.quote(2, listing.id, 3).rent, 1419);
+  assert.equal(svc.quote(2, base.id, 3).rent, 1419);
   assert.ok(msgs.length > 0);
   svc.reset();
   assert.equal(svc.user(1)!.balance, 0); assert.equal(svc.user(2)!.balance, 0);
   assert.equal(svc.get<any>('SELECT COUNT(*) c FROM rentals').c, 0);
   assert.equal(svc.get<any>('SELECT COUNT(*) c FROM ledger').c, 0);
-  assert.equal(svc.get<any>('SELECT COUNT(*) c FROM listings').c, 1);
+  assert.equal(svc.get<any>('SELECT COUNT(*) c FROM listings').c, 2);
   assert.equal(svc.get<any>('SELECT COUNT(*) c FROM users').c, 2);
 });
 
@@ -481,14 +483,18 @@ test('streak gift costs a fixed 15 coins; day-31 streak gives a free number vouc
   assert.equal(svc.daily(3).numberVoucher, false);
 });
 
-test("username: ko'pi bilan 7 kun; gift/raqam/username uchun 10 daqiqalik yo'q", () => {
+test("o'z username'im ko'pi bilan 7 kun; bozordagilar cheklanmaydi; 10 daqiqalik yo'q", () => {
   const { svc } = setup();
   svc.run("INSERT INTO settings(key,value) VALUES('short_minutes','10'),('short_price','500')");
   const u = svc.saveListing(1, { kind: 'username', title: '@abcde', price_per_day: 1000, min_days: 1, max_days: 30 });
-  assert.equal(svc.quote(2, u.id, 7).days, 7);
-  assert.throws(() => svc.quote(2, u.id, 8));
-  assert.equal(svc.quote(2, u.id, 3, true).short, false);
-  const g = svc.saveListing(1, { kind: 'gift', title: 'Gift', price_per_day: 1000, min_days: 1, max_days: 30 });
-  assert.equal(svc.quote(2, g.id, 3, true).short, false);
-  assert.equal(svc.quote(2, g.id, 20).days, 20);
+  const m = svc.saveListing(1, { kind: 'username', title: '@market', price_per_day: 1000, min_days: 1, max_days: 30, meta: JSON.stringify({ marketapp: { nft_address: 'x' } }) });
+  const saved = config.adminIds.slice();
+  config.adminIds.push(1);
+  try {
+    svc.sweep();
+    assert.equal(svc.quote(2, u.id, 7).days, 7);
+    assert.throws(() => svc.quote(2, u.id, 8));
+    assert.equal(svc.quote(2, m.id, 20).days, 20);
+    assert.equal(svc.quote(2, m.id, 3, true).short, false);
+  } finally { config.adminIds.length = 0; config.adminIds.push(...saved); }
 });
