@@ -567,8 +567,7 @@ test('obuna imtiyozlari: xizmat haqi −50%, coin ×2, oylik bepul gift vaucheri
   svc.buySub(3);
   assert.equal(svc.quote(3, listing.id, 1).fee, Math.round(fee0 / 2));
   assert.equal(svc.checkin(3).got, 2);
-  assert.equal(svc.setting('gift_voucher_3', 0), 1);
-  assert.equal(svc.daily(3).voucher, true);
+  assert.equal(svc.setting('gift_voucher_3', 0), 0); // eski 1 kunlik vaucher o'rniga obuna sovg'asi
 });
 
 test('admin: foydalanuvchi statistikasi va sovg\'a (coin, obuna, vaucher)', () => {
@@ -584,4 +583,21 @@ test('admin: foydalanuvchi statistikasi va sovg\'a (coin, obuna, vaucher)', () =
   svc.giveGift(7, 'voucher', 1);
   assert.equal(svc.daily(7).voucher, true);
   assert.throws(() => svc.giveGift(7, 'sub', 0), AppError);
+});
+
+test('obuna sovg\'asi: o\'z e\'lon 5 kunga bepul, oyiga bir marta; band bo\'lsa kutish', () => {
+  const { svc, listing } = setup();
+  svc.run("INSERT INTO settings(key,value) VALUES('sub_price','5000')");
+  svc.run("INSERT INTO settings(key,value) VALUES('subgift_username',?)", String(listing.id));
+  svc.upsertUser({ id: 9, first_name: 'Sub' });
+  assert.deepEqual(svc.subGifts(9), []); // obunasiz — yo'q
+  assert.throws(() => svc.claimSubGift(9, 'username'), AppError);
+  svc.adjustBalance(9, 20000, 'test'); svc.buySub(9);
+  assert.equal(svc.subGifts(9)[0].state, 'ready');
+  const before = (svc.user(9) as any).balance;
+  const r = svc.claimSubGift(9, 'username');
+  assert.equal(r.days, 5);
+  assert.equal((svc.user(9) as any).balance, before); // pul yechilmadi
+  assert.equal(svc.subGifts(9)[0].state, 'used');
+  assert.throws(() => svc.claimSubGift(9, 'username'), AppError);
 });

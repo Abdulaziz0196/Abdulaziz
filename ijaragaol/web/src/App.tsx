@@ -8,7 +8,7 @@ import { t, getLang, setLang, LANGS, type Lang } from './i18n';
 
 type Kind = 'gift' | 'username' | 'number' | 'other';
 interface Listing { id: number; owner_id: number; kind: Kind; title: string; subtitle: string; image_url: string | null; price_per_day: number; min_days: number; max_days: number; status: string; meta: Record<string, any>; created_at: number; free_at: number | null }
-interface Me { user: { id: number; first_name: string; username: string | null; photo_url: string | null; balance: number }; fees: { serviceFee: number; commissionPct: number; referralPct: number; referralMax: number; shortMinutes?: number; shortPrice?: number }; activeRentals: number; chatUnread: number; stats: { listings: number; spent: number }; canWithdraw: boolean; perk?: 'sub' | 'first' | null; sub?: { until: number; active: boolean; auto: boolean; price: number }; daily?: { streak: number; coins: number; checked: boolean; voucher?: boolean; numberVoucher?: boolean; giftCoins?: number; giftLink?: string; coinSom: number; nextBonus: number | null }; isAdmin: boolean; canList: boolean }
+interface Me { user: { id: number; first_name: string; username: string | null; photo_url: string | null; balance: number }; fees: { serviceFee: number; commissionPct: number; referralPct: number; referralMax: number; shortMinutes?: number; shortPrice?: number }; activeRentals: number; chatUnread: number; stats: { listings: number; spent: number }; canWithdraw: boolean; perk?: 'sub' | 'first' | null; sub?: { until: number; active: boolean; auto: boolean; price: number; gifts?: { kind: 'username' | 'gift'; listing_id: number; title: string; days: number; state: 'ready' | 'busy' | 'used'; waiting: boolean }[] }; daily?: { streak: number; coins: number; checked: boolean; voucher?: boolean; numberVoucher?: boolean; giftCoins?: number; giftLink?: string; coinSom: number; nextBonus: number | null }; isAdmin: boolean; canList: boolean }
 type Tab = 'market' | 'rentals' | 'top' | 'profile' | 'chat';
 
 const KIND_ICON: Record<string, IconName> = { all: 'grid', username: 'at', number: 'hash', gift: 'gift', other: 'star' };
@@ -210,7 +210,7 @@ function ListingSheet({ l, me, onClose, onTopup, onDone }: { l: Listing; me: Me;
     {err && <p className="sub" style={{ color: 'var(--red)' }}>{err}</p>}
     {q && <div className="sum">
       <div>{tm ? `Ijara: ${tm} daqiqa` : q.extra > 0 ? `Ijara: ${q.days} kun` : `Ijara: ${som(q.price_per_day).replace(" so'm", '')} × ${q.days} kun`}<b>{som(q.rent)}</b></div>
-      {q.fee > 0 && <div>Xizmat haqi<b>{som(q.fee)}</b></div>}
+      {q.fee > 0 && <div>Xizmat haqi<b>{me.perk === 'sub' && q.fee_full > q.fee && <s className="old">{som(q.fee_full).replace(" so'm", '')}</s>}{som(q.fee)}</b></div>}
       {q.deposit > 0 && <div>Garov <small className="muted">(qaytariladi)</small><b>{som(q.deposit)}</b></div>}
       <div className="tot">Jami<b>{som(q.total)}</b></div>
       <div>Balansingiz<b>{som(q.balance)}</b></div>
@@ -254,7 +254,7 @@ function ServicesSheet({ title, products, cat, me, onClose, onTopup, onDone }: {
   const kind0 = products[0]?.kind || (title === 'Premium' ? 'premium' : 'stars');
   const isPrem = kind0 === 'premium';
   const num = (p: any) => p.n ?? (Number((String(p.title).match(/\d+/) || ['1'])[0]) || 1);
-  const auto: any[] = cat?.enabled ? (isPrem ? (cat.premium || []).map((x: any) => ({ id: 'fp' + x.months, auto: true, kind: 'premium', n: x.months, title: `Premium ${x.months} oy`, price: x.price })) : (cat.stars || []).map((x: any) => ({ id: 'fs' + x.n, auto: true, kind: 'stars', n: x.n, title: `${x.n} Stars`, price: x.price }))) : [];
+  const auto: any[] = cat?.enabled ? (isPrem ? (cat.premium || []).map((x: any) => ({ id: 'fp' + x.months, auto: true, kind: 'premium', n: x.months, title: `Premium ${x.months} oy`, price: x.price, full: x.full })) : (cat.stars || []).map((x: any) => ({ id: 'fs' + x.n, auto: true, kind: 'stars', n: x.n, title: `${x.n} Stars`, price: x.price, full: x.full }))) : [];
   const [custom, setCustom] = useState(''), [cOpen, setCOpen] = useState(false), [cPrice, setCPrice] = useState<number | null>(null);
   const cn = Math.round(Number(custom));
   useEffect(() => {
@@ -322,7 +322,7 @@ function ServicesSheet({ title, products, cat, me, onClose, onTopup, onDone }: {
         <span className={'radio' + (p.id === sel?.id ? ' on' : '')} />
         <span className="ot"><b>{p.title}</b>{isPrem && num(p) > 1 && <small>{som(Math.round(per(p)))} / {t('oy')}</small>}</span>
         {isPrem && disc(p) > 0 && <span className="pct2">-{disc(p)}%</span>}
-        <b className="op">{som(p.price)}</b>
+        <b className="op">{p.full > p.price && <s className="old">{som(p.full).replace(" so'm", '')}</s>}{som(p.price)}</b>
       </button>))}
     {!isPrem && list.length > 3 && <button className="more" onClick={() => setAll(v => !v)}>{all ? t('Kamroq') : t("Barcha to'plamlar")} {all ? '▴' : '▾'}</button>}
     {!isPrem && auto.length > 0 && <>
@@ -617,11 +617,15 @@ function SubSheet({ me, onClose, onRefresh, onTopup }: { me: Me; onClose: () => 
   const sub = me.sub, [busy, setBusy] = useState(false), price = sub?.price ?? 0, short = Math.max(0, price - me.user.balance);
   const buy = async () => { if (short > 0) return onTopup(short); setBusy(true); try { await api('/sub/buy', { body: {} }); toast(t('Obuna faollashdi')); onRefresh(); } catch (e) { fail(e); } finally { setBusy(false); } };
   const auto = async () => { try { await api('/sub/auto', { body: { on: !sub?.auto } }); onRefresh(); } catch (e) { fail(e); } };
+  const claimGift = async (kind: string) => { setBusy(true); try { await api('/sub/gift', { body: { kind } }); toast(t('Sovg\'a olindi — Ijaralar bo\'limida')); onRefresh(); } catch (e) { fail(e); } finally { setBusy(false); } };
+  const waitGift = async (kind: string) => { try { await api('/sub/gift/wait', { body: { kind } }); toast(t('Bo\'shaganda xabar beramiz')); onRefresh(); } catch (e) { fail(e); } };
   return (<Sheet onClose={onClose}><h2><Icon n="gem" size={22} /> {t('Obuna')}</h2>
     <ul className="perks">
-      {([['clock', "Hamma narsa 31 kungacha ijaraga (obunasiz: arzonlari 7, o'rtachalari 14 kun)"], ['wallet', 'Xizmat haqiga 50% chegirma'], ['sparkles', 'Kunlik coin ×2 (seriya bonuslari ham)'], ['gift', 'Har oy 1 kunlik bepul gift'], ['users', "Do'st taklif qilsangiz bonus ×2 (5% → 10%)"], ['star', 'Stars/Premium arzonroq (ustama 5% kam)']] as [IconName, string][]).map(([ic, tx]) => <li key={ic}><i className="pi"><Icon n={ic} size={18} /></i><span>{t(tx)}</span></li>)}
+      {([['clock', "Hamma narsa 31 kungacha ijaraga (obunasiz: arzonlari 7, o'rtachalari 14 kun)"], ['wallet', 'Xizmat haqiga 50% chegirma'], ['sparkles', 'Kunlik coin ×2 (seriya bonuslari ham)'], ['gift', 'Har oy 1 ta username va 1 ta gift — 5 kunga bepul'], ['users', "Do'st taklif qilsangiz bonus ×2 (5% → 10%)"], ['star', 'Stars/Premium arzonroq (ustama 5% kam)']] as [IconName, string][]).map(([ic, tx]) => <li key={ic}><i className="pi"><Icon n={ic} size={18} /></i><span>{t(tx)}</span></li>)}
       <li><i className="pi"><Verified /></i><span>{t('Ismingiz yonida ko\'k tasdiq belgisi (profil va Top)')}</span></li>
     </ul>
+    {sub?.active && !!sub.gifts?.length && <><h3 className="stt">{t('Obuna sovg\'angiz')}</h3>{sub.gifts.map(g => <div key={g.kind} className="row" style={{ marginBottom: 8 }}><div className="mid"><b>{g.title}</b><small>{g.days} {t('kunga bepul')} · {g.kind === 'gift' ? 'gift' : 'username'}</small></div>
+      {g.state === 'ready' ? <button className="b sm" disabled={busy} onClick={() => claimGift(g.kind)}>{t('Olish')}</button> : g.state === 'used' ? <small className="muted">{t('Bu oy olingan')}</small> : g.waiting ? <small className="muted">{t('Xabar beramiz')}</small> : <button className="b sm g" onClick={() => waitGift(g.kind)}>{t('Band — xabar bering')}</button>}</div>)}</>}
     <div className="sum"><div>{t('Narxi')}<b>{som(price)} / {t('30 kun')}</b></div>{sub?.active && <div>{t('Tugaydi')}<b>{fmtDate(sub.until)}</b></div>}</div>
     {me.perk === 'first' && <p className="sub">🎁 {t("Birinchi buyurtmangizda obunasiz ham 31 kungacha olasiz.")}</p>}
     <button className="btn full" disabled={busy || price <= 0} onClick={buy}>{short > 0 ? `${t("Balansni to'ldirish")}: ${som(short)}` : busy ? t('Kuting…') : sub?.active ? t('Uzaytirish (+30 kun)') : t('Obunani yoqish')}</button>

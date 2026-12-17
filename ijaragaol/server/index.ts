@@ -98,6 +98,8 @@ setInterval(async () => {
   } catch (e) { console.error('renew', e); } finally { renewing = false; }
 }, 60_000).unref();
 
+setInterval(() => { try { svc.subGiftWaiters(); } catch (e) { console.error('subgift', e); } }, 60_000).unref(); // obuna sovg'asi bo'shadi → xabar
+
 // Obuna: tugashiga 1 soat qolganda balansdan avtomatik uzaytiriladi; balans yetmasa avto o'chadi
 setInterval(() => {
   try {

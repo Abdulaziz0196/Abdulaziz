@@ -148,7 +148,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     const deposit = listingDeposit(l.meta);
     const total = rent + fee + deposit;
     const balance = user(userId)?.balance ?? 0;
-    return { listing_id: l.id, minutes: tm, short: useShort, days, price_per_day: l.price_per_day, extra, rent, fee, deposit, total, balance, shortfall: Math.max(0, total - balance), available: l.status === 'active' };
+    return { listing_id: l.id, minutes: tm, short: useShort, days, price_per_day: l.price_per_day, extra, rent, fee, fee_full: f.serviceFee, deposit, total, balance, shortfall: Math.max(0, total - balance), available: l.status === 'active' };
   }
 
   // ---------- rentals ----------
@@ -298,6 +298,53 @@ const payout = split(r.rent).owner;
   /** Foydalanuvchi uchun e'londagi eng ko'p kun (imtiyozsiz): bozordagi/bot narsalari uchun narx pog'onasi, o'z username — 7 */
   const capFor = (l: Listing): number | null => ownUsername(l) ? 7 : botStock(l) ? tierCap(l.price_per_day) : null;
   const subInfo = (userId: number) => { const u = get<{ sub_until: number; sub_auto: number }>('SELECT sub_until, sub_auto FROM users WHERE id=?', userId); return { until: u?.sub_until ?? 0, active: (u?.sub_until ?? 0) > now(), auto: !!u?.sub_auto, price: Math.max(0, setting('sub_price', 15000)) }; };
+  // ---- Obuna sovg'asi: oyiga 1 ta username va 1 ta gift (admin belgilagan o'z e'lonlari), 5 kunga bepul ----
+  const SG_DAYS = 5, SG_KEYS = { username: 'subgift_username', gift: 'subgift_gift' } as const;
+  type SgKind = keyof typeof SG_KEYS;
+  const sgListing = (k: SgKind) => { const id = setting(SG_KEYS[k], 0); return id > 0 ? get<Listing>("SELECT * FROM listings WHERE id=? AND status!='hidden'", id) : undefined; };
+  const sgUsed = (userId: number, k: SgKind) => { const u = get<{ sub_until: number }>('SELECT sub_until FROM users WHERE id=?', userId); return setting(`sg_${k}_${userId}`, 0) >= (u?.sub_until ?? 0) - 30 * DAY; }; // shu obuna davrida olingan
+  function subGifts(userId: number) {
+    if (!isSub(userId)) return [];
+    return (Object.keys(SG_KEYS) as SgKind[]).flatMap(k => {
+      const l = sgListing(k); if (!l) return [];
+      const state = sgUsed(userId, k) ? 'used' : l.status === 'active' ? 'ready' : 'busy';
+      return [{ kind: k, listing_id: l.id, title: l.title, days: SG_DAYS, state, waiting: setting(`sgw_${k}_${userId}`, 0) === 1 }];
+    });
+  }
+  function claimSubGift(userId: number, k: SgKind) {
+    if (!SG_KEYS[k]) throw new AppError('Noto\'g\'ri tur');
+    if (!isSub(userId)) throw new AppError('Bu faqat obunachilar uchun', 403);
+    if (sgUsed(userId, k)) throw new AppError('Bu oy sovg\'angiz allaqachon olingan', 400);
+    const l = sgListing(k); if (!l) throw new AppError('Hozir mavjud emas', 404);
+    if (l.status !== 'active') throw new AppError('Hozir band. Bo\'shaganda xabar beramiz', 409);
+    const q = quote(userId, l.id, SG_DAYS);
+    tx(db, () => ledger(userId, q.total, 'bonus', l.id, 'Obuna sovg\'asi'));
+    try {
+      const rr = rent(userId, l.id, SG_DAYS);
+      run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `coin_rental_${rr.id}`, '1');
+      run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `sg_${k}_${userId}`, String(now()));
+      run('DELETE FROM settings WHERE key=?', `sgw_${k}_${userId}`);
+      return rr;
+    } catch (e) { tx(db, () => ledger(userId, -q.total, 'bonus_undo', l.id, 'Obuna sovg\'asi bekor')); throw e; }
+  }
+  function waitSubGift(userId: number, k: SgKind) {
+    if (!SG_KEYS[k]) throw new AppError('Noto\'g\'ri tur');
+    if (!isSub(userId)) throw new AppError('Bu faqat obunachilar uchun', 403);
+    if (sgUsed(userId, k)) throw new AppError('Bu oy sovg\'angiz allaqachon olingan', 400);
+    run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `sgw_${k}_${userId}`, '1');
+    return subGifts(userId);
+  }
+  /** Narsa bo'shagach, kutayotgan obunachilarga xabar (har biriga bir marta). */
+  function subGiftWaiters() {
+    for (const k of Object.keys(SG_KEYS) as SgKind[]) {
+      const l = sgListing(k); if (!l || l.status !== 'active') continue;
+      for (const w of all<{ key: string }>('SELECT key FROM settings WHERE key LIKE ?', `sgw_${k}_%`)) {
+        const uid = Number(w.key.split('_')[2]); run('DELETE FROM settings WHERE key=?', w.key);
+        if (isSub(uid) && !sgUsed(uid, k)) notify(uid, `🎁 «${l.title}» bo'shadi! Ilovada Profil → Obuna bo'limidan ${SG_DAYS} kunga bepul oling (kim oldin olsa o'sha oladi).`);
+      }
+    }
+  }
+
   /** Obuna sotib olish yoki uzaytirish: 30 kun, balansdan yechiladi */
   function buySub(userId: number) {
     return tx(db, () => {
@@ -309,8 +356,7 @@ const payout = split(r.rent).owner;
       const cur = get<{ sub_until: number }>('SELECT sub_until FROM users WHERE id=?', userId)!.sub_until, base = Math.max(now(), cur);
       ledger(userId, -price, 'subscription', null, 'Obuna: 30 kun');
       run('UPDATE users SET sub_until=?, sub_auto=1 WHERE id=?', base + 30 * DAY, userId);
-      run("INSERT INTO settings(key,value) VALUES(?,'1') ON CONFLICT(key) DO UPDATE SET value='1'", `gift_voucher_${userId}`); // har oy: 1 kunlik bepul gift
-      notify(userId, `⭐ Obuna faollashdi: ${new Date((base + 30 * DAY) * 1000).toISOString().slice(0, 10)} gacha. Hamma narsa 31 kungacha, xizmat haqi −50%, coin ×2, oylik bepul gift (Kunlik coin bo'limida).`);
+      notify(userId, `⭐ Obuna faollashdi: ${new Date((base + 30 * DAY) * 1000).toISOString().slice(0, 10)} gacha. Hamma narsa 31 kungacha, xizmat haqi −50%, coin ×2 va oyiga 2 ta bepul narsa (Obuna oynasida).`);
       return subInfo(userId);
     });
   }
@@ -819,7 +865,7 @@ const payout = split(r.rent).owner;
     return { kind, count: rows.length, min: rows[0]?.p ?? null, max: rows.at(-1)?.p ?? null, suggested: round(median), options: [round(median * 0.7), round(median), round(median * 1.5)], ownerPct: 100 - f.commissionPct, platformPct: f.commissionPct, vatPct: f.vatPct };
   }
 
-  return { perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;
