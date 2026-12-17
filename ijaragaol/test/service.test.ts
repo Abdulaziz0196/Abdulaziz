@@ -480,3 +480,12 @@ test('streak gift costs a fixed 15 coins; day-31 streak gives a free number vouc
   assert.equal(svc.claimVoucher(3, 'number').status, 'pending');
   assert.equal(svc.daily(3).numberVoucher, false);
 });
+
+test("raqam: faqat kunlik, ko'pi bilan 7 kun", () => {
+  const { svc } = setup();
+  svc.run("INSERT INTO settings(key,value) VALUES('short_minutes','10'),('short_price','500')");
+  const n = svc.saveListing(1, { kind: 'number', title: '+888 1234', price_per_day: 1000, min_days: 1, max_days: 30 });
+  assert.equal(svc.quote(2, n.id, 7).days, 7);
+  assert.throws(() => svc.quote(2, n.id, 8));
+  assert.equal(svc.quote(2, n.id, 3, true).short, false); // 10 daqiqalik yo'q
+});

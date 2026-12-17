@@ -131,11 +131,12 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     const l = get<Listing>('SELECT * FROM listings WHERE id=?', listingId);
     if (!l || l.status === 'hidden') throw new AppError('E\'lon topilmadi', 404);
     const f = fees();
-    const useShort = short && !testMinutes(l.meta) && f.shortMinutes > 0;
+    const useShort = short && l.kind !== 'number' && !testMinutes(l.meta) && f.shortMinutes > 0;
+    const maxDays = l.kind === 'number' ? Math.min(l.max_days, 7) : l.max_days; // raqamlar: faqat kunlik, ko'pi bilan 7 kun
     const tm = useShort ? f.shortMinutes : testMinutes(l.meta);
     if (tm) days = 1;
     days = Math.floor(Number(days));
-    if (!Number.isFinite(days) || days < l.min_days || days > l.max_days) throw new AppError(`Muddat ${l.min_days}–${l.max_days} kun bo'lishi kerak`);
+    if (!Number.isFinite(days) || days < l.min_days || days > maxDays) throw new AppError(`Muddat ${l.min_days}–${maxDays} kun bo'lishi kerak`);
     // Marketapp'ning o'z xizmat haqi (har ijaraga bir marta): u ham tannarx hisoblanadi, ustama foiz uning ustiga ham qo'yiladi
     const maFee = !useShort && !tm && /"marketapp"/.test(String(l.meta)) ? Math.max(0, setting('marketapp_fee', 0)) : 0;
     const maKind = (String(l.meta).match(/"kind":"(\w+)"/) || [])[1], maKindPct = maKind ? setting(`marketapp_markup_${maKind}`, -1) : -1;
