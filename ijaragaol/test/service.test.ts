@@ -364,3 +364,13 @@ test('promo codes: limits per person, total uses, expiry, single-user, case-inse
   assert.throws(() => svc.redeemPromo(3, 'ESKI'), /muddati/);
   assert.equal(svc.withdrawable(3), 0); // promo money cannot be cashed out
 });
+
+test('marketapp fee: (500 fee) * 1.30 is added once on top of the per-day price; service fee separate', () => {
+  const { svc } = setup();
+  const l = svc.saveListing(1, { kind: 'gift', title: 'Plush', price_per_day: 1300, min_days: 1, max_days: 30, meta: JSON.stringify({ marketapp: { nft_address: 'x', kind: 'gifts', nano_per_day: '1', sellable: false } }) } as any);
+  svc.run("INSERT INTO settings(key,value) VALUES('marketapp_fee','500'),('marketapp_markup','30')");
+  const q = svc.quote(2, l.id, 1);
+  assert.deepEqual([q.extra, q.rent, q.fee, q.total], [650, 1950, 1800, 3750]);
+  const q2 = svc.quote(2, l.id, 2);
+  assert.equal(q2.rent, 2600 + 650);
+});

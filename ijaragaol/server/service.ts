@@ -136,12 +136,15 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     if (tm) days = 1;
     days = Math.floor(Number(days));
     if (!Number.isFinite(days) || days < l.min_days || days > l.max_days) throw new AppError(`Muddat ${l.min_days}–${l.max_days} kun bo'lishi kerak`);
-    const rent = useShort ? f.shortPrice : l.price_per_day * days;
+    // Marketapp'ning o'z xizmat haqi (har ijaraga bir marta): u ham tannarx hisoblanadi, ustama foiz uning ustiga ham qo'yiladi
+    const maFee = !useShort && !tm && /"marketapp"/.test(String(l.meta)) ? Math.max(0, setting('marketapp_fee', 0)) : 0;
+    const extra = maFee > 0 ? Math.ceil(maFee * (1 + Math.max(0, setting('marketapp_markup', 25)) / 100)) : 0;
+    const rent = useShort ? f.shortPrice : l.price_per_day * days + extra;
     const fee = f.serviceFee;
     const deposit = listingDeposit(l.meta);
     const total = rent + fee + deposit;
     const balance = user(userId)?.balance ?? 0;
-    return { listing_id: l.id, minutes: tm, short: useShort, days, price_per_day: l.price_per_day, rent, fee, deposit, total, balance, shortfall: Math.max(0, total - balance), available: l.status === 'active' };
+    return { listing_id: l.id, minutes: tm, short: useShort, days, price_per_day: l.price_per_day, extra, rent, fee, deposit, total, balance, shortfall: Math.max(0, total - balance), available: l.status === 'active' };
   }
 
   // ---------- rentals ----------
