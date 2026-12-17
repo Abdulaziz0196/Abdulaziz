@@ -1,3 +1,4 @@
+import { tonRate } from './marketapp.ts';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { config } from './config.ts';
@@ -40,6 +41,11 @@ setInterval(() => { at.poll(svc).catch(() => {}); }, 15_000);
 setInterval(async () => {
   if (!ma.enabled) return;
   try { const per = (await mk.pay.fragCost('stars', 500, true)) / 500; if (per > 0) svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'star_som_auto', String(Math.ceil(per))); } catch { /* keyingi daqiqada */ }
+}, 60_000).unref();
+// Marketapp ijarasidagi gaz xarajati (TON) so'mga: kurs o'zgarsa har daqiqada yangilanadi, ijara narxiga qo'shiladi
+setInterval(async () => {
+  if (!ma.enabled) return;
+  try { const r = await tonRate(); const g = svc.setting('marketapp_gas_mton', 100) / 1000; if (r > 0) svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'marketapp_gas_som', String(Math.ceil(g * r / 100) * 100)); } catch { /* keyingi daqiqada */ }
 }, 60_000).unref();
 await app.listen({ port: config.port, host: '0.0.0.0' });
 console.log(`IjaragaOl http://localhost:${config.port}${config.devMode ? '  (DEV_MODE)' : ''}`);

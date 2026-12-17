@@ -138,7 +138,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     days = Math.floor(Number(days));
     if (!Number.isFinite(days) || days < l.min_days || days > maxDays) throw new AppError(`Muddat ${l.min_days}–${maxDays} kun bo'lishi kerak`);
     // Marketapp'ning o'z xizmat haqi (har ijaraga bir marta): u ham tannarx hisoblanadi, ustama foiz uning ustiga ham qo'yiladi
-    const maFee = !useShort && !tm && /"marketapp"/.test(String(l.meta)) ? Math.max(0, setting('marketapp_fee', 0)) : 0;
+    const maFee = !useShort && !tm && /"marketapp"/.test(String(l.meta)) ? Math.max(0, setting('marketapp_fee', 0)) + Math.max(0, setting('marketapp_gas_som', 0)) : 0; // + gaz (TON → so'm, avtomatik)
     const maKind = (String(l.meta).match(/"kind":"(\w+)"/) || [])[1], maKindPct = maKind ? setting(`marketapp_markup_${maKind}`, -1) : -1;
     const extra = maFee > 0 ? Math.ceil(maFee * (1 + Math.max(0, maKindPct >= 0 ? maKindPct : setting('marketapp_markup', 25)) / 100)) : 0;
     const rent = useShort ? f.shortPrice : l.price_per_day * days + extra;
