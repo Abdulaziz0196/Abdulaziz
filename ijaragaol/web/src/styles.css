@@ -351,3 +351,7 @@ textarea.field{font-size:13px;font-weight:500;word-break:break-all;line-height:1
 .badge.cheap{background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff;left:auto;right:10px;top:10px;bottom:auto}
 
 .art .anim{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}.art .anim svg{width:100%!important;height:100%!important}
+
+.card{position:relative}
+.disc{position:absolute;top:8px;right:8px;background:linear-gradient(135deg,#ff5d5d,#ff9f43);color:#fff;font-weight:800;font-size:12px;padding:3px 8px;border-radius:999px;z-index:2}
+s.old{opacity:.5;font-size:.75em;margin-right:6px;font-weight:500}

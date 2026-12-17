@@ -62,18 +62,21 @@ export function makeMarketSync(svc: Service, ma: Marketapp, notify: (u: number, 
         const seen = new Set<string>();
         for (const it of items) {
           seen.add(it.nft_address);
-          const price = somPerDay(it.price_per_day, rate, pct);
+          const basePrice = somPerDay(it.price_per_day, rate, pct);
           const minD = Math.max(1, Math.ceil(it.min_duration / 86400)), maxD = Math.max(minD, Math.floor(it.max_duration / 86400));
           const ex = byAddr.get(it.nft_address);
           if (!ex) {
             const sub = (it.attributes || []).slice(0, 3).map(a => a.value).filter(Boolean).join(' · ');
             const meta = JSON.stringify({ marketapp: { nft_address: it.nft_address, kind, nano_per_day: it.price_per_day, sellable: !!it.is_sellable_during_rent } });
             svc.run('INSERT INTO listings(owner_id,kind,title,subtitle,price_per_day,min_days,max_days,status,meta,created_at,image_url) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-              owner, KIND[kind], it.nft_name || it.nft_address.slice(0, 10), sub, price, minD, maxD, 'active', meta, Math.floor(Date.now() / 1000), kind === 'gifts' ? giftImage(it.nft_name) : null);
+              owner, KIND[kind], it.nft_name || it.nft_address.slice(0, 10), sub, basePrice, minD, maxD, 'active', meta, Math.floor(Date.now() / 1000), kind === 'gifts' ? giftImage(it.nft_name) : null);
             res.added[kind] = (res.added[kind] || 0) + 1;
           } else {
             const m = JSON.parse(ex.meta);
-            const changed = ex.price_per_day !== price || ex.min_days !== minD || ex.max_days !== maxD || m.marketapp.nano_per_day !== it.price_per_day;
+            const base = basePrice; // chegirmasiz narx
+            const price = m.discount ? Math.max(100, roundUp(base * (1 - m.discount / 100))) : base;
+            if (m.discount) m.base = base;
+            const changed = ex.price_per_day !== price || (m.discount && m.base !== base) || ex.min_days !== minD || ex.max_days !== maxD || m.marketapp.nano_per_day !== it.price_per_day;
             if (kind === 'gifts' && !ex.image_url) { const im = giftImage(it.nft_name); if (im) svc.run('UPDATE listings SET image_url=? WHERE id=?', im, ex.id); }
             if (ex.status === 'rented') continue; // never touch an item mid-rental
             m.marketapp.nano_per_day = it.price_per_day;
