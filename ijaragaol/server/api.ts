@@ -21,7 +21,7 @@ import { createHash } from 'node:crypto';
 declare module 'fastify' { interface FastifyRequest { uid: number } }
 
 export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>, ton?: Ton | null, sendMedia?: (userId: number, kind: string, file: string, caption: string) => Promise<void>, mk?: { pay: MarketPay; sync: MarketSync }, avt?: Avtotolov) {
-  const at = avt ?? makeAvtotolov(process.env);
+  const at = avt ?? makeAvtotolov(process.env, fetch, () => svc.textSetting('avtotolov_key'));
   const app = Fastify({ logger: false, bodyLimit: 64 * 1024, trustProxy: true });
 
   app.setErrorHandler((err: any, _req, reply) => {
@@ -360,6 +360,13 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       return svc.all('SELECT * FROM users WHERE first_name LIKE ? OR username LIKE ? OR CAST(id AS TEXT) LIKE ? ORDER BY created_at DESC LIMIT 200', s, s, s);
     });
     adm.get('/sales', async req => svc.sales(Math.min(3650, Math.max(0, Number(q(req).days) || 0))));
+    adm.get('/avtotolov', async () => { const k = svc.textSetting('avtotolov_key'); return { enabled: at.enabled(), tail: (k || process.env.AVTOTOLOV_KEY || '').slice(-4), fromPanel: !!k }; });
+    adm.post('/avtotolov/key', async req => {
+      const k = String((req.body as any)?.key ?? '').trim();
+      if (k && !/^[\w.-]{16,128}$/.test(k)) throw new AppError('Kalit noto\'g\'ri ko\'rinadi (16–128 belgi, probel yo\'q)');
+      svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'avtotolov_key', k);
+      return { ok: true };
+    });
     adm.get('/sms-info', async () => ({ path: `/api/sms/${smsKey()}` }));
     adm.get('/analytics', async () => svc.analytics());
     adm.get('/users/:id', async req => svc.userCard(int((req.params as any).id)));

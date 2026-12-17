@@ -5,8 +5,8 @@ import { AppError, type Service } from './service.ts';
 type Env = Record<string, string | undefined>;
 type Fetcher = typeof fetch;
 
-export function makeAvtotolov(env: Env, fetcher: Fetcher = fetch) {
-  const key = () => env.AVTOTOLOV_KEY || '';
+export function makeAvtotolov(env: Env, fetcher: Fetcher = fetch, keySrc?: () => string) {
+  const key = () => keySrc?.() || env.AVTOTOLOV_KEY || '';
   const base = () => (env.AVTOTOLOV_URL || 'https://s.gegonet.uz/avtotolov/api.php').replace(/\?.*$/, '');
   const enabled = () => !!key();
 

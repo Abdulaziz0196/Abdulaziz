@@ -214,6 +214,20 @@ function ResetBox() {
 }
 
 /* ---------- Settings ---------- */
+function PayKeyBox() {
+  const [st, setSt] = useState<any>(null), [k, setK] = useState('');
+  const load = () => ad('/avtotolov').then(setSt).catch(() => {});
+  useEffect(() => { load(); }, []);
+  const save = async (v: string) => { try { await ad('/avtotolov/key', { key: v }); setK(''); load(); alert(v ? 'Saqlandi' : 'Kalit o\'chirildi'); } catch (e: any) { alert(e.message); } };
+  return (<div className="card-a" style={{ maxWidth: 460, marginBottom: 14 }}>
+    <h4>🏦 Karta avto-to'lov kaliti</h4>
+    <p className="muted">{st?.enabled ? `✅ Ulangan (…${st.tail})` : '❌ Ulanmagan'} · To'lov botidagi «Kassa KEY» ni shu yerga qo'ying.</p>
+    <input value={k} onChange={e => setK(e.target.value)} placeholder="Kassa KEY" autoComplete="off" />
+    <button className="b sm g" disabled={k.trim().length < 16} onClick={() => save(k.trim())}>Saqlash</button>
+    {st?.fromPanel && <button className="b sm" onClick={() => confirm('Kalit o\'chirilsinmi?') && save('')}>O'chirish</button>}
+    <p className="muted">Webhook manzili (to'lov botiga qo'yiladi): <b>{location.origin}/api/pay/avtotolov</b></p>
+  </div>);
+}
 function SmsBox() {
   const [path, setPath] = useState('');
   useEffect(() => { ad('/sms-info').then((r: any) => setPath(r.path)).catch(() => {}); }, []);
@@ -525,6 +539,7 @@ export default function Admin() {
 
       {uid !== null && <UserCard id={uid} onClose={() => setUid(null)} />}
       {tab === 'ton' && <TonTab t={settings} reload={load} />}
+      {tab === 'settings' && <PayKeyBox />}
       {tab === 'settings' && <SmsBox />}
       {tab === 'settings' && <Settings s={settings} onSave={async v => { try { setSettings(await ad('/settings', v)); setMsg(''); } catch (e: any) { setMsg(e.message); } }} />}
     </main>

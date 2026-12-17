@@ -30,10 +30,10 @@ if (ton) ton.ready.then(() => console.log('TON hamyon:', ton.address)).catch(e =
 const tokenOf = () => svc.textSetting('marketapp_token') || process.env.MARKETAPP_TOKEN || '';
 const ma = makeMarketapp(tokenOf);
 const mk = { sync: makeMarketSync(svc, ma, (u, t) => notify(u, t)), pay: makeMarketPay(svc, ma, (u, t) => notify(u, t), config.adminIds, process.env, fetch, tokenOf) };
-const at = makeAvtotolov(process.env);
+const at = makeAvtotolov(process.env, fetch, () => svc.textSetting('avtotolov_key'));
 const app = buildApi(svc, join(root, 'web', 'dist'), join(dirname(config.dbFile), 'uploads'),
   realBot ? async (uid, chat) => { const m = await realBot.api.getChatMember(chat, uid); return !['left', 'kicked'].includes(m.status); } : undefined, ton, makeMediaSender(realBot), mk, at);
-if (at.enabled()) setInterval(() => { at.poll(svc).catch(() => {}); }, 15_000);
+setInterval(() => { at.poll(svc).catch(() => {}); }, 15_000);
 await app.listen({ port: config.port, host: '0.0.0.0' });
 console.log(`IjaragaOl http://localhost:${config.port}${config.devMode ? '  (DEV_MODE)' : ''}`);
 
