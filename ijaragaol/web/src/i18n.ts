@@ -1,5 +1,5 @@
 export type Lang = 'uz' | 'ru' | 'en';
-export const LANGS: [Lang, string][] = [['uz', "O'zbekcha"], ['ru', 'Русский'], ['en', 'English']];
+export const LANGS: [Lang, string][] = [['uz', "O'zbekcha"], ['en', 'English'], ['ru', 'Русский']];
 let cur: Lang = (() => { try { const v = localStorage.getItem('lang'); return v === 'ru' || v === 'en' ? v : 'uz'; } catch { return 'uz'; } })();
 export const getLang = () => cur;
 export const setLang = (l: Lang) => { cur = l; try { localStorage.setItem('lang', l); } catch { /* ignore */ } };
@@ -9,7 +9,7 @@ const D: Record<string, [string, string]> = {
   'Bozor': ['Рынок', 'Market'], 'Ijaralar': ['Аренды', 'Rentals'], 'Top': ['Рейтинг', 'Top'], 'SALOM,': ['ПРИВЕТ,', 'HELLO,'],
   'Admin bilan chat': ['Чат с админом', 'Chat with admin'],
   'Qidirish…': ['Поиск…', 'Search…'], 'Saralash': ['Сортировка', 'Sort'], 'Yangilari': ['Новые', 'Newest'], 'Arzonlari': ['Дешёвые', 'Cheapest'], 'Qimmatlari': ['Дорогие', 'Most expensive'],
-  'Hammasi': ['Все', 'All'], 'Ijaradagilar': ['В аренде', 'Rented'], 'Hech narsa topilmadi': ['Ничего не найдено', 'Nothing found'], 'Yuklanmoqda…': ['Загрузка…', 'Loading…'], 'Ijarada': ['В аренде', 'Rented'],
+  'Hammasi': ['Все', 'All'], "Yana ko'rsatish": ['Показать ещё', 'Show more'], 'Tozalash': ['Очистить', 'Clear'], 'Model': ['Модель', 'Model'], 'Fon': ['Фон', 'Backdrop'], 'Belgi': ['Символ', 'Symbol'], "Atribut bo'yicha qidirish": ['Поиск по атрибуту', 'Search by attribute'], 'Ijaradagilar': ['В аренде', 'Rented'], 'Hech narsa topilmadi': ['Ничего не найдено', 'Nothing found'], 'Yuklanmoqda…': ['Загрузка…', 'Loading…'], 'Ijarada': ['В аренде', 'Rented'],
   'Raqam': ['Номер', 'Number'], 'Boshqa': ['Другое', 'Other'], 'Gift': ['Подарок', 'Gift'], 'Username': ['Юзернейм', 'Username'], "Bo'shaydi:": ['Освободится:', 'Free at:'], 'Yangi': ['Новое', 'New'],
   'Olganlarim': ['Я арендую', 'I rent'], 'Berganlarim': ['Я сдаю', 'I lend'], 'Narx': ['Цена', 'Price'], "Tez tugaydi": ['Скоро закончатся', 'Ending soon'],
   "Hali ijara yo'q": ['Аренд пока нет', 'No rentals yet'], 'Topshirdim': ['Передал', 'Handed over'], 'Qaytib oldim': ['Получил обратно', 'Got it back'], 'Bekor qilish': ['Отменить', 'Cancel'],

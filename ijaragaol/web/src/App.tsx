@@ -95,13 +95,13 @@ function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
   type Fv = { name: string; n: number; img?: string | null };
   const [fac, setFac] = useState<{ models: Fv[]; backdrops: Fv[]; symbols: Fv[]; total: number }>({ models: [], backdrops: [], symbols: [], total: 0 });
   const [pick, setPick] = useState<null | 'model' | 'backdrop' | 'symbol'>(null);
-  const shown = items || [];
-  const lq = () => new URLSearchParams({ sort, limit: '100', ...(kind !== 'all' && { kind }), ...(search && { search }), ...(attr.model && { model: attr.model }), ...(attr.backdrop && { backdrop: attr.backdrop }), ...(attr.symbol && { symbol: attr.symbol }) });
+  const shown = items || [], [more, setMore] = useState(true), [loadingMore, setLoadingMore] = useState(false);
+  const lq = () => new URLSearchParams({ sort, limit: '40', ...(kind !== 'all' && { kind }), ...(search && { search }), ...(attr.model && { model: attr.model }), ...(attr.backdrop && { backdrop: attr.backdrop }), ...(attr.symbol && { symbol: attr.symbol }) });
   useEffect(() => { api<typeof fac>('/listings/facets?kind=' + (kind === 'all' ? 'gift' : kind)).then(setFac).catch(() => {}); setAttr({ model: '', backdrop: '', symbol: '' }); }, [kind]);
   useEffect(() => { api<BannerT[]>('/banners').then(b => setBanners(fillBanners(b))).catch(() => {}); }, []);
   useEffect(() => {
     const t = setTimeout(() => {
-      api<Listing[]>('/listings?' + lq()).then(setItems).catch(fail);
+      api<Listing[]>('/listings?' + lq()).then(r => { setItems(r); setMore(r.length >= 40); }).catch(fail);
     }, 250);
     return () => clearTimeout(t);
   }, [kind, search, sort, attr]);
@@ -160,6 +160,7 @@ function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
           {l.status !== 'active' && l.free_at && <small className="muted">{t("Bo'shaydi:")} {fmtDate(l.free_at)}</small>}
           <button className="buy" disabled={l.status !== 'active'} onClick={() => onOpen(l)}>{l.status === 'active' ? <>{(l.meta as any).discount ? <s className="old">{som((l.meta as any).base).replace(" so'm", '')}</s> : null}{som(l.price_per_day)}</> : t('Ijarada')}</button>
         </div>))}</div>}
+    {items && more && items.length > 0 && <button className="btn full alt" style={{ margin: '14px 0' }} disabled={loadingMore} onClick={async () => { setLoadingMore(true); try { const r = await api<Listing[]>('/listings?' + lq() + '&offset=' + items.length); setItems(prev => [...(prev || []), ...r.filter(x => !(prev || []).some(p => p.id === x.id))]); setMore(r.length >= 40); } catch (e) { fail(e); } finally { setLoadingMore(false); } }}>{loadingMore ? t('Yuklanmoqda…') : t("Yana ko'rsatish")}</button>}
   </>);
 }
 
@@ -202,7 +203,7 @@ function ListingSheet({ l, me, onClose, onTopup, onDone }: { l: Listing; me: Me;
       <div>{tm ? `Ijara: ${tm} daqiqa` : q.extra > 0 ? `Ijara: ${q.days} kun` : `Ijara: ${som(q.price_per_day).replace(" so'm", '')} × ${q.days} kun`}<b>{som(q.rent)}</b></div>
       {q.fee > 0 && <div>Xizmat haqi<b>{som(q.fee)}</b></div>}
       {q.deposit > 0 && <div>Garov <small className="muted">(qaytariladi)</small><b>{som(q.deposit)}</b></div>}
-      <div>Jami<b>{som(q.total)}</b></div>
+      <div className="tot">Jami<b>{som(q.total)}</b></div>
       <div>Balansingiz<b>{som(q.balance)}</b></div>
       {q.shortfall > 0 && <div className="bad">Yetmaydi<b>{som(q.shortfall)}</b></div>}
     </div>}
@@ -537,7 +538,7 @@ export default function App() {
   const loadGate = useCallback(() => api<any>('/gate').then(setGate).catch(() => setGate({ ok: true, channels: [] })), []);
   useEffect(() => { loadGate(); }, [loadGate]);
   const loadMe = useCallback(() => api<Me>('/me').then(setMe).catch(e => setFail401(e.message)), []);
-  useEffect(() => { loadMe(); const t = setTimeout(() => setSplash(false), 900); return () => clearTimeout(t); }, [loadMe]);
+  useEffect(() => { loadMe(); const t = setTimeout(() => setSplash(false), 450); return () => clearTimeout(t); }, [loadMe]);
   if (fail401) return <div className="wrap"><div className="empty"><div className="ic"><Icon n="lock" size={38} sw={1.6} /></div><b>{fail401}</b><p className="sub">Bu ilova Telegram ichida, @IjaragaOl_bot orqali ochiladi.</p></div></div>;
   if (!me) return <div className="splash"><img src="/logo.png" alt="IjaragaOl" /></div>;
   const u = me.user;
