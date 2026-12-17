@@ -65,10 +65,24 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   const user = (id: number) => get<User>('SELECT * FROM users WHERE id=?', id);
 
   // ---------- listings ----------
-  function listListings(q: { kind?: string; search?: string; sort?: string; minPrice?: number; maxPrice?: number; limit?: number; offset?: number }) {
+  const COLOR_SYN: Record<string, string> = { qora: 'black', oq: 'white', qizil: 'red', "ko'k": 'blue', kok: 'blue', yashil: 'green', sariq: 'yellow', pushti: 'pink', binafsha: 'purple', jigarrang: 'brown', kulrang: 'gray', oltin: 'gold', kumush: 'silver', "zarg'aldoq": 'orange', "to'q": 'dark', ochiq: 'light' };
+  function facets(kind?: string) {
+    const w = ["status!='hidden'"], p: any[] = [];
+    if (kind && KINDS.includes(kind as Kind)) { w.push('kind=?'); p.push(kind); }
+    const col = (k: string) => all<{ v: string }>(`SELECT DISTINCT json_extract(meta,'$.${k}') v FROM listings WHERE ${w.join(' AND ')} AND json_extract(meta,'$.${k}') IS NOT NULL ORDER BY v`, ...p).map(r => r.v).filter(Boolean);
+    return { models: col('model'), backdrops: col('backdrop'), symbols: col('symbol') };
+  }
+  function listListings(q: { kind?: string; search?: string; model?: string; backdrop?: string; symbol?: string; sort?: string; minPrice?: number; maxPrice?: number; limit?: number; offset?: number }) {
     const where = ["status != 'hidden'"], p: any[] = [];
     if (q.kind && KINDS.includes(q.kind as Kind)) { where.push('kind=?'); p.push(q.kind); }
-    if (q.search) { where.push('(title LIKE ? OR subtitle LIKE ?)'); p.push(`%${q.search}%`, `%${q.search}%`); }
+    // Qidiruv: har bir so'z nom, model, fon yoki belgidan topiladi ("pepe qora" -> Pepe + black). O'zbekcha ranglar tarjima qilinadi.
+    const tokens = String(q.search ?? '').toLowerCase().replace(/[`\u2018\u2019\u02bb\u02bc]/g, "'").split(/[\s,]+/).filter(Boolean).slice(0, 6);
+    for (const tk of tokens) {
+      const vs = [tk]; const syn = COLOR_SYN[tk]; if (syn) vs.push(syn);
+      where.push('(' + vs.map(() => "(title||' '||subtitle||' '||COALESCE(json_extract(meta,'$.model'),'')||' '||COALESCE(json_extract(meta,'$.backdrop'),'')||' '||COALESCE(json_extract(meta,'$.symbol'),'')) LIKE ?").join(' OR ') + ')');
+      vs.forEach(v => p.push(`%${v}%`));
+    }
+    for (const k of ['model', 'backdrop', 'symbol'] as const) if (q[k]) { where.push(`json_extract(meta,'$.${k}')=?`); p.push(q[k]); }
     if (q.minPrice) { where.push('price_per_day>=?'); p.push(q.minPrice); }
     if (q.maxPrice) { where.push('price_per_day<=?'); p.push(q.maxPrice); }
     const order = { cheap: 'price_per_day ASC', expensive: 'price_per_day DESC', new: 'id DESC', short: 'LENGTH(title) ASC, price_per_day ASC', short_cheap: 'LENGTH(title) ASC, price_per_day ASC', short_exp: 'LENGTH(title) ASC, price_per_day DESC' }[q.sort || 'new'] || 'id DESC';
@@ -554,7 +568,7 @@ const payout = split(r.rent).owner;
     return { kind, count: rows.length, min: rows[0]?.p ?? null, max: rows.at(-1)?.p ?? null, suggested: round(median), options: [round(median * 0.7), round(median), round(median * 1.5)], ownerPct: 100 - f.commissionPct, platformPct: f.commissionPct, vatPct: f.vatPct };
   }
 
-  return { hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;

@@ -81,20 +81,21 @@ function Sheet({ onClose, children }: { onClose: () => void; children: React.Rea
 const SORT_LABEL: Record<string, string> = { new: 'Yangilari', cheap: 'Arzonlari', expensive: 'Qimmatlari', short_cheap: 'Qisqa nom · arzoni tepada', short_exp: 'Qisqa nom · qimmati tepada', short: 'Eng qisqa nomlar' };
 function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
   const [kind, setKind] = useState('all'), [search, setSearch] = useState(''), [sort, setSort] = useState('new');
-  const [sortOpen, setSortOpen] = useState(false), [rented, setRented] = useState(false);
+  const [sortOpen, setSortOpen] = useState(false);
   const [attr, setAttr] = useState({ model: '', backdrop: '', symbol: '' });
   const [items, setItems] = useState<Listing[] | null>(null), [banners, setBanners] = useState<BannerT[]>(fillBanners([]));
-  const opts = (key: 'model' | 'backdrop' | 'symbol') => Array.from(new Set((items || []).map(l => l.meta?.[key]).filter(Boolean))).sort();
-  const modelOpts = useMemo(() => opts('model'), [items]), backdropOpts = useMemo(() => opts('backdrop'), [items]), symbolOpts = useMemo(() => opts('symbol'), [items]);
-  const shown = (items || []).filter(l => (!rented || l.status !== 'active') && (!attr.model || l.meta?.model === attr.model) && (!attr.backdrop || l.meta?.backdrop === attr.backdrop) && (!attr.symbol || l.meta?.symbol === attr.symbol));
+  const [fac, setFac] = useState<{ models: string[]; backdrops: string[]; symbols: string[] }>({ models: [], backdrops: [], symbols: [] });
+  const modelOpts = fac.models, backdropOpts = fac.backdrops, symbolOpts = fac.symbols;
+  const shown = items || [];
+  const lq = () => new URLSearchParams({ sort, limit: '100', ...(kind !== 'all' && { kind }), ...(search && { search }), ...(attr.model && { model: attr.model }), ...(attr.backdrop && { backdrop: attr.backdrop }), ...(attr.symbol && { symbol: attr.symbol }) });
+  useEffect(() => { api<typeof fac>('/listings/facets?kind=' + (kind === 'all' ? 'gift' : kind)).then(setFac).catch(() => {}); setAttr({ model: '', backdrop: '', symbol: '' }); }, [kind]);
   useEffect(() => { api<BannerT[]>('/banners').then(b => setBanners(fillBanners(b))).catch(() => {}); }, []);
   useEffect(() => {
     const t = setTimeout(() => {
-      const q = new URLSearchParams({ sort, ...(kind !== 'all' && { kind }), ...(search && { search }) });
-      api<Listing[]>('/listings?' + q).then(setItems).catch(fail);
+      api<Listing[]>('/listings?' + lq()).then(setItems).catch(fail);
     }, 250);
     return () => clearTimeout(t);
-  }, [kind, search, sort]);
+  }, [kind, search, sort, attr]);
   // Bozor har 1 daqiqada o'zi yangilanadi; yangi narsa chiqsa — ekranda bir marta xabar chiqadi
   const [pop, setPop] = useState<{ n: number; txt: string } | null>(null);
   useEffect(() => {
@@ -109,14 +110,13 @@ function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
           localStorage.setItem('ma_seen', String(r.at)); localStorage.setItem('ma_pop', String(Date.now()));
           setPop({ n: r.n, txt: r.txt });
           tg?.HapticFeedback?.notificationOccurred?.('success'); try { navigator.vibrate?.([150, 80, 150]); } catch { /* ignore */ }
-          const q = new URLSearchParams({ sort, ...(kind !== 'all' && { kind }), ...(search && { search }) });
-          api<Listing[]>('/listings?' + q).then(setItems).catch(() => {});
+          api<Listing[]>('/listings?' + lq()).then(setItems).catch(() => {});
         }
       }).catch(() => {});
     };
     tick(); const t = setInterval(tick, 60000);
     return () => { alive = false; clearInterval(t); };
-  }, [kind, search, sort]);
+  }, [kind, search, sort, attr]);
   const cheapIds = useMemo(() => {
     const ids = new Set<number>(); const by: Record<string, Listing[]> = {};
     (items || []).filter(l => l.status === 'active').forEach(l => (by[l.kind] ||= []).push(l));
@@ -138,8 +138,6 @@ function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
         </button>))}
     </Sheet>}
     <div className="chips">
-      <button className={'chip' + (!rented ? ' on' : '')} onClick={() => setRented(false)}>{t('Hammasi')}</button>
-      <button className={'chip' + (rented ? ' on' : '')} onClick={() => setRented(true)}>{t('Ijaradagilar')}</button>
       {modelOpts.length > 0 && <select className="chip" value={attr.model} onChange={e => setAttr(s => ({ ...s, model: e.target.value }))}><option value="">Model</option>{modelOpts.map(o => <option key={o} value={o}>{o}</option>)}</select>}
       {backdropOpts.length > 0 && <select className="chip" value={attr.backdrop} onChange={e => setAttr(s => ({ ...s, backdrop: e.target.value }))}><option value="">Fon</option>{backdropOpts.map(o => <option key={o} value={o}>{o}</option>)}</select>}
       {symbolOpts.length > 0 && <select className="chip" value={attr.symbol} onChange={e => setAttr(s => ({ ...s, symbol: e.target.value }))}><option value="">Belgi</option>{symbolOpts.map(o => <option key={o} value={o}>{o}</option>)}</select>}

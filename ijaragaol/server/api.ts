@@ -131,9 +131,10 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
 
     api.get('/banners', async () => svc.all('SELECT id,title,subtitle,image_url,color,link_kind FROM banners WHERE active=1 ORDER BY sort, id'));
 
+    api.get('/listings/facets', async req => svc.facets((req.query as any).kind));
     api.get('/listings', async req => {
       const q = req.query as Record<string, string>;
-      return svc.listListings({ kind: q.kind, search: q.search?.slice(0, 50), sort: q.sort, minPrice: int(q.minPrice), maxPrice: int(q.maxPrice), limit: int(q.limit, 40), offset: int(q.offset) }).map(withMeta);
+      return svc.listListings({ kind: q.kind, search: q.search?.slice(0, 60), model: q.model?.slice(0, 60), backdrop: q.backdrop?.slice(0, 60), symbol: q.symbol?.slice(0, 60), sort: q.sort, minPrice: int(q.minPrice), maxPrice: int(q.maxPrice), limit: int(q.limit, 40), offset: int(q.offset) }).map(withMeta);
     });
 
     api.get('/quote', async req => {
