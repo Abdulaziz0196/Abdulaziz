@@ -11,7 +11,7 @@ interface Listing { id: number; owner_id: number; kind: Kind; title: string; sub
 interface Me { user: { id: number; first_name: string; username: string | null; photo_url: string | null; balance: number }; fees: { serviceFee: number; commissionPct: number; referralBonus: number; shortMinutes?: number; shortPrice?: number }; activeRentals: number; chatUnread: number; stats: { listings: number; spent: number }; canWithdraw: boolean; isAdmin: boolean; canList: boolean }
 type Tab = 'market' | 'rentals' | 'top' | 'profile' | 'chat';
 
-const KIND_ICON: Record<string, IconName> = { all: 'grid', username: 'at', number: 'hash', gift: 'gift', other: 'more' };
+const KIND_ICON: Record<string, IconName> = { all: 'grid', username: 'at', number: 'hash', gift: 'gift', other: 'star' };
 const KIND_LABEL: Record<string, string> = { all: 'Hammasi', username: 'Username', number: 'Raqam', gift: 'Gift', other: 'Boshqa' };
 
 let toastTimer: number;
@@ -139,9 +139,9 @@ function Market({ onOpen, onService, avail }: { onOpen: (l: Listing) => void; on
     <div className="cats">{Object.keys(KIND_LABEL).map(k => (<button key={k} className={'cat' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}><span><Icon n={KIND_ICON[k]} size={24} /></span>{k === 'other' ? 'Stars/Premium' : t(KIND_LABEL[k])}</button>))}
     </div>
     {kind === 'other' && (avail.stars || avail.premium || avail.gifts) && <div className="svcgrid">
-      {avail.stars && <button onClick={() => onService('stars')}><span>⭐</span><b>Stars</b><small>{t('Telegram Stars sotib olish')}</small></button>}
-      {avail.premium && <button onClick={() => onService('premium')}><span>💎</span><b>Premium</b><small>{t('Telegram Premium obuna')}</small></button>}
-      {avail.gifts && <button onClick={() => onService('gifts')}><span>🎀</span><b>{t("Sovg'alar")}</b><small>{t("Oddiy Telegram sovg'alari — avtomatik")}</small></button>}
+      {avail.stars && <button onClick={() => onService('stars')}><span className="si s1"><Icon n="star" size={26} /></span><b>Stars</b><small>{t('Telegram Stars sotib olish')}</small></button>}
+      {avail.premium && <button onClick={() => onService('premium')}><span className="si s2"><Icon n="gem" size={26} /></span><b>Premium</b><small>{t('Telegram Premium obuna')}</small></button>}
+      {avail.gifts && <button onClick={() => onService('gifts')}><span className="si s3"><Icon n="gift" size={26} /></span><b>{t("Sovg'alar")}</b><small>{t("Oddiy Telegram sovg'alari — avtomatik")}</small></button>}
     </div>}
     {kind !== 'other' && <>
     <div className="tools"><label className="search"><Icon n="search" size={18} /><input placeholder={t("Qidirish…")} value={search} onChange={e => setSearch(e.target.value)} /></label>
@@ -278,7 +278,7 @@ function ServicesSheet({ title, products, me, onClose, onTopup, onDone }: { titl
     <button className="btn sm alt" style={{ marginTop: 10 }} onClick={() => setHist(null)}>{t('Orqaga')}</button>
   </Sheet>);
   return (<Sheet onClose={onClose}>
-    <h2>{title} {isPrem ? '💎' : '⭐'}</h2>
+    <h2 className="h2i"><span className={'si ' + (isPrem ? 's2' : 's1')}><Icon n={isPrem ? 'gem' : 'star'} size={20} /></span>{title}</h2>
     <p className="sub">{isPrem ? t("O'zingiz yoki yaqinlaringiz uchun Premium — so'mda.") : t("O'zingiz yoki yaqinlaringiz uchun Stars — so'mda.")}</p>
     <h3 className="stt">{t('Kimga?')}</h3>
     {!other && own ? <div className="who"><span className="av">{(me.user.first_name || own)[0]}</span><b>{me.user.first_name || own}</b><small>({t('siz')})</small><button className="x" aria-label="x" onClick={() => { setOther(true); setTarget('@'); }}>✕</button></div>
