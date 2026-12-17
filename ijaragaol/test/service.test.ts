@@ -107,17 +107,27 @@ test('sweep auto-closes and relists Fragment-connected (auto) username rentals w
   assert.equal(r2.status, 'pending');
 });
 
-test('referral bonus is paid once, on first rental of the invited user', () => {
+test('referral: 5% of the friend\'s first paid rental, once per friend, only when the rental starts', () => {
   const { svc, listing } = setup();
   svc.upsertUser({ id: 3, first_name: 'Invited' }, 1);
+  svc.upsertUser({ id: 4, first_name: 'Invited2' }, 1);
   assert.equal(svc.user(3)!.referrer_id, 1);
-  svc.adjustBalance(3, 20000, 't');
-  const r = svc.rent(3, listing.id, 1);
-  assert.equal(svc.user(1)!.balance, 1000);
+  svc.adjustBalance(3, 100000, 't'); svc.adjustBalance(4, 100000, 't');
+  const base = svc.user(1)!.balance;
+  const r = svc.rent(3, listing.id, 10);          // rent = 4730
+  assert.equal(svc.user(1)!.balance, base);        // hali ijara boshlanmadi: bonus yo'q
   svc.cancelRental(r.id, 3);
-  svc.rent(3, listing.id, 1);
-  assert.equal(svc.user(1)!.balance, 1000);
-  assert.equal(svc.referralInfo(1).invited, 1);
+  assert.equal(svc.user(1)!.balance, base);        // bekor qilindi: bonus yo'q
+  const r2 = svc.rent(3, listing.id, 10);
+  svc.confirmDelivered(r2.id, 'admin');
+  assert.equal(svc.user(1)!.balance - base, 236);  // floor(4730 * 5%)
+  svc.confirmReturned(r2.id, 'admin');
+  const r3 = svc.rent(3, listing.id, 10); svc.confirmDelivered(r3.id, 'admin');
+  assert.equal(svc.user(1)!.balance - base - svc.get<any>("SELECT COALESCE(SUM(amount),0) n FROM ledger WHERE user_id=1 AND kind='rent_payout'")!.n, 236); // shu do'st ikkinchi marta bonus bermaydi
+  svc.confirmReturned(r3.id, 'admin');
+  const r4 = svc.rent(4, listing.id, 10); svc.confirmDelivered(r4.id, 'admin');
+  assert.equal(svc.get<any>("SELECT SUM(amount) n FROM ledger WHERE user_id=1 AND kind='referral'")!.n, 472); // yangi do'st — yangi bonus
+  assert.equal(svc.referralInfo(1).invited, 2);
 });
 
 test('self-referral and unknown referrer are ignored', () => {

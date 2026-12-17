@@ -792,7 +792,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.post('/orders/:id/decide', async req => svc.decideOrder(int((req.params as any).id), !!(req.body as any)?.ok));
     adm.post('/settings', async req => {
       const b = req.body as Record<string, number>;
-      const map: Record<string, string> = { serviceFee: 'service_fee', commissionPct: 'owner_commission_pct', referralBonus: 'referral_bonus', vatPct: 'vat_pct', shortMinutes: 'short_minutes', shortPrice: 'short_price', prizePool: 'prize_pool', prizeWinners: 'prize_winners', prizeMin: 'prize_min', marketappFee: 'marketapp_fee', starSom: 'star_som', fragMarkup: 'frag_markup', coinSom: 'coin_som', giftMarkup: 'gift_markup', marketappMarkup: 'marketapp_markup', marketappNotifyUsers: 'marketapp_notify_users', marketappNotifyAdmin: 'marketapp_notify_admin' };
+      const map: Record<string, string> = { serviceFee: 'service_fee', commissionPct: 'owner_commission_pct', referralPct: 'referral_pct', referralMax: 'referral_max', vatPct: 'vat_pct', shortMinutes: 'short_minutes', shortPrice: 'short_price', prizePool: 'prize_pool', prizeWinners: 'prize_winners', prizeMin: 'prize_min', marketappFee: 'marketapp_fee', starSom: 'star_som', fragMarkup: 'frag_markup', coinSom: 'coin_som', giftMarkup: 'gift_markup', marketappMarkup: 'marketapp_markup', marketappNotifyUsers: 'marketapp_notify_users', marketappNotifyAdmin: 'marketapp_notify_admin' };
       for (const [k, key] of Object.entries(map)) {
         if (b[k] === undefined) continue;
         const v = Math.round(Number(b[k]));

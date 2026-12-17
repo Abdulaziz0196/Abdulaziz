@@ -8,7 +8,7 @@ import { t, getLang, setLang, LANGS, type Lang } from './i18n';
 
 type Kind = 'gift' | 'username' | 'number' | 'other';
 interface Listing { id: number; owner_id: number; kind: Kind; title: string; subtitle: string; image_url: string | null; price_per_day: number; min_days: number; max_days: number; status: string; meta: Record<string, any>; created_at: number; free_at: number | null }
-interface Me { user: { id: number; first_name: string; username: string | null; photo_url: string | null; balance: number }; fees: { serviceFee: number; commissionPct: number; referralBonus: number; shortMinutes?: number; shortPrice?: number }; activeRentals: number; chatUnread: number; stats: { listings: number; spent: number }; canWithdraw: boolean; daily?: { streak: number; coins: number; checked: boolean; coinSom: number; nextBonus: number | null }; isAdmin: boolean; canList: boolean }
+interface Me { user: { id: number; first_name: string; username: string | null; photo_url: string | null; balance: number }; fees: { serviceFee: number; commissionPct: number; referralPct: number; referralMax: number; shortMinutes?: number; shortPrice?: number }; activeRentals: number; chatUnread: number; stats: { listings: number; spent: number }; canWithdraw: boolean; daily?: { streak: number; coins: number; checked: boolean; coinSom: number; nextBonus: number | null }; isAdmin: boolean; canList: boolean }
 type Tab = 'market' | 'rentals' | 'top' | 'profile' | 'chat';
 
 const KIND_ICON: Record<string, IconName> = { all: 'grid', username: 'at', number: 'hash', gift: 'gift', other: 'star' };
@@ -654,7 +654,7 @@ function Profile({ me, onTopup, onChat, onLang, onRefresh, onDaily }: { me: Me; 
       {me.canWithdraw && <button className="btn full alt" onClick={() => setWd(true)}><Icon n="wallet" size={18} /> {t('Pul yechish')}</button>}
     </div>
     {wd && <WithdrawSheet onClose={() => setWd(false)} />}
-    <div className="card pref"><h4 className="h4i"><Icon n="users" size={17} /> {t('Referal')}</h4>{ref && <><small style={{ whiteSpace: 'normal' }}>Do'stingiz birinchi ijarasini qilsa — sizga {som(ref.bonus)}.</small><button className="buy" onClick={share}>{t("Do'stlarga yuborish")}</button></>}</div>
+    <div className="card pref"><h4 className="h4i"><Icon n="users" size={17} /> {t('Referal')}</h4>{ref && <><small style={{ whiteSpace: 'normal' }}>Har bir yangi do'stingiz birinchi ijarasini qilsa — sizga ijara summasidan {ref.pct}%.</small><button className="buy" onClick={share}>{t("Do'stlarga yuborish")}</button></>}</div>
     <div className="menu">
       <Mrow ic="chat" label={t('Admin bilan chat')} right={me.chatUnread > 0 ? <b className="cnt2">{me.chatUnread}</b> : undefined} onClick={onChat} />
       <Mrow ic="sparkles" label={t('Kunlik coin')} right={`🔥${me.daily?.streak ?? 0} · 🪙${me.daily?.coins ?? 0}`} onClick={onDaily} />

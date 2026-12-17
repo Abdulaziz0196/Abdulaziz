@@ -248,7 +248,8 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <F k="serviceFee" label="Xizmat haqi (so'm)" hint="Har bir ijaradan ijarachidan olinadi" />
     <F k="commissionPct" label="Bot ulushi (%)" hint="Sof foydadan bot oladi (40 = egasiga 60, botga 40)" />
     <F k="vatPct" label="QQS (%)" hint="Ijara narxidan avval ayiriladi, qolgan sof foyda taqsimlanadi. 0 = QQS yo'q" />
-    <F k="referralBonus" label="Referal bonusi (so'm)" hint="Taklif qilgan odamga, do'sti birinchi ijara qilganda" />
+    <F k="referralPct" label="Referal bonusi (%)" hint="Do'stning BIRINCHI ijarasi summasidan, ijara boshlanganda. Har yangi do'st alohida bonus beradi. Standart 5" />
+    <F k="referralMax" label="Referal bonusi chegarasi (so'm)" hint="Bitta do'st uchun eng ko'pi bilan. Standart 5000" />
     <h3 style={{ margin: '18px 0 8px' }}>Qisqa ijara</h3>
     <F k="shortMinutes" label="Qisqa ijara muddati (daqiqa)" hint="Har qanday e'londa, istalgan odam cheksiz marta ola oladi. 0 = o'chiq" />
     <F k="shortPrice" label="Qisqa ijara narxi (so'm)" hint="Xizmat haqi (yuqorida) ustiga qo'shiladi" />

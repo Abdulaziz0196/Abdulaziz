@@ -34,7 +34,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     return r ? Number(r.value) : fallback;
   };
   const textSetting = (key: string, fallback = ''): string => get<{ value: string }>('SELECT value FROM settings WHERE key=?', key)?.value ?? fallback;
-  const fees = () => ({ serviceFee: setting('service_fee', config.serviceFee), commissionPct: setting('owner_commission_pct', config.ownerCommissionPct), referralBonus: setting('referral_bonus', config.referralBonus), vatPct: setting('vat_pct', config.vatPct), shortMinutes: setting('short_minutes', 10), shortPrice: setting('short_price', 1000) });
+  const fees = () => ({ serviceFee: setting('service_fee', config.serviceFee), commissionPct: setting('owner_commission_pct', config.ownerCommissionPct), referralPct: setting('referral_pct', 5), referralMax: setting('referral_max', 5000), vatPct: setting('vat_pct', config.vatPct), shortMinutes: setting('short_minutes', 10), shortPrice: setting('short_price', 1000) });
 
   /** Splits a rent: VAT comes off the top, the rest is shared between the platform (commissionPct) and the owner. */
   function split(rent: number) {
@@ -163,12 +163,6 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       const id = Number(r.lastInsertRowid);
       ledger(renterId, -q.total, 'rent_hold', id, `Ijara #${id}: ${l.title}`);
       run("UPDATE listings SET status='rented' WHERE id=?", l.id);
-      // referral bonus on the invited user's first rental
-      if (u.referrer_id && !u.referral_paid) {
-        run('UPDATE users SET referral_paid=1 WHERE id=?', renterId);
-        const bonus = fees().referralBonus;
-        if (bonus > 0) { ledger(u.referrer_id, bonus, 'referral', id, `Referal bonusi: ${u.first_name}`); notify(u.referrer_id, `🎉 Taklif qilgan do'stingiz birinchi ijarasini qildi. Balansingizga ${bonus} so'm qo'shildi.`); }
-      }
       const auto = (() => { try { return !!JSON.parse(l.meta).auto; } catch { return false; } })();
       if (q.deposit > 0) notify(renterId, `ℹ️ Ushbu ijarada ${q.deposit} so'm garov ham olindi: narsani vaqtida qaytarsangiz, u sizga qaytariladi.`);
       if (auto) notify(renterId, `✅ To'lov qabul qilindi (ijara #${id}). Endi ilovada «Ijaralar» bo'limini oching va «Ulash» qadamini bajaring.`);
@@ -196,6 +190,13 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       const tm = (r as any).minutes || testMinutes(get<Listing>('SELECT meta FROM listings WHERE id=?', r.listing_id)?.meta);
       run("UPDATE rentals SET status='active', starts_at=?, ends_at=? WHERE id=?", t, t + (tm ? tm * 60 : r.days * DAY), r.id);
       notify(r.renter_id, `✅ Ijara #${r.id} boshlandi. Muddat: ${tm ? tm + ' daqiqa' : r.days + ' kun'}.`);
+      // Referal: do'stning BIRINCHI haqiqiy (pulli) ijarasi boshlanganda, ijara summasining foizi. Har yangi do'st alohida bonus beradi.
+      const ru = user(r.renter_id);
+      if (ru?.referrer_id && !ru.referral_paid && setting(`coin_rental_${r.id}`, 0) !== 1) {
+        run('UPDATE users SET referral_paid=1 WHERE id=?', r.renter_id);
+        const f = fees(), bonus = Math.min(Math.floor(r.rent * f.referralPct / 100), f.referralMax);
+        if (bonus > 0) { ledger(ru.referrer_id, bonus, 'referral', r.id, `Referal bonusi: ${ru.first_name}`); notify(ru.referrer_id, `🎉 Taklif qilgan do'stingiz birinchi ijarasini boshladi. Balansingizga ${bonus} so'm (${f.referralPct}%) qo'shildi.`); }
+      }
       return loadRental(r.id);
     });
   }
@@ -425,7 +426,7 @@ const payout = split(r.rent).owner;
       run('UPDATE users SET coins=coins-? WHERE id=?', need, userId);
       ledger(userId, q.total, 'bonus', listingId, `${need} coin`);
     });
-    try { return rent(userId, listingId, 1); }
+    try { const rr = rent(userId, listingId, 1); run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `coin_rental_${rr.id}`, '1'); return rr; }
     catch (e) { tx(db, () => { run('UPDATE users SET coins=coins+? WHERE id=?', need, userId); ledger(userId, -q.total, 'bonus_undo', listingId, `${need} coin qaytdi`); }); throw e; }
   }
 
@@ -557,7 +558,7 @@ const payout = split(r.rent).owner;
     link: `https://t.me/${config.botUsername}?start=ref_${userId}`,
     invited: get<{ c: number }>('SELECT COUNT(*) c FROM users WHERE referrer_id=?', userId)!.c,
     earned: get<{ s: number | null }>("SELECT SUM(amount) s FROM ledger WHERE user_id=? AND kind='referral'", userId)!.s ?? 0,
-    bonus: fees().referralBonus,
+    pct: fees().referralPct,
   });
 
   function stats() {
