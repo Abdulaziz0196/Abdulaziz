@@ -11,7 +11,8 @@ const KIND: Record<RentKind, 'gift' | 'username' | 'number'> = { gifts: 'gift', 
 const LABEL: Record<RentKind, string> = { gifts: 'gift', usernames: 'username', numbers: 'raqam' };
 const KINDS: RentKind[] = ['gifts', 'usernames', 'numbers'];
 
-export const markupPct = (svc: Service) => Math.max(0, svc.setting('marketapp_markup', 25));
+/** Foiz: avval turga xos (gift/username/raqam), bo'lmasa umumiy marketapp_markup */
+export const markupPct = (svc: Service, kind?: string) => { const v = kind ? svc.setting(`marketapp_markup_${kind}`, -1) : -1; return Math.max(0, v >= 0 ? v : svc.setting('marketapp_markup', 25)); };
 const roundUp = (n: number) => Math.max(100, Math.ceil(n / 100) * 100);
 export const somPerDay = (nanoPerDay: string, rate: number, pct: number) => roundUp(Number(nanoPerDay) / 1e9 * rate * (1 + pct / 100));
 
@@ -47,7 +48,7 @@ export function makeMarketSync(svc: Service, ma: Marketapp, notify: (u: number, 
     if (!ma.enabled || running) return res;
     running = true;
     try {
-      const rate = await getRate(), pct = markupPct(svc);
+      const rate = await getRate();
       if (!(rate > 0)) { res.skipped.push('kurs'); return res; }
       const owner = config.adminIds[0] ?? 0;
       const first = !svc.get<{ n: number }>("SELECT COUNT(*) n FROM listings WHERE meta LIKE '%\"marketapp\"%'")!.n;
@@ -63,7 +64,7 @@ export function makeMarketSync(svc: Service, ma: Marketapp, notify: (u: number, 
         const traits = (it: RentItem) => { const o: Record<string, string> = {}; for (const a of it.attributes || []) { const t = String(a.trait_type || '').toLowerCase(); if (a.value && (t === 'model' || t === 'backdrop' || t === 'symbol')) o[t] = String(a.value); } return o; };
         for (const it of items) {
           seen.add(it.nft_address);
-          const basePrice = somPerDay(it.price_per_day, rate, pct);
+          const basePrice = somPerDay(it.price_per_day, rate, markupPct(svc, kind));
           const minD = Math.max(1, Math.ceil(it.min_duration / 86400)), maxD = Math.max(minD, Math.floor(it.max_duration / 86400));
           const ex = byAddr.get(it.nft_address);
           if (!ex) {
@@ -103,7 +104,7 @@ export function makeMarketSync(svc: Service, ma: Marketapp, notify: (u: number, 
         put('ma_new_at', Math.floor(Date.now() / 1000)); put('ma_new_n', total);
         const parts = KINDS.filter(k => res.added[k]).map(k => `${res.added[k]} ta ${LABEL[k]}`).join(', ');
         svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'ma_new_txt', parts);
-        if (svc.setting('marketapp_notify_admin', 0) === 1) config.adminIds.forEach(a => notify(a, `🆕 Bozorga yangi narsalar qo'shildi: ${parts}.\nNarx: Marketapp narxi + ${pct}%.`));
+        if (svc.setting('marketapp_notify_admin', 0) === 1) config.adminIds.forEach(a => notify(a, `🆕 Bozorga yangi narsalar qo'shildi: ${parts}.\nNarx: Marketapp narxi + ustama (turiga qarab).`));
         // optional digest to users: off by default, never on the very first import, at most once per 6 hours
         if (!first && svc.setting('marketapp_notify_users', 0) === 1 && Date.now() - lastDigest > 6 * 3600_000) {
           lastDigest = Date.now();

@@ -243,7 +243,7 @@ function SmsBox() {
 function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
   const [v, setV] = useState<Row>(s);
   useEffect(() => setV(s), [s]);
-  const F = ({ k, label, hint }: { k: string; label: string; hint: string }) => <Field label={label} hint={hint}><input inputMode="numeric" value={v[k] ?? ''} onChange={e => setV({ ...v, [k]: e.target.value.replace(/\D/g, '') })} /></Field>;
+  const F = ({ k, label, hint }: { k: string; label: string; hint: string }) => <Field label={label} hint={hint}><input inputMode="numeric" value={Number(v[k]) < 0 ? '' : v[k] ?? ''} onChange={e => setV({ ...v, [k]: e.target.value.replace(/\D/g, '') })} /></Field>;
   return (<div className="card-a" style={{ maxWidth: 460 }}>
     <F k="serviceFee" label="Xizmat haqi (so'm)" hint="Har bir ijaradan ijarachidan olinadi" />
     <F k="commissionPct" label="Bot ulushi (%)" hint="Sof foydadan bot oladi (40 = egasiga 60, botga 40)" />
@@ -264,11 +264,16 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <Field label="31-kunlik mukofot: raqam sarlavhasi (ixtiyoriy)" hint="Bo'sh qoldirsangiz — admin e'lonlaridagi birinchi faol raqam beriladi"><input value={v.streak_number_title ?? ''} onChange={e => setV({ ...v, streak_number_title: e.target.value })} placeholder="+888..." /></Field>
     <BotStarsBox />
     <h3 style={{ margin: '18px 0 8px' }}>Marketapp</h3>
- <F k="fragMarkup" label="Stars/Premium ustamasi (%)" hint="Marketapp narxiga (TON kursi bilan so'mga) qo'shiladi. Masalan 25" />
+ <F k="fragMarkup" label="Stars/Premium umumiy ustama (%)" hint="Marketapp narxiga (TON kursi bilan) qo'shiladi. Quyidagi alohida foiz bo'sh bo'lsa shu ishlaydi. Masalan 15" />
+    <F k="fragMarkupStars" label="Faqat Stars uchun (%)" hint="Bo'sh = umumiy foiz" />
+    <F k="fragMarkupPremium" label="Faqat Premium uchun (%)" hint="Bo'sh = umumiy foiz" />
  <F k="starSom" label="1 Stars tannarxi (so'm)" hint="Oddiy Telegram sovg'alari narxi shundan hisoblanadi. Masalan 200" />
-    <F k="giftMarkup" label="Sovg'alarga ustama (%)" hint="Telegram sovg'alari (Stars bilan olinadiganlar) ustiga. Masalan 25" />
+    <F k="giftMarkup" label="Oddiy Telegram sovg'alari ustamasi (%)" hint="Telegram sovg'alari (Stars bilan olinadiganlar) ustiga. Masalan 25" />
     <F k="marketappFee" label="Marketapp xizmat haqi (so'm, har ijaraga bir marta)" hint="Masalan 500. Ustama foiz shu summa ustiga ham qo'yiladi. 0 = qo'shilmaydi" />
-    <F k="marketappMarkup" label="Ustama foiz (%)" hint="Marketapp narxi ustiga qo'yiladi. Masalan 25 = 25% foyda" />
+    <F k="marketappMarkup" label="Umumiy ustama foiz (%)" hint="NFT gift, username, raqam — Marketapp narxi ustiga. Quyidagi alohida foiz bo'sh bo'lsa shu ishlaydi. Masalan 25" />
+    <F k="marketappMarkupGifts" label="Faqat NFT gift uchun (%)" hint="Bo'sh = umumiy foiz" />
+    <F k="marketappMarkupUsernames" label="Faqat username uchun (%)" hint="Bo'sh = umumiy foiz" />
+    <F k="marketappMarkupNumbers" label="Faqat raqam (+888) uchun (%)" hint="Bo'sh = umumiy foiz" />
     <F k="marketappNotifyAdmin" label="Yangi narsa haqida Telegramda adminga xabar (1 = ha, 0 = yo'q)" hint="Standart: 0. Admin panelda ovozli bildirishnoma baribir ishlaydi" />
     <F k="marketappNotifyUsers" label="Yangi narsa haqida foydalanuvchilarga xabar (1 = ha, 0 = yo'q)" hint="Adminlarga xabar doim boradi. Foydalanuvchilarga — 6 soatda ko'pi bilan bir marta" />
     <h3 style={{ margin: '18px 0 8px' }}>To'lov va obuna</h3>
@@ -330,15 +335,14 @@ function MarketappTab() {
 }
 
 function FragBox() {
-  const [o, setO] = useState<any>(null), [pct, setPct] = useState(''), [m, setM] = useState('');
-  const load = () => ad('/fragment/overview').then(r => { setO(r); setPct(String(r.markup ?? '')); }).catch(() => {});
+  const [o, setO] = useState<any>(null);
+  const load = () => ad('/fragment/overview').then(r => { setO(r); }).catch(() => {});
   useEffect(() => { load(); const t = setInterval(load, 60_000); return () => clearInterval(t); }, []);
   if (!o?.enabled) return <p className="muted">Stars/Premium avtomatikasi: Marketapp token ulanmagan.</p>;
-  const save = async () => { try { await ad('/settings', { fragMarkup: Number(pct) }); setM('Saqlandi'); load(); } catch (e: any) { setM(e.message); } };
   return (<div className="card-a" style={{ marginBottom: 14 }}>
     <b>Stars / Premium — avtomatik narx</b> {o.dry && <span className="muted">(sinov rejimi: to'lov yuborilmaydi)</span>}
     <div className="muted">Tannarx Marketapp narxi × TON kursi. Har daqiqada yangilanadi. Narx o'zgarib zarar bo'ladigan bo'lsa, buyurtma bajarilmay, pul qaytadi.</div>
-    <div style={{ display: 'flex', gap: 8, margin: '8px 0', alignItems: 'center' }}>Ustama %: <input style={{ width: 80 }} inputMode="numeric" value={pct} onChange={e => setPct(e.target.value.replace(/\D/g, ''))} /><button className="b" onClick={save}>Saqlash</button>{m && <small>{m}</small>}</div>
+    <div style={{ margin: '8px 0' }}>Hozirgi ustama: Stars <b>{o.markup?.stars}%</b> · Premium <b>{o.markup?.premium}%</b> <span className="muted">(o'zgartirish: Sozlamalar → Marketapp)</span></div>
     {o.items.map((i: any) => <div key={i.label} style={{ display: 'flex', justifyContent: 'space-between' }}><span>{i.label}</span><span className="muted">tannarx {i.cost} → narx <b>{i.price}</b> · <span style={{ color: i.profit > 0 ? 'var(--green, #22c55e)' : 'var(--red)' }}>foyda {i.profit}</span></span></div>)}
   </div>);
 }

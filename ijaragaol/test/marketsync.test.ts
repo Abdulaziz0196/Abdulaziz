@@ -4,7 +4,7 @@ import { config } from '../server/config.ts';
 import { openDb } from '../server/db.ts';
 import { makeService } from '../server/service.ts';
 import { makeMarketapp } from '../server/marketapp.ts';
-import { makeMarketSync, somPerDay } from '../server/marketsync.ts';
+import { makeMarketSync, somPerDay, markupPct } from '../server/marketsync.ts';
 import { makeMarketPay } from '../server/marketpay.ts';
 
 config.adminIds = [1];
@@ -122,4 +122,12 @@ test('fragment: premium prices cached from one call, stars price, recipient 404 
   assert.equal(await pay.fragTon('stars', 100), 0.8);
   assert.equal(await pay.fragRecipient('stars', '@nobody1'), null);
   await assert.rejects(pay.fragBuy('stars', '@x1234', 5000), /limit/);
+});
+
+test("markupPct: tur bo'yicha alohida foiz, bo'sh bo'lsa umumiy", () => {
+  const svc = makeService(openDb(':memory:'));
+  svc.run("INSERT INTO settings(key,value) VALUES('marketapp_markup','25'),('marketapp_markup_numbers','40')");
+  assert.equal(markupPct(svc, 'gifts'), 25);
+  assert.equal(markupPct(svc, 'numbers'), 40);
+  assert.equal(markupPct(svc), 25);
 });

@@ -703,7 +703,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.post('/marketapp/sync', async () => { if (!mk) throw new AppError('Marketapp yoqilmagan', 503); return mk.sync.sync(); });
     adm.get('/fragment/overview', async () => {
       if (!mk || !tokenOf()) return { enabled: false };
-      const mu = svc.setting('frag_markup', 15);
+      const mu = { stars: mk.pay.fragPct('stars'), premium: mk.pay.fragPct('premium') };
       const rows = await Promise.all([['stars', 50], ['stars', 100], ['stars', 500], ['stars', 1000], ['premium', 3], ['premium', 6], ['premium', 12]].map(async ([k, n]) => {
         try { const cost = await mk.pay.fragCost(k as any, n as number, true), price = await mk.pay.fragSom(k as any, n as number); return { label: k === 'stars' ? `${n} Stars` : `Premium ${n} oy`, cost: Math.round(cost), price, profit: Math.round(price - cost) }; } catch { return null; }
       }));
@@ -797,7 +797,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     });
 
     const TEXT_KEYS = ['card_number', 'card_holder', 'cashier_ids', 'required_channels', 'user_listings', 'admin_name', 'admin_avatar', 'streak_gift_link', 'streak_number_title'];
-    const allSettings = () => ({ ...svc.fees(), prizePool: svc.prizeCfg().pool, prizeWinners: svc.prizeCfg().winners, prizeMin: svc.prizeCfg().min, marketappFee: svc.setting('marketapp_fee', 0), starSom: svc.setting('star_som', 200), fragMarkup: svc.setting('frag_markup', 15), coinSom: svc.setting('coin_som', 100), streakGiftCoins: svc.setting('streak_gift_coins', 15), giftMarkup: svc.setting('gift_markup', 25), marketappMarkup: svc.setting('marketapp_markup', 25), marketappNotifyUsers: svc.setting('marketapp_notify_users', 0), marketappNotifyAdmin: svc.setting('marketapp_notify_admin', 0), ...Object.fromEntries(TEXT_KEYS.map(k => [k, svc.textSetting(k)])) });
+    const allSettings = () => ({ ...svc.fees(), prizePool: svc.prizeCfg().pool, prizeWinners: svc.prizeCfg().winners, prizeMin: svc.prizeCfg().min, marketappFee: svc.setting('marketapp_fee', 0), starSom: svc.setting('star_som', 200), fragMarkup: svc.setting('frag_markup', 15), fragMarkupStars: svc.setting('frag_markup_stars', -1), fragMarkupPremium: svc.setting('frag_markup_premium', -1), marketappMarkupGifts: svc.setting('marketapp_markup_gifts', -1), marketappMarkupUsernames: svc.setting('marketapp_markup_usernames', -1), marketappMarkupNumbers: svc.setting('marketapp_markup_numbers', -1), coinSom: svc.setting('coin_som', 100), streakGiftCoins: svc.setting('streak_gift_coins', 15), giftMarkup: svc.setting('gift_markup', 25), marketappMarkup: svc.setting('marketapp_markup', 25), marketappNotifyUsers: svc.setting('marketapp_notify_users', 0), marketappNotifyAdmin: svc.setting('marketapp_notify_admin', 0), ...Object.fromEntries(TEXT_KEYS.map(k => [k, svc.textSetting(k)])) });
     adm.get('/settings', async () => allSettings());
     adm.get('/products', async () => svc.products(true));
     adm.post('/products', async req => svc.saveProduct((req.body ?? {}) as any));
@@ -805,11 +805,12 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.post('/orders/:id/decide', async req => svc.decideOrder(int((req.params as any).id), !!(req.body as any)?.ok));
     adm.post('/settings', async req => {
       const b = req.body as Record<string, number>;
-      const map: Record<string, string> = { serviceFee: 'service_fee', commissionPct: 'owner_commission_pct', referralPct: 'referral_pct', referralMax: 'referral_max', vatPct: 'vat_pct', shortMinutes: 'short_minutes', shortPrice: 'short_price', prizePool: 'prize_pool', prizeWinners: 'prize_winners', prizeMin: 'prize_min', marketappFee: 'marketapp_fee', starSom: 'star_som', fragMarkup: 'frag_markup', coinSom: 'coin_som', streakGiftCoins: 'streak_gift_coins', giftMarkup: 'gift_markup', marketappMarkup: 'marketapp_markup', marketappNotifyUsers: 'marketapp_notify_users', marketappNotifyAdmin: 'marketapp_notify_admin' };
+      const map: Record<string, string> = { serviceFee: 'service_fee', commissionPct: 'owner_commission_pct', referralPct: 'referral_pct', referralMax: 'referral_max', vatPct: 'vat_pct', shortMinutes: 'short_minutes', shortPrice: 'short_price', prizePool: 'prize_pool', prizeWinners: 'prize_winners', prizeMin: 'prize_min', marketappFee: 'marketapp_fee', starSom: 'star_som', fragMarkup: 'frag_markup', fragMarkupStars: 'frag_markup_stars', fragMarkupPremium: 'frag_markup_premium', marketappMarkupGifts: 'marketapp_markup_gifts', marketappMarkupUsernames: 'marketapp_markup_usernames', marketappMarkupNumbers: 'marketapp_markup_numbers', coinSom: 'coin_som', streakGiftCoins: 'streak_gift_coins', giftMarkup: 'gift_markup', marketappMarkup: 'marketapp_markup', marketappNotifyUsers: 'marketapp_notify_users', marketappNotifyAdmin: 'marketapp_notify_admin' };
       for (const [k, key] of Object.entries(map)) {
         if (b[k] === undefined) continue;
-        const v = Math.round(Number(b[k]));
-        if (!(v >= 0) || ((k === 'commissionPct' || k === 'vatPct') && v > 100)) throw new AppError(`${k} noto'g'ri`);
+        const opt = /^(fragMarkup(Stars|Premium)|marketappMarkup(Gifts|Usernames|Numbers))$/.test(k); // bo'sh/manfiy = umumiy foiz ishlatiladi
+        const v = opt && (String(b[k]) === '' || Number(b[k]) < 0) ? -1 : Math.round(Number(b[k]));
+        if (!(v >= 0 || (opt && v === -1)) || ((k === 'commissionPct' || k === 'vatPct') && v > 100)) throw new AppError(`${k} noto'g'ri`);
         svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, String(v));
       }
       for (const k of TEXT_KEYS) {
@@ -821,7 +822,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
         if (k === 'required_channels' && t && !/^[@A-Za-z0-9_,\s]+$/.test(t)) throw new AppError('Kanal nomlari noto\'g\'ri');
         svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, t);
       }
-      if ((b.marketappMarkup !== undefined || b.marketappFee !== undefined) && mk) mk.sync.sync().catch(() => {}); // foiz o'zgardi: barcha e'lonlar narxi darhol qayta hisoblanadi
+      if ((b.marketappMarkup !== undefined || b.marketappMarkupGifts !== undefined || b.marketappMarkupUsernames !== undefined || b.marketappMarkupNumbers !== undefined || b.marketappFee !== undefined) && mk) mk.sync.sync().catch(() => {}); // foiz o'zgardi: barcha e'lonlar narxi darhol qayta hisoblanadi
       return allSettings();
     });
   }, { prefix: '/api/admin' });
