@@ -8,7 +8,7 @@ import { t, getLang, setLang, LANGS, type Lang } from './i18n';
 
 type Kind = 'gift' | 'username' | 'number' | 'other';
 interface Listing { id: number; owner_id: number; kind: Kind; title: string; subtitle: string; image_url: string | null; price_per_day: number; min_days: number; max_days: number; status: string; meta: Record<string, any>; created_at: number; free_at: number | null }
-interface Me { user: { id: number; first_name: string; username: string | null; photo_url: string | null; balance: number }; fees: { serviceFee: number; commissionPct: number; referralPct: number; referralMax: number; shortMinutes?: number; shortPrice?: number }; activeRentals: number; chatUnread: number; stats: { listings: number; spent: number }; canWithdraw: boolean; daily?: { streak: number; coins: number; checked: boolean; coinSom: number; nextBonus: number | null }; isAdmin: boolean; canList: boolean }
+interface Me { user: { id: number; first_name: string; username: string | null; photo_url: string | null; balance: number }; fees: { serviceFee: number; commissionPct: number; referralPct: number; referralMax: number; shortMinutes?: number; shortPrice?: number }; activeRentals: number; chatUnread: number; stats: { listings: number; spent: number }; canWithdraw: boolean; daily?: { streak: number; coins: number; checked: boolean; voucher?: boolean; giftLink?: string; coinSom: number; nextBonus: number | null }; isAdmin: boolean; canList: boolean }
 type Tab = 'market' | 'rentals' | 'top' | 'profile' | 'chat';
 
 const KIND_ICON: Record<string, IconName> = { all: 'grid', username: 'at', number: 'hash', gift: 'gift', other: 'star' };
@@ -621,6 +621,11 @@ function DailySheet({ me, onClose, onRefresh, onRented }: { me: Me; onClose: () 
       <small>{d.checked ? t('Bugun olindi. Ertaga yana keling — seriya uzilmasin!') : d.nextBonus ? `${t('Har kuni kiring')}: ${d.nextBonus}-${t('kunda bonus')}` : t("Har kuni kiring va coin yig'ing")}</small>
       <button className="btn sm" disabled={busy || d.checked} onClick={take}>{d.checked ? `✅ ${t('Bugun olindi')}` : `🪙 ${t('Bugungi coinni olish')}`}</button>
     </div>
+    {d.voucher && <div className="daily" style={{ marginTop: 10 }}>
+      <b>🎁 {t('15 kunlik mukofot: bepul gift (1 kun)')}</b>
+      <small><a onClick={() => d.giftLink && (tg?.openTelegramLink ? tg.openTelegramLink(d.giftLink) : window.open(d.giftLink))}>{d.giftLink}</a></small>
+      <button className="btn sm" disabled={busy} onClick={async () => { setBusy(true); try { await api('/coins/gift', { body: {} }); toast(`✅ ${t('Bepul gift olindi — 1 kun')}`); onRented(); } catch (e) { fail(e); } finally { setBusy(false); } }}>🎁 {t('Giftni olish')}</button>
+    </div>}
     <h3 className="stt">{t("Coin bilan bepul olish (1 kun)")}</h3>
     {shop === null ? <p className="sub">{t('Yuklanmoqda…')}</p> : shop.length === 0 ? <p className="sub">{t("Hozircha coin bilan olinadigan narsa yo'q")}</p> : shop.map(g => (
       <div key={g.id} className="row">

@@ -259,6 +259,7 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <F k="prizeMin" label="Minimal ball" hint="Mukofot olish uchun hafta davomida kamida shuncha so'm sarflash kerak (1 so'm = 1 ball)" />
     <h3 style={{ margin: '18px 0 8px' }}>Kunlik seriya (coin)</h3>
     <F k="coinSom" label="1 coin = necha so'm" hint="Coin bilan olinadigan narsa narxi shundan hisoblanadi (faqat sizning o'z e'lonlaringiz, 1 kunlik). Pulga almashtirilmaydi. Standart 100" />
+    <Field label="15 kunlik seriya mukofoti: gift havolasi" hint="Admin e'lonlaringiz ichida shu nomli gift bo'lishi kerak (masalan ChillFlame #31641). Foydalanuvchi uni 1 kunga bepul oladi"><input value={v.streak_gift_link ?? ''} onChange={e => setV({ ...v, streak_gift_link: e.target.value })} placeholder="https://t.me/nft/ChillFlame-31641" /></Field>
     <BotStarsBox />
     <h3 style={{ margin: '18px 0 8px' }}>Marketapp</h3>
  <F k="fragMarkup" label="Stars/Premium ustamasi (%)" hint="Marketapp narxiga (TON kursi bilan so'mga) qo'shiladi. Masalan 25" />

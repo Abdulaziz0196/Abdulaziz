@@ -389,14 +389,16 @@ const payout = split(r.rent).owner;
 
   // ---------- kunlik seriya va coin ----------
   const tzDay = (off = 0) => new Date(Date.now() + 5 * 3600_000 + off * 86_400_000).toISOString().slice(0, 10); // Toshkent kuni
-  const COIN_BONUS: Record<number, number> = { 3: 2, 7: 5, 15: 15, 30: 40 };
+  const COIN_BONUS: Record<number, number> = { 3: 2, 7: 5, 15: 5, 30: 40 };
+  const giftLink = () => textSetting('streak_gift_link') || 'https://t.me/nft/ChillFlame-31641';
+  const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, '');
   const coinSom = () => Math.max(1, svc_setting('coin_som', 100));
   function svc_setting(k: string, d: number) { return setting(k, d); }
   function daily(userId: number) {
     const u = user(userId) as any;
     const checked = u?.last_checkin === tzDay();
     const alive = checked || u?.last_checkin === tzDay(-1);
-    return { streak: alive ? u.streak : 0, coins: u?.coins ?? 0, checked, coinSom: coinSom(), nextBonus: [3, 7, 15, 30].find(d => d > (alive ? u.streak : 0)) ?? null };
+    return { streak: alive ? u.streak : 0, coins: u?.coins ?? 0, checked, voucher: setting(`gift_voucher_${userId}`, 0) === 1, giftLink: giftLink(), coinSom: coinSom(), nextBonus: [3, 7, 15, 30].find(d => d > (alive ? u.streak : 0)) ?? null };
   }
   function checkin(userId: number) {
     return tx(db, () => {
@@ -406,6 +408,7 @@ const payout = split(r.rent).owner;
       const streak = u.last_checkin === tzDay(-1) ? u.streak + 1 : 1;
       const cyc = ((streak - 1) % 30) + 1, got = 1 + (COIN_BONUS[cyc] ?? 0);
       run('UPDATE users SET coins=coins+?, streak=?, last_checkin=? WHERE id=?', got, streak, tzDay(), userId);
+      if (cyc === 15) run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `gift_voucher_${userId}`, '1');
       return { got, bonus: COIN_BONUS[cyc] ?? 0, ...daily(userId) };
     });
   }
@@ -414,6 +417,22 @@ const payout = split(r.rent).owner;
     const ids = config.adminIds.length ? config.adminIds : [-1];
     const rows = all<any>(`SELECT id,kind,title,subtitle,image_url FROM listings WHERE status='active' AND owner_id IN (${ids.map(() => '?').join(',')}) AND meta NOT LIKE '%"marketapp"%' ORDER BY id DESC LIMIT 40`, ...ids);
     return rows.flatMap(r => { try { return [{ ...r, coins: Math.ceil(quote(userId, r.id, 1).total / coinSom()) }]; } catch { return []; } });
+  }
+  /** 15-kunlik seriya mukofoti: belgilangan giftni (admin e'loni) 1 kunga bepul ijaraga olish */
+  function claimGiftVoucher(userId: number) {
+    if (setting(`gift_voucher_${userId}`, 0) !== 1) throw new AppError("Sizda bepul gift yo'q", 400);
+    const slug = norm(giftLink().split('/nft/')[1] || giftLink());
+    const ids = config.adminIds.length ? config.adminIds : [-1];
+    const l = all<any>(`SELECT id,title,subtitle FROM listings WHERE status='active' AND kind='gift' AND owner_id IN (${ids.map(() => '?').join(',')}) AND meta NOT LIKE '%"marketapp"%'`, ...ids).find(x => norm(`${x.title} ${x.subtitle}`).includes(slug));
+    if (!l) { for (const a of config.adminIds) notify(a, `⚠️ Foydalanuvchi ${userId} 15 kunlik bepul giftni olmoqchi, lekin «${giftLink()}» e'loni faol emas yoki topilmadi. E'lon sarlavhasida gift nomi bo'lsin (masalan ChillFlame #31641).`); throw new AppError("Gift hozir band. Birozdan keyin urinib ko'ring (seriyangiz saqlanadi)", 409); }
+    const q = quote(userId, l.id, 1);
+    tx(db, () => ledger(userId, q.total, 'bonus', l.id, 'Bepul gift (15 kun)'));
+    try {
+      const rr = rent(userId, l.id, 1);
+      run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `coin_rental_${rr.id}`, '1');
+      run('DELETE FROM settings WHERE key=?', `gift_voucher_${userId}`);
+      return rr;
+    } catch (e) { tx(db, () => ledger(userId, -q.total, 'bonus_undo', l.id, 'Bepul gift bekor')); throw e; }
   }
   function rentWithCoins(userId: number, listingId: number) {
     const l = get<any>('SELECT id,owner_id,status,meta FROM listings WHERE id=?', listingId);
@@ -676,7 +695,7 @@ const payout = split(r.rent).owner;
     return { kind, count: rows.length, min: rows[0]?.p ?? null, max: rows.at(-1)?.p ?? null, suggested: round(median), options: [round(median * 0.7), round(median), round(median * 1.5)], ownerPct: 100 - f.commissionPct, platformPct: f.commissionPct, vatPct: f.vatPct };
   }
 
-  return { daily, checkin, coinShop, rentWithCoins, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;

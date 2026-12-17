@@ -435,3 +435,23 @@ test('coins rent only the owner\'s own listings, refund coins on failure', async
   config.adminIds = [999];
   assert.throws(() => svc.rentWithCoins(2, listing.id), /coin bilan/);
 });
+
+test('15-day streak gives a free 1-day rental voucher for the configured gift', async () => {
+  const { config } = await import('../server/config.ts');
+  const { svc } = setup();
+  config.adminIds = [1];
+  const yday = new Date(Date.now() + 5 * 3600_000 - 86_400_000).toISOString().slice(0, 10);
+  svc.run('UPDATE users SET last_checkin=?, streak=14 WHERE id=2', yday);
+  assert.equal(svc.daily(2).voucher, false);
+  assert.equal(svc.checkin(2).streak, 15);
+  assert.equal(svc.daily(2).voucher, true);
+  assert.throws(() => svc.claimGiftVoucher(2), /band/);           // gift e'loni yo'q — voucher saqlanadi
+  assert.equal(svc.daily(2).voucher, true);
+  svc.saveListing(1, { kind: 'gift', title: 'ChillFlame #31641', price_per_day: 5000, min_days: 1, max_days: 7 });
+  const bal = svc.user(2)!.balance;
+  const r = svc.claimGiftVoucher(2);
+  assert.equal(r.status, 'pending');
+  assert.equal(svc.user(2)!.balance, bal);                          // pul ketmadi
+  assert.equal(svc.daily(2).voucher, false);
+  assert.throws(() => svc.claimGiftVoucher(2), /yo'q/);             // ikkinchi marta olinmaydi
+});
