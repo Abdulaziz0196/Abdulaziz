@@ -8,6 +8,7 @@ import { signInitData } from '../server/auth.ts';
 import { mkdtempSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+process.env.MANUAL_TOPUP = "1";
 import { Address } from '@ton/core';
 
 config.botToken = '111:TEST';
