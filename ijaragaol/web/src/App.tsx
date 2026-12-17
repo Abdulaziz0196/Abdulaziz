@@ -8,7 +8,7 @@ import { t, getLang, setLang, LANGS, type Lang } from './i18n';
 
 type Kind = 'gift' | 'username' | 'number' | 'other';
 interface Listing { id: number; owner_id: number; kind: Kind; title: string; subtitle: string; image_url: string | null; price_per_day: number; min_days: number; max_days: number; status: string; meta: Record<string, any>; created_at: number; free_at: number | null }
-interface Me { user: { id: number; first_name: string; username: string | null; photo_url: string | null; balance: number }; fees: { serviceFee: number; commissionPct: number; referralPct: number; referralMax: number; shortMinutes?: number; shortPrice?: number }; activeRentals: number; chatUnread: number; stats: { listings: number; spent: number }; canWithdraw: boolean; perk?: 'sub' | 'first' | null; sub?: { until: number; active: boolean; auto: boolean; price: number; gifts?: { kind: 'username' | 'gift'; listing_id: number; title: string; days: number; state: 'ready' | 'busy' | 'used'; waiting: boolean }[] }; daily?: { streak: number; coins: number; checked: boolean; voucher?: boolean; numberVoucher?: boolean; giftCoins?: number; giftLink?: string; coinSom: number; nextBonus: number | null }; isAdmin: boolean; canList: boolean }
+interface Me { user: { id: number; first_name: string; username: string | null; photo_url: string | null; balance: number }; fees: { serviceFee: number; commissionPct: number; referralPct: number; referralMax: number; shortMinutes?: number; shortPrice?: number }; activeRentals: number; chatUnread: number; stats: { listings: number; spent: number }; canWithdraw: boolean; perk?: 'sub' | 'first' | null; credit?: { limit: number; debt: number; pct: number; on: boolean; trust: number; overdue: boolean }; sub?: { until: number; active: boolean; auto: boolean; price: number; gifts?: { kind: 'username' | 'gift'; listing_id: number; title: string; days: number; state: 'ready' | 'busy' | 'used'; waiting: boolean }[] }; daily?: { streak: number; coins: number; checked: boolean; voucher?: boolean; numberVoucher?: boolean; giftCoins?: number; giftLink?: string; coinSom: number; nextBonus: number | null }; isAdmin: boolean; canList: boolean }
 type Tab = 'market' | 'rentals' | 'top' | 'profile' | 'chat';
 
 const KIND_ICON: Record<string, IconName> = { all: 'grid', username: 'at', number: 'hash', gift: 'gift', other: 'star' };
@@ -195,6 +195,12 @@ function ListingSheet({ l, me, onClose, onTopup, onDone }: { l: Listing; me: Me;
     setBusy(true);
     try { await api('/rent', { body: { listing: l.id, days: q.days, short } }); toast('Ijara rasmiylashtirildi. Egasi tez orada topshiradi'); onDone(); } catch (e) { fail(e); } finally { setBusy(false); }
   };
+  const goLater = async () => {
+    if (!q?.later?.ok) return;
+    if (!confirm(`Hozir pul yechilmaydi. Balansingiz −${som(q.later.after)} bo'ladi (kechiktirish xizmati ${som(q.later.fee)} bilan). Balansni to'ldirsangiz qarz avtomatik yopiladi. Davom etasizmi?`)) return;
+    setBusy(true);
+    try { await api('/rent', { body: { listing: l.id, days: q.days, later: true } }); toast("Ijara rasmiylashtirildi. Keyin to'laysiz"); onDone(); } catch (e) { fail(e); } finally { setBusy(false); }
+  };
   const props = Object.entries({ Model: l.meta.model, Fon: l.meta.backdrop, Belgi: l.meta.symbol }).filter(([, v]) => v);
   return (<Sheet onClose={onClose}>
     <Art l={l} animate /><h2>{l.title}</h2><p className="sub">{l.subtitle}</p>
@@ -221,6 +227,8 @@ function ListingSheet({ l, me, onClose, onTopup, onDone }: { l: Listing; me: Me;
     <button className="btn full" disabled={!q || busy || mine || l.status !== 'active'} onClick={go}>
       {mine ? "Bu sizning e'loningiz" : l.status !== 'active' ? 'Ijarada' : q && q.shortfall > 0 ? `Balansni ${som(q.shortfall)}ga to'ldirish` : busy ? 'Kuting…' : 'Ijaraga olish'}
     </button>
+    {q && q.shortfall > 0 && q.later?.ok && !mine && l.status === 'active' && <button className="btn full alt" style={{ marginTop: 8 }} disabled={busy} onClick={goLater}>🕒 {t("Keyin to'layman")} (+{som(q.later.fee)})</button>}
+    {q && q.shortfall > 0 && q.later && !q.later.ok && q.later.why && !mine && <p className="sub" style={{ textAlign: 'center', margin: '8px 0 0' }}>🕒 {t("Keyin to'lash")}: {t(q.later.why)}</p>}
   </Sheet>);
 }
 
@@ -676,6 +684,7 @@ function Profile({ me, onTopup, onChat, onLang, onRefresh, onDaily }: { me: Me; 
   const stat = (ic: IconName, v: React.ReactNode, label: string) => <div className="stat"><div className="sv"><Icon n={ic} size={20} />{v}</div><small>{label}</small></div>;
   const Mrow = ({ ic, label, right, onClick }: { ic: IconName; label: string; right?: React.ReactNode; onClick: () => void }) => <button className="mrow" onClick={onClick}><Icon n={ic} size={20} /><span>{label}</span>{right && <i>{right}</i>}<Icon n="chev" size={16} /></button>;
   return (<>
+    {!!me.credit?.debt && <div className="note" style={{ marginBottom: 12, borderColor: '#ef4444' }}>🕒 {t('Qarzingiz')}: <b>{som(me.credit.debt)}</b>. {t("Balansni to'ldirsangiz avtomatik yopiladi.")}{me.credit.overdue ? ' ⚠️ ' + t("Muddati o'tgan") : ''}</div>}
     <div className="phero"><div className="pava">{u.photo_url ? <img src={u.photo_url} /> : u.first_name[0]}</div><b>{u.first_name}{me.sub?.active && <Verified />}</b><small>{u.username ? '@' + u.username : 'ID ' + u.id}</small></div>
     <div className="stats">
       {stat('gift', me.stats.listings, t("E'lonlar"))}

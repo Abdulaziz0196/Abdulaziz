@@ -276,6 +276,12 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <F k="marketappGasMton" label="Gaz xarajati (1/1000 TON)" hint="Har Marketapp ijarasiga ketadigan gaz. 100 = 0.1 TON. Narxga avtomatik (kurs bilan) va ustama foiz bilan qo'shiladi. 0 = qo'shilmaydi" />
     <F k="subGiftUsernameId" label="Obuna sovg'asi: username e'lon ID si" hint="Obunachilarga oyiga bir marta 5 kunga bepul. O'z (Marketapp emas) e'loningiz ID sini yozing. 0 = o'chiq" />
     <F k="subGiftGiftId" label="Obuna sovg'asi: gift e'lon ID si" hint="Xuddi shunday, gift uchun. E'lonlar bo'limidagi # raqam. 0 = o'chiq" />
+    <F k="laterOn" label="«Keyin to'laysiz» (1 = yoqiq, 0 = o'chiq)" hint="Faqat o'zingizning (Marketapp emas) narsalaringiz uchun. Qarz = manfiy balans, to'ldirilganda avtomatik yopiladi" />
+    <F k="laterPct" label="Kechiktirish xizmati (%)" hint="Qarzga olingan summaga qo'shiladi (bir marta). Standart 10" />
+    <F k="laterMinRentals" label="Limit ochilishi uchun ijaralar soni" hint="Shuncha ijarani muvaffaqiyatli tugatgan odamga qarz limiti ochiladi. Standart 2" />
+    <F k="laterStep" label="Har keyingi ijara uchun limit o'sishi (so'm)" hint="Standart 5000" />
+    <F k="laterMax" label="Eng katta qarz limiti (so'm)" hint="Standart 30000" />
+    <F k="laterGraceDays" label="Qarz muddati (kun)" hint="Shundan ko'p to'lanmasa yangi qarz yopiladi. Standart 14" />
     <F k="subPrice" label="Obuna narxi (so'm / 25 kun)" hint="Obunali foydalanuvchi hamma narsani 31 kungacha oladi. Standart 15000. 0 = obuna o'chiq" />
     <F k="marketappMarkup" label="Umumiy ustama foiz (%)" hint="NFT gift, username, raqam — Marketapp narxi ustiga. Quyidagi alohida foiz bo'sh bo'lsa shu ishlaydi. Masalan 25" />
     <F k="marketappMarkupGifts" label="Faqat NFT gift uchun (%)" hint="Bo'sh = umumiy foiz" />
@@ -617,9 +623,10 @@ export default function Admin() {
           <div><small>Obunachilar (PRO)</small><b>{ust.subs}</b><i>avto yangilash: {ust.subsAuto}</i></div>
           <div><small>Balansi borlar</small><b>{ust.withBalance}</b><i>jami {som(ust.balances)}</i></div>
           <div><small>Taklif orqali kelgan</small><b>{ust.referred}</b><i>bloklangan: {ust.banned}</i></div>
+          <div><small>Qarzdorlar</small><b>{ust.debtors}</b><i>jami qarz {som(ust.debt)}</i></div>
         </div>}
         <div className="bar"><label className="sbox"><Icon n="search" size={16} /><input placeholder="Ism, @username yoki ID" value={search} onChange={e => setSearch(e.target.value)} /></label>
-          <select value={usort} onChange={e => setUsort(e.target.value)}><option value="new">Yangilari</option><option value="active">Oxirgi faol</option><option value="spent">Ko'p sarflagan</option><option value="balance">Balansi ko'p</option></select>
+          <select value={usort} onChange={e => setUsort(e.target.value)}><option value="new">Yangilari</option><option value="active">Oxirgi faol</option><option value="spent">Ko'p sarflagan</option><option value="balance">Balansi ko'p</option><option value="debt">Qarzdorlar</option></select>
           <button className="b sm g" onClick={() => downloadCsv('foydalanuvchilar', ['ID', 'Ism', 'Username', 'Balans', 'Ijara', 'Sarflagan', 'Bloklangan'], data.map(r => [r.id, r.first_name, r.username, r.balance, r.cnt, r.spent, r.banned ? 'ha' : '']))}>CSV</button></div>
         <Table rows={data} empty="Hech kim topilmadi" cols={[['ID', r => r.id], ['Ism', r => <b>{r.first_name}{!!r.pro && ' ⭐'}</b>], ['@', r => r.username ? '@' + r.username : ''], ['Balans', r => som(r.balance)], ['Ijara', r => r.cnt ? `${r.cnt} · ${som(r.spent)}` : ''], ['Oxirgi faol', r => r.last_seen ? dt(r.last_seen) : ''], ['Holat', r => r.banned ? <Badge s="cancelled" text="Bloklangan" /> : ''],
           ['', r => <div className="acts"><B onClick={() => setUid(r.id)}>Ko'rish</B><B onClick={async () => { const a = prompt(`${r.first_name}: balansga qo'shish (manfiy = ayirish), so'm:`); if (a) act(`/users/${r.id}/balance`, { amount: Number(a), note: 'Admin' })(); }}>± Balans</B><B onClick={async () => {

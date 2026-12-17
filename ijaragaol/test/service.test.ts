@@ -658,3 +658,30 @@ test('avto uzaytirish: obuna tugasa muddat oddiy chegaraga (7 kun) tushadi, obun
     assert.equal(svc.renewQuote(r.id).days, 30); // asliga qaytdi
   } finally { config.adminIds.length = 0; config.adminIds.push(...saved); }
 });
+
+test('keyin to\'laysiz: limit ishonchga qarab, faqat o\'z narsa, qarz manfiy balans, to\'ldirilsa yopiladi', () => {
+  const { svc } = setup();
+  const saved = config.adminIds.slice(); config.adminIds.push(1);
+  try {
+    const own = svc.saveListing(1, { kind: 'other', title: 'own', price_per_day: 1000, min_days: 1, max_days: 5 });
+    const ma = svc.saveListing(1, { kind: 'gift', title: 'ma', price_per_day: 1000, min_days: 1, max_days: 5, meta: JSON.stringify({ marketapp: { nft_address: 'x' } }) });
+    // yangi odam: limit yo'q
+    assert.equal(svc.creditLimit(2), 0);
+    assert.equal(svc.laterQuote(2, own.id, 1).ok, false);
+    // 2 ta ijarani muvaffaqiyatli tugatadi -> limit 5000
+    svc.adjustBalance(2, 20000, 't');
+    for (let i = 0; i < 2; i++) { const r = svc.rent(2, own.id, 1); svc.confirmDelivered(r.id, 'admin'); svc.confirmReturned(r.id, 'admin'); }
+    assert.equal(svc.creditLimit(2), 5000);
+    svc.adjustBalance(2, -svc.user(2)!.balance, 'zero');
+    const lq = svc.laterQuote(2, own.id, 1);
+    assert.equal(lq.ok, true); // total ~1000+fee -> limitdan past
+    assert.equal(svc.laterQuote(2, ma.id, 1).ok, false); // Marketapp narsasi — yo'q
+    const r = svc.rentLater(2, own.id, 1);
+    assert.ok(svc.user(2)!.balance < 0 && svc.debtOf(2) === lq.after);
+    assert.equal(svc.laterQuote(2, own.id, 1).ok, false); // endi limit/ qarz tufayli (yoki holat) — yangi qarz yo'q
+    assert.throws(() => svc.requestWithdraw(2, 1000, '8600123456789012'));
+    svc.adjustBalance(2, svc.debtOf(2) + 100, 't'); // to'ldirdi
+    assert.equal(svc.debtOf(2), 0);
+    void r;
+  } finally { config.adminIds.length = 0; config.adminIds.push(...saved); }
+});
