@@ -292,6 +292,12 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       }
     });
     api.get('/products', async () => svc.products());
+    api.get('/lookup', async req => {
+      const u = String((req.query as any)?.u ?? '').replace(/^@/, '').trim().toLowerCase();
+      if (u.length < 4) return null;
+      const r = svc.all('SELECT first_name, username, photo_url FROM users WHERE lower(username)=? LIMIT 1', u)[0] as any;
+      return r ? { name: r.first_name, username: r.username, photo_url: r.photo_url } : null;
+    });
     api.get('/my/orders', async req => svc.all('SELECT * FROM orders WHERE user_id=? ORDER BY id DESC LIMIT 30', req.uid));
     api.post('/order', async req => { await needSub(req.uid); const b = req.body as any; return svc.createOrder(req.uid, int(b?.product_id), String(b?.target ?? '')); });
     api.get('/topup/open', async req => {

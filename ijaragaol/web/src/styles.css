@@ -385,7 +385,7 @@ s.old{opacity:.5;font-size:.75em;margin-right:6px;font-weight:500}
 .pct2{background:var(--accent,#3b82f6);color:#fff;border-radius:8px;padding:2px 8px;font-size:12px;font-weight:700}
 .who{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:16px;background:rgba(255,255,255,.05)}
 .who .av{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:#2f4a8a;font-weight:700}
-.who small{opacity:.6}.who .x{margin-left:auto;background:none;border:none;color:inherit;opacity:.7;font-size:18px}
+.who small{opacity:.6}.who .wx{margin-left:auto;background:none;border:none;color:inherit;opacity:.7;font-size:18px}
 .opt{display:flex;align-items:center;gap:12px;width:100%;margin:0 0 8px;padding:14px;border-radius:16px;border:1.5px solid transparent;background:rgba(255,255,255,.05);color:inherit;text-align:left}
 .opt.on{border-color:var(--accent,#3b82f6)}.opt .ot{display:flex;flex-direction:column;flex:1}.opt .ot small{opacity:.6;font-size:12px}.opt .op{margin-left:auto}
 .more{width:100%;padding:12px;border-radius:16px;border:none;background:rgba(255,255,255,.05);color:var(--accent,#60a5fa);font-weight:600;margin-bottom:4px}
@@ -395,4 +395,8 @@ s.old{opacity:.5;font-size:.75em;margin-right:6px;font-weight:500}
 .si.s1{background:linear-gradient(145deg,#fbbf24,#f97316)}.si.s2{background:linear-gradient(145deg,#38bdf8,#8b5cf6)}.si.s3{background:linear-gradient(145deg,#f472b6,#e11d48)}
 .svcgrid .si{border-radius:16px;box-shadow:0 6px 16px rgba(0,0,0,.3)}
 .h2i{display:flex;align-items:center;gap:10px}
-.who .field{flex:1;min-width:0;width:auto}.who .x{flex-shrink:0;width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.08)}
+.who .field{flex:1;min-width:0;width:auto}.who .wx{flex-shrink:0;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.08)}
+
+.who .av{overflow:hidden;flex-shrink:0}.who .av img{width:100%;height:100%;object-fit:cover}
+.who2{display:flex;align-items:center;gap:10px;margin-top:10px;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.05)}
+.who2.no{background:rgba(245,165,36,.12);font-size:13px}

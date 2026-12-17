@@ -256,7 +256,13 @@ function ServicesSheet({ title, products, me, onClose, onTopup, onDone }: { titl
   const own = me.user.username ? '@' + me.user.username : '';
   const [selId, setSelId] = useState<number>(isPrem ? (list[1] || list[0])?.id : list[0]?.id);
   const [target, setTarget] = useState(own), [other, setOther] = useState(!own), [all, setAll] = useState(false), [busy, setBusy] = useState(false);
-  const [hist, setHist] = useState<any[] | null>(null);
+  const [hist, setHist] = useState<any[] | null>(null), [found, setFound] = useState<any>(undefined);
+  useEffect(() => {
+    const u = target.replace(/^@/, '');
+    if (!other || u.length < 4) { setFound(undefined); return; }
+    const h = setTimeout(() => api<any>('/lookup?u=' + encodeURIComponent(u)).then(r => setFound(r || null)).catch(() => setFound(null)), 350);
+    return () => clearTimeout(h);
+  }, [target, other]);
   const sel = list.find(p => p.id === selId) || list[0];
   const short = sel ? Math.max(0, sel.price - me.user.balance) : 0;
   const per = (p: any) => p.price / num(p);
@@ -281,8 +287,10 @@ function ServicesSheet({ title, products, me, onClose, onTopup, onDone }: { titl
     <h2 className="h2i"><span className={'si ' + (isPrem ? 's2' : 's1')}><Icon n={isPrem ? 'gem' : 'star'} size={20} /></span>{title}</h2>
     <p className="sub">{isPrem ? t("O'zingiz yoki yaqinlaringiz uchun Premium — so'mda.") : t("O'zingiz yoki yaqinlaringiz uchun Stars — so'mda.")}</p>
     <h3 className="stt">{t('Kimga?')}</h3>
-    {!other && own ? <div className="who"><span className="av">{(me.user.first_name || own)[0]}</span><b>{me.user.first_name || own}</b><small>({t('siz')})</small><button className="x" aria-label="x" onClick={() => { setOther(true); setTarget('@'); }}>✕</button></div>
-      : <div className="who"><input className="field" style={{ margin: 0 }} placeholder="@username" value={target} onChange={e => setTarget(e.target.value.trim().slice(0, 33))} />{own && <button className="x" aria-label="x" onClick={() => { setOther(false); setTarget(own); }}>↺</button>}</div>}
+    {!other && own ? <div className="who"><span className="av">{me.user.photo_url ? <img src={me.user.photo_url} alt="" /> : (me.user.first_name || own)[0]}</span><b>{me.user.first_name || own}</b><small>({t('siz')})</small><button className="wx" aria-label="x" onClick={() => { setOther(true); setTarget('@'); }}>✕</button></div>
+      : <div className="who"><input className="field" style={{ margin: 0 }} placeholder="@username" value={target} onChange={e => setTarget(e.target.value.trim().slice(0, 33))} />{own && <button className="wx" aria-label="x" onClick={() => { setOther(false); setTarget(own); }}>↺</button>}</div>}
+    {other && found && <div className="who2"><span className="av si" style={{ width: 36, height: 36, borderRadius: '50%', overflow: 'hidden', background: '#2f4a8a' }}>{found.photo_url ? <img src={found.photo_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : (found.name || '?')[0]}</span><div><b>{found.name}</b><small style={{ display: 'block', opacity: .6 }}>@{found.username}</small></div><span style={{ marginLeft: 'auto' }}>✅</span></div>}
+    {other && found === null && target.length > 4 && <div className="who2 no">⚠️ {t("Bu foydalanuvchi ilovamizda topilmadi. @username to'g'riligini tekshiring — noto'g'ri bo'lsa, boshqa odamga ketishi mumkin.")}</div>}
     <h3 className="stt">{isPrem ? t('Muddatni tanlang') : t("To'plamni tanlang")}{isPrem && maxDisc > 0 && <span className="pct2">-{maxDisc}%</span>}</h3>
     {shown.map(p => (
       <button key={p.id} className={'opt' + (p.id === sel?.id ? ' on' : '')} onClick={() => setSelId(p.id)}>
