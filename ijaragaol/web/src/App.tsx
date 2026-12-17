@@ -250,26 +250,52 @@ function StarGiftsSheet({ me, onClose, onTopup, onDone }: { me: Me; onClose: () 
 }
 
 function ServicesSheet({ title, products, me, onClose, onTopup, onDone }: { title: string; products: any[]; me: Me; onClose: () => void; onTopup: (amount: number) => void; onDone: () => void }) {
-  const [sel, setSel] = useState<any>(null), [target, setTarget] = useState(me.user.username ? '@' + me.user.username : ''), [busy, setBusy] = useState(false);
+  const list = [...products].sort((x, y) => x.price - y.price);
+  const isPrem = list[0]?.kind === 'premium';
+  const num = (p: any) => Number((String(p.title).match(/\d+/) || ['1'])[0]) || 1;
+  const own = me.user.username ? '@' + me.user.username : '';
+  const [selId, setSelId] = useState<number>(isPrem ? (list[1] || list[0])?.id : list[0]?.id);
+  const [target, setTarget] = useState(own), [other, setOther] = useState(!own), [all, setAll] = useState(false), [busy, setBusy] = useState(false);
+  const [hist, setHist] = useState<any[] | null>(null);
+  const sel = list.find(p => p.id === selId) || list[0];
   const short = sel ? Math.max(0, sel.price - me.user.balance) : 0;
+  const per = (p: any) => p.price / num(p);
+  const base = list.length ? Math.max(...list.map(per)) : 0;
+  const disc = (p: any) => base > 0 ? Math.round(100 - per(p) / base * 100) : 0;
+  const maxDisc = Math.max(0, ...list.map(disc));
+  const shown = !isPrem && !all ? list.slice(0, 3) : list;
   const buy = async () => {
     if (short > 0) return onTopup(short);
     setBusy(true);
     try { await api('/order', { body: { product_id: sel.id, target } }); toast('Buyurtma qabul qilindi. Admin tez orada beradi'); onDone(); } catch (e) { fail(e); } finally { setBusy(false); }
   };
+  const showHist = () => api<any[]>('/my/orders').then(setHist).catch(fail);
+  const stLabel: Record<string, string> = { pending: '⏳ Kutilmoqda', done: '✅ Berildi', refunded: '↩️ Qaytarildi' };
+  if (hist) return (<Sheet onClose={onClose}>
+    <h2>{t('Xaridlar tarixi')}</h2>
+    {hist.length === 0 ? <p className="sub">{t('Hozircha xaridlar yo\'q')}</p> : hist.map(o => (
+      <div key={o.id} className="row"><div className="mid"><b>{o.title}</b><small>{o.target} · {new Date(o.created_at * 1000).toLocaleDateString()}</small></div><div style={{ textAlign: 'right' }}><b>{som(o.price)}</b><small style={{ display: 'block' }}>{stLabel[o.status] || o.status}</small></div></div>))}
+    <button className="btn sm alt" style={{ marginTop: 10 }} onClick={() => setHist(null)}>{t('Orqaga')}</button>
+  </Sheet>);
   return (<Sheet onClose={onClose}>
-    <h2>{sel ? sel.title : title}</h2>
-    {!sel ? products.map(p => (
-      <button key={p.id} className="row" style={{ width: '100%', background: 'none', border: 'none', textAlign: 'left' }} onClick={() => setSel(p)}>
-        <span style={{ fontSize: 26 }}>{p.kind === 'premium' ? '💎' : '⭐'}</span><div className="mid"><b>{p.title}</b></div><b>{som(p.price)}</b>
-      </button>)) : <>
-      <p className="sub">{t('Qaysi Telegram akkauntga beramiz?')}</p>
-      <input className="field" placeholder="@username" value={target} onChange={e => setTarget(e.target.value.trim().slice(0, 33))} />
-      <div className="sum"><div>{sel.title}<b>{som(sel.price)}</b></div><div className="tot">{t('Jami')}<b>{som(sel.price)}</b></div><div>{t('Balansingiz')}<b>{som(me.user.balance)}</b></div></div>
-      <div className="note" style={{ marginBottom: 14 }}>🕑 {t('Admin qo\'lda beradi, odatda tez. Bera olmasa — pul to\'liq qaytariladi.')}</div>
-      <button className="btn full" disabled={busy || target.length < 5} onClick={buy}>{short > 0 ? `${t("Balansni to'ldirish")}: ${som(short)}` : busy ? t('Kuting…') : t('Sotib olish')}</button>
-      <button className="btn sm alt" style={{ marginTop: 8 }} onClick={() => setSel(null)}>{t('Orqaga')}</button>
-    </>}
+    <h2>{title} {isPrem ? '💎' : '⭐'}</h2>
+    <p className="sub">{isPrem ? t("O'zingiz yoki yaqinlaringiz uchun Premium — so'mda.") : t("O'zingiz yoki yaqinlaringiz uchun Stars — so'mda.")}</p>
+    <h3 className="stt">{t('Kimga?')}</h3>
+    {!other && own ? <div className="who"><span className="av">{(me.user.first_name || own)[0]}</span><b>{me.user.first_name || own}</b><small>({t('siz')})</small><button className="x" aria-label="x" onClick={() => { setOther(true); setTarget('@'); }}>✕</button></div>
+      : <div className="who"><input className="field" style={{ margin: 0 }} placeholder="@username" value={target} onChange={e => setTarget(e.target.value.trim().slice(0, 33))} />{own && <button className="x" aria-label="x" onClick={() => { setOther(false); setTarget(own); }}>↺</button>}</div>}
+    <h3 className="stt">{isPrem ? t('Muddatni tanlang') : t("To'plamni tanlang")}{isPrem && maxDisc > 0 && <span className="pct2">-{maxDisc}%</span>}</h3>
+    {shown.map(p => (
+      <button key={p.id} className={'opt' + (p.id === sel?.id ? ' on' : '')} onClick={() => setSelId(p.id)}>
+        <span className={'radio' + (p.id === sel?.id ? ' on' : '')} />
+        <span className="ot"><b>{p.title}</b>{isPrem && num(p) > 1 && <small>{som(Math.round(per(p)))} / {t('oy')}</small>}</span>
+        {isPrem && disc(p) > 0 && <span className="pct2">-{disc(p)}%</span>}
+        <b className="op">{som(p.price)}</b>
+      </button>))}
+    {!isPrem && list.length > 3 && <button className="more" onClick={() => setAll(v => !v)}>{all ? t('Kamroq') : t("Barcha to'plamlar")} {all ? '▴' : '▾'}</button>}
+    <div className="note" style={{ margin: '12px 0' }}>🕑 {t('Admin qo\'lda beradi, odatda tez. Bera olmasa — pul to\'liq qaytariladi.')}</div>
+    <button className="btn full" disabled={busy || target.length < 5 || !sel} onClick={buy}>{short > 0 ? `${t("Balansni to'ldirish")}: ${som(short)}` : busy ? t('Kuting…') : `${sel?.title} — ${som(sel?.price || 0)}`}</button>
+    <p className="sub" style={{ textAlign: 'center', margin: '10px 0 0' }}>{t('Balansingiz')}: {som(me.user.balance)}{short > 0 && <> · <a onClick={() => onTopup(short)}>{t("To'ldirish")}</a></>}</p>
+    <p className="sub" style={{ textAlign: 'center', margin: '6px 0 0' }}><a onClick={showHist}>{t('Xaridlar tarixi')}</a></p>
   </Sheet>);
 }
 
