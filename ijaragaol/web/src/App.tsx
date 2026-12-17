@@ -199,8 +199,7 @@ function ListingSheet({ l, me, onClose, onTopup, onDone }: { l: Listing; me: Me;
     {!tm && <div className="chips">{[1, 3, 7, 14, 30].filter(d => d >= l.min_days && d <= l.max_days).map(d => <button key={d} className={'chip' + (Number(days) === d ? ' on' : '')} onClick={() => setDays(String(d))}>{d} kun</button>)}</div>}
     {err && <p className="sub" style={{ color: 'var(--red)' }}>{err}</p>}
     {q && <div className="sum">
-      <div>{tm ? `Ijara: ${tm} daqiqa` : `Ijara: ${som(q.price_per_day).replace(" so'm", '')} × ${q.days} kun`}<b>{som(q.rent - (q.extra || 0))}</b></div>
-      {q.extra > 0 && <div>Marketapp xizmati<b>{som(q.extra)}</b></div>}
+      <div>{tm ? `Ijara: ${tm} daqiqa` : q.extra > 0 ? `Ijara: ${q.days} kun` : `Ijara: ${som(q.price_per_day).replace(" so'm", '')} × ${q.days} kun`}<b>{som(q.rent)}</b></div>
       {q.fee > 0 && <div>Xizmat haqi<b>{som(q.fee)}</b></div>}
       {q.deposit > 0 && <div>Garov <small className="muted">(qaytariladi)</small><b>{som(q.deposit)}</b></div>}
       <div>Jami<b>{som(q.total)}</b></div>
