@@ -129,12 +129,17 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   const testMinutes = (meta: string | null | undefined): number => { try { const n = Math.floor(Number(JSON.parse(meta || '{}').test_minutes)); return n >= 1 && n <= 1440 ? n : 0; } catch { return 0; } };
   /** Refundable deposit an owner can require on a listing (e.g. a gift that must be handed over manually): returned to the renter when the item comes back, kept by the owner if it is not. */
   const listingDeposit = (meta: string | null | undefined): number => { try { const n = Math.round(Number(JSON.parse(meta || '{}').deposit)); return n > 0 && n <= 50_000_000 ? n : 0; } catch { return 0; } };
+  /** Shu foydalanuvchi shu e'lonni eng ko'pi bilan necha kunga ola oladi (obuna/birinchi buyurtma/narx pog'onasi) */
+  function maxDaysFor(userId: number, l: Listing): number {
+    const perk = perkOf(userId);
+    return ownUsername(l) ? Math.min(l.max_days, 7) : perk && botStock(l) ? Math.min(l.max_days, 31) : botStock(l) ? Math.min(l.max_days, tierCap(l.price_per_day)) : l.max_days;
+  }
   function quote(userId: number, listingId: number, days: number, short = false) {
     const l = get<Listing>('SELECT * FROM listings WHERE id=?', listingId);
     if (!l || l.status === 'hidden') throw new AppError('E\'lon topilmadi', 404);
     const f = fees();
     const useShort = false; // 10 daqiqalik qisqa ijara olib tashlangan (short parametri e'tiborga olinmaydi)
-    const perk = perkOf(userId), maxDays = ownUsername(l) ? Math.min(l.max_days, 7) : perk && botStock(l) ? Math.min(l.max_days, 31) : botStock(l) ? Math.min(l.max_days, tierCap(l.price_per_day)) : l.max_days; // username: ko'pi bilan 7 kun; 10 daqiqalik qisqa ijara faqat 'other'
+    const maxDays = maxDaysFor(userId, l); // username: ko'pi bilan 7 kun; obunali/birinchi buyurtma — 31 kun; 10 daqiqalik qisqa ijara faqat 'other'
     const tm = useShort ? f.shortMinutes : testMinutes(l.meta);
     if (tm) days = 1;
     days = Math.floor(Number(days));
@@ -266,10 +271,11 @@ const payout = split(r.rent).owner;
   /** Uzaytirish narxi (hozirgi narx bo'yicha, garovsiz) */
   function renewQuote(rentalId: number) {
     const r = loadRental(rentalId), l = get<Listing>('SELECT * FROM listings WHERE id=?', r.listing_id);
-    let days = Math.max(1, (r as any).ext_days || r.days);
-    if (l && botStock(l)) days = Math.max(Math.min(l.min_days, tierCap(l.price_per_day)), Math.min(days, tierCap(l.price_per_day), l.max_days)); // narx pog'onasi o'zgargan bo'lsa muddat qisqaradi
+    const want = Math.max(1, (r as any).ext_days || r.days); // asl tanlangan muddat (obuna qaytsa — shunga qaytadi)
+    let days = want;
+    if (l) { const mx = maxDaysFor(r.renter_id, l); days = Math.max(Math.min(l.min_days, mx), Math.min(want, mx)); } // obuna tugagan bo'lsa — oddiy chegara (7/14/31 kun)
     const q = quote(r.renter_id, r.listing_id, days);
-    return { rental: r, days, rent: q.rent, fee: q.fee, total: q.rent + q.fee, balance: q.balance, shortfall: Math.max(0, q.rent + q.fee - q.balance) };
+    return { rental: r, days, want, rent: q.rent, fee: q.fee, total: q.rent + q.fee, balance: q.balance, shortfall: Math.max(0, q.rent + q.fee - q.balance) };
   }
   /** Uzaytirishni qo'llaydi: balansdan yechadi, ijara muddati va summalarini oshiradi */
   function applyRenewal(rentalId: number) {
@@ -279,7 +285,7 @@ const payout = split(r.rent).owner;
       if (q.shortfall > 0) throw new AppError(`Balans yetmaydi: ${q.shortfall} so'm kerak`, 402);
       ledger(r.renter_id, -q.total, 'rent_hold', r.id, `Ijara #${r.id}: avto uzaytirish (${q.days} kun)`);
       run('UPDATE rentals SET days=days+?, rent=rent+?, fee=fee+?, total=total+?, ends_at=ends_at+? WHERE id=?', q.days, q.rent, q.fee, q.total, q.days * DAY, r.id);
-      notify(r.renter_id, `🔁 Ijara #${r.id} ${q.days} kunga avtomatik uzaytirildi. Balansdan ${q.total} so'm yechildi.`);
+      notify(r.renter_id, `🔁 Ijara #${r.id} ${q.days} kunga avtomatik uzaytirildi. Balansdan ${q.total} so'm yechildi.${q.days < q.want ? `\nℹ️ Obunangiz tugagani uchun ${q.want} kun o'rniga ${q.days} kunga uzaytirildi. Obunani yoqsangiz, keyingi safar yana ${q.want} kunga uzayadi.` : ''}`);
       return loadRental(r.id);
     });
   }
@@ -299,10 +305,10 @@ const payout = split(r.rent).owner;
   const capFor = (l: Listing): number | null => ownUsername(l) ? 7 : botStock(l) ? tierCap(l.price_per_day) : null;
   const subInfo = (userId: number) => { const u = get<{ sub_until: number; sub_auto: number }>('SELECT sub_until, sub_auto FROM users WHERE id=?', userId); return { until: u?.sub_until ?? 0, active: (u?.sub_until ?? 0) > now(), auto: !!u?.sub_auto, price: Math.max(0, setting('sub_price', 15000)) }; };
   // ---- Obuna sovg'asi: oyiga 1 ta username va 1 ta gift (admin belgilagan o'z e'lonlari), 5 kunga bepul ----
-  const SG_DAYS = 5, SG_KEYS = { username: 'subgift_username', gift: 'subgift_gift' } as const;
+  const SUB_DAYS = 25, SG_DAYS = 5, SG_KEYS = { username: 'subgift_username', gift: 'subgift_gift' } as const;
   type SgKind = keyof typeof SG_KEYS;
   const sgListing = (k: SgKind) => { const id = setting(SG_KEYS[k], 0); return id > 0 ? get<Listing>("SELECT * FROM listings WHERE id=? AND status!='hidden'", id) : undefined; };
-  const sgUsed = (userId: number, k: SgKind) => { const u = get<{ sub_until: number }>('SELECT sub_until FROM users WHERE id=?', userId); return setting(`sg_${k}_${userId}`, 0) >= (u?.sub_until ?? 0) - 30 * DAY; }; // shu obuna davrida olingan
+  const sgUsed = (userId: number, k: SgKind) => { const u = get<{ sub_until: number }>('SELECT sub_until FROM users WHERE id=?', userId); return setting(`sg_${k}_${userId}`, 0) >= (u?.sub_until ?? 0) - SUB_DAYS * DAY; }; // shu obuna davrida olingan
   function subGifts(userId: number) {
     if (!isSub(userId)) return [];
     return (Object.keys(SG_KEYS) as SgKind[]).flatMap(k => {
@@ -345,7 +351,7 @@ const payout = split(r.rent).owner;
     }
   }
 
-  /** Obuna sotib olish yoki uzaytirish: 30 kun, balansdan yechiladi */
+  /** Obuna sotib olish yoki uzaytirish: 25 kun, balansdan yechiladi */
   function buySub(userId: number) {
     return tx(db, () => {
       const u = user(userId); if (!u) throw new AppError('Foydalanuvchi topilmadi', 404);
@@ -354,9 +360,9 @@ const payout = split(r.rent).owner;
       if (!(price > 0)) throw new AppError('Obuna hozir mavjud emas', 503);
       if (u.balance < price) throw new AppError(`Balans yetmaydi: ${price - u.balance} so'm kerak`, 402);
       const cur = get<{ sub_until: number }>('SELECT sub_until FROM users WHERE id=?', userId)!.sub_until, base = Math.max(now(), cur);
-      ledger(userId, -price, 'subscription', null, 'Obuna: 30 kun');
-      run('UPDATE users SET sub_until=?, sub_auto=1 WHERE id=?', base + 30 * DAY, userId);
-      notify(userId, `⭐ Obuna faollashdi: ${new Date((base + 30 * DAY) * 1000).toISOString().slice(0, 10)} gacha. Hamma narsa 31 kungacha, xizmat haqi −50%, coin ×2 va oyiga 2 ta bepul narsa (Obuna oynasida).`);
+      ledger(userId, -price, 'subscription', null, `Obuna: ${SUB_DAYS} kun`);
+      run('UPDATE users SET sub_until=?, sub_auto=1 WHERE id=?', base + SUB_DAYS * DAY, userId);
+      notify(userId, `⭐ Obuna faollashdi: ${new Date((base + SUB_DAYS * DAY) * 1000).toISOString().slice(0, 10)} gacha. Hamma narsa 31 kungacha, xizmat haqi −50%, coin ×2 va oyiga 2 ta bepul narsa (Obuna oynasida).`);
       return subInfo(userId);
     });
   }

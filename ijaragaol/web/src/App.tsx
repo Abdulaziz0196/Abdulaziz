@@ -625,9 +625,9 @@ function SubSheet({ me, onClose, onRefresh, onTopup }: { me: Me; onClose: () => 
     </ul>
     {sub?.active && !!sub.gifts?.length && <><h3 className="stt">{t('Obuna sovg\'angiz')}</h3>{sub.gifts.map(g => <div key={g.kind} className="row" style={{ marginBottom: 8 }}><div className="mid"><b>{g.title}</b><small>{g.days} {t('kunga bepul')} · {g.kind === 'gift' ? 'gift' : 'username'}</small></div>
       {g.state === 'ready' ? <button className="b sm" disabled={busy} onClick={() => claimGift(g.kind)}>{t('Olish')}</button> : g.state === 'used' ? <small className="muted">{t('Bu oy olingan')}</small> : g.waiting ? <small className="muted">{t('Xabar beramiz')}</small> : <button className="b sm g" onClick={() => waitGift(g.kind)}>{t('Band — xabar bering')}</button>}</div>)}</>}
-    <div className="sum"><div>{t('Narxi')}<b>{som(price)} / {t('30 kun')}</b></div>{sub?.active && <div>{t('Tugaydi')}<b>{fmtDate(sub.until)}</b></div>}</div>
+    <div className="sum"><div>{t('Narxi')}<b>{som(price)} / {t('25 kun')}</b></div>{sub?.active && <div>{t('Tugaydi')}<b>{fmtDate(sub.until)}</b></div>}</div>
     {me.perk === 'first' && <p className="sub">🎁 {t("Birinchi buyurtmangizda obunasiz ham 31 kungacha olasiz.")}</p>}
-    <button className="btn full" disabled={busy || price <= 0} onClick={buy}>{short > 0 ? `${t("Balansni to'ldirish")}: ${som(short)}` : busy ? t('Kuting…') : sub?.active ? t('Uzaytirish (+30 kun)') : t('Obunani yoqish')}</button>
+    <button className="btn full" disabled={busy || price <= 0} onClick={buy}>{short > 0 ? `${t("Balansni to'ldirish")}: ${som(short)}` : busy ? t('Kuting…') : sub?.active ? t('Uzaytirish (+25 kun)') : t('Obunani yoqish')}</button>
     {sub?.active && <button className="btn full alt" style={{ marginTop: 8 }} onClick={auto}>🔁 {t('Avto yangilash')}: {sub.auto ? t('yoqilgan') : t("o'chirilgan")}</button>}
     <p className="sub" style={{ textAlign: 'center', margin: '10px 0 0' }}>{t('Balansingiz')}: {som(me.user.balance)}</p>
   </Sheet>);

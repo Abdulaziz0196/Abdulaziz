@@ -638,3 +638,23 @@ test('oylik reyting: alohida jamg\'arma/min/g\'oliblar, PRO belgisi, oy yangilan
   assert.equal(svc.user(2)!.balance, before + 50000);
   assert.deepEqual(svc.payPrizes(nextMonth + 3600), []); // bir marta
 });
+
+test('avto uzaytirish: obuna tugasa muddat oddiy chegaraga (7 kun) tushadi, obuna qaytsa asliga qaytadi; obuna 25 kun', () => {
+  const { svc } = setup();
+  const saved = config.adminIds.slice(); config.adminIds.push(1);
+  try {
+    svc.run("INSERT INTO settings(key,value) VALUES('sub_price','1000')");
+    const a = svc.saveListing(1, { kind: 'gift', title: 'cheap', price_per_day: 100, min_days: 1, max_days: 60, meta: JSON.stringify({ marketapp: { nft_address: 'x' } }) });
+    svc.adjustBalance(2, 100000, 'test'); svc.buySub(2);
+    const sub = svc.subInfo(2);
+    assert.ok(Math.abs(sub.until - (Math.floor(Date.now() / 1000) + 25 * 86400)) < 5, 'obuna 25 kun');
+    const r = svc.rent(2, a.id, 30); svc.confirmDelivered(r.id, 'admin');
+    svc.setAutoRenew(2, r.id, true);
+    assert.equal(svc.renewQuote(r.id).days, 30); // obuna bor — asl muddat
+    svc.run('UPDATE users SET sub_until=0 WHERE id=2'); // obuna tugadi
+    const q = svc.renewQuote(r.id);
+    assert.equal(q.days, 7); assert.equal(q.want, 30); // 100 so'mlik narsa: oddiy chegara 7 kun
+    svc.buySub(2); // qayta obuna
+    assert.equal(svc.renewQuote(r.id).days, 30); // asliga qaytdi
+  } finally { config.adminIds.length = 0; config.adminIds.push(...saved); }
+});
