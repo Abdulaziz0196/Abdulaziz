@@ -156,6 +156,8 @@ export function openDb(file: string): DB {
   db.exec(SCHEMA);
   if (!(db.prepare('PRAGMA table_info(rentals)').all() as { name: string }[]).some(c => c.name === 'minutes')) db.exec('ALTER TABLE rentals ADD COLUMN minutes INTEGER NOT NULL DEFAULT 0');
   if (!(db.prepare('PRAGMA table_info(rentals)').all() as { name: string }[]).some(c => c.name === 'deposit')) db.exec('ALTER TABLE rentals ADD COLUMN deposit INTEGER NOT NULL DEFAULT 0');
+  for (const [c, d] of [['coins', 'INTEGER NOT NULL DEFAULT 0'], ['streak', 'INTEGER NOT NULL DEFAULT 0'], ['last_checkin', "TEXT NOT NULL DEFAULT ''"]] as const)
+    if (!(db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).some(x => x.name === c)) db.exec(`ALTER TABLE users ADD COLUMN ${c} ${d}`);
   return db;
 }
 

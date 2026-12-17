@@ -256,6 +256,9 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <F k="prizePool" label="Mukofot jamg'armasi (so'm)" hint="Har hafta g'oliblar o'rtasida bo'linadi (balansga tushadi). 0 = mukofotsiz" />
     <F k="prizeWinners" label="G'oliblar soni (1–10)" hint="Yuqori o'rin ko'proq oladi" />
     <F k="prizeMin" label="Minimal ball" hint="Mukofot olish uchun hafta davomida kamida shuncha so'm sarflash kerak (1 so'm = 1 ball)" />
+    <h3 style={{ margin: '18px 0 8px' }}>Kunlik seriya (coin)</h3>
+    <F k="coinSom" label="1 coin = necha so'm" hint="Foydalanuvchi coinni balansga almashtiradi (faqat ijaraga ishlatiladi, yechib bo'lmaydi). Standart 100" />
+    <BotStarsBox />
     <h3 style={{ margin: '18px 0 8px' }}>Marketapp</h3>
  <F k="fragMarkup" label="Stars/Premium ustamasi (%)" hint="Marketapp narxiga (TON kursi bilan so'mga) qo'shiladi. Masalan 25" />
  <F k="starSom" label="1 Stars tannarxi (so'm)" hint="Oddiy Telegram sovg'alari narxi shundan hisoblanadi. Masalan 200" />
@@ -283,6 +286,17 @@ function DebugBox() {
   return (<details style={{ marginBottom: 12 }}><summary className="muted">Diagnostika (Marketapp xom javoblari)</summary>
     <div style={{ display: 'flex', gap: 8, margin: '8px 0' }}><input style={{ flex: 1 }} placeholder="Mijoz Telegram ID (ixtiyoriy)" value={cid} onChange={e => setCid(e.target.value)} /><button className="btn sm" disabled={busy} onClick={run}>Ko'rish</button></div>
     {out && <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all', fontSize: 12 }}>{out}</pre>}</details>);
+}
+function BotStarsBox() {
+  const [st, setSt] = useState<any>(null), [n, setN] = useState('100'), [m, setM] = useState('');
+  useEffect(() => { ad('/botstars').then(setSt).catch(() => {}); }, []);
+  const send = async () => { try { await ad('/botstars/invoice', { stars: Number(n) }); setM("Invoys botdan sizga yuborildi: Telegramda botni oching va to'lang."); } catch (e: any) { setM(e.message); } };
+  return (<div className="note" style={{ margin: '10px 0' }}>
+    <b>Botning Stars balansi: {st?.balance ?? '—'} ⭐</b>
+    <div className="muted">Oddiy Telegram sovg'alari shu balansdan yuboriladi. Balans tugasa mijozlarga pul qaytariladi.</div>
+    <div style={{ display: 'flex', gap: 8, marginTop: 8 }}><input style={{ flex: 1 }} inputMode="numeric" value={n} onChange={e => setN(e.target.value.replace(/\D/g, ''))} /><button className="btn sm" disabled={!(Number(n) >= 1)} onClick={send}>Botga to'ldirish</button></div>
+    {m && <small>{m}</small>}
+  </div>);
 }
 function TokenBox({ st, reload }: { st: any; reload: () => void }) {
   const [v, setV] = useState(''), [open, setOpen] = useState(false), [m, setM] = useState('');

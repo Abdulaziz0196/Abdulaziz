@@ -392,3 +392,22 @@ test('services: order takes balance, admin can refund or mark done', () => {
   assert.equal(svc.user(2)!.balance, 10000);
   assert.ok(msgs.some(m => /bajarildi/.test(m[1])));
 });
+
+test('daily check-in: once a day, streak bonus on day 3, coins redeem to non-withdrawable balance', () => {
+  const { svc } = setup();
+  const r1 = svc.checkin(2);
+  assert.equal(r1.got, 1); assert.equal(r1.streak, 1); assert.equal(r1.checked, true);
+  assert.throws(() => svc.checkin(2), /allaqachon/);
+  const yday = new Date(Date.now() + 5 * 3600_000 - 86_400_000).toISOString().slice(0, 10);
+  svc.run('UPDATE users SET last_checkin=?, streak=2 WHERE id=2', yday);
+  const r3 = svc.checkin(2);
+  assert.equal(r3.streak, 3); assert.equal(r3.bonus, 2); assert.equal(r3.got, 3); assert.equal(r3.coins, 4);
+  svc.run('UPDATE users SET last_checkin=?, streak=9 WHERE id=2', '2000-01-01');
+  assert.equal(svc.daily(2).streak, 0); // seriya uzilgan
+  assert.throws(() => svc.redeemCoins(2, 5), /10/);
+  svc.run('UPDATE users SET coins=15 WHERE id=2');
+  const before = svc.user(2)!.balance;
+  const red = svc.redeemCoins(2, 15);
+  assert.equal(red.added, 1500); assert.equal(svc.user(2)!.balance, before + 1500); assert.equal(svc.daily(2).coins, 0);
+  assert.equal(svc.withdrawable(2), 0);
+});

@@ -386,6 +386,41 @@ const payout = split(r.rent).owner;
     });
   }
 
+  // ---------- kunlik seriya va coin ----------
+  const tzDay = (off = 0) => new Date(Date.now() + 5 * 3600_000 + off * 86_400_000).toISOString().slice(0, 10); // Toshkent kuni
+  const COIN_BONUS: Record<number, number> = { 3: 2, 7: 5, 15: 15, 30: 40 };
+  const coinSom = () => Math.max(1, svc_setting('coin_som', 100));
+  function svc_setting(k: string, d: number) { return setting(k, d); }
+  function daily(userId: number) {
+    const u = user(userId) as any;
+    const checked = u?.last_checkin === tzDay();
+    const alive = checked || u?.last_checkin === tzDay(-1);
+    return { streak: alive ? u.streak : 0, coins: u?.coins ?? 0, checked, coinSom: coinSom(), nextBonus: [3, 7, 15, 30].find(d => d > (alive ? u.streak : 0)) ?? null };
+  }
+  function checkin(userId: number) {
+    return tx(db, () => {
+      const u = user(userId) as any; if (!u) throw new AppError('Foydalanuvchi topilmadi', 404);
+      if (u.banned) throw new AppError('Hisobingiz bloklangan', 403);
+      if (u.last_checkin === tzDay()) throw new AppError('Bugungi coin allaqachon olingan');
+      const streak = u.last_checkin === tzDay(-1) ? u.streak + 1 : 1;
+      const cyc = ((streak - 1) % 30) + 1, got = 1 + (COIN_BONUS[cyc] ?? 0);
+      run('UPDATE users SET coins=coins+?, streak=?, last_checkin=? WHERE id=?', got, streak, tzDay(), userId);
+      return { got, bonus: COIN_BONUS[cyc] ?? 0, ...daily(userId) };
+    });
+  }
+  function redeemCoins(userId: number, n: number) {
+    n = Math.round(Number(n));
+    return tx(db, () => {
+      const u = user(userId) as any; if (!u) throw new AppError('Foydalanuvchi topilmadi', 404);
+      if (u.banned) throw new AppError('Hisobingiz bloklangan', 403);
+      if (!(n >= 10)) throw new AppError('Kamida 10 coin almashtiriladi');
+      if (u.coins < n) throw new AppError('Coin yetmaydi');
+      run('UPDATE users SET coins=coins-? WHERE id=?', n, userId);
+      ledger(userId, n * coinSom(), 'bonus', null, `${n} coin`);
+      return { added: n * coinSom(), ...daily(userId) };
+    });
+  }
+
   /** Telegram ID'lar: adminlar + «Kassir» (to'lovlarni tasdiqlovchi alohida akkaunt). */
   const cashiers = () => [...new Set([...config.adminIds, ...textSetting('cashier_ids').split(/[\s,;]+/).map(Number).filter(n => Number.isInteger(n) && n > 0)])];
   const TOPUP_LOCK = 300; // sekund: bir xil summa shu vaqt davomida faqat bitta odamga beriladi
@@ -632,7 +667,7 @@ const payout = split(r.rent).owner;
     return { kind, count: rows.length, min: rows[0]?.p ?? null, max: rows.at(-1)?.p ?? null, suggested: round(median), options: [round(median * 0.7), round(median), round(median * 1.5)], ownerPct: 100 - f.commissionPct, platformPct: f.commissionPct, vatPct: f.vatPct };
   }
 
-  return { products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { daily, checkin, redeemCoins, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;

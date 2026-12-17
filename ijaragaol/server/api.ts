@@ -125,9 +125,11 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     api.get('/me', async req => {
       const u = svc.user(req.uid)!;
       const mine = svc.rentalsOf(req.uid, 'renter');
-      return { user: u, fees: svc.fees(), activeRentals: mine.filter(r => ['pending', 'active', 'ended'].includes(r.status)).length, chatUnread: svc.get<{ n: number }>('SELECT COUNT(*) n FROM messages WHERE user_id=? AND from_admin=1 AND read=0', req.uid)!.n, stats: { listings: svc.get<{ n: number }>('SELECT COUNT(*) n FROM listings WHERE owner_id=?', req.uid)!.n, spent: svc.get<{ n: number }>("SELECT COALESCE(SUM(total),0) n FROM rentals WHERE renter_id=? AND status!='cancelled'", req.uid)!.n }, canWithdraw: svc.canWithdraw(req.uid), isAdmin: config.adminIds.includes(req.uid), canList: config.adminIds.includes(req.uid) || (!!ton && svc.textSetting('user_listings') !== '0') };
+      return { user: u, fees: svc.fees(), activeRentals: mine.filter(r => ['pending', 'active', 'ended'].includes(r.status)).length, chatUnread: svc.get<{ n: number }>('SELECT COUNT(*) n FROM messages WHERE user_id=? AND from_admin=1 AND read=0', req.uid)!.n, stats: { listings: svc.get<{ n: number }>('SELECT COUNT(*) n FROM listings WHERE owner_id=?', req.uid)!.n, spent: svc.get<{ n: number }>("SELECT COALESCE(SUM(total),0) n FROM rentals WHERE renter_id=? AND status!='cancelled'", req.uid)!.n }, canWithdraw: svc.canWithdraw(req.uid), daily: svc.daily(req.uid), isAdmin: config.adminIds.includes(req.uid), canList: config.adminIds.includes(req.uid) || (!!ton && svc.textSetting('user_listings') !== '0') };
     });
 
+    api.post('/checkin', async req => svc.checkin(req.uid));
+    api.post('/coins/redeem', async req => svc.redeemCoins(req.uid, int((req.body as any)?.n)));
     api.get('/gate', async req => { const m = await missing(req.uid); return { ok: m.length === 0, channels: m.map(c => ({ name: c, url: 'https://t.me/' + c.slice(1) })) }; });
 
     api.get('/banners', async () => svc.all('SELECT id,title,subtitle,image_url,color,link_kind FROM banners WHERE active=1 ORDER BY sort, id'));
@@ -693,6 +695,14 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       return out;
     });
     adm.post('/marketapp/sync', async () => { if (!mk) throw new AppError('Marketapp yoqilmagan', 503); return mk.sync.sync(); });
+    adm.get('/botstars', async () => ({ balance: sg ? await sg.balance() : null, enabled: !!sg?.enabled() }));
+    adm.post('/botstars/invoice', async req => {
+      const n = Math.round(Number((req.body as any)?.stars)), to = config.adminIds[0];
+      if (!sg?.enabled() || !to) throw new AppError('Bot yoki admin ID sozlanmagan', 503);
+      if (!(n >= 1 && n <= 100000)) throw new AppError("Stars soni noto'g'ri");
+      try { await sg.invoice(to, n); } catch (e: any) { throw new AppError(`Invoys yuborilmadi: ${String(e?.message || e).slice(0, 120)}. Avval botga /start bosing`, 502); }
+      return { ok: true };
+    });
     adm.get('/marketapp/status', async () => ({ wallet: mk ? await mk.pay.address() : null, enabled: !!mk && marketapp.enabled, tokenTail: tokenOf().slice(-4), tokenFromPanel: !!svc.textSetting('marketapp_token'), dryRun: mk?.pay.dry() ?? true, markup: svc.setting('marketapp_markup', 25), notifyUsers: svc.setting('marketapp_notify_users', 0) === 1, lastAdded: { at: svc.setting('ma_new_at', 0), n: svc.setting('ma_new_n', 0) }, listed: svc.get<{ n: number }>("SELECT COUNT(*) n FROM listings WHERE status='active' AND meta LIKE '%\"marketapp\"%'")!.n }));
     adm.get('/promos', async () => svc.all('SELECT * FROM promo_codes ORDER BY id DESC LIMIT 300'));
     adm.post('/promos', async req => {
@@ -773,7 +783,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     });
 
     const TEXT_KEYS = ['card_number', 'card_holder', 'cashier_ids', 'required_channels', 'user_listings', 'admin_name', 'admin_avatar'];
-    const allSettings = () => ({ ...svc.fees(), prizePool: svc.prizeCfg().pool, prizeWinners: svc.prizeCfg().winners, prizeMin: svc.prizeCfg().min, marketappFee: svc.setting('marketapp_fee', 0), starSom: svc.setting('star_som', 200), fragMarkup: svc.setting('frag_markup', 25), giftMarkup: svc.setting('gift_markup', 25), marketappMarkup: svc.setting('marketapp_markup', 25), marketappNotifyUsers: svc.setting('marketapp_notify_users', 0), marketappNotifyAdmin: svc.setting('marketapp_notify_admin', 0), ...Object.fromEntries(TEXT_KEYS.map(k => [k, svc.textSetting(k)])) });
+    const allSettings = () => ({ ...svc.fees(), prizePool: svc.prizeCfg().pool, prizeWinners: svc.prizeCfg().winners, prizeMin: svc.prizeCfg().min, marketappFee: svc.setting('marketapp_fee', 0), starSom: svc.setting('star_som', 200), fragMarkup: svc.setting('frag_markup', 25), coinSom: svc.setting('coin_som', 100), giftMarkup: svc.setting('gift_markup', 25), marketappMarkup: svc.setting('marketapp_markup', 25), marketappNotifyUsers: svc.setting('marketapp_notify_users', 0), marketappNotifyAdmin: svc.setting('marketapp_notify_admin', 0), ...Object.fromEntries(TEXT_KEYS.map(k => [k, svc.textSetting(k)])) });
     adm.get('/settings', async () => allSettings());
     adm.get('/products', async () => svc.products(true));
     adm.post('/products', async req => svc.saveProduct((req.body ?? {}) as any));
@@ -781,7 +791,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.post('/orders/:id/decide', async req => svc.decideOrder(int((req.params as any).id), !!(req.body as any)?.ok));
     adm.post('/settings', async req => {
       const b = req.body as Record<string, number>;
-      const map: Record<string, string> = { serviceFee: 'service_fee', commissionPct: 'owner_commission_pct', referralBonus: 'referral_bonus', vatPct: 'vat_pct', shortMinutes: 'short_minutes', shortPrice: 'short_price', prizePool: 'prize_pool', prizeWinners: 'prize_winners', prizeMin: 'prize_min', marketappFee: 'marketapp_fee', starSom: 'star_som', fragMarkup: 'frag_markup', giftMarkup: 'gift_markup', marketappMarkup: 'marketapp_markup', marketappNotifyUsers: 'marketapp_notify_users', marketappNotifyAdmin: 'marketapp_notify_admin' };
+      const map: Record<string, string> = { serviceFee: 'service_fee', commissionPct: 'owner_commission_pct', referralBonus: 'referral_bonus', vatPct: 'vat_pct', shortMinutes: 'short_minutes', shortPrice: 'short_price', prizePool: 'prize_pool', prizeWinners: 'prize_winners', prizeMin: 'prize_min', marketappFee: 'marketapp_fee', starSom: 'star_som', fragMarkup: 'frag_markup', coinSom: 'coin_som', giftMarkup: 'gift_markup', marketappMarkup: 'marketapp_markup', marketappNotifyUsers: 'marketapp_notify_users', marketappNotifyAdmin: 'marketapp_notify_admin' };
       for (const [k, key] of Object.entries(map)) {
         if (b[k] === undefined) continue;
         const v = Math.round(Number(b[k]));

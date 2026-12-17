@@ -36,6 +36,13 @@ export function makeStarGifts(bot: Bot | null, token: string, svc: Service, fetc
     return out;
   }
   const send = async (userId: number, giftId: string) => { if (!bot) throw new Error('Bot yo\'q'); await bot.api.sendGift(userId, giftId); };
-  return { enabled, list, price, img, send };
+  /** Botning Stars balansi (null — olib bo'lmadi) */
+  const balance = async (): Promise<number | null> => { try { return Number((await bot!.api.getMyStarBalance()).amount); } catch { return null; } };
+  /** Admin akkauntiga XTR invoys yuboradi: to'langan Stars botning balansiga tushadi */
+  const invoice = async (chatId: number, stars: number) => {
+    if (!bot) throw new Error("Bot yo'q");
+    await bot.api.sendInvoice(chatId, 'Bot Stars balansi', `Botga ${stars} Stars to'ldirish (sovg'alar uchun)`, 'botfund:' + stars, 'XTR', [{ label: 'Stars', amount: stars }]);
+  };
+  return { enabled, list, price, img, send, balance, invoice };
 }
 export type StarGifts = ReturnType<typeof makeStarGifts>;

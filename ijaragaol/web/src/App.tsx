@@ -8,7 +8,7 @@ import { t, getLang, setLang, LANGS, type Lang } from './i18n';
 
 type Kind = 'gift' | 'username' | 'number' | 'other';
 interface Listing { id: number; owner_id: number; kind: Kind; title: string; subtitle: string; image_url: string | null; price_per_day: number; min_days: number; max_days: number; status: string; meta: Record<string, any>; created_at: number; free_at: number | null }
-interface Me { user: { id: number; first_name: string; username: string | null; photo_url: string | null; balance: number }; fees: { serviceFee: number; commissionPct: number; referralBonus: number; shortMinutes?: number; shortPrice?: number }; activeRentals: number; chatUnread: number; stats: { listings: number; spent: number }; canWithdraw: boolean; isAdmin: boolean; canList: boolean }
+interface Me { user: { id: number; first_name: string; username: string | null; photo_url: string | null; balance: number }; fees: { serviceFee: number; commissionPct: number; referralBonus: number; shortMinutes?: number; shortPrice?: number }; activeRentals: number; chatUnread: number; stats: { listings: number; spent: number }; canWithdraw: boolean; daily?: { streak: number; coins: number; checked: boolean; coinSom: number; nextBonus: number | null }; isAdmin: boolean; canList: boolean }
 type Tab = 'market' | 'rentals' | 'top' | 'profile' | 'chat';
 
 const KIND_ICON: Record<string, IconName> = { all: 'grid', username: 'at', number: 'hash', gift: 'gift', other: 'star' };
@@ -602,6 +602,26 @@ function PromoSheet({ onClose, onDone }: { onClose: () => void; onDone: () => vo
     <button className="btn full" disabled={busy || code.trim().length < 3} onClick={go}>{busy ? t('Kuting…') : t('Faollashtirish')}</button>
   </Sheet>);
 }
+function DailyCard({ me, onRefresh, compact }: { me: Me; onRefresh: () => void; compact?: boolean }) {
+  const d = me.daily, [busy, setBusy] = useState(false);
+  if (!d) return null;
+  const take = async () => {
+    setBusy(true);
+    try { const r = await api<any>('/checkin', { body: {} }); tg?.HapticFeedback?.notificationOccurred?.('success'); toast(r.bonus ? `🎉 +${r.got} coin (bonus +${r.bonus})!` : `🪙 +${r.got} coin`); onRefresh(); } catch (e) { fail(e); } finally { setBusy(false); }
+  };
+  const swap = async () => { setBusy(true); try { const r = await api<any>('/coins/redeem', { body: { n: d.coins } }); toast(`✅ ${som(r.added)} balansga qo'shildi`); onRefresh(); } catch (e) { fail(e); } finally { setBusy(false); } };
+  if (compact && d.checked) return null;
+  return (<div className="daily">
+    <div className="dtop"><span className="dfire">🔥 {d.streak} {t('kun')}</span><span className="dcoin">🪙 {d.coins}</span></div>
+    <small>{d.checked ? t('Bugun olindi. Ertaga yana keling — seriya uzilmasin!') : d.nextBonus ? `${t('Har kuni kiring')}: ${d.nextBonus}-${t('kunda bonus')}` : t('Har kuni kiring va coin yig\'ing')}</small>
+    <div className="drow">
+      <button className="btn sm" disabled={busy || d.checked} onClick={take}>{d.checked ? `✅ ${t('Bugun olindi')}` : `🪙 ${t('Bugungi coinni olish')}`}</button>
+      {!compact && d.coins >= 10 && <button className="btn sm alt" disabled={busy} onClick={swap}>{t('Almashtirish')}: {som(d.coins * d.coinSom)}</button>}
+    </div>
+    {!compact && d.coins < 10 && <small style={{ opacity: .6 }}>{t('10 coin = ')}{som(10 * d.coinSom)} · {t('balansga almashtiriladi')}</small>}
+  </div>);
+}
+
 function Profile({ me, onTopup, onChat, onLang, onRefresh }: { me: Me; onTopup: () => void; onChat: () => void; onLang: (l: Lang) => void; onRefresh: () => void }) {
   const [promo, setPromo] = useState(false), [wd, setWd] = useState(false), [lang, setLangOpen] = useState(false);
   const [ref, setRef] = useState<any>(null), [hist, setHist] = useState<any[]>([]), [rank, setRank] = useState<number | null>(null);
@@ -612,6 +632,7 @@ function Profile({ me, onTopup, onChat, onLang, onRefresh }: { me: Me; onTopup: 
   const Mrow = ({ ic, label, right, onClick }: { ic: IconName; label: string; right?: React.ReactNode; onClick: () => void }) => <button className="mrow" onClick={onClick}><Icon n={ic} size={20} /><span>{label}</span>{right && <i>{right}</i>}<Icon n="chev" size={16} /></button>;
   return (<>
     <div className="phero"><div className="pava">{u.photo_url ? <img src={u.photo_url} /> : u.first_name[0]}</div><b>{u.first_name}</b><small>{u.username ? '@' + u.username : 'ID ' + u.id}</small></div>
+    <DailyCard me={me} onRefresh={onRefresh} />
     <div className="stats">
       {stat('gift', me.stats.listings, t("E'lonlar"))}
       {stat('users', ref ? ref.invited : '–', t('Taklif qilinganlar'))}
@@ -675,6 +696,7 @@ export default function App() {
         <button className="cbtn" onClick={() => { setTab('chat'); setTimeout(loadMe, 2500); }} title={t("Admin bilan chat")}><Icon n="chat" size={20} />{me.chatUnread > 0 && <i className="cnt">{me.chatUnread}</i>}</button>
         <div className="bal" onClick={() => setTopup(0)}>{new Intl.NumberFormat('fr-FR').format(u.balance).replace(/\s/g, ' ')}<i><Icon n="plus" size={18} sw={2.4} /></i></div>
       </div>
+      {tab === 'market' && <DailyCard me={me} onRefresh={loadMe} compact />}
       {tab === 'market' && <Market onOpen={setSheet} onService={setSvc} avail={{ stars: !!cat?.stars?.length || prods.some(p => p.kind === 'stars'), premium: !!cat?.premium?.length || prods.some(p => p.kind === 'premium'), gifts: sgN > 0 }} />}
       {tab === 'rentals' && <Rentals goMarket={() => setTab('market')} canList={me.canList} me={me} />}
       {tab === 'top' && <Top />}

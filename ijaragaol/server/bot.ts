@@ -49,6 +49,17 @@ export function makeBot(svc: Service, root: string) {
     } catch (e: any) { await ctx.answerCallbackQuery({ text: String(e.message || e).slice(0, 150), show_alert: true }); }
   });
 
+  // Botning Stars balansini to'ldirish: admin o'ziga kelgan XTR invoys'ni to'laydi (oddiy Telegram sovg'alari shu balansdan yuboriladi)
+  bot.on('pre_checkout_query', async ctx => {
+    const ok = String(ctx.preCheckoutQuery.invoice_payload).startsWith('botfund:') && svc.cashiers().includes(ctx.from.id);
+    await ctx.answerPreCheckoutQuery(ok, ok ? undefined : "Bu to'lov qabul qilinmaydi").catch(() => {});
+  });
+  bot.on('message:successful_payment', async ctx => {
+    const p = ctx.message.successful_payment;
+    if (!String(p.invoice_payload).startsWith('botfund:')) return;
+    await ctx.reply(`✅ Botga ${p.total_amount} ⭐ tushdi. Endi oddiy Telegram sovg'alari ishlaydi.`).catch(() => {});
+  });
+
   bot.command('help', ctx => ctx.reply('Ilovani ochish uchun /start bosing.', { reply_markup: appKb('Ochish') }));
 
   bot.catch(e => console.error('bot error', e.message));
