@@ -129,7 +129,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     });
 
     api.post('/checkin', async req => svc.checkin(req.uid));
-    api.post('/coins/gift', async req => { await needSub(req.uid); return svc.claimGiftVoucher(req.uid); });
+    api.post('/coins/gift', async req => { await needSub(req.uid); return svc.claimVoucher(req.uid, (req.body as any)?.which === 'number' ? 'number' : 'gift'); });
     api.get('/coins/shop', async req => svc.coinShop(req.uid));
     api.post('/coins/rent', async req => { await needSub(req.uid); return svc.rentWithCoins(req.uid, int((req.body as any)?.listing)); });
     api.get('/gate', async req => { const m = await missing(req.uid); return { ok: m.length === 0, channels: m.map(c => ({ name: c, url: 'https://t.me/' + c.slice(1) })) }; });
@@ -784,8 +784,8 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       return { ok: true };
     });
 
-    const TEXT_KEYS = ['card_number', 'card_holder', 'cashier_ids', 'required_channels', 'user_listings', 'admin_name', 'admin_avatar', 'streak_gift_link'];
-    const allSettings = () => ({ ...svc.fees(), prizePool: svc.prizeCfg().pool, prizeWinners: svc.prizeCfg().winners, prizeMin: svc.prizeCfg().min, marketappFee: svc.setting('marketapp_fee', 0), starSom: svc.setting('star_som', 200), fragMarkup: svc.setting('frag_markup', 25), coinSom: svc.setting('coin_som', 100), giftMarkup: svc.setting('gift_markup', 25), marketappMarkup: svc.setting('marketapp_markup', 25), marketappNotifyUsers: svc.setting('marketapp_notify_users', 0), marketappNotifyAdmin: svc.setting('marketapp_notify_admin', 0), ...Object.fromEntries(TEXT_KEYS.map(k => [k, svc.textSetting(k)])) });
+    const TEXT_KEYS = ['card_number', 'card_holder', 'cashier_ids', 'required_channels', 'user_listings', 'admin_name', 'admin_avatar', 'streak_gift_link', 'streak_number_title'];
+    const allSettings = () => ({ ...svc.fees(), prizePool: svc.prizeCfg().pool, prizeWinners: svc.prizeCfg().winners, prizeMin: svc.prizeCfg().min, marketappFee: svc.setting('marketapp_fee', 0), starSom: svc.setting('star_som', 200), fragMarkup: svc.setting('frag_markup', 25), coinSom: svc.setting('coin_som', 100), streakGiftCoins: svc.setting('streak_gift_coins', 15), giftMarkup: svc.setting('gift_markup', 25), marketappMarkup: svc.setting('marketapp_markup', 25), marketappNotifyUsers: svc.setting('marketapp_notify_users', 0), marketappNotifyAdmin: svc.setting('marketapp_notify_admin', 0), ...Object.fromEntries(TEXT_KEYS.map(k => [k, svc.textSetting(k)])) });
     adm.get('/settings', async () => allSettings());
     adm.get('/products', async () => svc.products(true));
     adm.post('/products', async req => svc.saveProduct((req.body ?? {}) as any));
@@ -793,7 +793,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.post('/orders/:id/decide', async req => svc.decideOrder(int((req.params as any).id), !!(req.body as any)?.ok));
     adm.post('/settings', async req => {
       const b = req.body as Record<string, number>;
-      const map: Record<string, string> = { serviceFee: 'service_fee', commissionPct: 'owner_commission_pct', referralPct: 'referral_pct', referralMax: 'referral_max', vatPct: 'vat_pct', shortMinutes: 'short_minutes', shortPrice: 'short_price', prizePool: 'prize_pool', prizeWinners: 'prize_winners', prizeMin: 'prize_min', marketappFee: 'marketapp_fee', starSom: 'star_som', fragMarkup: 'frag_markup', coinSom: 'coin_som', giftMarkup: 'gift_markup', marketappMarkup: 'marketapp_markup', marketappNotifyUsers: 'marketapp_notify_users', marketappNotifyAdmin: 'marketapp_notify_admin' };
+      const map: Record<string, string> = { serviceFee: 'service_fee', commissionPct: 'owner_commission_pct', referralPct: 'referral_pct', referralMax: 'referral_max', vatPct: 'vat_pct', shortMinutes: 'short_minutes', shortPrice: 'short_price', prizePool: 'prize_pool', prizeWinners: 'prize_winners', prizeMin: 'prize_min', marketappFee: 'marketapp_fee', starSom: 'star_som', fragMarkup: 'frag_markup', coinSom: 'coin_som', streakGiftCoins: 'streak_gift_coins', giftMarkup: 'gift_markup', marketappMarkup: 'marketapp_markup', marketappNotifyUsers: 'marketapp_notify_users', marketappNotifyAdmin: 'marketapp_notify_admin' };
       for (const [k, key] of Object.entries(map)) {
         if (b[k] === undefined) continue;
         const v = Math.round(Number(b[k]));

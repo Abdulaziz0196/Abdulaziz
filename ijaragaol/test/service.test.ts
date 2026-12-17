@@ -455,3 +455,28 @@ test('15-day streak gives a free 1-day rental voucher for the configured gift', 
   assert.equal(svc.daily(2).voucher, false);
   assert.throws(() => svc.claimGiftVoucher(2), /yo'q/);             // ikkinchi marta olinmaydi
 });
+
+test('streak gift costs a fixed 15 coins; day-31 streak gives a free number voucher', async () => {
+  const { config } = await import('../server/config.ts');
+  const { svc } = setup();
+  config.adminIds = [1];
+  const g = svc.saveListing(1, { kind: 'gift', title: 'ChillFlame #31641', price_per_day: 5000, min_days: 1, max_days: 7 });
+  const shop = svc.coinShop(2);
+  assert.equal(shop.find((x: any) => x.id === g.id)!.coins, 15);
+  assert.equal(shop[0].id, g.id);                                   // streak gifti ro'yxat boshida
+  svc.run('UPDATE users SET coins=14 WHERE id=2');
+  assert.throws(() => svc.rentWithCoins(2, g.id), /15 coin/);
+  svc.run('UPDATE users SET coins=20 WHERE id=2');
+  svc.rentWithCoins(2, g.id);
+  assert.equal(svc.daily(2).coins, 5);
+  const yday = new Date(Date.now() + 5 * 3600_000 - 86_400_000).toISOString().slice(0, 10);
+  svc.run('UPDATE users SET last_checkin=?, streak=30 WHERE id=3', yday); // 3-foydalanuvchi
+  svc.upsertUser({ id: 3, first_name: 'C' });
+  svc.run('UPDATE users SET last_checkin=?, streak=30 WHERE id=3', yday);
+  svc.checkin(3);
+  assert.equal(svc.daily(3).numberVoucher, true);
+  assert.throws(() => svc.claimVoucher(3, 'number'), /band/);
+  svc.saveListing(1, { kind: 'number', title: '+888 0000 1111', price_per_day: 3000, min_days: 1, max_days: 7 });
+  assert.equal(svc.claimVoucher(3, 'number').status, 'pending');
+  assert.equal(svc.daily(3).numberVoucher, false);
+});
