@@ -313,6 +313,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const s = `%${q(req).search || ''}%`;
       return svc.all('SELECT * FROM users WHERE first_name LIKE ? OR username LIKE ? OR CAST(id AS TEXT) LIKE ? ORDER BY created_at DESC LIMIT 200', s, s, s);
     });
+    adm.get('/sales', async req => svc.sales(Math.min(3650, Math.max(0, Number(q(req).days) || 0))));
     adm.get('/analytics', async () => svc.analytics());
     adm.get('/users/:id', async req => svc.userCard(int((req.params as any).id)));
     // Reset statistics & payments: needs a one-time code that is sent to the admins in Telegram (shown in the reply only in DEV).

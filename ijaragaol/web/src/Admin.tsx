@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon, IconName } from './Icon';
 import { BannerCard, BannerT, DEFAULT_BANNERS, GRAD } from './Banner';
-import { Analytics, Broadcast, UserCard, downloadCsv } from './AdminStats';
+import { Analytics, Broadcast, Sales, UserCard, downloadCsv } from './AdminStats';
 import { ChatView, ChatData, Msg } from './Chat';
 import { api, fmtDate as dt, hasAdminToken, setAdminToken, som } from './api';
 
@@ -468,7 +468,7 @@ export default function Admin() {
   };
   const go = (t: string) => { setData([]); setTab(t); setMore(false); window.scrollTo(0, 0); };
 
-  const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['chat', 'Chat', 'chat', stats?.unreadChat], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['withdrawals', 'Yechish', 'wallet', stats?.pendingWithdrawals], ['promos', 'Promokod', 'gift'], ['buy', 'Sotib olish', 'market'], ['marketapp', 'Marketapp', 'market'], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['analytics', 'Tahlil', 'trend'], ['broadcast', 'Xabar', 'rocket'], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['ton', 'TON hamyon', 'lock'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
+  const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['chat', 'Chat', 'chat', stats?.unreadChat], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['withdrawals', 'Yechish', 'wallet', stats?.pendingWithdrawals], ['promos', 'Promokod', 'gift'], ['buy', 'Sotib olish', 'market'], ['marketapp', 'Marketapp', 'market'], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['sales', 'Hisobot', 'wallet'], ['analytics', 'Tahlil', 'trend'], ['broadcast', 'Xabar', 'rocket'], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['ton', 'TON hamyon', 'lock'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
   return (<div className="adm">
     {fresh && <div onClick={() => setFresh('')} style={{ position: 'fixed', top: 10, left: '50%', transform: 'translateX(-50%)', zIndex: 99, background: '#16a34a', color: '#fff', padding: '12px 18px', borderRadius: 14, fontWeight: 700, boxShadow: '0 6px 24px #0006', cursor: 'pointer' }}>{fresh}</div>}
     <header className="ah"><div className="brand"><img src="/logo-192.png" alt="" /><div><b>IjaragaOl</b><small>Boshqaruv paneli</small></div></div>
@@ -479,6 +479,7 @@ export default function Admin() {
       {tab === 'home' && stats && <>
         {an && <div className="kpis" style={{ marginBottom: 14 }}>{[['Bugun daromad', som(an.periods.today.income)], ['Bugun ijaralar', an.periods.today.rentals + ' ta'], ['7 kun daromad', som(an.periods.d7.income)], ['Prognoz (7 kun)', som(an.forecast.income7)]].map(([k, v]) => <div className="kpi" key={k}><small>{k}</small><b>{v}</b></div>)}</div>}
         <Dashboard stats={stats} go={go} /></>}
+      {tab === 'sales' && <Sales />}
       {tab === 'analytics' && <Analytics an={an} />}
       {tab === 'broadcast' && <Broadcast />}
 

@@ -493,6 +493,19 @@ const payout = split(r.rent).owner;
     return { series: series.slice(30), periods, forecast, topListings, kinds, topRenters, weekdays, utilization: { rented, total }, commissionPct: fees().commissionPct };
   }
 
+  /** Sotuvlar hisoboti: eng ko'p sotilganlar + har bir sotuv bo'yicha taqsimot (QQS / Marketapp / foyda). */
+  function sales(days: number) {
+    const from = days > 0 ? now() - days * 86400 : 0;
+    const rows = all<any>(`SELECT r.id, r.listing_id, r.renter_id, r.created_at, r.days, r.rent, r.fee, r.total, r.status, l.title, l.kind, u.first_name, u.username
+      FROM rentals r JOIN listings l ON l.id=r.listing_id JOIN users u ON u.id=r.renter_id
+      WHERE r.status!='cancelled' AND r.created_at>=? ORDER BY r.id DESC LIMIT 500`, from)
+      .map(r => { const vat = split(r.rent).vat, cost = setting(`ma_cost_${r.id}`, 0); return { ...r, vat, cost, profit: r.total - vat - cost }; });
+    const sum = (k: string) => rows.reduce((a, r) => a + (r[k] || 0), 0);
+    const byItem = new Map<number, any>();
+    for (const r of rows) { const e = byItem.get(r.listing_id) || { id: r.listing_id, title: r.title, kind: r.kind, n: 0, total: 0, profit: 0 }; e.n++; e.total += r.total; e.profit += r.profit; byItem.set(r.listing_id, e); }
+    return { count: rows.length, total: sum('total'), vat: sum('vat'), cost: sum('cost'), profit: sum('profit'), top: [...byItem.values()].sort((a, b) => b.n - a.n || b.total - a.total).slice(0, 15), rows: rows.slice(0, 200) };
+  }
+
   /** One user with history, for the admin user card. */
   function userCard(id: number) {
     const u = user(id); if (!u) throw new AppError('Topilmadi', 404);
@@ -534,7 +547,7 @@ const payout = split(r.rent).owner;
     return { kind, count: rows.length, min: rows[0]?.p ?? null, max: rows.at(-1)?.p ?? null, suggested: round(median), options: [round(median * 0.7), round(median), round(median * 1.5)], ownerPct: 100 - f.commissionPct, platformPct: f.commissionPct, vatPct: f.vatPct };
   }
 
-  return { priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;

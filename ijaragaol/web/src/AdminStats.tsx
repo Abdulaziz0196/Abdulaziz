@@ -127,3 +127,21 @@ export function Broadcast() {
     <div className="acts"><button className="b g" disabled={busy || text.trim().length < 2} onClick={() => send(true)}>Sinov (faqat adminlarga)</button><button className="b" disabled={busy || text.trim().length < 2} onClick={() => send(false)}><Icon n="rocket" size={15} /> Yuborish</button></div>
   </div>);
 }
+
+export function Sales() {
+  const [days, setDays] = useState(30), [d, setD] = useState<Row | null>(null), [err, setErr] = useState('');
+  useEffect(() => { setD(null); ad(`/sales?days=${days}`).then(setD).catch(e => setErr(e.message)); }, [days]);
+  return (<>
+    <div className="chips">{[[1, 'Bugun'], [7, '7 kun'], [30, '30 kun'], [0, 'Hammasi']].map(([n, l]) => <button key={n as number} className={'chip' + (days === n ? ' on' : '')} onClick={() => setDays(n as number)}>{l}</button>)}</div>
+    {err && <p className="err">{err}</p>}{!d && !err && <p className="muted">Yuklanmoqda…</p>}
+    {d && <>
+      <div className="kpis"><div className="kpi"><small>Sotuvlar</small><b>{d.count} ta</b></div><div className="kpi"><small>Mijozlar to'lagan</small><b>{som(d.total)}</b></div><div className="kpi"><small>Soliq (QQS)</small><b>{som(d.vat)}</b></div><div className="kpi"><small>Marketga ketdi</small><b>{som(d.cost)}</b></div><div className="kpi"><small>Bizga qoldi (foyda)</small><b className={d.profit >= 0 ? 'upc' : 'dnc'}>{som(d.profit)}</b></div></div>
+      <h4>Eng ko'p sotilganlar</h4>
+      {d.top.length ? d.top.map((t: Row, i: number) => <div className="lr" key={t.id}><span>{i + 1}. {t.title} <small className="muted">{KIND[t.kind] || t.kind}</small></span><span><b>{t.n} ta</b> <small className="muted">{som(t.total)} · foyda {som(t.profit)}</small></span></div>) : <p className="muted">Yo'q</p>}
+      <h4>Har bir sotuv</h4>
+      {d.rows.map((r: Row) => <div className="lr" key={r.id} style={{ flexWrap: 'wrap' }}><span>#{r.id} {r.title} <small className="muted">{r.days} kun · {dt(r.created_at)} · {r.first_name}{r.username ? ' @' + r.username : ''}</small></span><b>{som(r.total)}</b>
+        <small className="muted" style={{ width: '100%' }}>Soliq {som(r.vat)}{r.cost > 0 ? ` · Marketga ${som(r.cost)}` : ''} · <b>bizga {som(r.profit)}</b></small></div>)}
+      <button className="btn sm alt" onClick={() => downloadCsv('sotuvlar.csv', ['ID', 'Narsa', 'Mijoz', 'Sana', 'Kun', 'Jami', 'QQS', 'Market', 'Foyda'], d.rows.map((r: Row) => [r.id, r.title, r.first_name, dt(r.created_at), r.days, r.total, r.vat, r.cost, r.profit]))}>CSV yuklash</button>
+    </>}
+  </>);
+}
