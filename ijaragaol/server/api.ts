@@ -265,17 +265,36 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       return svc.requestWithdraw(req.uid, int(b?.amount), String(b?.card ?? ''), String(b?.holder ?? ''));
     });
 
+    api.post('/topup/:id/cancel', async req => {
+      const id = int((req.params as any).id);
+      const t = svc.get<any>("SELECT * FROM topups WHERE id=? AND user_id=? AND status='pending'", id, req.uid);
+      if (!t) throw new AppError("So'rov topilmadi", 404);
+      const inv = /inv:([^;\s]+)/.exec(t.note || '')?.[1];
+      if (inv && at.enabled()) await at.cancel(inv);
+      svc.run("UPDATE topups SET status='rejected', note='bekor (foydalanuvchi)', decided_at=? WHERE id=?", Math.floor(Date.now() / 1000), id);
+      return { ok: true };
+    });
     api.post('/topup', async req => {
       const b = req.body as { amount?: number };
       await needSub(req.uid);
       if (at.enabled()) {
-        const t = svc.requestTopup(req.uid, int(b?.amount), 'avtotolov');
+        const want = int(b?.amount), nowS = Math.floor(Date.now() / 1000);
+        // Foydalanuvchida bitta ochiq to'lov bo'ladi: bir xil summa bo'lsa o'shani qaytaramiz, boshqa summa bo'lsa eskisi bekor qilinadi.
+        const open = svc.all<any>("SELECT * FROM topups WHERE user_id=? AND provider='avtotolov' AND status='pending' AND created_at>? ORDER BY id DESC", req.uid, nowS - 330);
+        const parse = (n: string) => ({ inv: /inv:([^;\s]+)/.exec(n)?.[1], card: /card:([^;]*)/.exec(n)?.[1] || '', exp: Number(/exp:(\d+)/.exec(n)?.[1]) || null, base: Number(/base:(\d+)/.exec(n)?.[1]) || 0 });
+        for (const o of open) {
+          const m = parse(o.note || '');
+          if (m.base === want && m.card) return { ...o, tail: 0, payUrl: null, expires_at: m.exp, card: { number: m.card, holder: '' }, reused: true };
+          if (m.inv) await at.cancel(m.inv);
+          svc.run("UPDATE topups SET status='rejected', note=?, decided_at=? WHERE id=? AND status='pending'", 'bekor (yangi so\'rov)', nowS, o.id);
+        }
+        const t = svc.requestTopup(req.uid, want, 'avtotolov');
         try {
           const inv = await at.create(t.amount, String(t.id));
-          svc.run('UPDATE topups SET amount=?, note=? WHERE id=?', inv.amount, `inv:${inv.id}`, t.id);
+          svc.run('UPDATE topups SET amount=?, note=? WHERE id=?', inv.amount, `inv:${inv.id};card:${inv.card};exp:${inv.expires_at ?? ''};base:${want}`, t.id);
           return { ...t, amount: inv.amount, tail: 0, payUrl: null, expires_at: inv.expires_at, card: { number: inv.card, holder: '' } };
         } catch (e) {
-          svc.run("UPDATE topups SET status='rejected', note='xato', decided_at=? WHERE id=?", Math.floor(Date.now() / 1000), t.id);
+          svc.run("UPDATE topups SET status='rejected', note='xato', decided_at=? WHERE id=?", nowS, t.id);
           throw e;
         }
       }

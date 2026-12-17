@@ -56,7 +56,7 @@ export function makeAvtotolov(env: Env, fetcher: Fetcher = fetch, keySrc?: () =>
     if (!enabled()) return;
     const rows = svc.all<any>("SELECT id, note FROM topups WHERE status='pending' AND provider='avtotolov' AND created_at>? ORDER BY id DESC LIMIT 20", Math.floor(Date.now() / 1000) - 900);
     for (const r of rows) {
-      const inv = /inv:(\S+)/.exec(r.note || '')?.[1]; if (!inv) continue;
+      const inv = /inv:([^;\s]+)/.exec(r.note || '')?.[1]; if (!inv) continue;
       try { const j = await status(inv); const d = j.data && typeof j.data === 'object' ? j.data : j; if (isPaid(d.status ?? d.state ?? j.status)) settle(svc, r.id, d.amount); } catch { /* keyingi safar */ }
     }
   }
