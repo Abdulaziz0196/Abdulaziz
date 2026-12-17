@@ -137,10 +137,12 @@ function Market({ onOpen, onService, avail }: { onOpen: (l: Listing) => void; on
     {pop && createPortal(<div className="newpop" onClick={() => setPop(null)}><div onClick={e => e.stopPropagation()}><div className="big">🆕</div><h3>{t("Bozorga yangi narsalar qo'shildi!")}</h3><p>{pop.txt}</p><button className="btn full" onClick={() => { setPop(null); setSort('new'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Ko'rish</button></div></div>, document.body)}
     <Carousel items={banners} onPick={b => b.link_kind && setKind(b.link_kind)} />
     <div className="cats">{Object.keys(KIND_LABEL).map(k => (<button key={k} className={'cat' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}><span><Icon n={KIND_ICON[k]} size={24} /></span>{t(KIND_LABEL[k])}</button>))}
-      {avail.stars && <button className="cat gold" onClick={() => onService('stars')}><span>⭐</span>Stars</button>}
-      {avail.premium && <button className="cat gold" onClick={() => onService('premium')}><span>💎</span>Premium</button>}
-      {avail.gifts && <button className="cat gold" onClick={() => onService('gifts')}><span>🎀</span>{t("Sovg'a")}</button>}
     </div>
+    {kind === 'other' && (avail.stars || avail.premium || avail.gifts) && <div className="svcgrid">
+      {avail.stars && <button onClick={() => onService('stars')}><span>⭐</span><b>Stars</b><small>{t('Telegram Stars sotib olish')}</small></button>}
+      {avail.premium && <button onClick={() => onService('premium')}><span>💎</span><b>Premium</b><small>{t('Telegram Premium obuna')}</small></button>}
+      {avail.gifts && <button onClick={() => onService('gifts')}><span>🎀</span><b>{t("Sovg'alar")}</b><small>{t("Oddiy Telegram sovg'alari — avtomatik")}</small></button>}
+    </div>}
     <div className="tools"><label className="search"><Icon n="search" size={18} /><input placeholder={t("Qidirish…")} value={search} onChange={e => setSearch(e.target.value)} /></label>
       <button className="ib" onClick={() => setSortOpen(true)} title="Saralash"><Icon n="sliders" size={18} /></button></div>
     {sortOpen && <Sheet onClose={() => setSortOpen(false)}>
