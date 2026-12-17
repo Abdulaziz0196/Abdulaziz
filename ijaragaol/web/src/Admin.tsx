@@ -257,7 +257,7 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <F k="prizeWinners" label="G'oliblar soni (1–10)" hint="Yuqori o'rin ko'proq oladi" />
     <F k="prizeMin" label="Minimal ball" hint="Mukofot olish uchun hafta davomida kamida shuncha so'm sarflash kerak (1 so'm = 1 ball)" />
     <h3 style={{ margin: '18px 0 8px' }}>Kunlik seriya (coin)</h3>
-    <F k="coinSom" label="1 coin = necha so'm" hint="Foydalanuvchi coinni balansga almashtiradi (faqat ijaraga ishlatiladi, yechib bo'lmaydi). Standart 100" />
+    <F k="coinSom" label="1 coin = necha so'm" hint="Coin bilan olinadigan narsa narxi shundan hisoblanadi (faqat sizning o'z e'lonlaringiz, 1 kunlik). Pulga almashtirilmaydi. Standart 100" />
     <BotStarsBox />
     <h3 style={{ margin: '18px 0 8px' }}>Marketapp</h3>
  <F k="fragMarkup" label="Stars/Premium ustamasi (%)" hint="Marketapp narxiga (TON kursi bilan so'mga) qo'shiladi. Masalan 25" />

@@ -129,7 +129,8 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     });
 
     api.post('/checkin', async req => svc.checkin(req.uid));
-    api.post('/coins/redeem', async req => svc.redeemCoins(req.uid, int((req.body as any)?.n)));
+    api.get('/coins/shop', async req => svc.coinShop(req.uid));
+    api.post('/coins/rent', async req => { await needSub(req.uid); return svc.rentWithCoins(req.uid, int((req.body as any)?.listing)); });
     api.get('/gate', async req => { const m = await missing(req.uid); return { ok: m.length === 0, channels: m.map(c => ({ name: c, url: 'https://t.me/' + c.slice(1) })) }; });
 
     api.get('/banners', async () => svc.all('SELECT id,title,subtitle,image_url,color,link_kind FROM banners WHERE active=1 ORDER BY sort, id'));

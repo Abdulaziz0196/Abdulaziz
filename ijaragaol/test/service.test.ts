@@ -404,10 +404,24 @@ test('daily check-in: once a day, streak bonus on day 3, coins redeem to non-wit
   assert.equal(r3.streak, 3); assert.equal(r3.bonus, 2); assert.equal(r3.got, 3); assert.equal(r3.coins, 4);
   svc.run('UPDATE users SET last_checkin=?, streak=9 WHERE id=2', '2000-01-01');
   assert.equal(svc.daily(2).streak, 0); // seriya uzilgan
-  assert.throws(() => svc.redeemCoins(2, 5), /10/);
-  svc.run('UPDATE users SET coins=15 WHERE id=2');
-  const before = svc.user(2)!.balance;
-  const red = svc.redeemCoins(2, 15);
-  assert.equal(red.added, 1500); assert.equal(svc.user(2)!.balance, before + 1500); assert.equal(svc.daily(2).coins, 0);
-  assert.equal(svc.withdrawable(2), 0);
+  svc.run('UPDATE users SET coins=0 WHERE id=2');
+  assert.throws(() => svc.rentWithCoins(2, 1), /Coin yetmaydi|topilmadi|bo'lmaydi/);
+});
+
+test('coins rent only the owner\'s own listings, refund coins on failure', async () => {
+  const { config } = await import('../server/config.ts');
+  const { svc, listing } = setup();
+  config.adminIds = [1];
+  svc.run("UPDATE users SET coins=3 WHERE id=2");
+  const shop = svc.coinShop(2);
+  assert.equal(shop.length, 1);
+  assert.throws(() => svc.rentWithCoins(2, listing.id), /Coin yetmaydi/);
+  svc.run("UPDATE users SET coins=100 WHERE id=2");
+  const need = shop[0].coins, bal = svc.user(2)!.balance;
+  const r = svc.rentWithCoins(2, listing.id);
+  assert.equal(r.status, 'pending');
+  assert.equal(svc.daily(2).coins, 100 - need);
+  assert.equal(svc.user(2)!.balance, bal);
+  config.adminIds = [999];
+  assert.throws(() => svc.rentWithCoins(2, listing.id), /coin bilan/);
 });

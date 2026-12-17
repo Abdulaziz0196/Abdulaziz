@@ -408,17 +408,25 @@ const payout = split(r.rent).owner;
       return { got, bonus: COIN_BONUS[cyc] ?? 0, ...daily(userId) };
     });
   }
-  function redeemCoins(userId: number, n: number) {
-    n = Math.round(Number(n));
-    return tx(db, () => {
+  /** Coin do'koni: faqat admin (egasi) o'zining e'lonlari, 1 kunlik ijara. Marketapp (TON ketadigan) e'lonlar kirmaydi. */
+  function coinShop(userId: number) {
+    const ids = config.adminIds.length ? config.adminIds : [-1];
+    const rows = all<any>(`SELECT id,kind,title,subtitle,image_url FROM listings WHERE status='active' AND owner_id IN (${ids.map(() => '?').join(',')}) AND meta NOT LIKE '%"marketapp"%' ORDER BY id DESC LIMIT 40`, ...ids);
+    return rows.flatMap(r => { try { return [{ ...r, coins: Math.ceil(quote(userId, r.id, 1).total / coinSom()) }]; } catch { return []; } });
+  }
+  function rentWithCoins(userId: number, listingId: number) {
+    const l = get<any>('SELECT id,owner_id,status,meta FROM listings WHERE id=?', listingId);
+    if (!l || l.status !== 'active' || !config.adminIds.includes(l.owner_id) || /"marketapp"/.test(String(l.meta))) throw new AppError('Bu narsani coin bilan olib bo\'lmaydi', 400);
+    const q = quote(userId, listingId, 1), need = Math.ceil(q.total / coinSom());
+    tx(db, () => {
       const u = user(userId) as any; if (!u) throw new AppError('Foydalanuvchi topilmadi', 404);
       if (u.banned) throw new AppError('Hisobingiz bloklangan', 403);
-      if (!(n >= 10)) throw new AppError('Kamida 10 coin almashtiriladi');
-      if (u.coins < n) throw new AppError('Coin yetmaydi');
-      run('UPDATE users SET coins=coins-? WHERE id=?', n, userId);
-      ledger(userId, n * coinSom(), 'bonus', null, `${n} coin`);
-      return { added: n * coinSom(), ...daily(userId) };
+      if (u.coins < need) throw new AppError(`Coin yetmaydi: ${need} coin kerak`, 402);
+      run('UPDATE users SET coins=coins-? WHERE id=?', need, userId);
+      ledger(userId, q.total, 'bonus', listingId, `${need} coin`);
     });
+    try { return rent(userId, listingId, 1); }
+    catch (e) { tx(db, () => { run('UPDATE users SET coins=coins+? WHERE id=?', need, userId); ledger(userId, -q.total, 'bonus_undo', listingId, `${need} coin qaytdi`); }); throw e; }
   }
 
   /** Telegram ID'lar: adminlar + «Kassir» (to'lovlarni tasdiqlovchi alohida akkaunt). */
@@ -667,7 +675,7 @@ const payout = split(r.rent).owner;
     return { kind, count: rows.length, min: rows[0]?.p ?? null, max: rows.at(-1)?.p ?? null, suggested: round(median), options: [round(median * 0.7), round(median), round(median * 1.5)], ownerPct: 100 - f.commissionPct, platformPct: f.commissionPct, vatPct: f.vatPct };
   }
 
-  return { daily, checkin, redeemCoins, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { daily, checkin, coinShop, rentWithCoins, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;
