@@ -368,3 +368,6 @@ s.old{opacity:.5;font-size:.75em;margin-right:6px;font-weight:500}
 .fav{object-fit:cover}
 .sum .tot{margin:6px -10px;padding:14px 14px;border:0;border-radius:16px;background:linear-gradient(135deg,rgba(99,102,241,.28),rgba(168,85,247,.28));color:#fff;font-weight:700;font-size:15px;align-items:center}
 .sum .tot b{font-size:24px;letter-spacing:.2px;background:linear-gradient(90deg,#9db4ff,#d9a8ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.grid .card{content-visibility:auto;contain-intrinsic-size:auto 300px}
+.svcbtn{display:flex;align-items:center;gap:12px;width:100%;margin:6px 0 12px;padding:12px 14px;border-radius:18px;border:1px solid rgba(250,204,21,.35);background:linear-gradient(135deg,rgba(250,204,21,.14),rgba(168,85,247,.14));color:inherit;text-align:left;font:inherit}
+.svcbtn span{font-size:28px}.svcbtn div{flex:1;display:flex;flex-direction:column}.svcbtn small{opacity:.6;font-size:12px}

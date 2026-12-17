@@ -5,7 +5,7 @@ import { openDb } from './db.ts';
 import { makeService } from './service.ts';
 import { buildApi } from './api.ts';
 import { makeAvtotolov } from './avtotolov.ts';
-import { makeBot, makeNotifier, makeMediaSender, makeTopupAlert } from './bot.ts';
+import { makeBot, makeNotifier, makeMediaSender, makeTopupAlert, makeOrderAlert } from './bot.ts';
 import { makeTon } from './ton.ts';
 import { makeMarketapp } from './marketapp.ts';
 import { makeMarketSync } from './marketsync.ts';
@@ -22,6 +22,7 @@ const svc = makeService(db, (u, t) => notify(u, t));
 const realBot = config.botToken ? makeBot(svc, root) : null;
 notify = makeNotifier(realBot);
 svc.hooks.topup = makeTopupAlert(realBot, svc);
+svc.hooks.order = makeOrderAlert(realBot, svc);
 
 const dataDir = dirname(config.dbFile);
 const ton = process.env.TON_ENABLED === '1' ? makeTon(svc, dataDir, t => config.adminIds.forEach(a => notify(a, t))) : null;
@@ -49,6 +50,13 @@ setInterval(() => {
       const r = svc.get<{ title: string; kind: string }>('SELECT l.title, l.kind FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=?', id);
       if (ton && r?.kind === 'username') config.adminIds.forEach(a => notify(a, `⏰ Ijara #${id} tugadi: ${r.title}\nHamyon ulanishi uzildi, ijarachi uni qayta joylay olmaydi.\n\nUsernameni ijarachi profilidan olish:\n1) Havolani oching: https://fragment.com/username/${r.title.replace(/^@/, '')}\n2) Telegram hisobingiz bilan kiring\n3) «Assigned to» bo'limida boshqa hisobga o'tkazing yoki olib tashlang`));
     });
+    // Marketapp gifti 15 daqiqada profilga qo'yilmasa — adminga xabar
+    const nowS = Math.floor(Date.now() / 1000);
+    for (const r of svc.all<{ id: number; title: string; renter_id: number }>("SELECT r.id, l.title, r.renter_id FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.status='active' AND l.kind='gift' AND l.meta LIKE '%\"marketapp\"%' AND r.starts_at IS NOT NULL AND r.starts_at<?", nowS - 900)) {
+      if (svc.setting(`ma_disp_${r.id}`, 0) === 1 || svc.setting(`ma_warn_${r.id}`, 0) === 1) continue;
+      svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_warn_${r.id}`, '1');
+      config.adminIds.forEach(a => notify(a, `⚠️ Ijara #${r.id}: ${r.title}\nFoydalanuvchi (${r.renter_id}) giftni 15 daqiqada profiliga qo'ya olmadi. Chatni tekshiring.`));
+    }
   } catch (e) { console.error('sweep', e); }
 }, 60_000).unref();
 

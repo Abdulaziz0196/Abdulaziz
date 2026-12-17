@@ -197,7 +197,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     api.post('/rentals/:id/returned', async req => svc.confirmReturned(int((req.params as any).id), req.uid));
     api.post('/rentals/:id/cancel', async req => svc.cancelRental(int((req.params as any).id), req.uid));
 
-    api.get('/my/listings', async req => svc.all('SELECT * FROM listings WHERE owner_id=? ORDER BY id DESC', req.uid));
+    api.get('/my/listings', async req => svc.all("SELECT * FROM listings WHERE owner_id=? AND meta NOT LIKE '%\"marketapp\"%' ORDER BY id DESC LIMIT 300", req.uid));
     // Users may list their own items only when the admin has switched "user_listings" on (default: admins only).
     const canList = (uid: number) => config.adminIds.includes(uid) || (!!ton && svc.textSetting('user_listings') !== '0');
     // Admins add listings by hand; everybody else lists an NFT they have already sent to the bot wallet (see /my/listings/nft).
@@ -275,6 +275,9 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       svc.run("UPDATE topups SET status='rejected', note='bekor (foydalanuvchi)', decided_at=? WHERE id=?", Math.floor(Date.now() / 1000), id);
       return { ok: true };
     });
+    api.get('/products', async () => svc.products());
+    api.get('/my/orders', async req => svc.all('SELECT * FROM orders WHERE user_id=? ORDER BY id DESC LIMIT 30', req.uid));
+    api.post('/order', async req => { await needSub(req.uid); const b = req.body as any; return svc.createOrder(req.uid, int(b?.product_id), String(b?.target ?? '')); });
     api.get('/topup/open', async req => {
       if (!at.enabled()) return null;
       const nowS = Math.floor(Date.now() / 1000);
@@ -704,6 +707,10 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     const TEXT_KEYS = ['card_number', 'card_holder', 'cashier_ids', 'required_channels', 'user_listings', 'admin_name', 'admin_avatar'];
     const allSettings = () => ({ ...svc.fees(), prizePool: svc.prizeCfg().pool, prizeWinners: svc.prizeCfg().winners, prizeMin: svc.prizeCfg().min, marketappFee: svc.setting('marketapp_fee', 0), marketappMarkup: svc.setting('marketapp_markup', 25), marketappNotifyUsers: svc.setting('marketapp_notify_users', 0), marketappNotifyAdmin: svc.setting('marketapp_notify_admin', 0), ...Object.fromEntries(TEXT_KEYS.map(k => [k, svc.textSetting(k)])) });
     adm.get('/settings', async () => allSettings());
+    adm.get('/products', async () => svc.products(true));
+    adm.post('/products', async req => svc.saveProduct((req.body ?? {}) as any));
+    adm.get('/orders', async () => svc.all('SELECT o.*, u.first_name, u.username FROM orders o LEFT JOIN users u ON u.id=o.user_id ORDER BY (o.status=\'pending\') DESC, o.id DESC LIMIT 200'));
+    adm.post('/orders/:id/decide', async req => svc.decideOrder(int((req.params as any).id), !!(req.body as any)?.ok));
     adm.post('/settings', async req => {
       const b = req.body as Record<string, number>;
       const map: Record<string, string> = { serviceFee: 'service_fee', commissionPct: 'owner_commission_pct', referralBonus: 'referral_bonus', vatPct: 'vat_pct', shortMinutes: 'short_minutes', shortPrice: 'short_price', prizePool: 'prize_pool', prizeWinners: 'prize_winners', prizeMin: 'prize_min', marketappFee: 'marketapp_fee', marketappMarkup: 'marketapp_markup', marketappNotifyUsers: 'marketapp_notify_users', marketappNotifyAdmin: 'marketapp_notify_admin' };

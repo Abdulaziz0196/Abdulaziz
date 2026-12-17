@@ -308,6 +308,34 @@ function MarketappTab() {
   </>);
 }
 
+function ServicesTab() {
+  const [prods, setProds] = useState<any[]>([]), [orders, setOrders] = useState<any[]>([]), [f, setF] = useState({ kind: 'stars', title: '', price: '' }), [msg, setMsg] = useState('');
+  const load = () => { ad('/products').then(setProds).catch(() => {}); ad('/orders').then(setOrders).catch(() => {}); };
+  useEffect(() => { load(); }, []);
+  const add = async () => { try { await ad('/products', { ...f, price: Number(f.price) }); setF({ kind: f.kind, title: '', price: '' }); setMsg('Qo\'shildi'); load(); } catch (e: any) { setMsg(e.message); } };
+  const decide = async (id: number, ok: boolean) => { try { await ad(`/orders/${id}/decide`, { ok }); load(); } catch (e: any) { setMsg(e.message); } };
+  return (<div style={{ maxWidth: 560 }}>
+    <h3>Buyurtmalar</h3>
+    {orders.length === 0 && <p className="muted">Buyurtmalar yo'q</p>}
+    {orders.map(o => <div className="card-a" key={o.id} style={{ marginBottom: 8 }}>
+      <b>#{o.id} · {o.title}</b> · {o.price} so'm<br /><span className="muted">Kimga: {o.target} · {o.first_name} {o.username ? '@' + o.username : ''} (ID {o.user_id})</span><br />
+      {o.status === 'pending' ? <><button className="b" onClick={() => decide(o.id, true)}>✅ Berdim</button> <button className="b" onClick={() => decide(o.id, false)}>↩️ Qaytarish</button></> : <span className="muted">{o.status === 'done' ? '✅ Bajarilgan' : '↩️ Qaytarilgan'}</span>}
+    </div>)}
+    <h3 style={{ marginTop: 20 }}>Xizmatlar ro'yxati</h3>
+    {prods.map(p => <div className="card-a" key={p.id} style={{ marginBottom: 8, opacity: p.active ? 1 : .5 }}>
+      <b>{p.kind === 'premium' ? '💎' : '⭐'} {p.title}</b> · {p.price} so'm
+      <button className="b" style={{ marginLeft: 10 }} onClick={async () => { await ad('/products', { ...p, active: p.active ? 0 : 1 }); load(); }}>{p.active ? 'O\'chirish' : 'Yoqish'}</button>
+    </div>)}
+    <div className="card-a">
+      <b>Yangi xizmat</b>
+      <select className="field" value={f.kind} onChange={e => setF({ ...f, kind: e.target.value })}><option value="stars">⭐ Stars</option><option value="premium">💎 Premium</option><option value="other">Boshqa</option></select>
+      <input className="field" placeholder="Nomi (masalan: Premium 1 oy)" value={f.title} onChange={e => setF({ ...f, title: e.target.value.slice(0, 60) })} />
+      <input className="field" inputMode="numeric" placeholder="Narxi (so'm)" value={f.price} onChange={e => setF({ ...f, price: e.target.value.replace(/\D/g, '').slice(0, 9) })} />
+      <button className="b" disabled={!f.title || !f.price} onClick={add}>Qo'shish</button> {msg && <span className="muted">{msg}</span>}
+    </div>
+  </div>);
+}
+
 function BuyTab() {
   const [f, setF] = useState({ ton: '', day: '', occ: '50' }), [r, setR] = useState<any>(null), [err, setErr] = useState('');
   useEffect(() => { const t = setTimeout(() => { ad(`/gift-calc?ton=${f.ton || 0}&day=${f.day || 0}&occ=${f.occ || 50}`).then(x => { setR(x); setErr(''); }).catch((e: any) => setErr(e.message)); }, 300); return () => clearTimeout(t); }, [f]);
@@ -498,7 +526,7 @@ export default function Admin() {
   };
   const go = (t: string) => { setData([]); setTab(t); setMore(false); window.scrollTo(0, 0); };
 
-  const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['chat', 'Chat', 'chat', stats?.unreadChat], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['withdrawals', 'Yechish', 'wallet', stats?.pendingWithdrawals], ['promos', 'Promokod', 'gift'], ['buy', 'Sotib olish', 'market'], ['marketapp', 'Marketapp', 'market'], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['sales', 'Hisobot', 'wallet'], ['analytics', 'Tahlil', 'trend'], ['broadcast', 'Xabar', 'rocket'], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['ton', 'TON hamyon', 'lock'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
+  const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['chat', 'Chat', 'chat', stats?.unreadChat], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['withdrawals', 'Yechish', 'wallet', stats?.pendingWithdrawals], ['promos', 'Promokod', 'gift'], ['buy', 'Sotib olish', 'market'], ['services', 'Xizmatlar', 'gift', stats?.pendingOrders], ['marketapp', 'Marketapp', 'market'], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['sales', 'Hisobot', 'wallet'], ['analytics', 'Tahlil', 'trend'], ['broadcast', 'Xabar', 'rocket'], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['ton', 'TON hamyon', 'lock'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
   return (<div className="adm">
     {fresh && <div onClick={() => setFresh('')} style={{ position: 'fixed', top: 10, left: '50%', transform: 'translateX(-50%)', zIndex: 99, background: '#16a34a', color: '#fff', padding: '12px 18px', borderRadius: 14, fontWeight: 700, boxShadow: '0 6px 24px #0006', cursor: 'pointer' }}>{fresh}</div>}
     <header className="ah"><div className="brand"><img src="/logo-192.png" alt="" /><div><b>IjaragaOl</b><small>Boshqaruv paneli</small></div></div>
@@ -517,6 +545,7 @@ export default function Admin() {
         ['', r => r.status === 'pending' && <div className="acts"><B onClick={act(`/topups/${r.id}/approve`, {}, `${som(r.amount)} ni ${r.first_name} balansiga qo'shilsinmi? To'lov kelganini tekshirdingizmi?`)}><Icon n="check" size={14} sw={2.4} /> Tasdiqlash</B><B cls="r" onClick={act(`/topups/${r.id}/reject`)}>Rad</B></div>]]} />}
 
       {tab === 'buy' && <BuyTab />}
+      {tab === 'services' && <ServicesTab />}
       {tab === 'marketapp' && <MarketappTab />}
       {tab === 'promos' && <PromoTab rows={data} reload={load} setMsg={setMsg} />}
 

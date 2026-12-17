@@ -39,6 +39,16 @@ export function makeBot(svc: Service, root: string) {
     } catch (e: any) { await ctx.answerCallbackQuery({ text: String(e.message || e).slice(0, 150), show_alert: true }); }
   });
 
+  bot.callbackQuery(/^od:(ok|no):(\d+)$/, async ctx => {
+    if (!svc.cashiers().includes(ctx.from.id)) return ctx.answerCallbackQuery({ text: 'Ruxsat yo\'q', show_alert: true });
+    const [, act, id] = ctx.match as RegExpMatchArray;
+    try {
+      const o = svc.decideOrder(Number(id), act === 'ok');
+      await ctx.answerCallbackQuery({ text: act === 'ok' ? 'Bajarildi' : 'Qaytarildi' });
+      await ctx.editMessageText(`${act === 'ok' ? '✅ Bajarildi' : '↩️ Qaytarildi'}: #${o.id} · ${o.title} · ${o.target}`).catch(() => {});
+    } catch (e: any) { await ctx.answerCallbackQuery({ text: String(e.message || e).slice(0, 150), show_alert: true }); }
+  });
+
   bot.command('help', ctx => ctx.reply('Ilovani ochish uchun /start bosing.', { reply_markup: appKb('Ochish') }));
 
   bot.catch(e => console.error('bot error', e.message));
@@ -70,5 +80,14 @@ export function makeTopupAlert(bot: Bot | null, svc: Service) {
     if (!bot) return;
     const kb = new InlineKeyboard().text('✅ Tasdiqlash', `tp:ok:${t.id}`).text('❌ Rad etish', `tp:no:${t.id}`);
     for (const id of svc.cashiers()) bot.api.sendMessage(id, `💳 To'ldirish so'rovi #${t.id}\nSumma: ${t.amount} so'm\nFoydalanuvchi ID: ${t.user_id}\n\nPul kartaga tushganini tekshirib, tasdiqlang.`, { reply_markup: kb }).catch(() => {});
+  };
+}
+
+/** Yangi xizmat buyurtmasi (Stars / Premium): adminlarga tugmali xabar. */
+export function makeOrderAlert(bot: Bot | null, svc: Service) {
+  return (o: { id: number; user_id: number; title: string; price: number; target: string }) => {
+    if (!bot) return;
+    const kb = new InlineKeyboard().text('✅ Berdim', `od:ok:${o.id}`).text('↩️ Qaytarish', `od:no:${o.id}`);
+    for (const id of svc.cashiers()) bot.api.sendMessage(id, `🛒 Yangi buyurtma #${o.id}\n${o.title} — ${o.price} so'm\nKimga: ${o.target}\nFoydalanuvchi ID: ${o.user_id}\n\nXizmatni bering va «Berdim» ni bosing. Bera olmasangiz — «Qaytarish» pulni qaytaradi.`, { reply_markup: kb }).catch(() => {});
   };
 }

@@ -87,7 +87,7 @@ function beep() {
     setTimeout(() => c.close?.(), 800);
   } catch { /* ignore */ }
 }
-function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
+function Market({ onOpen, onServices }: { onOpen: (l: Listing) => void; onServices?: () => void }) {
   const [kind, setKind] = useState('all'), [search, setSearch] = useState(''), [sort, setSort] = useState('new');
   const [sortOpen, setSortOpen] = useState(false);
   const [attr, setAttr] = useState({ model: '', backdrop: '', symbol: '' });
@@ -136,6 +136,7 @@ function Market({ onOpen }: { onOpen: (l: Listing) => void }) {
   return (<>
     {pop && createPortal(<div className="newpop" onClick={() => setPop(null)}><div onClick={e => e.stopPropagation()}><div className="big">🆕</div><h3>{t("Bozorga yangi narsalar qo'shildi!")}</h3><p>{pop.txt}</p><button className="btn full" onClick={() => { setPop(null); setSort('new'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Ko'rish</button></div></div>, document.body)}
     <Carousel items={banners} onPick={b => b.link_kind && setKind(b.link_kind)} />
+    {onServices && <button className="svcbtn" onClick={onServices}><span>⭐</span><div><b>{t('Stars va Premium')}</b><small>{t('Telegram Stars, Premium obuna — admin beradi')}</small></div><Icon n="chev" size={18} /></button>}
     <div className="cats">{Object.keys(KIND_LABEL).map(k => (<button key={k} className={'cat' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}><span><Icon n={KIND_ICON[k]} size={24} /></span>{t(KIND_LABEL[k])}</button>))}</div>
     <div className="tools"><label className="search"><Icon n="search" size={18} /><input placeholder={t("Qidirish…")} value={search} onChange={e => setSearch(e.target.value)} /></label>
       <button className="ib" onClick={() => setSortOpen(true)} title="Saralash"><Icon n="sliders" size={18} /></button></div>
@@ -208,7 +209,7 @@ function ListingSheet({ l, me, onClose, onTopup, onDone }: { l: Listing; me: Me;
       {q.shortfall > 0 && <div className="bad">Yetmaydi<b>{som(q.shortfall)}</b></div>}
     </div>}
     <div style={{ display: 'flex', gap: 8, margin: '0 0 12px' }}><input className="field" style={{ margin: 0, flex: 1 }} placeholder="Promokod" value={pc} autoCapitalize="characters" onChange={e => setPc(e.target.value.toUpperCase())} /><button className="btn sm alt" disabled={pbusy || pc.trim().length < 3} onClick={applyPromo}>{pbusy ? '…' : "Qo'llash"}</button></div>
-    <div className="note" style={{ marginBottom: 14 }}>Pul ijara tugaguncha platformada <b>ushlab turiladi</b>. Egasi topshirmasa — pul to'liq qaytariladi.</div>
+    <div className="note" style={{ marginBottom: 14 }}>{(l.meta as any)?.marketapp ? <>⚡ To'lovdan keyin gift <b>avtomatik</b> beriladi. Keyin «Profilga qo'yish» tugmasi chiqadi. Muammo bo'lsa — chatda yozing.</> : <>🔒 Pul <b>xavfsiz saqlanadi</b>: egasi narsani bermasa, to'liq qaytariladi.</>}</div>
     <button className="btn full" disabled={!q || busy || mine || l.status !== 'active'} onClick={go}>
       {mine ? "Bu sizning e'loningiz" : l.status !== 'active' ? 'Ijarada' : q && q.shortfall > 0 ? `Balansni ${som(q.shortfall)}ga to'ldirish` : busy ? 'Kuting…' : 'Ijaraga olish'}
     </button>
@@ -216,6 +217,30 @@ function ListingSheet({ l, me, onClose, onTopup, onDone }: { l: Listing; me: Me;
 }
 
 /* ---------------- Topup ---------------- */
+function ServicesSheet({ products, me, onClose, onTopup, onDone }: { products: any[]; me: Me; onClose: () => void; onTopup: (amount: number) => void; onDone: () => void }) {
+  const [sel, setSel] = useState<any>(null), [target, setTarget] = useState(me.user.username ? '@' + me.user.username : ''), [busy, setBusy] = useState(false);
+  const short = sel ? Math.max(0, sel.price - me.user.balance) : 0;
+  const buy = async () => {
+    if (short > 0) return onTopup(short);
+    setBusy(true);
+    try { await api('/order', { body: { product_id: sel.id, target } }); toast('Buyurtma qabul qilindi. Admin tez orada beradi'); onDone(); } catch (e) { fail(e); } finally { setBusy(false); }
+  };
+  return (<Sheet onClose={onClose}>
+    <h2>{sel ? sel.title : t('Stars va Premium')}</h2>
+    {!sel ? products.map(p => (
+      <button key={p.id} className="row" style={{ width: '100%', background: 'none', border: 'none', textAlign: 'left' }} onClick={() => setSel(p)}>
+        <span style={{ fontSize: 26 }}>{p.kind === 'premium' ? '💎' : '⭐'}</span><div className="mid"><b>{p.title}</b></div><b>{som(p.price)}</b>
+      </button>)) : <>
+      <p className="sub">{t('Qaysi Telegram akkauntga beramiz?')}</p>
+      <input className="field" placeholder="@username" value={target} onChange={e => setTarget(e.target.value.trim().slice(0, 33))} />
+      <div className="sum"><div>{sel.title}<b>{som(sel.price)}</b></div><div className="tot">{t('Jami')}<b>{som(sel.price)}</b></div><div>{t('Balansingiz')}<b>{som(me.user.balance)}</b></div></div>
+      <div className="note" style={{ marginBottom: 14 }}>🕑 {t('Admin qo\'lda beradi, odatda tez. Bera olmasa — pul to\'liq qaytariladi.')}</div>
+      <button className="btn full" disabled={busy || target.length < 5} onClick={buy}>{short > 0 ? `${t("Balansni to'ldirish")}: ${som(short)}` : busy ? t('Kuting…') : t('Sotib olish')}</button>
+      <button className="btn sm alt" style={{ marginTop: 8 }} onClick={() => setSel(null)}>{t('Orqaga')}</button>
+    </>}
+  </Sheet>);
+}
+
 function FilterSheet({ title, list, total, value, onPick, onClose }: { title: string; list: { name: string; n: number; img?: string | null }[]; total: number; value: string; onPick: (v: string) => void; onClose: () => void }) {
   const [q, setQ] = useState('');
   const shownList = list.filter(x => x.name.toLowerCase().includes(q.trim().toLowerCase()));
@@ -535,6 +560,8 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('market'), [me, setMe] = useState<Me | null>(null), [sheet, setSheet] = useState<Listing | null>(null);
   const [topup, setTopup] = useState<number | null>(null), [splash, setSplash] = useState(true), [fail401, setFail401] = useState('');
   const [rev, setRev] = useState(0), [gate, setGate] = useState<{ ok: boolean; channels: { name: string; url: string }[] } | null>(null), [gateBusy, setGateBusy] = useState(false);
+  const [prods, setProds] = useState<any[]>([]), [svc, setSvc] = useState(false);
+  useEffect(() => { api<any[]>('/products').then(setProds).catch(() => {}); }, []);
   const loadGate = useCallback(() => api<any>('/gate').then(setGate).catch(() => setGate({ ok: true, channels: [] })), []);
   useEffect(() => { loadGate(); }, [loadGate]);
   const loadMe = useCallback(() => api<Me>('/me').then(setMe).catch(e => setFail401(e.message)), []);
@@ -554,7 +581,7 @@ export default function App() {
         <button className="cbtn" onClick={() => { setTab('chat'); setTimeout(loadMe, 2500); }} title={t("Admin bilan chat")}><Icon n="chat" size={20} />{me.chatUnread > 0 && <i className="cnt">{me.chatUnread}</i>}</button>
         <div className="bal" onClick={() => setTopup(0)}>{new Intl.NumberFormat('fr-FR').format(u.balance).replace(/\s/g, ' ')}<i><Icon n="plus" size={18} sw={2.4} /></i></div>
       </div>
-      {tab === 'market' && <Market onOpen={setSheet} />}
+      {tab === 'market' && <Market onOpen={setSheet} onServices={prods.length ? () => setSvc(true) : undefined} />}
       {tab === 'rentals' && <Rentals goMarket={() => setTab('market')} canList={me.canList} me={me} />}
       {tab === 'top' && <Top />}
       {tab === 'chat' && <ChatTab onBack={() => setTab('market')} />}
@@ -565,6 +592,7 @@ export default function App() {
       <div className="dock">{([['market', 'Bozor'], ['rentals', 'Ijaralar'], ['top', 'Top']] as const).map(([k, n]) => (<button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}><Ic k={k} />{t(n)}</button>))}</div>
       <button className="round" onClick={() => setTab('profile')}>{u.photo_url ? <img src={u.photo_url} /> : <b>{u.first_name[0]}</b>}</button>
     </div>
+    {svc && <ServicesSheet products={prods} me={me} onClose={() => setSvc(false)} onTopup={a => { setSvc(false); setTopup(a); }} onDone={() => { setSvc(false); loadMe(); }} />}
     {sheet && <ListingSheet l={sheet} me={me} onClose={() => setSheet(null)} onTopup={a => { setSheet(null); setTopup(a); }} onDone={() => { setSheet(null); loadMe(); setTab('rentals'); setRev(v => v + 1); }} />}
     {topup !== null && <TopupSheet preset={topup} onClose={() => { setTopup(null); loadMe(); }} />}
   </>);

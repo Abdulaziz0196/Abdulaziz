@@ -374,3 +374,21 @@ test('marketapp fee: (500 fee) * 1.30 is added once on top of the per-day price;
   const q2 = svc.quote(2, l.id, 2);
   assert.equal(q2.rent, 2600 + 650);
 });
+
+test('services: order takes balance, admin can refund or mark done', () => {
+  const { svc, msgs } = setup();
+  const p = svc.saveProduct({ kind: 'premium', title: 'Premium 1 oy', price: 50000 });
+  assert.throws(() => svc.createOrder(2, p.id, '@renter'), /Balans yetmaydi/);
+  svc.adjustBalance(2, 60000, 'test');
+  assert.throws(() => svc.createOrder(2, p.id, 'x'), /username/i);
+  const o = svc.createOrder(2, p.id, 'renter_x');
+  assert.equal(o.target, '@renter_x');
+  assert.equal(svc.user(2)!.balance, 10000);
+  svc.decideOrder(o.id, false);
+  assert.equal(svc.user(2)!.balance, 60000);
+  assert.throws(() => svc.decideOrder(o.id, true), /allaqachon/);
+  const o2 = svc.createOrder(2, p.id, '@renter_x');
+  svc.decideOrder(o2.id, true);
+  assert.equal(svc.user(2)!.balance, 10000);
+  assert.ok(msgs.some(m => /bajarildi/.test(m[1])));
+});

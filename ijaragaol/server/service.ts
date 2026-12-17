@@ -332,7 +332,48 @@ const payout = split(r.rent).owner;
   }
 
   // ---------- balance ----------
-  const hooks: { topup?: (t: any) => void } = {};
+  const hooks: { topup?: (t: any) => void; order?: (o: any) => void } = {};
+
+  // ---------- xizmatlar: Stars / Premium (admin qo'lda beradi) ----------
+  const products = (all0 = false) => all<any>(`SELECT * FROM products ${all0 ? '' : 'WHERE active=1'} ORDER BY sort, price`);
+  function saveProduct(d: { id?: number; kind?: string; title?: string; price?: number; active?: number; sort?: number }) {
+    const title = String(d.title ?? '').trim().slice(0, 60), price = Math.round(Number(d.price));
+    if (!title) throw new AppError('Nomi kerak');
+    if (!(price >= 1) || price > 50_000_000) throw new AppError('Narx noto\'g\'ri');
+    const kind = ['stars', 'premium', 'other'].includes(String(d.kind)) ? String(d.kind) : 'stars';
+    if (d.id) { run('UPDATE products SET kind=?,title=?,price=?,active=?,sort=? WHERE id=?', kind, title, price, d.active === 0 ? 0 : 1, Math.round(Number(d.sort ?? 0)), d.id); return get<any>('SELECT * FROM products WHERE id=?', d.id); }
+    const r = run('INSERT INTO products(kind,title,price,active,sort) VALUES(?,?,?,?,?)', kind, title, price, d.active === 0 ? 0 : 1, Math.round(Number(d.sort ?? 0)));
+    return get<any>('SELECT * FROM products WHERE id=?', Number(r.lastInsertRowid));
+  }
+  function createOrder(userId: number, productId: number, target: string) {
+    return tx(db, () => {
+      const p = get<any>('SELECT * FROM products WHERE id=? AND active=1', productId);
+      if (!p) throw new AppError('Xizmat topilmadi', 404);
+      const u = user(userId); if (!u) throw new AppError('Foydalanuvchi topilmadi', 404);
+      if (u.banned) throw new AppError('Hisobingiz bloklangan', 403);
+      target = String(target ?? '').trim().slice(0, 64);
+      if (!/^@?[A-Za-z0-9_]{4,32}$/.test(target)) throw new AppError('Telegram username kiriting (masalan @ism)');
+      if (u.balance < p.price) throw new AppError(`Balans yetmaydi: ${p.price - u.balance} so'm kerak`, 402);
+      const r = run('INSERT INTO orders(user_id,product_id,title,price,target,created_at) VALUES(?,?,?,?,?,?)', userId, p.id, p.title, p.price, target.replace(/^@?/, '@'), now());
+      const id = Number(r.lastInsertRowid);
+      ledger(userId, -p.price, 'purchase', id, p.title);
+      const o = get<any>('SELECT * FROM orders WHERE id=?', id);
+      try { hooks.order?.(o); } catch { /* ignore */ }
+      return o;
+    });
+  }
+  function decideOrder(id: number, ok: boolean) {
+    return tx(db, () => {
+      const o = get<any>('SELECT * FROM orders WHERE id=?', id);
+      if (!o) throw new AppError('Buyurtma topilmadi', 404);
+      if (o.status !== 'pending') throw new AppError('Bu buyurtma allaqachon hal qilingan');
+      run('UPDATE orders SET status=?, decided_at=? WHERE id=?', ok ? 'done' : 'refunded', now(), id);
+      if (!ok) ledger(o.user_id, o.price, 'refund', id, `${o.title} (qaytarildi)`);
+      notify(o.user_id, ok ? `✅ Buyurtma #${id} bajarildi: ${o.title}` : `↩️ Buyurtma #${id} bekor qilindi, ${o.price} so'm balansingizga qaytarildi.`);
+      return { ...o, status: ok ? 'done' : 'refunded' };
+    });
+  }
+
   /** Telegram ID'lar: adminlar + «Kassir» (to'lovlarni tasdiqlovchi alohida akkaunt). */
   const cashiers = () => [...new Set([...config.adminIds, ...textSetting('cashier_ids').split(/[\s,;]+/).map(Number).filter(n => Number.isInteger(n) && n > 0)])];
   const TOPUP_LOCK = 300; // sekund: bir xil summa shu vaqt davomida faqat bitta odamga beriladi
@@ -472,6 +513,7 @@ const payout = split(r.rent).owner;
       activeRentals: n("SELECT COUNT(*) c FROM rentals WHERE status IN ('pending','active','ended')"),
       pendingDelivery: n("SELECT COUNT(*) c FROM rentals WHERE status='pending'"),
       pendingTopups: n("SELECT COUNT(*) c FROM topups WHERE status='pending'"),
+      pendingOrders: n("SELECT COUNT(*) c FROM orders WHERE status='pending'"),
       pendingWithdrawals: n("SELECT COUNT(*) c FROM withdrawals WHERE status='pending'"),
       endedRentals: n("SELECT COUNT(*) c FROM rentals WHERE status='ended'"),
       turnover: n("SELECT SUM(total) c FROM rentals WHERE status='returned'"),
@@ -578,7 +620,7 @@ const payout = split(r.rent).owner;
     return { kind, count: rows.length, min: rows[0]?.p ?? null, max: rows.at(-1)?.p ?? null, suggested: round(median), options: [round(median * 0.7), round(median), round(median * 1.5)], ownerPct: 100 - f.commissionPct, platformPct: f.commissionPct, vatPct: f.vatPct };
   }
 
-  return { facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { products, saveProduct, createOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;
