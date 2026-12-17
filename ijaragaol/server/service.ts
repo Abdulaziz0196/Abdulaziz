@@ -447,26 +447,38 @@ const payout = split(r.rent).owner;
   // ---------- weekly contest (Mon 00:00 Tashkent -> next Mon): points = so'm spent on rentals ----------
   const TZ = 5 * 3600;
   const weekStart = (t: number) => { const l = t + TZ; const d = Math.floor(l / DAY); const dow = (d + 3) % 7; /* 0 = Monday */ return (d - dow) * DAY - TZ; };
-  const prizeCfg = () => ({ pool: setting('prize_pool', 100000), winners: Math.min(10, Math.max(1, setting('prize_winners', 5))), min: setting('prize_min', 50000) });
+  type Period = 'week' | 'month';
+  const clampW = (v: number) => Math.min(10, Math.max(1, Math.round(v) || 5));
+  const prizeCfg = (period: Period = 'week') => period === 'month'
+    ? { pool: setting('prize_pool_month', 0), winners: clampW(setting('prize_winners_month', 5)), min: setting('prize_min_month', 100000) }
+    : { pool: setting('prize_pool', 100000), winners: clampW(setting('prize_winners', 5)), min: setting('prize_min', 50000) };
+  /** O'rin bo'yicha ulush: 1-o'rin eng ko'p (n, n-1, ... 1 ulushlar nisbatida) */
   const prizeShares = (n: number, pool: number) => { const tot = (n * (n + 1)) / 2; return Array.from({ length: n }, (_, i) => Math.floor(pool * (n - i) / tot)); };
-  const weekScores = (from: number, to: number) => all<{ id: number; first_name: string; username: string | null; photo_url: string | null; spent: number; cnt: number }>(
-    `SELECT u.id,u.first_name,u.username,u.photo_url,SUM(r.total) AS spent,COUNT(*) AS cnt FROM rentals r JOIN users u ON u.id=r.renter_id
+  /** Davr chegaralari (Toshkent vaqti): hafta — dushanbadan, oy — 1-sanadan */
+  const monthStart = (t: number, add = 0) => { const d = new Date((t + TZ) * 1000); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + add, 1) / 1000 - TZ; };
+  const bounds = (period: Period, t: number) => period === 'month' ? { start: monthStart(t), end: monthStart(t, 1), prevStart: monthStart(t, -1) } : { start: weekStart(t), end: weekStart(t) + 7 * DAY, prevStart: weekStart(t) - 7 * DAY };
+  const weekScores = (from: number, to: number) => all<{ id: number; first_name: string; username: string | null; photo_url: string | null; pro: number; spent: number; cnt: number }>(
+    `SELECT u.id,u.first_name,u.username,u.photo_url,(u.sub_until>${now()}) AS pro,SUM(r.total) AS spent,COUNT(*) AS cnt FROM rentals r JOIN users u ON u.id=r.renter_id
      WHERE r.status!='cancelled' AND r.created_at>=? AND r.created_at<? GROUP BY u.id ORDER BY spent DESC, MIN(r.created_at) ASC`, from, to);
-  function contest(userId?: number, t = now()) {
-    const start = weekStart(t), end = start + 7 * DAY, c = prizeCfg();
+  function contest(userId?: number, t = now(), period: Period = 'week') {
+    const { start, end } = bounds(period, t), c = prizeCfg(period);
     const all_ = weekScores(start, end);
     const shares = prizeShares(c.winners, c.pool);
     const eligible = (spent: number) => spent >= c.min;
     const rows = all_.slice(0, 10).map((r, i) => ({ rank: i + 1, ...r, prize: i < c.winners && eligible(r.spent) ? shares[i] : 0 }));
     const idx = userId ? all_.findIndex(r => r.id === userId) : -1;
     const mine = idx >= 0 ? { rank: idx + 1, points: all_[idx].spent, prize: idx < c.winners && eligible(all_[idx].spent) ? shares[idx] : 0 } : null;
-    return { secondsLeft: end - t, pool: c.pool, winners: c.winners, min: c.min, participants: all_.length, rows, me: mine, need: Math.max(0, c.min - (mine?.points ?? 0)) };
+    return { period, secondsLeft: end - t, pool: c.pool, winners: c.winners, min: c.min, shares, participants: all_.length, rows, me: mine, need: Math.max(0, c.min - (mine?.points ?? 0)) };
   }
-  /** Pays last week's prizes once (first run only records the week, so nothing is paid retroactively). */
-  function payPrizes(t = now()) {
-    const cur = weekStart(t), prev = cur - 7 * DAY, c = prizeCfg();
-    const done = get<{ value: string }>("SELECT value FROM settings WHERE key='prize_paid_week'");
-    const save = () => run("INSERT INTO settings(key,value) VALUES('prize_paid_week',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", String(prev));
+  /** O'tgan hafta/oy mukofotlarini bir marta beradi (birinchi ishga tushishda faqat yozib qo'yadi — orqaga qarab berilmaydi). */
+  function payPrizes(t = now(), period: Period = 'week'): { id: number; amount: number }[] {
+    if (period === 'week') { const r = payPeriod(t, 'week'); try { payPeriod(t, 'month'); } catch (e) { console.error('prizes month', e); } return r; }
+    return payPeriod(t, period);
+  }
+  function payPeriod(t: number, period: Period) {
+    const { start: cur, prevStart: prev } = bounds(period, t), c = prizeCfg(period), key = period === 'week' ? 'prize_paid_week' : 'prize_paid_month', nm = period === 'week' ? 'Haftalik' : 'Oylik';
+    const done = get<{ value: string }>('SELECT value FROM settings WHERE key=?', key);
+    const save = () => run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, String(prev));
     if (!done) { save(); return []; }
     if (Number(done.value) >= prev) return [];
     const paid: { id: number; amount: number }[] = [];
@@ -476,12 +488,12 @@ const payout = split(r.rent).owner;
       const shares = prizeShares(c.winners, c.pool);
       weekScores(prev, cur).slice(0, c.winners).forEach((r, i) => {
         if (r.spent < c.min || shares[i] <= 0) return;
-        ledger(r.id, shares[i], 'prize', prev, `Haftalik reyting: ${i + 1}-o'rin mukofoti`);
+        ledger(r.id, shares[i], 'prize', prev, `${nm} reyting: ${i + 1}-o'rin mukofoti`);
         paid.push({ id: r.id, amount: shares[i] });
-        notify(r.id, `🏆 Haftalik reytingda ${i + 1}-o'rin! Balansingizga ${shares[i]} so'm mukofot qo'shildi.`);
+        notify(r.id, `🏆 ${nm} reytingda ${i + 1}-o'rin! Balansingizga ${shares[i]} so'm mukofot qo'shildi.`);
       });
     });
-    if (paid.length) for (const a of config.adminIds) notify(a, `🏆 Haftalik mukofotlar berildi: ${paid.length} ta g'olib, jami ${paid.reduce((x, y) => x + y.amount, 0)} so'm.`);
+    if (paid.length) for (const a of config.adminIds) notify(a, `🏆 ${nm} mukofotlar berildi: ${paid.length} ta g'olib, jami ${paid.reduce((x, y) => x + y.amount, 0)} so'm.`);
     return paid;
   }
 

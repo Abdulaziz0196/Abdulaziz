@@ -254,9 +254,12 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <F k="shortMinutes" label="Qisqa ijara muddati (daqiqa)" hint="Har qanday e'londa, istalgan odam cheksiz marta ola oladi. 0 = o'chiq" />
     <F k="shortPrice" label="Qisqa ijara narxi (so'm)" hint="Xizmat haqi (yuqorida) ustiga qo'shiladi" />
     <h3 style={{ margin: '18px 0 8px' }}>Haftalik reyting mukofoti</h3>
-    <F k="prizePool" label="Mukofot jamg'armasi (so'm)" hint="Har hafta g'oliblar o'rtasida bo'linadi (balansga tushadi). 0 = mukofotsiz" />
-    <F k="prizeWinners" label="G'oliblar soni (1–10)" hint="Yuqori o'rin ko'proq oladi" />
-    <F k="prizeMin" label="Minimal ball" hint="Mukofot olish uchun hafta davomida kamida shuncha so'm sarflash kerak (1 so'm = 1 ball)" />
+    <F k="prizePool" label="HAFTALIK mukofot jamg'armasi (so'm)" hint="Har hafta (dushanba 00:00) g'oliblar o'rtasida bo'linadi, balansga tushadi. 0 = mukofotsiz" />
+    <F k="prizeWinners" label="Haftalik g'oliblar soni (1–10)" hint="1-o'rin eng ko'p oladi. Masalan 5 ta: ulush 5:4:3:2:1 nisbatida (100 000 → 33 333 / 26 666 / 20 000 / 13 333 / 6 666)" />
+    <F k="prizeMin" label="Haftalik minimal ball" hint="Mukofot olish uchun hafta davomida kamida shuncha so'm sarflash kerak (1 so'm = 1 ball)" />
+    <F k="prizePoolMonth" label="OYLIK mukofot jamg'armasi (so'm)" hint="Har oy 1-sanasi 00:00 da yangilanadi, g'oliblarga balansga tushadi. 0 = oylik mukofotsiz" />
+    <F k="prizeWinnersMonth" label="Oylik g'oliblar soni (1–10)" hint="Yuqori o'rin ko'proq oladi" />
+    <F k="prizeMinMonth" label="Oylik minimal ball" hint="Mukofot olish uchun oy davomida kamida shuncha so'm sarflash kerak" />
     <h3 style={{ margin: '18px 0 8px' }}>Kunlik seriya (coin)</h3>
     <F k="coinSom" label="1 coin = necha so'm" hint="Coin bilan olinadigan narsa narxi shundan hisoblanadi (faqat sizning o'z e'lonlaringiz, 1 kunlik). Pulga almashtirilmaydi. Standart 100" />
     <Field label="15 kunlik seriya mukofoti: gift havolasi" hint="Admin e'lonlaringiz ichida shu nomli gift bo'lishi kerak (masalan ChillFlame #31641). Foydalanuvchi uni 1 kunga bepul oladi"><input value={v.streak_gift_link ?? ''} onChange={e => setV({ ...v, streak_gift_link: e.target.value })} placeholder="https://t.me/nft/ChillFlame-31641" /></Field>

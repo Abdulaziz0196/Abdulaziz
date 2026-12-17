@@ -615,3 +615,26 @@ test('muddat tugashiga 1 kun qolganda 3 mahal eslatma (har biri bir martadan)', 
   assert.equal(svc.expiryReminders(day0 + 20 * 3600 + 60), 1, 'kechqurun');
   assert.equal(svc.expiryReminders(day0 + 23 * 3600), 0);
 });
+
+test('oylik reyting: alohida jamg\'arma/min/g\'oliblar, PRO belgisi, oy yangilanganda bir marta beriladi', () => {
+  const { svc, listing } = setup();
+  svc.run("INSERT INTO settings(key,value) VALUES('sub_price','1000')");
+  svc.adjustBalance(2, 500000, 't'); svc.buySub(2);
+  svc.rent(2, listing.id, 7);
+  svc.run("INSERT INTO settings(key,value) VALUES('prize_pool_month','150000')");
+  svc.run("INSERT INTO settings(key,value) VALUES('prize_winners_month','5')");
+  svc.run("INSERT INTO settings(key,value) VALUES('prize_min_month','1000')");
+  const c = svc.contest(2, undefined, 'month');
+  assert.equal(c.period, 'month');
+  assert.deepEqual(c.shares, [50000, 40000, 30000, 20000, 10000]); // 5:4:3:2:1
+  assert.equal(c.rows[0].prize, 50000);
+  assert.ok(c.rows[0].pro, 'obunachida PRO belgisi');
+  assert.equal(svc.contest(2).pool, 100000); // haftalik jamg'arma boshqa
+  const t = Math.floor(Date.now() / 1000);
+  svc.payPrizes(t); // birinchi marta faqat yozib qo'yadi
+  const before = svc.user(2)!.balance;
+  const d = new Date(); const nextMonth = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 2) / 1000; // keyingi oyning 2-sanasi
+  svc.payPrizes(nextMonth);
+  assert.equal(svc.user(2)!.balance, before + 50000);
+  assert.deepEqual(svc.payPrizes(nextMonth + 3600), []); // bir marta
+});

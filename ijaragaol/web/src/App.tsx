@@ -565,21 +565,21 @@ function Countdown({ secs }: { secs: number }) {
 const pts = (n: number) => new Intl.NumberFormat('fr-FR').format(n).replace(/\s/g, ' ');
 function Top() {
   const [period, setPeriod] = useState<'week' | 'month'>('week');
-  const [d, setD] = useState<any>(null), [c, setC] = useState<any>(null), [help, setHelp] = useState(false);
-  useEffect(() => { api('/top?period=month').then(setD).catch(fail); api('/contest').then(setC).catch(fail); }, []);
+  const [cw, setCw] = useState<any>(null), [cm, setCm] = useState<any>(null), [help, setHelp] = useState(false);
+  useEffect(() => { api('/contest?period=week').then(setCw).catch(fail); api('/contest?period=month').then(setCm).catch(fail); }, []);
   const Ava = ({ r }: { r: any }) => <div className="ava">{r.photo_url ? <img src={r.photo_url} /> : (r.first_name || '?')[0]}</div>;
-  const wk = period === 'week';
-  const rows: any[] = (wk ? c?.rows : d?.rows) || [];
-  const val = (r: any) => wk ? pts(r.spent) : som(r.spent);
-  const pod = (r: any, first = false) => r ? <div className={'pod' + (first ? ' first' : '')}>{first && <div className="crown"><Icon n="crown" size={30} sw={1.8} /></div>}<Ava r={r} /><b>{r.first_name}{!!r.pro && <Verified />}</b><div className="am">{wk ? pts(r.spent) + ' ball' : som(r.spent).replace(" so'm", '')}</div>{wk && r.prize > 0 && <small style={{ color: 'var(--green)' }}>+{som(r.prize)}</small>}</div> : <div className="pod" />;
+  const wk = period === 'week', c = wk ? cw : cm;
+  const rows: any[] = c?.rows || [];
+  const val = (r: any) => pts(r.spent);
+  const pod = (r: any, first = false) => r ? <div className={'pod' + (first ? ' first' : '')}>{first && <div className="crown"><Icon n="crown" size={30} sw={1.8} /></div>}<Ava r={r} /><b className="nm"><span>{r.first_name}</span>{!!r.pro && <Verified />}</b><div className="am">{pts(r.spent) + ' ball'}</div>{r.prize > 0 && <small style={{ color: 'var(--green)' }}>+{som(r.prize)}</small>}</div> : <div className="pod" />;
   return (<>
     <h1>{t('Reyting')}</h1>
     <div className="seg"><button className={wk ? 'on' : ''} onClick={() => setPeriod('week')}>{t('Haftalik')}</button><button className={!wk ? 'on' : ''} onClick={() => setPeriod('month')}>{t('Oylik')}</button></div>
-    {wk && c && <>
+    {c && <>
       <div className="card" style={{ background: 'linear-gradient(160deg,#241659,#0f1224)', marginBottom: 12 }}>
-        <div className="row" style={{ justifyContent: 'space-between' }}><b style={{ fontSize: 20 }}>{t('Haftalik reyting')}</b><button className="chip" onClick={() => setHelp(v => !v)}>?</button></div>
-        <small style={{ whiteSpace: 'normal' }}>{t("Ko'proq ijara qiling, hafta g'oliblari sovrin oladi!")}</small>
-        {help && <div className="note" style={{ marginTop: 8 }}>1 so'm sarf = 1 ball. Hafta dushanba 00:00 da yangilanadi. Eng ko'p ball to'plaganlar sovrinni balansiga oladi (sovrin uchun kamida {pts(c.min)} ball kerak). Bekor qilingan ijaralar hisoblanmaydi.</div>}
+        <div className="row" style={{ justifyContent: 'space-between' }}><b style={{ fontSize: 20 }}>{wk ? t('Haftalik reyting') : t('Oylik reyting')}</b><button className="chip" onClick={() => setHelp(v => !v)}>?</button></div>
+        <small style={{ whiteSpace: 'normal' }}>{wk ? t("Ko'proq ijara qiling, hafta g'oliblari sovrin oladi!") : t("Ko'proq ijara qiling, oy g'oliblari sovrin oladi!")}</small>
+        {help && <div className="note" style={{ marginTop: 8 }}>1 so'm sarf = 1 ball. {wk ? 'Hafta dushanba 00:00 da' : "Oy har oyning 1-sanasi 00:00 da"} yangilanadi. Eng ko'p ball to'plaganlar sovrinni balansiga oladi (sovrin uchun kamida {pts(c.min)} ball kerak). Bekor qilingan ijaralar hisoblanmaydi.</div>}
         <div className="grid" style={{ marginTop: 10 }}>
           <div className="card"><small className="sub">{t('TUGASHIGA')}</small><b style={{ fontSize: 18 }}><Countdown secs={c.secondsLeft} /></b></div>
           <div className="card"><small className="sub">{t("SOVRIN JAMG'ARMASI")}</small><b style={{ fontSize: 18 }}>{c.pool > 0 ? som(c.pool) : '—'}</b><small>{c.winners} ta g'olib · {c.participants} ishtirokchi</small></div>
@@ -591,10 +591,9 @@ function Top() {
         {c.pool > 0 && <small style={{ whiteSpace: 'normal' }}>{c.need > 0 ? `Sovrin olish uchun yana ${pts(c.need)} ball kerak` : c.me?.prize > 0 ? `Hozirgi sovringiz: ${som(c.me.prize)}` : "Sovrin olish uchun g'oliblar qatoriga kiring"}</small>}
       </div>
     </>}
-    {!wk && d && (d.me ? <div className="note">Siz <b>{d.me}-o'rindasiz</b></div> : <div className="note">Siz hali reytingda yo'qsiz{d.needToEnter ? <> · Top 10 ga kirish uchun <b>{som(d.needToEnter)}</b> dan sarflang</> : <> · Birinchi bo'lib reytingga kiring!</>}</div>)}
-    {rows.length === 0 && (wk ? c : d) && <div className="empty"><div className="ic"><Icon n="trophy" size={38} sw={1.6} /></div><b>{t("Reyting hozircha bo'sh")}</b></div>}
+    {rows.length === 0 && c && <div className="empty"><div className="ic"><Icon n="trophy" size={38} sw={1.6} /></div><b>{t("Reyting hozircha bo'sh")}</b></div>}
     {rows.length > 0 && <div className="podium">{pod(rows[1])}{pod(rows[0], true)}{pod(rows[2])}</div>}
-    {rows.slice(3).map(r => <div className="row" key={r.id}><div className="rank">{r.rank}</div><Ava r={r} /><div className="mid"><b>{r.first_name}{!!r.pro && <Verified />}</b><small>{r.cnt} {t('ta xarid')}{wk && r.prize > 0 ? ' · sovrin ' + som(r.prize) : ''}</small></div><b>{val(r)}</b></div>)}
+    {rows.slice(3).map(r => <div className="row" key={r.id}><div className="rank">{r.rank}</div><Ava r={r} /><div className="mid"><b className="nm"><span>{r.first_name}</span>{!!r.pro && <Verified />}</b><small>{r.cnt} {t('ta xarid')}{r.prize > 0 ? ' · sovrin ' + som(r.prize) : ''}</small></div><b>{val(r)}</b></div>)}
   </>);
 }
 
