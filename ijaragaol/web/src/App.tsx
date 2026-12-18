@@ -179,10 +179,11 @@ function ListingSheet({ l, me, onClose, onTopup, onDone }: { l: Listing; me: Me;
   const [q, setQ] = useState<any>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [short, setShort] = useState(false);
   const [pc, setPc] = useState(''), [bump, setBump] = useState(0), [pbusy, setPbusy] = useState(false);
   const applyPromo = async () => { setPbusy(true); try { const r = await api<{ amount: number }>('/promo', { body: { code: pc } }); toast('+' + som(r.amount)); setPc(''); setBump(x => x + 1); } catch (e) { fail(e); } finally { setPbusy(false); } };
-  const lx = l as any, maxD = lx.hard_cap ? Math.min(l.max_days, lx.hard_cap) : !lx.tier_cap ? l.max_days : me.perk ? Math.min(l.max_days, 31) : Math.min(l.max_days, lx.tier_cap), sm = 0;
+  const lx = l as any, maxD = lx.hard_cap ? Math.min(l.max_days, lx.hard_cap) : !lx.tier_cap ? l.max_days : me.perk ? Math.min(l.max_days, 31) : Math.min(l.max_days, lx.tier_cap), sm = 0, minD = Math.min(l.min_days, maxD);
+  useEffect(() => { const d = Number(days); if (!Number.isInteger(d) || d < minD || d > maxD) setDays(String(Math.min(maxD, Math.max(minD, d || minD)))); }, [minD, maxD]);
   useEffect(() => {
     const d = Number(days);
-    if (!short && (!Number.isInteger(d) || d < l.min_days || d > maxD)) { setQ(null); setErr(`Muddat ${l.min_days}–${maxD} kun`); return; }
+    if (!short && (!Number.isInteger(d) || d < minD || d > maxD)) { setQ(null); setErr(`Muddat ${minD}–${maxD} kun`); return; }
     setErr('');
     const t = setTimeout(() => api(`/quote?listing=${l.id}&days=${d}${short ? '&short=1' : ''}`).then(setQ).catch(e => { setQ(null); setErr(e.message); }), 150);
     return () => clearTimeout(t);
@@ -206,13 +207,13 @@ function ListingSheet({ l, me, onClose, onTopup, onDone }: { l: Listing; me: Me;
     <Art l={l} animate /><h2>{l.title}</h2><p className="sub">{l.subtitle}</p>
     <div className="price">{(l.meta as any).discount && !short ? <s className="old">{som((l.meta as any).base).replace(" so'm", '')}</s> : null}{som(short && !tm0 ? Number(me.fees.shortPrice) : l.price_per_day).replace(" so'm", '')} <small>{tm ? "so'm / " + tm + ' daqiqa' : "so'm / kun"}</small></div>
     {sm > 0 && !tm0 && <div className="chips"><button className={'chip' + (!short ? ' on' : '')} onClick={() => setShort(false)}>Kunlik</button><button className={'chip' + (short ? ' on' : '')} onClick={() => setShort(true)}>⚡ {sm} daqiqa · {som(me.fees.shortPrice || 0)}</button></div>}
-    {!tm && <p className="sub">Muddat: {Math.min(l.min_days, maxD)}–{maxD} kun{!me.perk && maxD < l.max_days && !lx.hard_cap && maxD < 31 && <> · <a onClick={() => toast(t("Obuna yoki birinchi buyurtma bilan 31 kungacha olasiz (Profil → Obuna)"))}>31 kun?</a></>}{me.perk === 'first' && maxD > 7 && <> · 🎁 {t('birinchi buyurtma')}</>}</p>}
+    {!tm && <p className="sub">Muddat: {Math.min(minD, maxD)}–{maxD} kun{!me.perk && maxD < l.max_days && !lx.hard_cap && maxD < 31 && <> · <a onClick={() => toast(t("Obuna yoki birinchi buyurtma bilan 31 kungacha olasiz (Profil → Obuna)"))}>31 kun?</a></>}{me.perk === 'first' && maxD > 7 && <> · 🎁 {t('birinchi buyurtma')}</>}</p>}
     {props.length > 0 && <div className="props">{props.map(([k, v]) => <div key={k}><small>{k}</small><b>{v}</b></div>)}</div>}
     {l.meta.nft_url && <a className="btn full alt" href={l.meta.nft_url} target="_blank" rel="noreferrer" style={{ margin: '0 0 12px', textDecoration: 'none' }}><Icon n="link" size={16} /> NFT ni ko'rish</a>}
     {tm > 0 && <p className="sub"><b>{tm0 ? 'Test ijara' : 'Qisqa ijara'}: {tm} daqiqa</b>, narx {som(short ? Number(me.fees.shortPrice) : l.price_per_day)}</p>}
-    {!tm && <label className="sub">Necha kunga? ({l.min_days}–{maxD})</label>}
-    {!tm && <div className="stepper"><button disabled={Number(days) <= l.min_days} onClick={() => setDays(String(Math.max(l.min_days, Number(days) - 1)))}><Icon n="minus" size={20} sw={2.4} /></button><div><b>{days || '–'}</b><small>kun</small></div><button disabled={Number(days) >= maxD} onClick={() => setDays(String(Math.min(maxD, Number(days) + 1)))}><Icon n="plus" size={20} sw={2.4} /></button></div>}
-    {!tm && <div className="chips">{[1, 3, 7, 14, 30].filter(d => d >= l.min_days && d <= maxD).map(d => <button key={d} className={'chip' + (Number(days) === d ? ' on' : '')} onClick={() => setDays(String(d))}>{d} kun</button>)}</div>}
+    {!tm && <label className="sub">Necha kunga? ({minD}–{maxD})</label>}
+    {!tm && <div className="stepper"><button disabled={Number(days) <= minD} onClick={() => setDays(String(Math.max(minD, Number(days) - 1)))}><Icon n="minus" size={20} sw={2.4} /></button><div><b>{days || '–'}</b><small>kun</small></div><button disabled={Number(days) >= maxD} onClick={() => setDays(String(Math.min(maxD, Number(days) + 1)))}><Icon n="plus" size={20} sw={2.4} /></button></div>}
+    {!tm && <div className="chips">{[1, 3, 7, 14, 30].filter(d => d >= minD && d <= maxD).map(d => <button key={d} className={'chip' + (Number(days) === d ? ' on' : '')} onClick={() => setDays(String(d))}>{d} kun</button>)}</div>}
     {err && <p className="sub" style={{ color: 'var(--red)' }}>{err}</p>}
     {q && <div className="sum">
       <div>{tm ? `Ijara: ${tm} daqiqa` : q.extra > 0 ? `Ijara: ${q.days} kun` : `Ijara: ${som(q.price_per_day).replace(" so'm", '')} × ${q.days} kun`}<b>{som(q.rent)}</b></div>

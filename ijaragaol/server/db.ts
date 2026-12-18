@@ -171,6 +171,7 @@ export function openDb(file: string): DB {
   db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
   db.exec(SCHEMA);
   db.exec('CREATE TABLE IF NOT EXISTS ad_channels(src TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT \'\', cost INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL DEFAULT 0)');
+  for (const [c, d] of [['pct', 'INTEGER NOT NULL DEFAULT 5'], ['paid', 'INTEGER NOT NULL DEFAULT 0']]) { try { db.exec(`ALTER TABLE ad_channels ADD COLUMN ${c} ${d}`); } catch { /* bor */ } }
   if (!(db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).some(x => x.name === 'src')) db.exec("ALTER TABLE users ADD COLUMN src TEXT NOT NULL DEFAULT ''");
   for (const [c, d] of [['accepted_at', 'INTEGER'], ['terms', "TEXT NOT NULL DEFAULT ''"]]) if (!(db.prepare('PRAGMA table_info(loans)').all() as { name: string }[]).some(x => x.name === c)) db.exec(`ALTER TABLE loans ADD COLUMN ${c} ${d}`);
   if (!(db.prepare('PRAGMA table_info(rentals)').all() as { name: string }[]).some(c => c.name === 'minutes')) db.exec('ALTER TABLE rentals ADD COLUMN minutes INTEGER NOT NULL DEFAULT 0');

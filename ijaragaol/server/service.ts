@@ -910,7 +910,7 @@ const payout = split(r.rent).owner;
   function adChannels(t = now()) {
     const srcs = all<any>("SELECT src FROM users WHERE src<>'' GROUP BY src").map(x => x.src as string);
     const reg = new Map(all<any>('SELECT * FROM ad_channels').map(r => [r.src as string, r]));
-    for (const k of srcs) if (!reg.has(k)) reg.set(k, { src: k, title: k, cost: 0, created_at: 0 });
+    for (const k of srcs) if (!reg.has(k)) reg.set(k, { src: k, title: k, cost: 0, created_at: 0, pct: 5, paid: 0 });
     const periods: [string, number][] = [['d7', t - 7 * DAY], ['d30', t - 30 * DAY], ['all', 0]];
     return [...reg.values()].map(c => {
       const us = all<any>('SELECT id, last_seen, created_at FROM users WHERE src=?', c.src);
@@ -927,15 +927,20 @@ const payout = split(r.rent).owner;
           for (const x of subs) if (x.created_at >= from) p[k].income += Math.max(0, -x.amount);
         }
       }
-      return { src: c.src, title: c.title || c.src, cost: c.cost, created_at: c.created_at, link: `https://t.me/${config.botUsername}?start=src_${c.src}`, p, profit: p.all.income - c.cost };
+      return { src: c.src, title: c.title || c.src, cost: c.cost, created_at: c.created_at, link: `https://t.me/${config.botUsername}?start=src_${c.src}`, p, profit: p.all.income - c.cost, pct: c.pct ?? 5, paid: c.paid ?? 0, owed: Math.max(0, Math.round(Math.max(0, p.all.income - c.cost) * (c.pct ?? 5) / 100) - (c.paid ?? 0)), share: Math.round(Math.max(0, p.all.income - c.cost) * (c.pct ?? 5) / 100) };
     }).sort((a, b) => b.p.all.users - a.p.all.users || b.created_at - a.created_at);
   }
-  function adSave(src: string, title: string, cost: number, fresh = false) {
+  function adSave(src: string, title: string, cost: number, fresh = false, pct = -1) {
     src = String(src || '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 32);
     if (!src) throw new AppError("Havola nomi kerak (lotin harf, raqam, _ )");
     if (fresh && (get('SELECT 1 x FROM ad_channels WHERE src=?', src) || get("SELECT 1 x FROM users WHERE src=? LIMIT 1", src))) { let n = 2; while (get('SELECT 1 x FROM ad_channels WHERE src=?', `${src}_${n}`) || get('SELECT 1 x FROM users WHERE src=? LIMIT 1', `${src}_${n}`)) n++; src = `${src}_${n}`.slice(0, 32); }
-    run('INSERT INTO ad_channels(src,title,cost,created_at) VALUES(?,?,?,?) ON CONFLICT(src) DO UPDATE SET title=excluded.title, cost=excluded.cost', src, String(title || src).slice(0, 60), Math.max(0, Math.round(Number(cost) || 0)), now());
+    const pc = pct >= 0 ? Math.min(100, Math.round(pct)) : -1;
+    run('INSERT INTO ad_channels(src,title,cost,created_at,pct) VALUES(?,?,?,?,?) ON CONFLICT(src) DO UPDATE SET title=excluded.title, cost=excluded.cost, pct=CASE WHEN ? >= 0 THEN ? ELSE pct END', src, String(title || src).slice(0, 60), Math.max(0, Math.round(Number(cost) || 0)), now(), pc >= 0 ? pc : setting('ad_pct', 5), pc, pc);
     return { ok: true, src };
+  }
+  function adPay(src: string, amount: number) {
+    const a = Math.round(Number(amount) || 0); if (a <= 0) throw new AppError("Summa noto'g'ri");
+    run('UPDATE ad_channels SET paid=paid+? WHERE src=?', a, String(src)); return { ok: true };
   }
   function adDelete(src: string) { run('DELETE FROM ad_channels WHERE src=?', String(src)); return { ok: true }; }
 
@@ -1117,7 +1122,7 @@ const payout = split(r.rent).owner;
     }
   }
 
-  return { adChannels, adSave, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;
