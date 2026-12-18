@@ -14,7 +14,8 @@ export function makeBot(svc: Service, root: string) {
   bot.command('start', async ctx => {
     if (!ctx.from || ctx.chat.type !== 'private') return;
     const m = /^ref_(\d+)$/.exec(String(ctx.match || ''));
-    svc.upsertUser(ctx.from, m ? Number(m[1]) : undefined);
+    const sm = /^src_([A-Za-z0-9_]{1,32})$/.exec(String(ctx.match || ''));
+    svc.upsertUser(ctx.from, m ? Number(m[1]) : undefined, sm ? sm[1] : '');
     const caption = `Salom, <b>${esc(ctx.from.first_name)}</b>!\n\n<b>IjaragaOl</b> — Telegram username, NFT gift va anonim +888 raqamlarni ijaraga oling yoki ijaraga bering.\n\n⚡ Tez · 🛡 Xavfsiz · 🎭 Anonim · 🤝 Ishonchli`;
     const opts = { caption, parse_mode: 'HTML' as const, reply_markup: appKb('🛍 Bozorni ochish') };
     if (existsSync(logo)) await ctx.replyWithPhoto(new InputFile(logo), opts);

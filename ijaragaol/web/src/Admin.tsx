@@ -663,6 +663,7 @@ export default function Admin() {
           <div><small>Obunachilar (PRO)</small><b>{ust.subs}</b><i>avto yangilash: {ust.subsAuto}</i></div>
           <div><small>Balansi borlar</small><b>{ust.withBalance}</b><i>jami {som(ust.balances)}</i></div>
           <div><small>Taklif orqali kelgan</small><b>{ust.referred}</b><i>bloklangan: {ust.banned}</i></div>
+          {(ust.sources || []).length > 0 && <div style={{ gridColumn: '1/-1' }}><small>Reklama manbalari (t.me/bot?start=src_NOM)</small>{ust.sources.map((x: any) => <i key={x.src} style={{ display: 'block' }}><b style={{ fontSize: 15 }}>{x.src}</b>: {x.users} kirdi · {x.active7} faol (7 kun) · {x.buyers} xarid qildi</i>)}</div>}
           <div><small>Qarzdorlar</small><b>{ust.debtors}</b><i>jami qarz {som(ust.debt)}</i></div>
         </div>}
         <div className="bar"><label className="sbox"><Icon n="search" size={16} /><input placeholder="Ism, @username yoki ID" value={search} onChange={e => setSearch(e.target.value)} /></label>

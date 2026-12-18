@@ -743,3 +743,11 @@ test('ijaralarni qo\'lda tiklash', () => {
   assert.equal(row.status, 'active'); assert.equal(row.total, 0);
   assert.match(svc.restoreRentals(`@ali_x ${listing.id} 2`).report[0], /allaqachon/);
 });
+
+test('reklama manbasi: yangi foydalanuvchiga yoziladi, eskisiga tegilmaydi', () => {
+  const { svc } = setup();
+  svc.upsertUser({ id: 50, first_name: 'A' }, undefined, 'uzbozor');
+  svc.upsertUser({ id: 2, first_name: 'Renter' }, undefined, 'uzbozor'); // eski user
+  const st = svc.userStats();
+  assert.equal(st.sources.length, 1); assert.equal(st.sources[0].src, 'uzbozor'); assert.equal(st.sources[0].users, 1);
+});

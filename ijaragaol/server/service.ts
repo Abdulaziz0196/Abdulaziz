@@ -50,14 +50,14 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     run('INSERT INTO ledger(user_id,amount,kind,ref,note,created_at) VALUES(?,?,?,?,?,?)', userId, amount, kind, ref, note, now());
   }
 
-  function upsertUser(u: TgUser, referrerId?: number): User {
+  function upsertUser(u: TgUser, referrerId?: number, src = ''): User {
     const name = [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || String(u.id);
     const existing = get<User>('SELECT * FROM users WHERE id=?', u.id);
     if (existing) {
       run('UPDATE users SET first_name=?, username=?, photo_url=COALESCE(?,photo_url) WHERE id=?', name, u.username ?? null, u.photo_url ?? null, u.id);
     } else {
       const ref = referrerId && referrerId !== u.id && get('SELECT 1 FROM users WHERE id=?', referrerId) ? referrerId : null;
-      run('INSERT INTO users(id,first_name,username,photo_url,referrer_id,created_at) VALUES(?,?,?,?,?,?)', u.id, name, u.username ?? null, u.photo_url ?? null, ref, now());
+      run('INSERT INTO users(id,first_name,username,photo_url,referrer_id,created_at,src) VALUES(?,?,?,?,?,?,?)', u.id, name, u.username ?? null, u.photo_url ?? null, ref, now(), String(src).replace(/[^A-Za-z0-9_]/g, '').slice(0, 32));
     }
     if (existing && (existing as any).last_seen < now() - 60) run('UPDATE users SET last_seen=? WHERE id=?', now(), u.id);
     else if (!existing) run('UPDATE users SET last_seen=? WHERE id=?', now(), u.id);
@@ -900,6 +900,7 @@ const payout = split(r.rent).owner;
       repeat: n("SELECT COUNT(*) c FROM (SELECT renter_id FROM rentals WHERE status!='cancelled' GROUP BY renter_id HAVING COUNT(*)>=2)"),
       withBalance: n('SELECT COUNT(*) c FROM users WHERE balance>0'), balances: n('SELECT SUM(balance) c FROM users'),
       subs: n('SELECT COUNT(*) c FROM users WHERE sub_until>?', t), subsAuto: n('SELECT COUNT(*) c FROM users WHERE sub_until>? AND sub_auto=1', t),
+      sources: all<any>("SELECT src, COUNT(*) users, SUM(last_seen>=?) active7, SUM(EXISTS(SELECT 1 FROM rentals r WHERE r.renter_id=users.id AND r.status!='cancelled') OR EXISTS(SELECT 1 FROM topups tp WHERE tp.user_id=users.id AND tp.status='approved')) buyers FROM users WHERE src<>'' GROUP BY src ORDER BY users DESC LIMIT 30", t - 7 * DAY),
       referred: n('SELECT COUNT(*) c FROM users WHERE referrer_id IS NOT NULL'), debtors: n('SELECT COUNT(*) c FROM users WHERE balance<0'), debt: n('SELECT COALESCE(-SUM(balance),0) c FROM users WHERE balance<0'), banned: n('SELECT COUNT(*) c FROM users WHERE banned=1'),
     };
   }
