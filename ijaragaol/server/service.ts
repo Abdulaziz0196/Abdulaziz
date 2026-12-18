@@ -969,7 +969,22 @@ const payout = split(r.rent).owner;
     const c = loanCfg(); const amount = Math.min(c.max, Math.floor(Math.max(0, appraisal) * c.ltv / 100 / 1000) * 1000);
     return { amount, ltv: c.ltv, tiers: c.tiers.map(x => { const fee = Math.round(amount * x.pct / 100); return { ...x, fee, total: amount + fee }; }) };
   }
-  function loanRequest(userId: number, kind: string, item: string, appraisal: number, days = 7) {
+  /** Garov qoidalari — foydalanuvchi o'qib, galochka qo'yadi; matn so'rov bilan birga saqlanadi (nizo bo'lsa dalil) */
+  function loanRules() {
+    const c = loanCfg();
+    return [
+      "Garovni (gift/username/raqam) avval biz ko'rsatgan hisobga o'tkazasiz. Biz qabul qilib tekshirgach, qarz puli balansingizga tushadi. O'tkazmaguncha pul berilmaydi.",
+      `Qarz summasi garov bahosining ${c.ltv}% igacha. Xizmat haqi muddatga qarab: ${c.tiers.map(x => `${x.days} kun — ${x.pct}%`).join(', ')}.`,
+      "Pulni balansdan yoki naqt kartaga yechib olishingiz mumkin (karta o'tkazmasini admin qo'lda bajaradi).",
+      "Qarzni muddat ichida balansdan to'liq qaytarasiz. To'liq to'langach garov sizga qaytariladi.",
+      `Muddat o'tib ketsa har ${c.lateDays} kunga qarz summasining ${c.latePct}% qo'shiladi.`,
+      `Muddatdan ${c.forfeitDays} kun o'tib ham to'lanmasa, garov to'liq bizning mulkimizga o'tadi va qaytarilmaydi. Garovning bozor narxi qarzdan yuqori bo'lsa ham, farq qaytarilmaydi va qo'shimcha da'vo qilinmaydi.`,
+      "Garov faqat o'zingizga tegishli ekanini, u o'g'irlangan yoki boshqa odamniki emasligini, boshqa joyda garovga qo'yilmaganini tasdiqlaysiz.",
+      "Bu qoidalarni to'liq o'qib chiqdim va rozi ekanimni tasdiqlayman.",
+    ];
+  }
+  function loanRequest(userId: number, kind: string, item: string, appraisal: number, days = 7, agree = false) {
+    if (!agree) throw new AppError("Garov qoidalarini o'qib, galochka qo'yishingiz kerak");
     if (!LOAN_TIERS.includes(days)) days = 7;
     const c = loanCfg();
     if (!c.on) throw new AppError("Garov evaziga qarz hozircha o'chiq");
@@ -979,7 +994,7 @@ const payout = split(r.rent).owner;
       const u = user(userId); if (!u || u.banned) throw new AppError('Hisobingiz bloklangan', 403);
       if (get('SELECT 1 FROM loans WHERE user_id=? AND status IN (\'requested\',\'active\')', userId)) throw new AppError('Sizda tugallanmagan qarz so\'rovi bor');
       const o = loanOffer(appraisal), tr = o.tiers.find(x => x.days === days)!;
-      const id = Number(run('INSERT INTO loans(user_id,kind,item,appraisal,amount,fee,days,status,created_at) VALUES(?,?,?,?,?,?,?,?,?)', userId, kind, item, Math.round(appraisal) || 0, o.amount, tr.fee, days, 'requested', now()).lastInsertRowid);
+      const id = Number(run('INSERT INTO loans(user_id,kind,item,appraisal,amount,fee,days,status,created_at,accepted_at,terms) VALUES(?,?,?,?,?,?,?,?,?,?,?)', userId, kind, item, Math.round(appraisal) || 0, o.amount, tr.fee, days, 'requested', now(), now(), loanRules().map((x, i) => `${i + 1}. ${x}`).join('\n')).lastInsertRowid);
       for (const a of config.adminIds) notify(a, `🏦 Garov evaziga qarz #${id}: ${u.first_name}\n${kind}: ${item}\nBaho: ${Math.round(appraisal) || 'qo\'lda'} so'm, taklif: ${o.amount} so'm, ${days} kun\nAdmin panel → Keyin to'laysiz`);
       return get<any>('SELECT * FROM loans WHERE id=?', id);
     });
@@ -1038,7 +1053,7 @@ const payout = split(r.rent).owner;
     }
   }
 
-  return { debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;

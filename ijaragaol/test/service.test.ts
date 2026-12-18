@@ -690,9 +690,10 @@ test('garov evaziga qarz: taklif, tasdiq, yechish, qaytarish, garov qaytishi', (
   const { svc } = setup();
   const o = svc.loanOffer(100000);
   assert.equal(o.amount, 40000); assert.deepEqual(o.tiers.map(x => x.total), [44000, 48000, 50000, 52000]);
-  const l = svc.loanRequest(2, 'gift', 'Plush Pepe', 100000);
-  assert.equal(l.status, 'requested');
-  assert.throws(() => svc.loanRequest(2, 'gift', 'Plush Pepe', 100000)); // ikkinchi so'rov yo'q
+  const l = svc.loanRequest(2, 'gift', 'Plush Pepe', 100000, 7, true);
+  assert.equal(l.status, 'requested'); assert.match(l.terms, /bizning mulkimizga/);
+  assert.throws(() => svc.loanRequest(3, 'gift', 'X Y Z', 1000, 7, false)); // galochkasiz yo'q
+  assert.throws(() => svc.loanRequest(2, 'gift', 'Plush Pepe', 100000, 7, true)); // ikkinchi so'rov yo'q
   svc.loanDecide(l.id, true);
   assert.equal(svc.user(2)!.balance, 40000);
   const w = svc.requestWithdraw(2, 40000, '8600123456789012'); // naqt kartaga yechish mumkin
@@ -702,14 +703,14 @@ test('garov evaziga qarz: taklif, tasdiq, yechish, qaytarish, garov qaytishi', (
   svc.loanRepay(2, l.id);
   assert.equal(svc.user(2)!.balance, 0);
   svc.loanClose(l.id, 'returned');
-  const l2 = svc.loanRequest(2, 'username', '@abc', 0);
+  const l2 = svc.loanRequest(2, 'username', '@abc', 0, 7, true);
   assert.equal(l2.amount, 0); // qo'lda baholanadi
   svc.loanDecide(l2.id, true, 30000);
   assert.throws(() => svc.loanClose(l2.id, 'returned'));
   svc.loanClose(l2.id, 'forfeit');
   // kechikish: 7 kunlik qarz, 4 kun kechiksa +20%, 5 kundan keyin avtomatik garov qoladi
   svc.adjustBalance(2, 100000, 't');
-  const l3 = svc.loanRequest(2, 'gift', 'Whip Cupcake', 100000, 7); svc.loanDecide(l3.id, true);
+  const l3 = svc.loanRequest(2, 'gift', 'Whip Cupcake', 100000, 7, true); svc.loanDecide(l3.id, true);
   const a = svc.get<any>('SELECT * FROM loans WHERE id=?', l3.id);
   assert.equal(svc.loanDue(a), 44000);
   assert.equal(svc.loanDue(a, a.due_at + 4 * 86400 + 5), 44000 + 2 * 4000);

@@ -170,6 +170,7 @@ export function openDb(file: string): DB {
   const db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
   db.exec(SCHEMA);
+  for (const [c, d] of [['accepted_at', 'INTEGER'], ['terms', "TEXT NOT NULL DEFAULT ''"]]) if (!(db.prepare('PRAGMA table_info(loans)').all() as { name: string }[]).some(x => x.name === c)) db.exec(`ALTER TABLE loans ADD COLUMN ${c} ${d}`);
   if (!(db.prepare('PRAGMA table_info(rentals)').all() as { name: string }[]).some(c => c.name === 'minutes')) db.exec('ALTER TABLE rentals ADD COLUMN minutes INTEGER NOT NULL DEFAULT 0');
   if (!(db.prepare('PRAGMA table_info(rentals)').all() as { name: string }[]).some(c => c.name === 'deposit')) db.exec('ALTER TABLE rentals ADD COLUMN deposit INTEGER NOT NULL DEFAULT 0');
   for (const [c, d] of [['auto_renew', 'INTEGER NOT NULL DEFAULT 0'], ['ext_days', 'INTEGER NOT NULL DEFAULT 0']] as const)

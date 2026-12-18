@@ -143,9 +143,9 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
           } catch { /* baho qo'lda */ }
         }
       }
-      return { appraisal, matched, floorTon, offer: svc.loanOffer(appraisal), cfg: svc.loanCfg(), manual: appraisal === 0 };
+      return { appraisal, matched, floorTon, offer: svc.loanOffer(appraisal), cfg: svc.loanCfg(), rules: svc.loanRules(), manual: appraisal === 0 };
     });
-    api.post('/loan', async req => { const b = (req.body ?? {}) as any; return svc.loanRequest(req.uid, String(b.kind || 'gift'), String(b.item || ''), Number(b.appraisal) || 0, Number(b.days) || 7); });
+    api.post('/loan', async req => { const b = (req.body ?? {}) as any; return svc.loanRequest(req.uid, String(b.kind || 'gift'), String(b.item || ''), Number(b.appraisal) || 0, Number(b.days) || 7, b.agree === true); });
     api.get('/loans', async req => ({ loans: svc.myLoans(req.uid), cfg: svc.loanCfg() }));
     api.post('/loan/:id/repay', async req => svc.loanRepay(req.uid, int((req.params as any).id)));
     api.post('/loan/:id/cancel', async req => svc.loanCancel(req.uid, int((req.params as any).id)));

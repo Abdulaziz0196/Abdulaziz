@@ -418,12 +418,12 @@ function WithdrawSheet({ onClose }: { onClose: () => void }) {
 }
 
 function LoanSheet({ me, onClose, onChange }: { me: Me; onClose: () => void; onChange: () => void }) {
-  const [d, setD] = useState<any>(null), [kind, setKind] = useState('gift'), [item, setItem] = useState(''), [est, setEst] = useState<any>(null), [dd, setDd] = useState(7), [busy, setBusy] = useState(false);
+  const [d, setD] = useState<any>(null), [kind, setKind] = useState('gift'), [item, setItem] = useState(''), [est, setEst] = useState<any>(null), [dd, setDd] = useState(7), [ok, setOk] = useState(false), [busy, setBusy] = useState(false);
   const load = () => api('/loans').then(setD).catch(fail);
   useEffect(() => { load(); }, []);
   const ST: Record<string, string> = { requested: 'Admin ko\'rmoqda', active: 'Faol', repaid: 'Qaytarildi', returned: 'Garov qaytdi', rejected: 'Rad etildi', cancelled: 'Bekor', forfeited: 'Garov hisobiga' };
   const calc = async () => { setBusy(true); try { setEst(await api('/loan/appraise', { body: { kind, item } })); } catch (e) { fail(e); } finally { setBusy(false); } };
-  const send = async () => { setBusy(true); try { await api('/loan', { body: { kind, item, appraisal: est?.appraisal || 0, days: dd } }); toast("So'rov adminga yuborildi"); setEst(null); setItem(''); load(); onChange(); } catch (e) { fail(e); } finally { setBusy(false); } };
+  const send = async () => { setBusy(true); try { await api('/loan', { body: { kind, item, appraisal: est?.appraisal || 0, days: dd, agree: ok } }); toast("So'rov adminga yuborildi"); setEst(null); setItem(''); load(); onChange(); } catch (e) { fail(e); } finally { setBusy(false); } };
   const act = async (id: number, a: 'repay' | 'cancel') => { try { await api(`/loan/${id}/${a}`, { body: {} }); toast(a === 'repay' ? 'Qarz qaytarildi' : 'Bekor qilindi'); load(); onChange(); } catch (e) { fail(e); } };
   const open = d?.loans.find((l: any) => ['requested', 'active'].includes(l.status));
   return (<Sheet onClose={onClose}>
@@ -439,7 +439,9 @@ function LoanSheet({ me, onClose, onChange }: { me: Me; onClose: () => void; onC
           <div className="row"><div className="mid"><b>Siz olasiz: {som(est.offer.amount)}</b><small>Muddatni tanlang — qaytarish summasi:</small></div></div>
           <div className="chips">{est.offer.tiers.map((x: any) => <button key={x.days} className={'chip' + (dd === x.days ? ' on' : '')} onClick={() => setDd(x.days)}>{x.days} kun · +{x.pct}%</button>)}</div>
           <div className="row"><div className="mid"><b>Qaytarasiz: {som(est.offer.tiers.find((x: any) => x.days === dd)?.total ?? 0)}</b><small>{dd} kun ichida. Kechiksangiz har {est.cfg.lateDays} kunga +{est.cfg.latePct}%, {est.cfg.forfeitDays} kundan keyin garov bizda qoladi.</small></div></div></>}
-        <button className="btn full" disabled={busy || (!est.manual && est.offer.amount < est.cfg.min)} onClick={send}>{busy ? 'Kuting…' : "Roziman, adminga yuborish"}</button>
+        <div className="note" style={{ margin: '10px 0' }}><b>Garov qoidalari</b><ol style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 13, lineHeight: 1.45 }}>{(est.rules || []).slice(0, -1).map((r: string, i: number) => <li key={i}>{r}</li>)}</ol></div>
+        <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', margin: '8px 0', fontSize: 14 }}><input type="checkbox" checked={ok} onChange={e => setOk(e.target.checked)} style={{ width: 22, height: 22, flex: 'none' }} /><span>{(est.rules || []).slice(-1)[0]}</span></label>
+        <button className="btn full" disabled={busy || !ok || (!est.manual && est.offer.amount < est.cfg.min)} onClick={send}>{busy ? 'Kuting…' : "Roziman, adminga yuborish"}</button>
         {!est.manual && est.offer.amount < est.cfg.min && <small>Minimal qarz {som(est.cfg.min)}</small>}
       </div>}
       <div className="note">Rozi bo'lsangiz so'rov adminga boradi. Admin garovni (gift/username) sizdan qabul qilib tekshirgach pul balansingizga tushadi. Muddatda qaytarsangiz garov qaytariladi, aks holda garov bizda qoladi.</div>
