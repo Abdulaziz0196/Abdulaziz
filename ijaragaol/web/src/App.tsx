@@ -418,12 +418,12 @@ function WithdrawSheet({ onClose }: { onClose: () => void }) {
 }
 
 function LoanSheet({ me, onClose, onChange }: { me: Me; onClose: () => void; onChange: () => void }) {
-  const [d, setD] = useState<any>(null), [kind, setKind] = useState('gift'), [item, setItem] = useState(''), [est, setEst] = useState<any>(null), [busy, setBusy] = useState(false);
+  const [d, setD] = useState<any>(null), [kind, setKind] = useState('gift'), [item, setItem] = useState(''), [est, setEst] = useState<any>(null), [dd, setDd] = useState(7), [busy, setBusy] = useState(false);
   const load = () => api('/loans').then(setD).catch(fail);
   useEffect(() => { load(); }, []);
   const ST: Record<string, string> = { requested: 'Admin ko\'rmoqda', active: 'Faol', repaid: 'Qaytarildi', returned: 'Garov qaytdi', rejected: 'Rad etildi', cancelled: 'Bekor', forfeited: 'Garov hisobiga' };
   const calc = async () => { setBusy(true); try { setEst(await api('/loan/appraise', { body: { kind, item } })); } catch (e) { fail(e); } finally { setBusy(false); } };
-  const send = async () => { setBusy(true); try { await api('/loan', { body: { kind, item, appraisal: est?.appraisal || 0 } }); toast("So'rov adminga yuborildi"); setEst(null); setItem(''); load(); onChange(); } catch (e) { fail(e); } finally { setBusy(false); } };
+  const send = async () => { setBusy(true); try { await api('/loan', { body: { kind, item, appraisal: est?.appraisal || 0, days: dd } }); toast("So'rov adminga yuborildi"); setEst(null); setItem(''); load(); onChange(); } catch (e) { fail(e); } finally { setBusy(false); } };
   const act = async (id: number, a: 'repay' | 'cancel') => { try { await api(`/loan/${id}/${a}`, { body: {} }); toast(a === 'repay' ? 'Qarz qaytarildi' : 'Bekor qilindi'); load(); onChange(); } catch (e) { fail(e); } };
   const open = d?.loans.find((l: any) => ['requested', 'active'].includes(l.status));
   return (<Sheet onClose={onClose}>
@@ -436,7 +436,9 @@ function LoanSheet({ me, onClose, onChange }: { me: Me; onClose: () => void; onC
       {est && <div className="card" style={{ margin: '10px 0' }}>
         {est.manual ? <p className="sub">Bu narsa avtomatik baholanmadi — admin qo'lda baholab, summani aytadi.</p> : <>
           <div className="row"><div className="mid"><b>{est.matched}</b><small>Eng arzon narx: {est.floorTon} TON ≈ {som(est.appraisal)}</small></div></div>
-          <div className="row"><div className="mid"><b>Siz olasiz: {som(est.offer.amount)}</b><small>Qaytarasiz: {som(est.offer.total)} ({est.offer.days} kun ichida, xizmat {est.offer.feePct}%)</small></div></div></>}
+          <div className="row"><div className="mid"><b>Siz olasiz: {som(est.offer.amount)}</b><small>Muddatni tanlang — qaytarish summasi:</small></div></div>
+          <div className="chips">{est.offer.tiers.map((x: any) => <button key={x.days} className={'chip' + (dd === x.days ? ' on' : '')} onClick={() => setDd(x.days)}>{x.days} kun · +{x.pct}%</button>)}</div>
+          <div className="row"><div className="mid"><b>Qaytarasiz: {som(est.offer.tiers.find((x: any) => x.days === dd)?.total ?? 0)}</b><small>{dd} kun ichida. Kechiksangiz har {est.cfg.lateDays} kunga +{est.cfg.latePct}%, {est.cfg.forfeitDays} kundan keyin garov bizda qoladi.</small></div></div></>}
         <button className="btn full" disabled={busy || (!est.manual && est.offer.amount < est.cfg.min)} onClick={send}>{busy ? 'Kuting…' : "Roziman, adminga yuborish"}</button>
         {!est.manual && est.offer.amount < est.cfg.min && <small>Minimal qarz {som(est.cfg.min)}</small>}
       </div>}
