@@ -731,11 +731,11 @@ const payout = split(r.rent).owner;
 
   // ---------- withdrawals (owner earnings -> card, paid manually by admin) ----------
   const minWithdraw = () => setting('min_withdraw', 5000);
-  const canWithdraw = (userId: number) => !!get('SELECT 1 FROM listings WHERE owner_id=? LIMIT 1', userId) || !!get("SELECT 1 FROM ledger WHERE user_id=? AND kind='rent_payout' LIMIT 1", userId);
+  const canWithdraw = (userId: number) => !!get('SELECT 1 FROM listings WHERE owner_id=? LIMIT 1', userId) || !!get("SELECT 1 FROM ledger WHERE user_id=? AND kind='loan' LIMIT 1", userId) || !!get("SELECT 1 FROM ledger WHERE user_id=? AND kind='rent_payout' LIMIT 1", userId);
   function withdrawable(userId: number) {
     const u = user(userId);
-    const earned = get<{ n: number }>("SELECT COALESCE(SUM(amount),0) n FROM ledger WHERE user_id=? AND kind IN ('rent_payout','referral')", userId)!.n;
-    const out = get<{ n: number }>("SELECT COALESCE(-SUM(amount),0) n FROM ledger WHERE user_id=? AND kind IN ('withdraw','withdraw_refund')", userId)!.n;
+    const earned = get<{ n: number }>("SELECT COALESCE(SUM(amount),0) n FROM ledger WHERE user_id=? AND kind IN ('rent_payout','referral','loan')", userId)!.n;
+    const out = get<{ n: number }>("SELECT COALESCE(-SUM(amount),0) n FROM ledger WHERE user_id=? AND kind IN ('withdraw','withdraw_refund','loan_repay')", userId)!.n;
     return Math.max(0, Math.min(u?.balance ?? 0, earned - out));
   }
   function requestWithdraw(userId: number, amount: number, card: string, holder = '') {
@@ -955,7 +955,82 @@ const payout = split(r.rent).owner;
     return { kind, count: rows.length, min: rows[0]?.p ?? null, max: rows.at(-1)?.p ?? null, suggested: round(median), options: [round(median * 0.7), round(median), round(median * 1.5)], ownerPct: 100 - f.commissionPct, platformPct: f.commissionPct, vatPct: f.vatPct };
   }
 
-  return { laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  // ---------- Garov evaziga qarz: gift/username/NFT garovga, eng arzon (floor) narxdan LTV%; admin garovni qo'lda tekshirib tasdiqlaydi ----------
+  const loanCfg = () => ({ on: setting('loan_on', 1) === 1, ltv: Math.min(90, Math.max(1, setting('loan_ltv', 40))), feePct: Math.max(0, setting('loan_fee_pct', 10)), days: Math.max(1, setting('loan_days', 14)), max: Math.max(0, setting('loan_max', 500000)), min: Math.max(1000, setting('loan_min', 20000)) });
+  const loanDue = (l: { amount: number; fee: number }) => l.amount + l.fee;
+  function loanOffer(appraisal: number) {
+    const c = loanCfg(); const amount = Math.min(c.max, Math.floor(Math.max(0, appraisal) * c.ltv / 100 / 1000) * 1000);
+    const fee = Math.round(amount * c.feePct / 100);
+    return { amount, fee, total: amount + fee, days: c.days, ltv: c.ltv, feePct: c.feePct };
+  }
+  function loanRequest(userId: number, kind: string, item: string, appraisal: number) {
+    const c = loanCfg();
+    if (!c.on) throw new AppError("Garov evaziga qarz hozircha o'chiq");
+    item = String(item || '').trim().slice(0, 200); if (item.length < 3) throw new AppError('Garovga qo\'yiladigan narsani yozing (nom yoki havola)');
+    if (!['gift', 'username', 'number', 'other'].includes(kind)) kind = 'other';
+    return tx(db, () => {
+      const u = user(userId); if (!u || u.banned) throw new AppError('Hisobingiz bloklangan', 403);
+      if (get('SELECT 1 FROM loans WHERE user_id=? AND status IN (\'requested\',\'active\')', userId)) throw new AppError('Sizda tugallanmagan qarz so\'rovi bor');
+      const o = loanOffer(appraisal);
+      const id = Number(run('INSERT INTO loans(user_id,kind,item,appraisal,amount,fee,days,status,created_at) VALUES(?,?,?,?,?,?,?,?,?)', userId, kind, item, Math.round(appraisal) || 0, o.amount, o.fee, o.days, 'requested', now()).lastInsertRowid);
+      for (const a of config.adminIds) notify(a, `🏦 Garov evaziga qarz #${id}: ${u.first_name}\n${kind}: ${item}\nBaho: ${Math.round(appraisal) || 'qo\'lda'} so'm, taklif: ${o.amount} so'm\nAdmin panel → Keyin to'laysiz`);
+      return get<any>('SELECT * FROM loans WHERE id=?', id);
+    });
+  }
+  /** Admin: garov egasidan qabul qilinganini tekshirgach tasdiqlaydi (summani o'zgartirishi mumkin) yoki rad etadi */
+  function loanDecide(id: number, approve: boolean, amount?: number, note = '') {
+    return tx(db, () => {
+      const l = get<any>('SELECT * FROM loans WHERE id=?', id);
+      if (!l || l.status !== 'requested') throw new AppError("So'rov topilmadi yoki allaqachon ko'rilgan", 404);
+      if (!approve) { run("UPDATE loans SET status='rejected', note=?, decided_at=? WHERE id=?", String(note).slice(0, 200), now(), id); notify(l.user_id, `❌ Garov evaziga qarz so'rovingiz rad etildi.${note ? '\n' + note : ''}`); return get<any>('SELECT * FROM loans WHERE id=?', id); }
+      const c = loanCfg(); const amt = Math.round(Number(amount ?? l.amount));
+      if (!(amt >= 1000) || amt > c.max) throw new AppError(`Summa 1000 dan ${c.max} gacha bo'lishi kerak`);
+      const fee = Math.round(amt * c.feePct / 100), due = now() + l.days * 86400;
+      run("UPDATE loans SET status='active', amount=?, fee=?, note=?, decided_at=?, due_at=? WHERE id=?", amt, fee, String(note).slice(0, 200), now(), due, id);
+      ledger(l.user_id, amt, 'loan', id, 'Garov evaziga qarz');
+      notify(l.user_id, `✅ Qarz tasdiqlandi: ${amt} so'm balansingizda. Naqt kartaga yechib olishingiz mumkin.\nQaytarish: ${amt + fee} so'm, muddat ${l.days} kun. Ilova → Profil → Garov qarzi.`);
+      return get<any>('SELECT * FROM loans WHERE id=?', id);
+    });
+  }
+  /** Foydalanuvchi balansidan to'liq qaytaradi; admin garovni qaytaradi (loanClose) */
+  function loanRepay(userId: number, id: number) {
+    return tx(db, () => {
+      const l = get<any>('SELECT * FROM loans WHERE id=? AND user_id=?', id, userId);
+      if (!l || l.status !== 'active') throw new AppError('Faol qarz topilmadi', 404);
+      const due = loanDue(l), u = user(userId)!;
+      if (u.balance < due) throw new AppError(`Qaytarish uchun balansda ${due} so'm bo'lishi kerak (hozir ${Math.max(0, u.balance)})`);
+      ledger(userId, -due, 'loan_repay', id, 'Garov qarzini qaytarish');
+      run("UPDATE loans SET status='repaid', closed_at=? WHERE id=?", now(), id);
+      for (const a of config.adminIds) notify(a, `💰 Garov qarzi #${id} qaytarildi (${due} so'm). Garovni egasiga qaytaring: ${l.item}\nAdmin panel → Keyin to'laysiz → «Garov qaytarildi»`);
+      notify(userId, `✅ Qarz to'liq qaytarildi. Garovingiz tez orada o'zingizga qaytariladi.`);
+      return get<any>('SELECT * FROM loans WHERE id=?', id);
+    });
+  }
+  function loanCancel(userId: number, id: number) {
+    const r = run("UPDATE loans SET status='cancelled', closed_at=? WHERE id=? AND user_id=? AND status='requested'", now(), id, userId);
+    if (!r.changes) throw new AppError('Bekor qilib bo\'lmaydi'); return { ok: true };
+  }
+  /** Admin: 'returned' = garov egasiga qaytarildi (faqat to'langanlar), 'forfeit' = muddat o'tdi, garov bizda qoladi */
+  function loanClose(id: number, how: 'returned' | 'forfeit') {
+    const l = get<any>('SELECT * FROM loans WHERE id=?', id);
+    if (!l) throw new AppError('Topilmadi', 404);
+    if (how === 'returned') { if (l.status !== 'repaid') throw new AppError("Avval qarz qaytarilishi kerak"); run("UPDATE loans SET status='returned' WHERE id=?", id); notify(l.user_id, '🔓 Garovingiz qaytarildi.'); }
+    else { if (l.status !== 'active') throw new AppError('Faol qarz emas'); run("UPDATE loans SET status='forfeited', closed_at=? WHERE id=?", now(), id); notify(l.user_id, "⚠️ Qarz muddati o'tdi — garov hisobiga qoldirildi."); }
+    return get<any>('SELECT * FROM loans WHERE id=?', id);
+  }
+  const myLoans = (userId: number) => all<any>('SELECT * FROM loans WHERE user_id=? ORDER BY id DESC LIMIT 20', userId).map(l => ({ ...l, total: loanDue(l) }));
+  /** Muddatga 2 kun / 1 kun qolganda va o'tganda eslatma (har biri bir marta) */
+  function loanReminders(t = now()) {
+    for (const l of all<any>("SELECT * FROM loans WHERE status='active'")) {
+      const left = l.due_at - t, key = left <= 0 ? 'od' : left <= 86400 ? 'd1' : left <= 2 * 86400 ? 'd2' : '';
+      if (!key || get('SELECT 1 FROM settings WHERE key=?', `lrem_${l.id}_${key}`)) continue;
+      run('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)', `lrem_${l.id}_${key}`, '1');
+      notify(l.user_id, key === 'od' ? `⚠️ Garov qarzi #${l.id} muddati tugadi! ${loanDue(l)} so'm qaytaring, aks holda garov bizda qoladi.` : `⏰ Garov qarzi #${l.id}: ${key === 'd1' ? '1' : '2'} kundan kamroq vaqt qoldi. Qaytarish: ${loanDue(l)} so'm.`);
+      if (key === 'od') for (const a of config.adminIds) notify(a, `⚠️ Garov qarzi #${l.id} muddati o'tdi (user ${l.user_id}).`);
+    }
+  }
+
+  return { debtOverdue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;

@@ -420,6 +420,30 @@ function BuyTab() {
   </div>);
 }
 
+function LaterTab({ setMsg }: { setMsg: (m: string) => void }) {
+  const [d, setD] = useState<any>(null), [s, setS] = useState<Row>({}), [amt, setAmt] = useState<Record<number, string>>({}), [lim, setLim] = useState<Record<number, string>>({});
+  const load = () => { ad('/later').then(setD).catch(e => setMsg(e.message)); ad('/settings').then(setS).catch(() => {}); };
+  useEffect(() => { load(); }, []);
+  const go = async (fn: () => Promise<any>, ok: string) => { try { await fn(); setMsg(''); load(); alert(ok); } catch (e: any) { setMsg(e.message); } };
+  const K: [string, string][] = [['laterOn', "«Keyin to'laysiz» (1/0)"], ['laterPct', 'Kechiktirish xizmati %'], ['laterMinRentals', 'Limit uchun ijaralar soni'], ['laterStep', "Limit o'sishi (so'm)"], ['laterMax', 'Eng katta limit'], ['laterGraceDays', 'Qarz muddati (kun)'], ['loanOn', 'Garov qarzi (1/0)'], ['loanLtv', 'Garov: narxning % i (LTV)'], ['loanFeePct', 'Garov: xizmat %'], ['loanDays', 'Garov: muddat (kun)'], ['loanMin', 'Garov: eng kam summa'], ['loanMax', 'Garov: eng katta summa']];
+  const [v, setV] = useState<Row>({}); useEffect(() => setV(s), [s]);
+  const ST: Record<string, string> = { requested: 'Kutilmoqda', active: 'Faol', repaid: 'Qaytarilgan (garov qaytarilsin)', returned: 'Yopilgan', rejected: 'Rad', cancelled: 'Bekor', forfeited: 'Garov qoldi' };
+  if (!d) return <div className="card-a">Yuklanmoqda…</div>;
+  return (<>
+    <h3>Garov evaziga qarz so'rovlari</h3>
+    <Table rows={d.loans} empty="So'rovlar yo'q" cols={[['#', r => r.id], ['Kim', r => <>{r.first_name} {r.username && <span className="muted">@{r.username}</span>} <span className="muted">({r.user_id})</span></>], ['Garov', r => `${r.kind}: ${r.item}`], ['Baho', r => r.appraisal ? som(r.appraisal) : "qo'lda"], ['Qarz', r => som(r.amount)], ['Qaytarish', r => som(r.total)], ['Holat', r => ST[r.status] || r.status],
+      ['', r => r.status === 'requested' ? <span style={{ display: 'flex', gap: 6 }}><input style={{ width: 90 }} inputMode="numeric" placeholder={String(r.amount)} value={amt[r.id] ?? ''} onChange={e => setAmt({ ...amt, [r.id]: e.target.value.replace(/\D/g, '') })} /><button className="btn sm" onClick={() => go(() => ad(`/loans/${r.id}/decide`, { approve: true, amount: amt[r.id] || undefined }), 'Tasdiqlandi, pul balansga tushdi')}>Garov olindi — tasdiqlash</button><button className="btn sm alt" onClick={() => go(() => ad(`/loans/${r.id}/decide`, { approve: false }), 'Rad etildi')}>Rad</button></span>
+        : r.status === 'repaid' ? <button className="btn sm" onClick={() => go(() => ad(`/loans/${r.id}/close`, { how: 'returned' }), 'Garov qaytarildi deb belgilandi')}>Garov qaytarildi</button>
+        : r.status === 'active' ? <button className="btn sm alt" onClick={() => confirm('Garov bizda qoladimi?') && go(() => ad(`/loans/${r.id}/close`, { how: 'forfeit' }), 'Garov hisobiga qoldi')}>Garovni olib qolish</button> : null]]} />
+    <h3 style={{ marginTop: 18 }}>Qarzdorlar («Keyin to'laysiz»)</h3>
+    <Table rows={d.debtors} empty="Qarzdorlar yo'q" cols={[['#', r => r.id], ['Kim', r => <>{r.first_name} {r.username && <span className="muted">@{r.username}</span>}</>], ['Qarz', r => som(-r.balance)], ['Limit', r => som(r.limit)], ['Muddat', r => r.overdue ? '⚠️ o\'tgan' : 'ok'],
+      ['Limit o\'zgartirish', r => <span style={{ display: 'flex', gap: 6 }}><input style={{ width: 80 }} inputMode="numeric" placeholder="so'm" value={lim[r.id] ?? ''} onChange={e => setLim({ ...lim, [r.id]: e.target.value.replace(/\D/g, '') })} /><button className="btn sm" onClick={() => go(() => ad(`/users/${r.id}/credit`, { limit: lim[r.id] === undefined || lim[r.id] === '' ? -1 : Number(lim[r.id]) }), 'Saqlandi')}>OK</button></span>]]} />
+    <h3 style={{ margin: '18px 0 8px' }}>Sozlamalar</h3>
+    {K.map(([k, n]) => <Field key={k} label={n}><input inputMode="numeric" value={v[k] ?? ''} onChange={e => setV({ ...v, [k]: e.target.value.replace(/\D/g, '') })} /></Field>)}
+    <button className="btn" onClick={() => go(() => ad('/settings', Object.fromEntries(K.map(([k]) => [k, v[k]]))), 'Saqlandi')}>Saqlash</button>
+  </>);
+}
+
 function PromoTab({ rows, reload, setMsg }: { rows: Row[]; reload: () => void; setMsg: (m: string) => void }) {
   const [f, setF] = useState({ code: '', amount: '', max_uses: '', per_user: '1', user_id: '', date: '', note: '' });
   const set = (k: string, v: string) => setF(s => ({ ...s, [k]: v }));
@@ -552,7 +576,7 @@ export default function Admin() {
       if (tab === 'settings') setSettings(await ad('/settings'));
       else if (tab === 'ton') setSettings(await ad('/ton'));
       else if (tab === 'analytics' || tab === 'home') setAn(await ad('/analytics'));
-      else if (tab !== 'broadcast') { if (tab === 'users') setUst(await ad('/user-stats')); setData(await ad(tab === 'users' ? `/users?search=${encodeURIComponent(search)}&sort=${usort}` : '/' + tab)); }
+      else if (tab !== 'broadcast' && tab !== 'later') { if (tab === 'users') setUst(await ad('/user-stats')); setData(await ad(tab === 'users' ? `/users?search=${encodeURIComponent(search)}&sort=${usort}` : '/' + tab)); }
       setMsg('');
     } catch (e: any) { if (!hasAdminToken()) setAuthed(false); else setMsg(e.message); }
   }, [tab, search, usort]);
@@ -579,7 +603,7 @@ export default function Admin() {
   };
   const go = (t: string) => { setData([]); setTab(t); setMore(false); window.scrollTo(0, 0); };
 
-  const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['chat', 'Chat', 'chat', stats?.unreadChat], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['withdrawals', 'Yechish', 'wallet', stats?.pendingWithdrawals], ['promos', 'Promokod', 'gift'], ['buy', 'Sotib olish', 'market'], ['services', 'Xizmatlar', 'gift', stats?.pendingOrders], ['marketapp', 'Marketapp', 'market'], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['sales', 'Hisobot', 'wallet'], ['analytics', 'Tahlil', 'trend'], ['broadcast', 'Xabar', 'rocket'], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['ton', 'TON hamyon', 'lock'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
+  const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['chat', 'Chat', 'chat', stats?.unreadChat], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['withdrawals', 'Yechish', 'wallet', stats?.pendingWithdrawals], ['later', "Keyin to'laysiz", 'wallet'], ['promos', 'Promokod', 'gift'], ['buy', 'Sotib olish', 'market'], ['services', 'Xizmatlar', 'gift', stats?.pendingOrders], ['marketapp', 'Marketapp', 'market'], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['sales', 'Hisobot', 'wallet'], ['analytics', 'Tahlil', 'trend'], ['broadcast', 'Xabar', 'rocket'], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['ton', 'TON hamyon', 'lock'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
   return (<div className="adm">
     {fresh && <div onClick={() => setFresh('')} style={{ position: 'fixed', top: 10, left: '50%', transform: 'translateX(-50%)', zIndex: 99, background: '#16a34a', color: '#fff', padding: '12px 18px', borderRadius: 14, fontWeight: 700, boxShadow: '0 6px 24px #0006', cursor: 'pointer' }}>{fresh}</div>}
     <header className="ah"><div className="brand"><img src="/logo-192.png" alt="" /><div><b>IjaragaOl</b><small>Boshqaruv paneli</small></div></div>
@@ -600,6 +624,7 @@ export default function Admin() {
       {tab === 'buy' && <BuyTab />}
       {tab === 'services' && <ServicesTab />}
       {tab === 'marketapp' && <MarketappTab />}
+      {tab === 'later' && <LaterTab setMsg={setMsg} />}
       {tab === 'promos' && <PromoTab rows={data} reload={load} setMsg={setMsg} />}
 
       {tab === 'withdrawals' && <Table rows={data} empty="Yechish so'rovlari yo'q" cols={[['#', r => r.id], ['Kim', r => <>{r.first_name} {r.username && <span className="muted">@{r.username}</span>}</>], ['Summa', r => <b>{som(r.amount)}</b>], ['Karta', r => <b className="copy" onClick={() => { navigator.clipboard?.writeText(r.card); setMsg('Karta nusxalandi'); }}>{r.card.replace(/(.{4})/g, '$1 ').trim()}</b>], ['Holat', r => <Badge s={r.status} />], ['Vaqt', r => dt(r.created_at)],

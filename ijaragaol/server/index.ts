@@ -104,6 +104,7 @@ setInterval(async () => {
 }, 60_000).unref();
 
 setInterval(() => { try { svc.expiryReminders(); } catch (e) { console.error('reminders', e); } }, 5 * 60_000).unref(); // muddatga 1 kun qolganda 3 mahal eslatma
+setInterval(() => { try { svc.loanReminders(); } catch (e) { console.error('loans', e); } }, 10 * 60_000).unref();
 setInterval(() => { try { svc.subGiftWaiters(); } catch (e) { console.error('subgift', e); } }, 60_000).unref(); // obuna sovg'asi bo'shadi → xabar
 
 // Obuna: tugashiga 1 soat qolganda balansdan avtomatik uzaytiriladi; balans yetmasa avto o'chadi

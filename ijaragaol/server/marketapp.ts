@@ -26,7 +26,13 @@ export function makeMarketapp(tokenSrc: string | (() => string) = () => process.
     if (opts.sort_by) q.set('sort_by', opts.sort_by);
     return call<RentPage>(`/v1/rent/${kind}/?${q}`);
   }
-  return { get enabled() { return !!tokenOf(); }, list };
+  interface Coll { name: string; address?: string; extra_data?: { floor?: string | number; items?: number } }
+  /** Kolleksiyalar (gift) va ularning eng arzon sotuv narxi (floor, TON) */
+  async function collections(): Promise<Coll[]> {
+    const r = await call<any>('/v1/collections/gifts/');
+    return (Array.isArray(r) ? r : r?.items ?? r?.collections ?? []) as Coll[];
+  }
+  return { get enabled() { return !!tokenOf(); }, list, collections };
 }
 export type Marketapp = ReturnType<typeof makeMarketapp>;
 

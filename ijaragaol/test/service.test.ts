@@ -685,3 +685,26 @@ test('keyin to\'laysiz: limit ishonchga qarab, faqat o\'z narsa, qarz manfiy bal
     void r;
   } finally { config.adminIds.length = 0; config.adminIds.push(...saved); }
 });
+
+test('garov evaziga qarz: taklif, tasdiq, yechish, qaytarish, garov qaytishi', () => {
+  const { svc } = setup();
+  const o = svc.loanOffer(100000);
+  assert.equal(o.amount, 40000); assert.equal(o.fee, 4000); assert.equal(o.total, 44000);
+  const l = svc.loanRequest(2, 'gift', 'Plush Pepe', 100000);
+  assert.equal(l.status, 'requested');
+  assert.throws(() => svc.loanRequest(2, 'gift', 'Plush Pepe', 100000)); // ikkinchi so'rov yo'q
+  svc.loanDecide(l.id, true);
+  assert.equal(svc.user(2)!.balance, 40000);
+  const w = svc.requestWithdraw(2, 40000, '8600123456789012'); // naqt kartaga yechish mumkin
+  assert.equal(w.amount, 40000);
+  assert.throws(() => svc.loanRepay(2, l.id)); // balans yetmaydi
+  svc.adjustBalance(2, 44000, 't');
+  svc.loanRepay(2, l.id);
+  assert.equal(svc.user(2)!.balance, 0);
+  svc.loanClose(l.id, 'returned');
+  const l2 = svc.loanRequest(2, 'username', '@abc', 0);
+  assert.equal(l2.amount, 0); // qo'lda baholanadi
+  svc.loanDecide(l2.id, true, 30000);
+  assert.throws(() => svc.loanClose(l2.id, 'returned'));
+  svc.loanClose(l2.id, 'forfeit');
+});

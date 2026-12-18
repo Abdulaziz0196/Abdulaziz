@@ -417,6 +417,37 @@ function WithdrawSheet({ onClose }: { onClose: () => void }) {
   </Sheet>);
 }
 
+function LoanSheet({ me, onClose, onChange }: { me: Me; onClose: () => void; onChange: () => void }) {
+  const [d, setD] = useState<any>(null), [kind, setKind] = useState('gift'), [item, setItem] = useState(''), [est, setEst] = useState<any>(null), [busy, setBusy] = useState(false);
+  const load = () => api('/loans').then(setD).catch(fail);
+  useEffect(() => { load(); }, []);
+  const ST: Record<string, string> = { requested: 'Admin ko\'rmoqda', active: 'Faol', repaid: 'Qaytarildi', returned: 'Garov qaytdi', rejected: 'Rad etildi', cancelled: 'Bekor', forfeited: 'Garov hisobiga' };
+  const calc = async () => { setBusy(true); try { setEst(await api('/loan/appraise', { body: { kind, item } })); } catch (e) { fail(e); } finally { setBusy(false); } };
+  const send = async () => { setBusy(true); try { await api('/loan', { body: { kind, item, appraisal: est?.appraisal || 0 } }); toast("So'rov adminga yuborildi"); setEst(null); setItem(''); load(); onChange(); } catch (e) { fail(e); } finally { setBusy(false); } };
+  const act = async (id: number, a: 'repay' | 'cancel') => { try { await api(`/loan/${id}/${a}`, { body: {} }); toast(a === 'repay' ? 'Qarz qaytarildi' : 'Bekor qilindi'); load(); onChange(); } catch (e) { fail(e); } };
+  const open = d?.loans.find((l: any) => ['requested', 'active'].includes(l.status));
+  return (<Sheet onClose={onClose}>
+    <h2>Garov evaziga qarz</h2>
+    <p className="sub">Gift, username yoki NFT ni garovga qo'ying — eng arzon (floor) narxning {d?.cfg.ltv ?? 40}% igacha pul olasiz. Pulni karta yoki balansga yechib olasiz.</p>
+    {d && !open && d.cfg.on && <>
+      <div className="chips">{[['gift', 'Gift'], ['username', 'Username'], ['number', 'Raqam'], ['other', 'Boshqa']].map(([k, n]) => <button key={k} className={'chip' + (kind === k ? ' on' : '')} onClick={() => { setKind(k); setEst(null); }}>{n}</button>)}</div>
+      <input className="field" placeholder={kind === 'gift' ? 'Gift nomi (masalan Plush Pepe) yoki havola' : 'Nomi yoki havola'} value={item} onChange={e => { setItem(e.target.value); setEst(null); }} />
+      {!est && <button className="btn full" disabled={busy || item.trim().length < 3} onClick={calc}>{busy ? 'Kuting…' : 'Hisoblash'}</button>}
+      {est && <div className="card" style={{ margin: '10px 0' }}>
+        {est.manual ? <p className="sub">Bu narsa avtomatik baholanmadi — admin qo'lda baholab, summani aytadi.</p> : <>
+          <div className="row"><div className="mid"><b>{est.matched}</b><small>Eng arzon narx: {est.floorTon} TON ≈ {som(est.appraisal)}</small></div></div>
+          <div className="row"><div className="mid"><b>Siz olasiz: {som(est.offer.amount)}</b><small>Qaytarasiz: {som(est.offer.total)} ({est.offer.days} kun ichida, xizmat {est.offer.feePct}%)</small></div></div></>}
+        <button className="btn full" disabled={busy || (!est.manual && est.offer.amount < est.cfg.min)} onClick={send}>{busy ? 'Kuting…' : "Roziman, adminga yuborish"}</button>
+        {!est.manual && est.offer.amount < est.cfg.min && <small>Minimal qarz {som(est.cfg.min)}</small>}
+      </div>}
+      <div className="note">Rozi bo'lsangiz so'rov adminga boradi. Admin garovni (gift/username) sizdan qabul qilib tekshirgach pul balansingizga tushadi. Muddatda qaytarsangiz garov qaytariladi, aks holda garov bizda qoladi.</div>
+    </>}
+    {d?.loans.map((l: any) => <div className="row" key={l.id}><div className="mid"><b style={{ fontSize: 14 }}>{som(l.amount)} · {l.item}</b><small>{ST[l.status] || l.status}{l.status === 'active' ? ` · ${som(l.total)} ni ${fmtDate(l.due_at)} gacha qaytaring` : ''}</small></div>
+      {l.status === 'active' && <button className="btn sm" onClick={() => act(l.id, 'repay')}>Qaytarish</button>}
+      {l.status === 'requested' && <button className="btn sm alt" onClick={() => act(l.id, 'cancel')}>Bekor</button>}</div>)}
+  </Sheet>);
+}
+
 /* ---------------- Rentals ---------------- */
 const Hl = ({ children }: { children: React.ReactNode }) => <span className="hl">{children}</span>;
 const FragBar = ({ right }: { right: React.ReactNode }) => (<><div className="mk-url"><Icon n="lock" size={12} /> fragment.com</div><div className="mk-top"><b>◆ FRAGMENT</b>{right}</div></>);
@@ -676,7 +707,7 @@ function DailySheet({ me, onClose, onRefresh, onRented }: { me: Me; onClose: () 
 }
 
 function Profile({ me, onTopup, onChat, onLang, onRefresh, onDaily }: { me: Me; onDaily: () => void; onTopup: () => void; onChat: () => void; onLang: (l: Lang) => void; onRefresh: () => void }) {
-  const [subOpen, setSubOpen] = useState(false), [promo, setPromo] = useState(false), [wd, setWd] = useState(false), [lang, setLangOpen] = useState(false);
+  const [subOpen, setSubOpen] = useState(false), [promo, setPromo] = useState(false), [wd, setWd] = useState(false), [loan, setLoan] = useState(false), [lang, setLangOpen] = useState(false);
   const [ref, setRef] = useState<any>(null), [hist, setHist] = useState<any[]>([]), [rank, setRank] = useState<number | null>(null);
   useEffect(() => { api('/referral').then(setRef).catch(fail); api<any[]>('/ledger').then(setHist).catch(fail); api<any>('/contest').then(c => setRank(c.me?.rank ?? null)).catch(() => {}); }, []);
   const u = me.user;
@@ -698,6 +729,8 @@ function Profile({ me, onTopup, onChat, onLang, onRefresh, onDaily }: { me: Me; 
       <button className="btn full" onClick={onTopup}><Icon n="plus" size={16} sw={2.4} /> {t("To'ldirish")}</button>
       {me.canWithdraw && <button className="btn full alt" onClick={() => setWd(true)}><Icon n="wallet" size={18} /> {t('Pul yechish')}</button>}
     </div>
+    <button className="btn full alt" style={{ marginBottom: 12 }} onClick={() => setLoan(true)}><Icon n="wallet" size={18} /> Garov evaziga qarz</button>
+    {loan && <LoanSheet me={me} onClose={() => setLoan(false)} onChange={onRefresh} />}
     {wd && <WithdrawSheet onClose={() => setWd(false)} />}
     <div className="card pref"><h4 className="h4i"><Icon n="users" size={17} /> {t('Referal')}</h4>{ref && <><small style={{ whiteSpace: 'normal' }}>Har bir yangi do'stingiz birinchi ijarasini qilsa — sizga ijara summasidan {ref.pct}%.</small><button className="buy" onClick={share}>{t("Do'stlarga yuborish")}</button></>}</div>
     <div className="menu">
