@@ -447,30 +447,36 @@ function LaterTab({ setMsg }: { setMsg: (m: string) => void }) {
 }
 
 function AdsTab({ setMsg }: { setMsg: (m: string) => void }) {
-  const [rows, setRows] = useState<any[]>([]), [title, setTitle] = useState(''), [src, setSrc] = useState(''), [cost, setCost] = useState(''), [ed, setEd] = useState<Record<string, string>>({});
+  const [rows, setRows] = useState<any[]>([]), [title, setTitle] = useState(''), [cost, setCost] = useState(''), [ed, setEd] = useState<Record<string, string>>({}), [per, setPer] = useState<'d7' | 'd30' | 'all'>('d7');
   const load = () => ad('/ads').then(setRows).catch(e => setMsg(e.message));
   useEffect(() => { load(); }, []);
-  const slug = (x: string) => x.toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32);
-  const save = async (s: string, t: string, c: string) => { try { await ad('/ads', { src: s, title: t, cost: Number(c) || 0 }); setMsg(''); load(); } catch (e: any) { setMsg(e.message); } };
+  const slug = (x: string) => x.toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 28);
+  const save = async (s: string, t: string, c: string, fresh = false) => { try { await ad('/ads', { src: s, title: t, cost: Number(c) || 0, fresh }); setMsg(''); load(); } catch (e: any) { setMsg(e.message); } };
   const copy = (l: string) => { navigator.clipboard?.writeText(l).then(() => alert('Havola nusxalandi:\n' + l)).catch(() => prompt('Havola:', l)); };
-  const tot = rows.reduce((a, r) => ({ users: a.users + r.users, income: a.income + r.income, cost: a.cost + r.cost }), { users: 0, income: 0, cost: 0 });
+  const groups: Record<string, any[]> = {}; rows.forEach(r => { (groups[r.title] ||= []).push(r); });
+  const sum = (a: any[], f: (r: any) => number) => a.reduce((x, r) => x + f(r), 0);
+  const PN = { d7: '7 kun', d30: '30 kun', all: 'Hammasi' };
+  const tot = { users: sum(rows, r => r.p[per].users), income: sum(rows, r => r.p[per].income), cost: sum(rows, r => r.cost) };
   return (<>
     <div className="card-a" style={{ marginBottom: 12 }}>
-      <b>Yangi reklama kanali</b>
-      <Field label="Kanal nomi (o'zingiz uchun)"><input value={title} placeholder="Masalan: Tezkor UZ" onChange={e => { setTitle(e.target.value); if (!src) setSrc(slug(e.target.value)); }} /></Field>
-      <Field label="Havola nomi (lotin, probelsiz)"><input value={src} placeholder="tezkor_uz" onChange={e => setSrc(slug(e.target.value))} /></Field>
+      <b>Yangi reklama</b>
+      <p className="muted" style={{ margin: '4px 0' }}>Bitta kanalga 3 marta reklama bersangiz, shu nom bilan 3 marta qo'shing: har safar yangi havola chiqadi va hammasi bitta kanal ostida jamlanadi.</p>
+      <Field label="Kanal nomi"><input value={title} placeholder="Masalan: Tezkor UZ" onChange={e => setTitle(e.target.value)} /></Field>
       <Field label="Reklama narxi (so'm, to'lagan summangiz)"><input inputMode="numeric" value={cost} placeholder="0" onChange={e => setCost(e.target.value.replace(/\D/g, ''))} /></Field>
-      <button className="btn" onClick={async () => { await save(src, title, cost); setTitle(''); setSrc(''); setCost(''); }}>Kanal qo'shish</button>
+      <button className="btn" onClick={async () => { await save(slug(title), title.trim(), cost, true); setTitle(''); setCost(''); }}>Reklama qo'shish</button>
     </div>
-    <div className="kpis" style={{ marginBottom: 12 }}>{[['Kirganlar', String(tot.users)], ['Daromad', som(tot.income)], ['Reklama xarajati', som(tot.cost)], ['Sof foyda', som(tot.income - tot.cost)]].map(([k, v]) => <div className="kpi" key={k}><small>{k}</small><b>{v}</b></div>)}</div>
-    {rows.length === 0 && <div className="card-a muted">Hali kanal yo'q. Yuqorida qo'shing, havolani nusxalab reklamaga qo'ying.</div>}
-    {rows.map(r => <div className="card-a" key={r.src} style={{ marginBottom: 10 }}>
-      <b>{r.title}</b> <span className="muted">({r.src})</span>
-      <p className="muted" style={{ wordBreak: 'break-all', margin: '4px 0' }}>{r.link}</p>
-      <button className="btn sm" onClick={() => copy(r.link)}>Havolani nusxalash</button>
-      <p style={{ margin: '8px 0 2px' }}>Start bosgan: <b>{r.users}</b> · faol (7 kun): <b>{r.active7}</b> · xarid qilgan: <b>{r.buyers}</b></p>
-      <p style={{ margin: '2px 0' }}>Daromad: <b>{som(r.income)}</b> · xarajat: <b>{som(r.cost)}</b> · foyda: <b style={{ color: r.profit >= 0 ? '#16a34a' : '#dc2626' }}>{som(r.profit)}</b></p>
-      <span style={{ display: 'flex', gap: 6, marginTop: 6 }}><input style={{ width: 120 }} inputMode="numeric" placeholder={'narx: ' + r.cost} value={ed[r.src] ?? ''} onChange={e => setEd({ ...ed, [r.src]: e.target.value.replace(/\D/g, '') })} /><button className="btn sm" onClick={() => save(r.src, r.title, ed[r.src] ?? String(r.cost))}>Narxni saqlash</button><button className="btn sm alt" onClick={() => confirm("Kanal ro'yxatdan o'chirilsinmi? (foydalanuvchilar qoladi)") && ad('/ads/delete', { src: r.src }).then(load)}>O'chirish</button></span>
+    <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>{(['d7', 'd30', 'all'] as const).map(k => <button key={k} className={'btn sm' + (per === k ? '' : ' alt')} onClick={() => setPer(k)}>{PN[k]}</button>)}</div>
+    <div className="kpis" style={{ marginBottom: 12 }}>{[['Kirganlar (' + PN[per] + ')', String(tot.users)], ['Daromad (' + PN[per] + ')', som(tot.income)], ['Reklama xarajati (jami)', som(tot.cost)], ['Sof foyda (jami)', som(sum(rows, r => r.profit))]].map(([k, v]) => <div className="kpi" key={k}><small>{k}</small><b>{v}</b></div>)}</div>
+    {rows.length === 0 && <div className="card-a muted">Hali reklama yo'q. Yuqorida qo'shing, havolani nusxalab reklamaga qo'ying.</div>}
+    {Object.entries(groups).map(([name, g]) => <div className="card-a" key={name} style={{ marginBottom: 12 }}>
+      <b style={{ fontSize: 16 }}>{name}</b> <span className="muted">· {g.length} ta reklama</span>
+      <p style={{ margin: '6px 0 2px' }}>Kirdi: <b>{sum(g, r => r.p[per].users)}</b> · faol: <b>{sum(g, r => r.p[per].active)}</b> · xarid: <b>{sum(g, r => r.p[per].buyers)}</b></p>
+      <p style={{ margin: '2px 0 8px' }}>Daromad: <b>{som(sum(g, r => r.p[per].income))}</b> · xarajat: <b>{som(sum(g, r => r.cost))}</b> · foyda (jami): <b style={{ color: sum(g, r => r.profit) >= 0 ? '#16a34a' : '#dc2626' }}>{som(sum(g, r => r.profit))}</b></p>
+      {g.map((r, i) => <div key={r.src} style={{ borderTop: '1px solid rgba(128,128,128,.25)', paddingTop: 8, marginTop: 8 }}>
+        <small className="muted">Reklama #{i + 1} · narx {som(r.cost)} · kirdi {r.p[per].users} · daromad {som(r.p[per].income)}</small>
+        <p className="muted" style={{ wordBreak: 'break-all', margin: '3px 0' }}>{r.link}</p>
+        <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}><button className="btn sm" onClick={() => copy(r.link)}>Nusxalash</button><input style={{ width: 100 }} inputMode="numeric" placeholder="narx" value={ed[r.src] ?? ''} onChange={e => setEd({ ...ed, [r.src]: e.target.value.replace(/\D/g, '') })} /><button className="btn sm" onClick={() => save(r.src, r.title, ed[r.src] ?? String(r.cost))}>Saqlash</button><button className="btn sm alt" onClick={() => confirm("Reklama ro'yxatdan o'chirilsinmi? (foydalanuvchilar qoladi)") && ad('/ads/delete', { src: r.src }).then(load)}>O'chirish</button></span>
+      </div>)}
     </div>)}
   </>);
 }

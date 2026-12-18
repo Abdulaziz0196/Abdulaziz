@@ -866,7 +866,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.post('/loans/:id/close', async req => svc.loanClose(int((req.params as any).id), (req.body as any)?.how === 'forfeit' ? 'forfeit' : 'returned'));
     adm.post('/users/:id/credit', async req => { const v = Number((req.body as any)?.limit); const id = int((req.params as any).id); svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `credit_${id}`, String(v >= 0 ? Math.round(v) : -1)); return { ok: true }; });
     adm.get('/ads', async () => svc.adChannels());
-    adm.post('/ads', async req => { const b = (req.body ?? {}) as any; return svc.adSave(String(b.src || ''), String(b.title || ''), Number(b.cost) || 0); });
+    adm.post('/ads', async req => { const b = (req.body ?? {}) as any; return svc.adSave(String(b.src || ''), String(b.title || ''), Number(b.cost) || 0, !!b.fresh); });
     adm.post('/ads/delete', async req => svc.adDelete(String((req.body as any)?.src || '')));
     adm.get('/settings', async () => allSettings());
     adm.get('/products', async () => svc.products(true));

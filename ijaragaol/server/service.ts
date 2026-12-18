@@ -911,25 +911,29 @@ const payout = split(r.rent).owner;
     const srcs = all<any>("SELECT src FROM users WHERE src<>'' GROUP BY src").map(x => x.src as string);
     const reg = new Map(all<any>('SELECT * FROM ad_channels').map(r => [r.src as string, r]));
     for (const k of srcs) if (!reg.has(k)) reg.set(k, { src: k, title: k, cost: 0, created_at: 0 });
+    const periods: [string, number][] = [['d7', t - 7 * DAY], ['d30', t - 30 * DAY], ['all', 0]];
     return [...reg.values()].map(c => {
-      const us = all<any>('SELECT id, last_seen FROM users WHERE src=?', c.src);
-      const ids = us.map(u => u.id);
-      let income = 0, buyers = 0;
+      const us = all<any>('SELECT id, last_seen, created_at FROM users WHERE src=?', c.src);
+      const p: Record<string, { users: number; active: number; buyers: number; income: number }> = {};
+      for (const [k, from] of periods) p[k] = { users: us.filter(u => u.created_at >= from).length, active: us.filter(u => u.created_at >= from && u.last_seen >= t - 7 * DAY).length, buyers: 0, income: 0 };
       for (const u of us) {
-        const rs = all<any>("SELECT id, rent, fee FROM rentals WHERE renter_id=? AND status!='cancelled'", u.id);
-        const sub = -(get<{ c: number | null }>("SELECT SUM(amount) c FROM ledger WHERE user_id=? AND kind='subscription'", u.id)?.c ?? 0);
+        const rs = all<any>("SELECT id, rent, fee, created_at FROM rentals WHERE renter_id=? AND status!='cancelled'", u.id);
+        const subs = all<any>("SELECT amount, created_at FROM ledger WHERE user_id=? AND kind='subscription'", u.id);
         const top = get<{ c: number }>("SELECT COUNT(*) c FROM topups WHERE user_id=? AND status='approved'", u.id)!.c;
-        if (rs.length || top) buyers++;
-        for (const r of rs) income += r.fee + split(r.rent).platform - setting(`ma_cost_${r.id}`, 0);
-        income += Math.max(0, sub);
+        for (const [k, from] of periods) {
+          if (u.created_at < from) continue;
+          if (rs.length || top) p[k].buyers++;
+          for (const r of rs) if (r.created_at >= from) p[k].income += r.fee + split(r.rent).platform - setting(`ma_cost_${r.id}`, 0);
+          for (const x of subs) if (x.created_at >= from) p[k].income += Math.max(0, -x.amount);
+        }
       }
-      return { src: c.src, title: c.title || c.src, cost: c.cost, created_at: c.created_at, link: `https://t.me/${config.botUsername}?start=src_${c.src}`,
-        users: ids.length, active7: us.filter(u => u.last_seen >= t - 7 * DAY).length, buyers, income, profit: income - c.cost };
-    }).sort((a, b) => b.users - a.users || b.created_at - a.created_at);
+      return { src: c.src, title: c.title || c.src, cost: c.cost, created_at: c.created_at, link: `https://t.me/${config.botUsername}?start=src_${c.src}`, p, profit: p.all.income - c.cost };
+    }).sort((a, b) => b.p.all.users - a.p.all.users || b.created_at - a.created_at);
   }
-  function adSave(src: string, title: string, cost: number) {
+  function adSave(src: string, title: string, cost: number, fresh = false) {
     src = String(src || '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 32);
     if (!src) throw new AppError("Havola nomi kerak (lotin harf, raqam, _ )");
+    if (fresh && (get('SELECT 1 x FROM ad_channels WHERE src=?', src) || get("SELECT 1 x FROM users WHERE src=? LIMIT 1", src))) { let n = 2; while (get('SELECT 1 x FROM ad_channels WHERE src=?', `${src}_${n}`) || get('SELECT 1 x FROM users WHERE src=? LIMIT 1', `${src}_${n}`)) n++; src = `${src}_${n}`.slice(0, 32); }
     run('INSERT INTO ad_channels(src,title,cost,created_at) VALUES(?,?,?,?) ON CONFLICT(src) DO UPDATE SET title=excluded.title, cost=excluded.cost', src, String(title || src).slice(0, 60), Math.max(0, Math.round(Number(cost) || 0)), now());
     return { ok: true, src };
   }
