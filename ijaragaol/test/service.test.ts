@@ -733,3 +733,13 @@ test('reset: hisobot tozalanadi, foydalanuvchi/e\'lon qoladi, balans ixtiyoriy s
   svc.reset(true); // faol ijara saqlanadi
   assert.equal(svc.get<any>('SELECT status FROM rentals WHERE id=?', r.id)!.status, 'pending');
 });
+
+test('ijaralarni qo\'lda tiklash', () => {
+  const { svc, listing } = setup();
+  svc.upsertUser({ id: 7, first_name: 'Ali', username: 'ali_x' });
+  const r = svc.restoreRentals(`@ali_x ${listing.id} 5\nxato qator\n999 ${listing.id} 3`);
+  assert.equal(r.ok, 1);
+  const row = svc.get<any>("SELECT * FROM rentals WHERE renter_id=7")!;
+  assert.equal(row.status, 'active'); assert.equal(row.total, 0);
+  assert.match(svc.restoreRentals(`@ali_x ${listing.id} 2`).report[0], /allaqachon/);
+});

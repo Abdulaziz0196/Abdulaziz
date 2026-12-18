@@ -688,6 +688,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       return out;
     });
 
+    adm.post('/rentals/restore', async req => svc.restoreRentals(String((req.body as any)?.text ?? '')));
     adm.get('/rentals', async req => {
       const st = q(req).status;
       return svc.all(`SELECT r.*, l.title, a.first_name AS renter_name, o.first_name AS owner_name FROM rentals r

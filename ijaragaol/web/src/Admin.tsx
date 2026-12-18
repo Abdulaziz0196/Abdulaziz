@@ -446,6 +446,17 @@ function LaterTab({ setMsg }: { setMsg: (m: string) => void }) {
   </>);
 }
 
+function RestoreBox({ reload }: { reload: () => void }) {
+  const [t, setT] = useState(''), [rep, setRep] = useState<string[]>([]), [busy, setBusy] = useState(false);
+  const go = async () => { setBusy(true); try { const r = await ad('/rentals/restore', { text: t }); setRep(r.report); if (r.ok) reload(); } catch (e: any) { setRep([e.message]); } finally { setBusy(false); } };
+  return (<details className="card-a" style={{ marginBottom: 12 }}><summary><b>Ijaralarni qo'lda tiklash (bir martalik)</b></summary>
+    <p className="muted">Har qatorga: <code>@username e'lonID qolganKun</code>. Masalan: <code>@ali 12 5</code>. E'lon ID — «E'lonlar» bo'limidagi # raqam. Pul olinmaydi.</p>
+    <textarea rows={6} style={{ width: '100%' }} value={t} onChange={e => setT(e.target.value)} placeholder={'@ali 12 5\n123456789 7 3'} />
+    <button className="b sm" disabled={busy || !t.trim()} onClick={go}>Tiklash</button>
+    {rep.map((x, i) => <div key={i} className="muted">{x}</div>)}
+  </details>);
+}
+
 function PromoTab({ rows, reload, setMsg }: { rows: Row[]; reload: () => void; setMsg: (m: string) => void }) {
   const [f, setF] = useState({ code: '', amount: '', max_uses: '', per_user: '1', user_id: '', date: '', note: '' });
   const set = (k: string, v: string) => setF(s => ({ ...s, [k]: v }));
@@ -633,6 +644,7 @@ export default function Admin() {
         ['', r => r.status === 'pending' && <div className="acts"><B onClick={act(`/withdrawals/${r.id}/paid`, {}, `${som(r.amount)} ni kartaga qo'lda o'tkazdingizmi?`)}><Icon n="check" size={14} sw={2.4} /> To'landi</B><B cls="r" onClick={act(`/withdrawals/${r.id}/reject`, {}, "Rad etilsa pul foydalanuvchi balansiga qaytadi. Davom etasizmi?")}>Rad</B></div>]]} />}
 
       {tab === 'rentals' && <>
+        <RestoreBox reload={load} />
         <div className="bar"><label className="sbox"><Icon n="search" size={16} /><input placeholder="Narsa yoki ism" value={rq} onChange={e => setRq(e.target.value)} /></label><button className="b sm g" onClick={() => downloadCsv('ijaralar', ['ID', 'Narsa', 'Ijarachi', 'Egasi', 'Kun', 'Jami', 'Holat', 'Yaratilgan'], data.map(r => [r.id, r.title, r.renter_name, r.owner_name, r.days, r.total, RENTAL_LABEL[r.status], dt(r.created_at)]))}>CSV</button></div>
         <div className="seg">{[['', 'Hammasi'], ['pending', 'Topshirilmagan'], ['active', 'Ijarada'], ['ended', 'Tugagan'], ['returned', 'Qaytarilgan'], ['cancelled', 'Bekor']].map(([k, n]) => <button key={k} className={rf === k ? 'on' : ''} onClick={() => setRf(k)}>{n}</button>)}</div>
         <Table rows={data.filter(r => (!rf || r.status === rf) && (!rq || (r.title + ' ' + r.renter_name + ' ' + r.owner_name).toLowerCase().includes(rq.toLowerCase())))} empty="Ijaralar yo'q" cols={[['#', r => r.id], ['Narsa', r => <b>{r.title}</b>], ['Ijarachi', r => r.renter_name], ['Egasi', r => r.owner_name], ['Kun', r => r.days], ['Jami', r => <>{som(r.total)}{r.deposit > 0 && <small className="muted"> (garov {som(r.deposit)})</small>}</>], ['Holat', r => <Badge s={r.status} text={RENTAL_LABEL[r.status]} />], ['Tugaydi', r => dt(r.ends_at)],

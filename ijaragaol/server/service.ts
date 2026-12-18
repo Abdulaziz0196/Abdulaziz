@@ -950,6 +950,30 @@ const payout = split(r.rent).owner;
     });
   }
 
+  /** Bir martalik: o'chib ketgan faol ijaralarni qo'lda tiklash. Qator: "<@username yoki ID> <e'lon ID> <qolgan kun>". Pul olinmaydi (odam allaqachon to'lagan). */
+  function restoreRentals(text: string) {
+    const out: string[] = []; let ok = 0;
+    for (const raw of String(text || '').split('\n')) {
+      const line = raw.trim(); if (!line) continue;
+      const m = line.match(/^(@?[A-Za-z0-9_]{3,})\s+#?(\d+)\s+(\d+(?:[.,]\d+)?)\s*(?:kun)?$/i);
+      if (!m) { out.push(`❌ ${line} — format noto'g'ri`); continue; }
+      const u = /^\d+$/.test(m[1]) ? user(Number(m[1])) : get<User>('SELECT * FROM users WHERE LOWER(username)=?', m[1].replace(/^@/, '').toLowerCase());
+      const l = get<Listing>('SELECT * FROM listings WHERE id=?', Number(m[2]));
+      const days = Number(m[3].replace(',', '.'));
+      if (!u) { out.push(`❌ ${line} — foydalanuvchi topilmadi`); continue; }
+      if (!l) { out.push(`❌ ${line} — e'lon topilmadi`); continue; }
+      if (!(days > 0 && days <= 400)) { out.push(`❌ ${line} — kun noto'g'ri`); continue; }
+      if (get("SELECT 1 FROM rentals WHERE listing_id=? AND status IN ('pending','active','ended')", l.id)) { out.push(`⚠️ ${line} — bu e'lon allaqachon ijarada`); continue; }
+      const t = now();
+      tx(db, () => {
+        run("INSERT INTO rentals(listing_id,renter_id,owner_id,days,rent,fee,total,status,created_at,minutes,deposit,starts_at,ends_at) VALUES(?,?,?,?,0,0,0,'active',?,0,0,?,?)", l.id, u.id, l.owner_id, Math.max(1, Math.ceil(days)), t, t, t + Math.round(days * 86400));
+        run("UPDATE listings SET status='rented' WHERE id=?", l.id);
+      });
+      ok++; out.push(`✅ ${u.first_name} → ${l.title}, ${days} kun`);
+    }
+    return { ok, report: out };
+  }
+
   /** Price hint for new listings: median of the active listings of the same kind (fallback defaults). */
   function priceHint(kind: string) {
     const rows = all<{ p: number }>("SELECT price_per_day p FROM listings WHERE kind=? AND status!='hidden' ORDER BY price_per_day", kind);
@@ -1058,7 +1082,7 @@ const payout = split(r.rent).owner;
     }
   }
 
-  return { loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;
