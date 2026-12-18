@@ -428,10 +428,10 @@ function LoanSheet({ me, onClose, onChange }: { me: Me; onClose: () => void; onC
   const open = d?.loans.find((l: any) => ['requested', 'active'].includes(l.status));
   return (<Sheet onClose={onClose}>
     <h2>Garov evaziga qarz</h2>
-    <p className="sub">Gift, username yoki NFT ni garovga qo'ying — eng arzon (floor) narxning {d?.cfg.ltv ?? 40}% igacha pul olasiz. Pulni karta yoki balansga yechib olasiz.</p>
+    <p className="sub">NFT havolasini (t.me/nft/…) tashlang, narxi o'zi topiladi. Gift, username yoki NFT ni garovga qo'ying — eng arzon (floor) narxning {d?.cfg.ltv ?? 40}% igacha pul olasiz. Pulni karta yoki balansga yechib olasiz.</p>
     {d && !open && d.cfg.on && <>
       <div className="chips">{[['gift', 'Gift'], ['username', 'Username'], ['number', 'Raqam'], ['other', 'Boshqa']].map(([k, n]) => <button key={k} className={'chip' + (kind === k ? ' on' : '')} onClick={() => { setKind(k); setEst(null); }}>{n}</button>)}</div>
-      <input className="field" placeholder={kind === 'gift' ? 'Gift nomi (masalan Plush Pepe) yoki havola' : 'Nomi yoki havola'} value={item} onChange={e => { setItem(e.target.value); setEst(null); }} />
+      <input className="field" placeholder={kind === 'gift' ? 'NFT havolasi (t.me/nft/…) yoki nomi' : 'Nomi yoki havola'} value={item} onChange={e => { setItem(e.target.value); setEst(null); }} />
       {!est && <button className="btn full" disabled={busy || item.trim().length < 3} onClick={calc}>{busy ? 'Kuting…' : 'Hisoblash'}</button>}
       {est && <div className="card" style={{ margin: '10px 0' }}>
         {est.manual ? <p className="sub">Bu narsa avtomatik baholanmadi — admin qo'lda baholab, summani aytadi.</p> : <>

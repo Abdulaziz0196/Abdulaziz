@@ -134,8 +134,10 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
         if (ma.enabled) {
           try {
             if (Date.now() - collCache.t > 600_000) collCache = { t: Date.now(), rows: await ma.collections() };
-            const q = item.toLowerCase().replace(/\s*#\d+.*$/, '').trim();
-            const hit = collCache.rows.find(c => String(c.name).toLowerCase() === q) ?? collCache.rows.find(c => q.length >= 3 && String(c.name).toLowerCase().includes(q));
+            const lk = item.match(/t\.me\/nft\/([A-Za-z0-9_]+?)-\d+/i); // https://t.me/nft/PlushPepe-1234
+            const norm = (x: string) => x.toLowerCase().replace(/#\d+.*$/, '').replace(/[^a-z0-9]/g, '');
+            const q = norm(lk ? lk[1] : item);
+            const hit = collCache.rows.find(c => norm(String(c.name)) === q) ?? collCache.rows.find(c => q.length >= 3 && norm(String(c.name)).includes(q));
             const f = Number(hit?.extra_data?.floor);
             if (hit && f > 0) { floorTon = f; matched = hit.name; appraisal = Math.round(f * (await tonRateFn())); }
           } catch { /* baho qo'lda */ }
