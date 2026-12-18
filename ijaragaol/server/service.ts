@@ -905,6 +905,36 @@ const payout = split(r.rent).owner;
     };
   }
 
+
+  /** Admin: reklama kanallari — havola, kirganlar, daromad (xizmat haqi + komissiya + obuna − Marketapp tannarxi), xarajat va foyda. */
+  function adChannels(t = now()) {
+    const srcs = all<any>("SELECT src FROM users WHERE src<>'' GROUP BY src").map(x => x.src as string);
+    const reg = new Map(all<any>('SELECT * FROM ad_channels').map(r => [r.src as string, r]));
+    for (const k of srcs) if (!reg.has(k)) reg.set(k, { src: k, title: k, cost: 0, created_at: 0 });
+    return [...reg.values()].map(c => {
+      const us = all<any>('SELECT id, last_seen FROM users WHERE src=?', c.src);
+      const ids = us.map(u => u.id);
+      let income = 0, buyers = 0;
+      for (const u of us) {
+        const rs = all<any>("SELECT id, rent, fee FROM rentals WHERE renter_id=? AND status!='cancelled'", u.id);
+        const sub = -(get<{ c: number | null }>("SELECT SUM(amount) c FROM ledger WHERE user_id=? AND kind='subscription'", u.id)?.c ?? 0);
+        const top = get<{ c: number }>("SELECT COUNT(*) c FROM topups WHERE user_id=? AND status='approved'", u.id)!.c;
+        if (rs.length || top) buyers++;
+        for (const r of rs) income += r.fee + split(r.rent).platform - setting(`ma_cost_${r.id}`, 0);
+        income += Math.max(0, sub);
+      }
+      return { src: c.src, title: c.title || c.src, cost: c.cost, created_at: c.created_at, link: `https://t.me/${config.botUsername}?start=src_${c.src}`,
+        users: ids.length, active7: us.filter(u => u.last_seen >= t - 7 * DAY).length, buyers, income, profit: income - c.cost };
+    }).sort((a, b) => b.users - a.users || b.created_at - a.created_at);
+  }
+  function adSave(src: string, title: string, cost: number) {
+    src = String(src || '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 32);
+    if (!src) throw new AppError("Havola nomi kerak (lotin harf, raqam, _ )");
+    run('INSERT INTO ad_channels(src,title,cost,created_at) VALUES(?,?,?,?) ON CONFLICT(src) DO UPDATE SET title=excluded.title, cost=excluded.cost', src, String(title || src).slice(0, 60), Math.max(0, Math.round(Number(cost) || 0)), now());
+    return { ok: true, src };
+  }
+  function adDelete(src: string) { run('DELETE FROM ad_channels WHERE src=?', String(src)); return { ok: true }; }
+
   /** Admin gift: coins, subscription days, balance or a free-gift voucher. */
   function giveGift(userId: number, type: string, amount: number) {
     amount = Math.round(amount);
@@ -1083,7 +1113,7 @@ const payout = split(r.rent).owner;
     }
   }
 
-  return { restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { adChannels, adSave, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;

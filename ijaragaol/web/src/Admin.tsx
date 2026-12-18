@@ -446,6 +446,35 @@ function LaterTab({ setMsg }: { setMsg: (m: string) => void }) {
   </>);
 }
 
+function AdsTab({ setMsg }: { setMsg: (m: string) => void }) {
+  const [rows, setRows] = useState<any[]>([]), [title, setTitle] = useState(''), [src, setSrc] = useState(''), [cost, setCost] = useState(''), [ed, setEd] = useState<Record<string, string>>({});
+  const load = () => ad('/ads').then(setRows).catch(e => setMsg(e.message));
+  useEffect(() => { load(); }, []);
+  const slug = (x: string) => x.toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32);
+  const save = async (s: string, t: string, c: string) => { try { await ad('/ads', { src: s, title: t, cost: Number(c) || 0 }); setMsg(''); load(); } catch (e: any) { setMsg(e.message); } };
+  const copy = (l: string) => { navigator.clipboard?.writeText(l).then(() => alert('Havola nusxalandi:\n' + l)).catch(() => prompt('Havola:', l)); };
+  const tot = rows.reduce((a, r) => ({ users: a.users + r.users, income: a.income + r.income, cost: a.cost + r.cost }), { users: 0, income: 0, cost: 0 });
+  return (<>
+    <div className="card-a" style={{ marginBottom: 12 }}>
+      <b>Yangi reklama kanali</b>
+      <Field label="Kanal nomi (o'zingiz uchun)"><input value={title} placeholder="Masalan: Tezkor UZ" onChange={e => { setTitle(e.target.value); if (!src) setSrc(slug(e.target.value)); }} /></Field>
+      <Field label="Havola nomi (lotin, probelsiz)"><input value={src} placeholder="tezkor_uz" onChange={e => setSrc(slug(e.target.value))} /></Field>
+      <Field label="Reklama narxi (so'm, to'lagan summangiz)"><input inputMode="numeric" value={cost} placeholder="0" onChange={e => setCost(e.target.value.replace(/\D/g, ''))} /></Field>
+      <button className="btn" onClick={async () => { await save(src, title, cost); setTitle(''); setSrc(''); setCost(''); }}>Kanal qo'shish</button>
+    </div>
+    <div className="kpis" style={{ marginBottom: 12 }}>{[['Kirganlar', String(tot.users)], ['Daromad', som(tot.income)], ['Reklama xarajati', som(tot.cost)], ['Sof foyda', som(tot.income - tot.cost)]].map(([k, v]) => <div className="kpi" key={k}><small>{k}</small><b>{v}</b></div>)}</div>
+    {rows.length === 0 && <div className="card-a muted">Hali kanal yo'q. Yuqorida qo'shing, havolani nusxalab reklamaga qo'ying.</div>}
+    {rows.map(r => <div className="card-a" key={r.src} style={{ marginBottom: 10 }}>
+      <b>{r.title}</b> <span className="muted">({r.src})</span>
+      <p className="muted" style={{ wordBreak: 'break-all', margin: '4px 0' }}>{r.link}</p>
+      <button className="btn sm" onClick={() => copy(r.link)}>Havolani nusxalash</button>
+      <p style={{ margin: '8px 0 2px' }}>Start bosgan: <b>{r.users}</b> · faol (7 kun): <b>{r.active7}</b> · xarid qilgan: <b>{r.buyers}</b></p>
+      <p style={{ margin: '2px 0' }}>Daromad: <b>{som(r.income)}</b> · xarajat: <b>{som(r.cost)}</b> · foyda: <b style={{ color: r.profit >= 0 ? '#16a34a' : '#dc2626' }}>{som(r.profit)}</b></p>
+      <span style={{ display: 'flex', gap: 6, marginTop: 6 }}><input style={{ width: 120 }} inputMode="numeric" placeholder={'narx: ' + r.cost} value={ed[r.src] ?? ''} onChange={e => setEd({ ...ed, [r.src]: e.target.value.replace(/\D/g, '') })} /><button className="btn sm" onClick={() => save(r.src, r.title, ed[r.src] ?? String(r.cost))}>Narxni saqlash</button><button className="btn sm alt" onClick={() => confirm("Kanal ro'yxatdan o'chirilsinmi? (foydalanuvchilar qoladi)") && ad('/ads/delete', { src: r.src }).then(load)}>O'chirish</button></span>
+    </div>)}
+  </>);
+}
+
 function RestoreBox({ reload }: { reload: () => void }) {
   const [t, setT] = useState(''), [rep, setRep] = useState<string[]>([]), [busy, setBusy] = useState(false);
   const go = async () => { setBusy(true); try { const r = await ad('/rentals/restore', { text: t }); setRep(r.report); if (r.ok) reload(); } catch (e: any) { setRep([e.message]); } finally { setBusy(false); } };
@@ -589,7 +618,7 @@ export default function Admin() {
       if (tab === 'settings') setSettings(await ad('/settings'));
       else if (tab === 'ton') setSettings(await ad('/ton'));
       else if (tab === 'analytics' || tab === 'home') setAn(await ad('/analytics'));
-      else if (tab !== 'broadcast' && tab !== 'later') { if (tab === 'users') setUst(await ad('/user-stats')); setData(await ad(tab === 'users' ? `/users?search=${encodeURIComponent(search)}&sort=${usort}` : '/' + tab)); }
+      else if (tab !== 'broadcast' && tab !== 'later' && tab !== 'ads') { if (tab === 'users') setUst(await ad('/user-stats')); setData(await ad(tab === 'users' ? `/users?search=${encodeURIComponent(search)}&sort=${usort}` : '/' + tab)); }
       setMsg('');
     } catch (e: any) { if (!hasAdminToken()) setAuthed(false); else setMsg(e.message); }
   }, [tab, search, usort]);
@@ -616,7 +645,7 @@ export default function Admin() {
   };
   const go = (t: string) => { setData([]); setTab(t); setMore(false); window.scrollTo(0, 0); };
 
-  const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['chat', 'Chat', 'chat', stats?.unreadChat], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['withdrawals', 'Yechish', 'wallet', stats?.pendingWithdrawals], ['later', "Keyin to'laysiz", 'wallet'], ['promos', 'Promokod', 'gift'], ['buy', 'Sotib olish', 'market'], ['services', 'Xizmatlar', 'gift', stats?.pendingOrders], ['marketapp', 'Marketapp', 'market'], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['sales', 'Hisobot', 'wallet'], ['analytics', 'Tahlil', 'trend'], ['broadcast', 'Xabar', 'rocket'], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['ton', 'TON hamyon', 'lock'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
+  const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['chat', 'Chat', 'chat', stats?.unreadChat], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['withdrawals', 'Yechish', 'wallet', stats?.pendingWithdrawals], ['later', "Keyin to'laysiz", 'wallet'], ['promos', 'Promokod', 'gift'], ['buy', 'Sotib olish', 'market'], ['services', 'Xizmatlar', 'gift', stats?.pendingOrders], ['marketapp', 'Marketapp', 'market'], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['sales', 'Hisobot', 'wallet'], ['analytics', 'Tahlil', 'trend'], ['broadcast', 'Xabar', 'rocket'], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['ton', 'TON hamyon', 'lock'], ['ads', 'Reklama kanallari', 'rocket'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
   return (<div className="adm">
     {fresh && <div className="freshtoast" onClick={() => setFresh('')}><span className="nti"><Icon n="sparkles" size={18} sw={2} /></span><b>{fresh}</b></div>}
     <header className="ah"><div className="brand"><img src="/logo-192.png" alt="" /><div><b>IjaragaOl</b><small>Boshqaruv paneli</small></div></div>
@@ -638,6 +667,7 @@ export default function Admin() {
       {tab === 'services' && <ServicesTab />}
       {tab === 'marketapp' && <MarketappTab />}
       {tab === 'later' && <LaterTab setMsg={setMsg} />}
+      {tab === 'ads' && <AdsTab setMsg={setMsg} />}
       {tab === 'promos' && <PromoTab rows={data} reload={load} setMsg={setMsg} />}
 
       {tab === 'withdrawals' && <Table rows={data} empty="Yechish so'rovlari yo'q" cols={[['#', r => r.id], ['Kim', r => <>{r.first_name} {r.username && <span className="muted">@{r.username}</span>}</>], ['Summa', r => <b>{som(r.amount)}</b>], ['Karta', r => <b className="copy" onClick={() => { navigator.clipboard?.writeText(r.card); setMsg('Karta nusxalandi'); }}>{r.card.replace(/(.{4})/g, '$1 ').trim()}</b>], ['Holat', r => <Badge s={r.status} />], ['Vaqt', r => dt(r.created_at)],

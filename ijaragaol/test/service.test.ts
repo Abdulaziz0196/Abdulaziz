@@ -751,3 +751,18 @@ test('reklama manbasi: yangi foydalanuvchiga yoziladi, eskisiga tegilmaydi', () 
   const st = svc.userStats();
   assert.equal(st.sources.length, 1); assert.equal(st.sources[0].src, 'uzbozor'); assert.equal(st.sources[0].users, 1);
 });
+
+test('reklama kanallari: royxat, narx va foyda', () => {
+  const { svc } = setup();
+  svc.adSave('Tezkor UZ!', 'Tezkor', 50000);
+  svc.upsertUser({ id: 50, first_name: 'A' }, undefined, 'TezkorUZ');
+  svc.upsertUser({ id: 51, first_name: 'B' }, undefined, 'TezkorUZ');
+  svc.upsertUser({ id: 52, first_name: 'C' }, undefined, 'boshqa');
+  const l = svc.adChannels();
+  const c = l.find(x => x.src === 'TezkorUZ')!;
+  assert.equal(c.users, 2); assert.equal(c.cost, 50000); assert.equal(c.profit, -50000);
+  assert.ok(c.link.endsWith('?start=src_TezkorUZ'));
+  assert.ok(l.find(x => x.src === 'boshqa'));
+  svc.adDelete('TezkorUZ');
+  assert.equal(svc.adChannels().find(x => x.src === 'TezkorUZ')!.cost, 0);
+});
