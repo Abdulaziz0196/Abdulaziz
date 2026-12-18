@@ -39,6 +39,15 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     if (!a || t - a.t > 15 * 60_000) { attempts.set(ip, { n: 1, t }); return false; }
     return ++a.n > 8;
   };
+  setInterval(() => { const t = Date.now(); for (const [k, v] of attempts) if (t - v.t > 15 * 60_000) attempts.delete(k); for (const [k, v] of hits) if (t - v.t > 60_000) hits.delete(k); }, 5 * 60_000).unref();
+  // Har bir foydalanuvchiga daqiqasiga 240 ta so'rov (botlar/spam/DoS dan himoya); og'ir yo'llar uchun kamroq
+  const hits = new Map<string, { n: number; t: number }>();
+  const tooMany = (key: string, max: number) => { const t = Date.now(), h = hits.get(key); if (!h || t - h.t > 60_000) { hits.set(key, { n: 1, t }); return false; } return ++h.n > max; };
+  // Xavfsizlik sarlavhalari
+  app.addHook('onSend', async (req, reply) => {
+    reply.header('X-Content-Type-Options', 'nosniff').header('Referrer-Policy', 'same-origin');
+    if (String(req.headers['x-forwarded-proto'] || '') === 'https') reply.header('Strict-Transport-Security', 'max-age=15552000');
+  });
 
   // ---------- Mini App auth ----------
   const userAuth = async (req: FastifyRequest, reply: FastifyReply) => {
@@ -50,6 +59,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     const u = svc.upsertUser(tg);
     if (u.banned) return reply.code(403).send({ error: 'Hisobingiz bloklangan' });
     req.uid = u.id;
+    if (tooMany('u' + u.id, 240) || (/^\/api\/(loan\/appraise|chat|sub\/gift\/wait)/.test(req.url) && tooMany('h' + u.id + req.url.split('?')[0], 30))) return reply.code(429).send({ error: "Juda ko'p so'rov, biroz kuting" });
     if (config.adminIds.includes(u.id)) touchAdmin();
   };
 

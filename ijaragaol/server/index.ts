@@ -16,6 +16,9 @@ import { makeMarketPay } from './marketpay.ts';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const db = openDb(config.dbFile);
 
+if (config.devMode && config.botToken) { console.error('XAVFLI: DEV_MODE=1 haqiqiy BOT_TOKEN bilan birga bo\'lmaydi (har kim istalgan foydalanuvchi/admin bo\'lib kira oladi). .env dan DEV_MODE ni olib tashlang.'); process.exit(1); }
+if (!config.devMode && (config.sessionSecret === 'dev-secret-change-me' || config.sessionSecret.length < 16)) { console.error('XAVFLI: SESSION_SECRET o\'rnatilmagan yoki juda qisqa (kamida 16 belgi). Admin kirish tokenini soxtalashtirish mumkin.'); process.exit(1); }
+if (config.adminPassword && config.adminPassword.length < 8) console.warn('OGOHLANTIRISH: ADMIN_PASSWORD 8 belgidan qisqa — kuchliroq parol qo\'ying.');
 if (!config.botToken && !config.devMode) { console.error('BOT_TOKEN kerak (yoki lokal sinov uchun DEV_MODE=1)'); process.exit(1); }
 if (!config.devMode && (!config.adminPassword || config.sessionSecret === 'dev-secret-change-me')) console.warn('⚠ ADMIN_PASSWORD va SESSION_SECRET ni sozlang, aks holda admin panel yopiq/ishonchsiz.');
 
