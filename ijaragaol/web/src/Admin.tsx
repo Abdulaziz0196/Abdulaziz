@@ -197,7 +197,7 @@ function Listings({ data, reload }: { data: Row[]; reload: () => void }) {
 
 /* ---------- Reset (statistics & payments) ---------- */
 function ResetBox() {
-  const [keep, setKeep] = useState(true), [step, setStep] = useState(0), [code, setCode] = useState(''), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
+  const [keep, setKeep] = useState(true), [keepA, setKeepA] = useState(true), [step, setStep] = useState(0), [code, setCode] = useState(''), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
   const ask = async () => {
     if (!confirm("Barcha ijaralar, to'lovlar va statistika o'chadi, hisobot, kirim-chiqim va qarzlar 0 dan boshlanadi (balanslar: pastdagi tanlovga qarab). Foydalanuvchilar, e'lonlar, bannerlar, sozlamalar va TON hamyon qoladi. Davom etasizmi?")) return;
     setBusy(true); setMsg('');
@@ -205,10 +205,11 @@ function ResetBox() {
   };
   const go = async () => {
     setBusy(true);
-    try { await ad('/reset/confirm', { code, keepBalances: keep }); setStep(0); setCode(''); setMsg("✓ Tozalandi. Sahifani yangilang."); } catch (e: any) { setMsg(e.message); } finally { setBusy(false); }
+    try { await ad('/reset/confirm', { code, keepBalances: keep, keepActive: keepA }); setStep(0); setCode(''); setMsg("✓ Tozalandi. Sahifani yangilang."); } catch (e: any) { setMsg(e.message); } finally { setBusy(false); }
   };
   return (<div className="danger"><h3>Xavfli zona</h3><p className="muted">Statistika va to'lovlarni 0 dan boshlash. Foydalanuvchilar, e'lonlar va TON hamyon o'chmaydi.</p>
     <label style={{ display: 'flex', gap: 8, margin: '8px 0', alignItems: 'center' }}><input type="checkbox" checked={keep} onChange={e => setKeep(e.target.checked)} /> Foydalanuvchilar balansini saqlash (hisobot esa 0 dan)</label>
+    <label style={{ display: 'flex', gap: 8, margin: '8px 0', alignItems: 'center' }}><input type="checkbox" checked={keepA} onChange={e => setKeepA(e.target.checked)} /> Hozir faol ijaralarni saqlash (tugaganlari o'chadi)</label>
     {step === 0 ? <button className="b sm r" disabled={busy} onClick={ask}>Hammasini 0 ga tushirish</button> : <div className="fl"><span>Telegram'dagi 6 xonali kod</span><input inputMode="numeric" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} />
       <div className="acts" style={{ marginTop: 8 }}><button className="b sm r" disabled={busy || code.length !== 6} onClick={go}>Tasdiqlash va o'chirish</button><button className="b sm g" onClick={() => { setStep(0); setCode(''); setMsg(''); }}>Bekor</button></div></div>}
     {msg && <p className={msg.startsWith('✓') ? 'ok-a' : 'muted'} style={{ marginTop: 8 }}>{msg}</p>}</div>);

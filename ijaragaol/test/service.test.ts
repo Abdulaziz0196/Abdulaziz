@@ -728,4 +728,8 @@ test('reset: hisobot tozalanadi, foydalanuvchi/e\'lon qoladi, balans ixtiyoriy s
   assert.equal(svc.get<any>("SELECT COALESCE(SUM(amount),0) n FROM ledger WHERE kind<>'opening'")!.n, 0);
   svc.reset(false);
   assert.equal(svc.user(2)!.balance, 0);
+  svc.adjustBalance(2, 10000, 't');
+  const r = svc.rent(2, svc.get<any>('SELECT id FROM listings LIMIT 1')!.id, 1);
+  svc.reset(true); // faol ijara saqlanadi
+  assert.equal(svc.get<any>('SELECT status FROM rentals WHERE id=?', r.id)!.status, 'pending');
 });

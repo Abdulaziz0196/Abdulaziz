@@ -1,7 +1,7 @@
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { unlinkSync } from 'node:fs';
@@ -547,7 +547,8 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const code = String((req.body as any)?.code ?? '').trim();
       if (!resetCode || resetCode.exp < Date.now() || code !== resetCode.code) throw new AppError('Kod noto\'g\'ri yoki eskirgan');
       resetCode = null;
-      svc.reset((req.body as any)?.keepBalances === true);
+      try { const f = join(dirname(config.dbFile), `backup-before-reset-${Date.now()}.db`); svc.run('VACUUM INTO ?', f); } catch (e) { throw new AppError('Zaxira nusxa olinmadi, tozalash bekor qilindi'); }
+      svc.reset((req.body as any)?.keepBalances === true, (req.body as any)?.keepActive !== false);
       return { ok: true };
     });
 

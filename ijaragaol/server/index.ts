@@ -1,6 +1,7 @@
 import { tonRate } from './marketapp.ts';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { mkdirSync, existsSync, readdirSync, unlinkSync } from 'node:fs';
 import { config } from './config.ts';
 import { openDb } from './db.ts';
 import { makeService } from './service.ts';
@@ -107,6 +108,9 @@ setInterval(async () => {
 }, 60_000).unref();
 
 setInterval(() => { try { svc.expiryReminders(); } catch (e) { console.error('reminders', e); } }, 5 * 60_000).unref(); // muddatga 1 kun qolganda 3 mahal eslatma
+// Har kuni baza zaxira nusxasi (oxirgi 7 tasi saqlanadi)
+const backup = () => { try { const d = join(dataDir, 'backups'); mkdirSync(d, { recursive: true }); const f = join(d, `db-${new Date().toISOString().slice(0, 10)}.db`); if (!existsSync(f)) { svc.run('VACUUM INTO ?', f); for (const old of readdirSync(d).filter(x => x.startsWith('db-')).sort().slice(0, -7)) unlinkSync(join(d, old)); } } catch (e) { console.error('backup', e); } };
+setTimeout(backup, 30_000).unref(); setInterval(backup, 6 * 3600_000).unref();
 setInterval(() => { try { svc.loanReminders(); } catch (e) { console.error('loans', e); } }, 10 * 60_000).unref();
 setInterval(() => { try { svc.subGiftWaiters(); } catch (e) { console.error('subgift', e); } }, 60_000).unref(); // obuna sovg'asi bo'shadi → xabar
 
