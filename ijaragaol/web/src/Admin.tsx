@@ -253,7 +253,7 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <h3 style={{ margin: '18px 0 8px' }}>Qisqa ijara</h3>
     <F k="shortMinutes" label="Qisqa ijara muddati (daqiqa)" hint="Har qanday e'londa, istalgan odam cheksiz marta ola oladi. 0 = o'chiq" />
     <F k="shortPrice" label="Qisqa ijara narxi (so'm)" hint="Xizmat haqi (yuqorida) ustiga qo'shiladi" />
-    <h3 style={{ margin: '18px 0 8px' }}>Haftalik reyting mukofoti</h3>
+    <h3 style={{ margin: '18px 0 8px' }}>Reyting mukofoti (haftalik va oylik)</h3>
     <F k="prizePool" label="HAFTALIK mukofot jamg'armasi (so'm)" hint="Har hafta (dushanba 00:00) g'oliblar o'rtasida bo'linadi, balansga tushadi. 0 = mukofotsiz" />
     <F k="prizeWinners" label="Haftalik g'oliblar soni (1–10)" hint="1-o'rin eng ko'p oladi. Masalan 5 ta: ulush 5:4:3:2:1 nisbatida (100 000 → 33 333 / 26 666 / 20 000 / 13 333 / 6 666)" />
     <F k="prizeMin" label="Haftalik minimal ball" hint="Mukofot olish uchun hafta davomida kamida shuncha so'm sarflash kerak (1 so'm = 1 ball)" />
@@ -276,6 +276,7 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <F k="marketappGasMton" label="Gaz xarajati (1/1000 TON)" hint="Har Marketapp ijarasiga ketadigan gaz. 100 = 0.1 TON. Narxga avtomatik (kurs bilan) va ustama foiz bilan qo'shiladi. 0 = qo'shilmaydi" />
     <F k="subGiftUsernameId" label="Obuna sovg'asi: username e'lon ID si" hint="Obunachilarga oyiga bir marta 5 kunga bepul. O'z (Marketapp emas) e'loningiz ID sini yozing. 0 = o'chiq" />
     <F k="subGiftGiftId" label="Obuna sovg'asi: gift e'lon ID si" hint="Xuddi shunday, gift uchun. E'lonlar bo'limidagi # raqam. 0 = o'chiq" />
+    <h3 style={{ margin: '18px 0 8px' }}>«Keyin to'laysiz» va obuna</h3>
     <F k="laterOn" label="«Keyin to'laysiz» (1 = yoqiq, 0 = o'chiq)" hint="Faqat o'zingizning (Marketapp emas) narsalaringiz uchun. Qarz = manfiy balans, to'ldirilganda avtomatik yopiladi" />
     <F k="laterPct" label="Kechiktirish xizmati (%)" hint="Qarzga olingan summaga qo'shiladi (bir marta). Standart 10" />
     <F k="laterMinRentals" label="Limit ochilishi uchun ijaralar soni" hint="Shuncha ijarani muvaffaqiyatli tugatgan odamga qarz limiti ochiladi. Standart 2" />
