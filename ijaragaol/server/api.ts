@@ -138,7 +138,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
             const norm = (x: string) => x.toLowerCase().replace(/#\d+.*$/, '').replace(/[^a-z0-9]/g, '');
             const q = norm(lk ? lk[1] : item);
             const hit = collCache.rows.find(c => norm(String(c.name)) === q) ?? collCache.rows.find(c => q.length >= 3 && norm(String(c.name)).includes(q));
-            const f = Number(hit?.extra_data?.floor);
+            let f = Number(hit?.extra_data?.floor); if (f >= 1e6) f = f / 1e9; // Marketapp floor nanoTON'da keladi
             if (hit && f > 0) { floorTon = f; matched = hit.name; appraisal = Math.round(f * (await tonRateFn())); }
           } catch { /* baho qo'lda */ }
         }
