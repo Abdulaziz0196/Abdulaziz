@@ -427,7 +427,7 @@ function LoanSheet({ me, onClose, onChange }: { me: Me; onClose: () => void; onC
   const act = async (id: number, a: 'repay' | 'cancel') => { try { await api(`/loan/${id}/${a}`, { body: {} }); toast(a === 'repay' ? 'Qarz qaytarildi' : 'Bekor qilindi'); load(); onChange(); } catch (e) { fail(e); } };
   const open = d?.loans.find((l: any) => ['requested', 'active'].includes(l.status));
   return (<Sheet onClose={onClose}>
-    <h2>Garov evaziga qarz</h2>
+    <div className="loan"><h2>Garov evaziga qarz</h2>
     <p className="sub">NFT havolasini (t.me/nft/…) tashlang, narxi o'zi topiladi. Gift, username yoki NFT ni garovga qo'ying — eng arzon (floor) narxning {d?.cfg.ltv ?? 40}% igacha pul olasiz. Pulni karta yoki balansga yechib olasiz.</p>
     {d && !open && d.cfg.on && <>
       <div className="chips">{[['gift', 'Gift'], ['username', 'Username'], ['number', 'Raqam'], ['other', 'Boshqa']].map(([k, n]) => <button key={k} className={'chip' + (kind === k ? ' on' : '')} onClick={() => { setKind(k); setEst(null); }}>{n}</button>)}</div>
@@ -449,7 +449,7 @@ function LoanSheet({ me, onClose, onChange }: { me: Me; onClose: () => void; onC
     {d?.loans.map((l: any) => <div className="row" key={l.id}><div className="mid"><b style={{ fontSize: 14 }}>{som(l.amount)} · {l.item}</b><small>{ST[l.status] || l.status}{l.status === 'active' ? ` · ${som(l.total)} ni ${fmtDate(l.due_at)} gacha qaytaring` : ''}</small></div>
       {l.status === 'active' && <button className="btn sm" onClick={() => act(l.id, 'repay')}>Qaytarish</button>}
       {l.status === 'requested' && <button className="btn sm alt" onClick={() => act(l.id, 'cancel')}>Bekor</button>}</div>)}
-  </Sheet>);
+  </div></Sheet>);
 }
 
 /* ---------------- Rentals ---------------- */

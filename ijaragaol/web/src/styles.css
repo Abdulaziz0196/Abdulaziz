@@ -421,3 +421,11 @@ s.old{opacity:.5;font-size:.75em;margin-right:6px;font-weight:500}
 .ust{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:0 0 12px}.ust div{background:var(--card,#141a33);border-radius:14px;padding:10px 12px}.ust small{display:block;opacity:.65;font-size:11px}.ust b{font-size:18px}.ust i{display:block;font-style:normal;font-size:11px;opacity:.6}
 
 .nm{display:flex!important;align-items:center;justify-content:center;max-width:100%;min-width:0}.nm>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.row .mid .nm{justify-content:flex-start}
+
+/* Garov oynasi: matn va tugmalar ekrandan chiqib ketmasin */
+.loan{max-width:100%;overflow-x:hidden}
+.loan *{min-width:0;box-sizing:border-box;max-width:100%}
+.loan .chips{display:flex;flex-wrap:wrap;gap:8px}
+.loan small,.loan .mid b,.loan .mid small,.loan .sub,.loan .note{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere}
+.loan .row{flex-wrap:wrap}
+.loan .field{width:100%}
