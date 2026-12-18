@@ -602,7 +602,7 @@ export default function Admin() {
       try {
         const st = await ad('/marketapp/status');
         const at = st?.lastAdded?.at ?? 0;
-        if (seenNew.current !== null && at > seenNew.current) { setFresh(`🆕 ${st.lastAdded.n} ta yangi narsa qo'shildi`); alertNew(st.lastAdded.n); loadRef.current(); }
+        if (seenNew.current !== null && at > seenNew.current) { setFresh(`${st.lastAdded.n} ta yangi narsa qo'shildi`); alertNew(st.lastAdded.n); loadRef.current(); }
         seenNew.current = at;
       } catch { /* ignore */ }
     }, 15000);
@@ -618,7 +618,7 @@ export default function Admin() {
 
   const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['chat', 'Chat', 'chat', stats?.unreadChat], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['withdrawals', 'Yechish', 'wallet', stats?.pendingWithdrawals], ['later', "Keyin to'laysiz", 'wallet'], ['promos', 'Promokod', 'gift'], ['buy', 'Sotib olish', 'market'], ['services', 'Xizmatlar', 'gift', stats?.pendingOrders], ['marketapp', 'Marketapp', 'market'], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['sales', 'Hisobot', 'wallet'], ['analytics', 'Tahlil', 'trend'], ['broadcast', 'Xabar', 'rocket'], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['ton', 'TON hamyon', 'lock'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
   return (<div className="adm">
-    {fresh && <div onClick={() => setFresh('')} style={{ position: 'fixed', top: 10, left: '50%', transform: 'translateX(-50%)', zIndex: 99, background: '#16a34a', color: '#fff', padding: '12px 18px', borderRadius: 14, fontWeight: 700, boxShadow: '0 6px 24px #0006', cursor: 'pointer' }}>{fresh}</div>}
+    {fresh && <div className="freshtoast" onClick={() => setFresh('')}><span className="nti"><Icon n="sparkles" size={18} sw={2} /></span><b>{fresh}</b></div>}
     <header className="ah"><div className="brand"><img src="/logo-192.png" alt="" /><div><b>IjaragaOl</b><small>Boshqaruv paneli</small></div></div>
       <div><button className="ib" onClick={load} title="Yangilash"><Icon n="refresh" size={18} /></button><button className="ib" onClick={() => { setAdminToken(''); setAuthed(false); }} title="Chiqish"><Icon n="logout" size={18} /></button></div></header>
     <h2 className="ptitle">{tabs.find(t => t[0] === tab)?.[1]}</h2>
