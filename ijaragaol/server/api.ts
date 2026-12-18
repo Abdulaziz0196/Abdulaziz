@@ -547,7 +547,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const code = String((req.body as any)?.code ?? '').trim();
       if (!resetCode || resetCode.exp < Date.now() || code !== resetCode.code) throw new AppError('Kod noto\'g\'ri yoki eskirgan');
       resetCode = null;
-      svc.reset();
+      svc.reset((req.body as any)?.keepBalances === true);
       return { ok: true };
     });
 

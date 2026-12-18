@@ -935,10 +935,14 @@ const payout = split(r.rent).owner;
   }
 
   /** Wipes rentals, ledger and top-ups and zeroes balances; users, listings, banners and settings stay. */
-  function reset() {
+  function reset(keepBalances = false) {
     tx(db, () => {
-      run('DELETE FROM rentals'); run('DELETE FROM ledger'); run('DELETE FROM topups'); run('DELETE FROM withdrawals');
+      const bal = keepBalances ? all<{ id: number; balance: number }>('SELECT id, balance FROM users WHERE balance<>0') : [];
+      run('DELETE FROM rentals'); run('DELETE FROM ledger'); run('DELETE FROM topups'); run('DELETE FROM withdrawals'); run('DELETE FROM loans');
+      run("DELETE FROM settings WHERE key LIKE 'lrem_%' OR key LIKE 'rem_%' OR key LIKE 'later_fee_%'");
       run('UPDATE users SET balance=0, referral_paid=0');
+      // Balanslar saqlansa: hisobot 0 dan boshlanadi, lekin har kimning pul qoldig'i "boshlang'ich qoldiq" yozuvi bilan qoladi
+      for (const u of bal) { run('UPDATE users SET balance=? WHERE id=?', u.balance, u.id); ledger(u.id, 0, 'opening', null, `Boshlang'ich qoldiq ${u.balance}`); }
       run('DELETE FROM promo_uses'); run('UPDATE promo_codes SET used=0');
       run("DELETE FROM settings WHERE key LIKE 'ma_cost_%' OR key LIKE 'ma_paid_%' OR key LIKE 'ma_spent_%'");
       run("UPDATE listings SET status='active' WHERE status='rented'");

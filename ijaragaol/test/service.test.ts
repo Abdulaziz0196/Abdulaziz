@@ -717,3 +717,15 @@ test('garov evaziga qarz: taklif, tasdiq, yechish, qaytarish, garov qaytishi', (
   svc.loanReminders(a.due_at + 6 * 86400);
   assert.equal(svc.get<any>('SELECT status FROM loans WHERE id=?', l3.id).status, 'forfeited');
 });
+
+test('reset: hisobot tozalanadi, foydalanuvchi/e\'lon qoladi, balans ixtiyoriy saqlanadi', () => {
+  const { svc } = setup();
+  svc.adjustBalance(2, 5000, 't');
+  svc.reset(true);
+  assert.equal(svc.user(2)!.balance, 5000);
+  assert.equal(svc.get<any>('SELECT COUNT(*) n FROM users')!.n >= 2, true);
+  assert.equal(svc.get<any>("SELECT COUNT(*) n FROM listings")!.n >= 1, true);
+  assert.equal(svc.get<any>("SELECT COALESCE(SUM(amount),0) n FROM ledger WHERE kind<>'opening'")!.n, 0);
+  svc.reset(false);
+  assert.equal(svc.user(2)!.balance, 0);
+});
