@@ -24,6 +24,8 @@ PORT=8080
 EOT
   chmod 600 .env
 fi
-docker compose --env-file .env up -d --build
+docker compose --env-file .env up -d --build --remove-orphans
 docker compose logs --tail=20 kinobot
 echo "Bot 127.0.0.1:8081 da ishlayapti. drama.gegonet.uz ni shu portga yo'naltiring (nginx/caddy)."
+echo "== 80/443 ni ushlab turgan veb-server =="
+systemctl list-units --type=service 2>/dev/null | grep -E 'nginx|caddy|apache|haproxy' || echo "hech narsa topilmadi"
