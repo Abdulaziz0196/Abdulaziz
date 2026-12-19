@@ -47,7 +47,7 @@ server {
 EON
     nginx -t && systemctl reload nginx
   fi
-  command -v certbot >/dev/null || apt-get install -y certbot python3-certbot-nginx
+  apt-get install -y certbot python3-certbot-nginx
   certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos --register-unsafely-without-email --redirect || echo "certbot xato: DNS (A yozuv 62.144.33.89) va Cloudflare 'DNS only' ni tekshiring"
   echo "Tayyor: https://$DOMAIN"
 else
