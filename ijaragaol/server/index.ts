@@ -8,6 +8,7 @@ import { makeService } from './service.ts';
 import { buildApi } from './api.ts';
 import { makeAvtotolov } from './avtotolov.ts';
 import { makeStarGifts } from './stargifts.ts';
+import { makeGamesDrop, gdPoll, gdRefresh } from './gamesdrop.ts';
 import { makeBot, makeNotifier, makeMediaSender, makeTopupAlert, makeOrderAlert } from './bot.ts';
 import { makeTon } from './ton.ts';
 import { makeMarketapp } from './marketapp.ts';
@@ -43,8 +44,12 @@ if (!svc.get('SELECT 1 FROM settings WHERE key=?', 'prize_v2')) {
 const mk = { sync: makeMarketSync(svc, ma, (u, t) => notify(u, t)), pay: makeMarketPay(svc, ma, (u, t) => notify(u, t), config.adminIds, process.env, fetch, tokenOf) };
 mk.pay.onRateShift(() => { mk.sync.sync().catch(() => {}); }); // kurs keskin o'zgarsa narxlar darhol yangilanadi
 const at = makeAvtotolov(process.env, fetch, () => svc.textSetting('avtotolov_key'));
+const gd = makeGamesDrop(() => svc.textSetting('gd_token'));
 const app = buildApi(svc, join(root, 'web', 'dist'), join(dirname(config.dbFile), 'uploads'),
-  realBot ? async (uid, chat) => { const m = await realBot.api.getChatMember(chat, uid); return !['left', 'kicked'].includes(m.status); } : undefined, ton, makeMediaSender(realBot), mk, at, makeStarGifts(realBot, config.botToken, svc), t => config.adminIds.forEach(a => notify(a, t)));
+  realBot ? async (uid, chat) => { const m = await realBot.api.getChatMember(chat, uid); return !['left', 'kicked'].includes(m.status); } : undefined, ton, makeMediaSender(realBot), mk, at, makeStarGifts(realBot, config.botToken, svc), t => config.adminIds.forEach(a => notify(a, t)), gd);
+const gdAlert = (t: string) => config.adminIds.forEach(a => notify(a, t));
+setInterval(() => { gdPoll(svc, gd, gdAlert).catch(() => {}); }, 20_000).unref();
+setInterval(() => { gdRefresh(svc, gd).catch(() => {}); }, 15 * 60_000).unref();
 setInterval(() => { at.poll(svc).catch(() => {}); }, 15_000);
 // 1 Stars tannarxi (oddiy sovg'alar narxi uchun) Marketapp narxidan har daqiqada yangilanadi — kurs o'zgarsa zarar bo'lmasin
 setInterval(async () => {

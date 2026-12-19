@@ -13,6 +13,7 @@ import { providers } from './payments.ts';
 import type { StarGifts } from './stargifts.ts';
 import type { MarketPay } from './marketpay.ts';
 import type { MarketSync } from './marketsync.ts';
+import { type GamesDrop, GdError, gdDone, gdFail } from './gamesdrop.ts';
 import { makeMarketapp, tonRate as tonRateFn, type RentKind } from './marketapp.ts';
 import type { Ton } from './ton.ts';
 import { smsIncoming } from './sms.ts';
@@ -21,7 +22,7 @@ import { createHash } from 'node:crypto';
 
 declare module 'fastify' { interface FastifyRequest { uid: number } }
 
-export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>, ton?: Ton | null, sendMedia?: (userId: number, kind: string, file: string, caption: string) => Promise<void>, mk?: { pay: MarketPay; sync: MarketSync }, avt?: Avtotolov, sg?: StarGifts, alertAdmins?: (t: string) => void) {
+export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>, ton?: Ton | null, sendMedia?: (userId: number, kind: string, file: string, caption: string) => Promise<void>, mk?: { pay: MarketPay; sync: MarketSync }, avt?: Avtotolov, sg?: StarGifts, alertAdmins?: (t: string) => void, gd?: GamesDrop) {
   const at = avt ?? makeAvtotolov(process.env, fetch, () => svc.textSetting('avtotolov_key'));
   const app = Fastify({ logger: false, bodyLimit: 64 * 1024, trustProxy: true });
 
@@ -392,7 +393,41 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     });
     api.get('/products', async () => svc.products());
     api.get('/donat', async () => svc.donatCatalog());
-    api.post('/donat/order', async req => { const b = (req.body ?? {}) as any; return svc.donatOrder(req.uid, int(b.pack), String(b.uid || ''), String(b.server || '')); });
+    const srvCache = new Map<number, { at: number; v: Record<string, string> }>();
+    api.get('/donat/servers', async req => {
+      const p = svc.get<any>('SELECT offer_id FROM donat_packs WHERE id=? AND active=1', int((req.query as any).pack));
+      if (!p?.offer_id || !gd?.enabled()) return {};
+      const c = srvCache.get(p.offer_id); if (c && Date.now() - c.at < 600_000) return c.v;
+      try { const v = await gd.servers(p.offer_id); srvCache.set(p.offer_id, { at: Date.now(), v: v && typeof v === 'object' ? v : {} }); return srvCache.get(p.offer_id)!.v; } catch { return {}; }
+    });
+    api.post('/donat/order', async req => {
+      const b = (req.body ?? {}) as any, packId = int(b.pack), uid = String(b.uid || '').trim(), server = String(b.server || '').trim();
+      const p = svc.get<any>('SELECT * FROM donat_packs WHERE id=? AND active=1', packId);
+      if (!p?.offer_id || !gd?.enabled()) return svc.donatOrder(req.uid, packId, uid, server);   // qo'lda bajariladigan paket
+      // 1) o'yin ID'sini oldindan tekshiramiz (xato bo'lsa pul yechilmaydi)
+      try { const c = await gd.check(p.offer_id, uid, server); if (!c.ok) throw new AppError("O'yin ID topilmadi yoki noto'g'ri. Tekshirib qayta kiriting"); } catch (e) { if (e instanceof AppError) throw e; /* tekshirib bo'lmadi: yakuniy tekshiruv buyurtmada */ }
+      const o = svc.donatOrder(req.uid, packId, uid, server, false), tx = `ijara-${o.id}`;
+      svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `gdo_${o.id}`, tx);
+      const refund = (why: string) => { try { svc.decideOrder(o.id, false); } catch { /* allaqachon */ } svc.run('DELETE FROM settings WHERE key=?', `gdo_${o.id}`); alertAdmins?.(`⚠️ Donat #${o.id} (${o.title} → ${o.target}) bajarilmadi: ${why}\nMijozga pul qaytarildi.`); };
+      const manual = (why: string) => { try { svc.hooks.order?.(o); } catch { /* ignore */ } alertAdmins?.(why); return { ok: true, status: 'pending', order: o.id }; };
+      try {
+        const q = await gd.findOne(p.offer_id);
+        if (!q.inStock) { svc.donatCost(p.offer_id, q.price, q.currency, false); refund('omborda yo\'q'); throw new AppError("Bu paket hozir mavjud emas, pul qaytarildi", 409); }
+        svc.donatCost(p.offer_id, q.price, q.currency, true);
+        if (svc.donatCostSom(q.price, q.currency) > o.price) { refund(`narx o'zgardi (tannarx ${svc.donatCostSom(q.price, q.currency)} so'm)`); throw new AppError("Narx o'zgardi, pul qaytarildi. Qayta urinib ko'ring", 409); }
+        const bal = await gd.balance().catch(() => null);
+        if (bal && !bal.isPostpaid && bal.currency?.code === q.currency && bal.balance < q.price) return manual(`⚠️ GamesDrop balansi yetmaydi (${bal.balance} ${q.currency}). Donat #${o.id} (${o.title} → ${o.target}) qo'lda kutmoqda. Balansni to'ldiring, keyin «Berdim» bosing.`);
+        const r = await gd.createOrder({ offerId: p.offer_id, price: q.price, transactionId: tx, productOfferId: q.productOfferId, gameUserId: uid, gameServerId: server || undefined });
+        if (gdDone(r.status)) { svc.decideOrder(o.id, true); svc.run('DELETE FROM settings WHERE key=?', `gdo_${o.id}`); return { ok: true, status: 'done', order: o.id }; }
+        if (gdFail(r.status)) { refund(`GamesDrop: ${r.status}`); throw new AppError("Hozir bajarib bo'lmadi, pul qaytarildi. Birozdan keyin urinib ko'ring", 503); }
+        return { ok: true, status: 'pending', order: o.id }; // SUBMITTED/PROCESSING: orqa fonda tekshiriladi
+      } catch (e: any) {
+        if (e instanceof AppError) throw e;
+        if (e instanceof GdError && e.unknown) return manual(`⚠️ Donat #${o.id} (${o.title} → ${o.target}): GamesDrop javobi noaniq (${e.message}). Pul KETGAN bo'lishi mumkin. Bot o'zi holatni tekshiradi; 30 daqiqada hal bo'lmasa qo'lda ko'ring.`);
+        refund(String(e?.message || e).slice(0, 160));
+        throw new AppError("Hozir bajarib bo'lmadi, pul qaytarildi. Birozdan keyin urinib ko'ring", 503);
+      }
+    });
     api.get('/lookup', async req => {
       const u = String((req.query as any)?.u ?? '').replace(/^@/, '').trim().toLowerCase();
       if (u.length < 4) return null;
@@ -872,6 +907,19 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.post('/ads/pay', async req => svc.adPay(String((req.body as any)?.src || ''), Number((req.body as any)?.amount)));
     adm.post('/ads/delete', async req => svc.adDelete(String((req.body as any)?.src || '')));
     adm.get('/settings', async () => allSettings());
+    adm.get('/gd/status', async () => {
+      const r: any = { enabled: !!gd?.enabled(), tokenTail: (svc.textSetting('gd_token') || process.env.GAMESDROP_TOKEN || '').slice(-4), rates: { USD: svc.setting('rate_USD', 12700), EUR: svc.setting('rate_EUR', 14800), RUB: svc.setting('rate_RUB', 155), KZT: svc.setting('rate_KZT', 25) }, markup: svc.setting('donat_markup', 8) };
+      if (gd?.enabled()) { try { r.balance = await gd.balance(); } catch (e: any) { r.error = String(e?.message || e).slice(0, 120); } }
+      return r;
+    });
+    adm.post('/gd/token', async req => {
+      const t = String((req.body as any)?.token ?? '').trim();
+      if (t && !/^[\w.\-]{16,300}$/.test(t)) throw new AppError("Token noto'g'ri ko'rinadi");
+      svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'gd_token', t);
+      return { ok: true };
+    });
+    adm.get('/gd/search', async req => { if (!gd?.enabled()) throw new AppError('Avval GamesDrop tokenini kiriting', 400); try { return await gd.search(String((req.query as any).q || '').slice(0, 60)); } catch (e: any) { throw new AppError('GamesDrop: ' + String(e?.message || e).slice(0, 140), 502); } });
+    adm.post('/gd/add', async req => { const b = (req.body ?? {}) as any; return svc.donatAddAuto({ game: String(b.game), offerId: int(b.offerId), title: String(b.title || ''), cost: Number(b.cost), cur: String(b.cur || 'USD'), needsServer: !!b.needsServer }); });
     adm.get('/donat', async () => svc.donatCatalog(true));
     adm.post('/donat', async req => svc.donatSave((req.body ?? {}) as any));
     adm.post('/donat/delete', async req => svc.donatDelete(int((req.body as any)?.id)));
@@ -881,7 +929,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.post('/orders/:id/decide', async req => svc.decideOrder(int((req.params as any).id), !!(req.body as any)?.ok));
     adm.post('/settings', async req => {
       const b = req.body as Record<string, number>;
-      const map: Record<string, string> = { hideSp: 'hide_sp', hidePro: 'hide_pro', serviceFee: 'service_fee', commissionPct: 'owner_commission_pct', referralPct: 'referral_pct', referralMax: 'referral_max', vatPct: 'vat_pct', shortMinutes: 'short_minutes', shortPrice: 'short_price', prizePool: 'prize_pool', prizeWinners: 'prize_winners', prizeMin: 'prize_min', prizePoolMonth: 'prize_pool_month', prizeWinnersMonth: 'prize_winners_month', prizeMinMonth: 'prize_min_month', marketappFee: 'marketapp_fee', subPrice: 'sub_price', laterOn: 'later_on', laterPct: 'later_pct', laterMinRentals: 'later_min_rentals', laterStep: 'later_step', laterMax: 'later_max', laterGraceDays: 'later_grace_days', loanOn: 'loan_on', loanLtv: 'loan_ltv', loanPct7: 'loan_pct_7', loanPct14: 'loan_pct_14', loanPct21: 'loan_pct_21', loanPct31: 'loan_pct_31', loanLatePct: 'loan_late_pct', loanLateDays: 'loan_late_days', loanForfeitDays: 'loan_forfeit_days', loanMax: 'loan_max', loanMin: 'loan_min', subGiftUsernameId: 'subgift_username', subGiftGiftId: 'subgift_gift', marketappGasMton: 'marketapp_gas_mton', starSom: 'star_som', fragMarkup: 'frag_markup', fragMarkupStars: 'frag_markup_stars', fragMarkupPremium: 'frag_markup_premium', marketappMarkupGifts: 'marketapp_markup_gifts', marketappMarkupUsernames: 'marketapp_markup_usernames', marketappMarkupNumbers: 'marketapp_markup_numbers', coinSom: 'coin_som', streakGiftCoins: 'streak_gift_coins', giftMarkup: 'gift_markup', marketappMarkup: 'marketapp_markup', marketappNotifyUsers: 'marketapp_notify_users', marketappNotifyAdmin: 'marketapp_notify_admin' };
+      const map: Record<string, string> = { donatMarkup: 'donat_markup', rateUSD: 'rate_USD', rateEUR: 'rate_EUR', rateRUB: 'rate_RUB', rateKZT: 'rate_KZT', hideSp: 'hide_sp', hidePro: 'hide_pro', serviceFee: 'service_fee', commissionPct: 'owner_commission_pct', referralPct: 'referral_pct', referralMax: 'referral_max', vatPct: 'vat_pct', shortMinutes: 'short_minutes', shortPrice: 'short_price', prizePool: 'prize_pool', prizeWinners: 'prize_winners', prizeMin: 'prize_min', prizePoolMonth: 'prize_pool_month', prizeWinnersMonth: 'prize_winners_month', prizeMinMonth: 'prize_min_month', marketappFee: 'marketapp_fee', subPrice: 'sub_price', laterOn: 'later_on', laterPct: 'later_pct', laterMinRentals: 'later_min_rentals', laterStep: 'later_step', laterMax: 'later_max', laterGraceDays: 'later_grace_days', loanOn: 'loan_on', loanLtv: 'loan_ltv', loanPct7: 'loan_pct_7', loanPct14: 'loan_pct_14', loanPct21: 'loan_pct_21', loanPct31: 'loan_pct_31', loanLatePct: 'loan_late_pct', loanLateDays: 'loan_late_days', loanForfeitDays: 'loan_forfeit_days', loanMax: 'loan_max', loanMin: 'loan_min', subGiftUsernameId: 'subgift_username', subGiftGiftId: 'subgift_gift', marketappGasMton: 'marketapp_gas_mton', starSom: 'star_som', fragMarkup: 'frag_markup', fragMarkupStars: 'frag_markup_stars', fragMarkupPremium: 'frag_markup_premium', marketappMarkupGifts: 'marketapp_markup_gifts', marketappMarkupUsernames: 'marketapp_markup_usernames', marketappMarkupNumbers: 'marketapp_markup_numbers', coinSom: 'coin_som', streakGiftCoins: 'streak_gift_coins', giftMarkup: 'gift_markup', marketappMarkup: 'marketapp_markup', marketappNotifyUsers: 'marketapp_notify_users', marketappNotifyAdmin: 'marketapp_notify_admin' };
       for (const [k, key] of Object.entries(map)) {
         if (b[k] === undefined) continue;
         const opt = /^(fragMarkup(Stars|Premium)|marketappMarkup(Gifts|Usernames|Numbers))$/.test(k); // bo'sh/manfiy = umumiy foiz ishlatiladi

@@ -137,13 +137,13 @@ function Market({ onOpen, onService, avail, onDaily, dailyDone }: { onDaily: () 
   return (<>
     {pop && createPortal(<div className="newtop" onClick={() => { setPop(null); setSort('new'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}><span className="nti"><Icon n="sparkles" size={20} sw={2} /></span><div><b>{t("Bozorga yangi narsalar qo'shildi!")}</b><small>{pop.txt}</small></div><span className="ntgo"><Icon n="chev" size={16} sw={2.4} /></span><button aria-label="x" onClick={e => { e.stopPropagation(); setPop(null); }}><Icon n="x" size={14} sw={2.4} /></button></div>, document.body)}
     <Carousel items={[{ title: 'Kunlik coin', subtitle: '', image_url: '/daily-banner.jpg', color: 'blue', link_kind: 'daily' } as BannerT, ...banners]} onPick={b => b.link_kind === 'daily' ? onDaily() : b.link_kind && setKind(b.link_kind)} />
-    <div className="cats">{Object.keys(KIND_LABEL).map(k => (<button key={k} className={'cat' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}><span><Icon n={KIND_ICON[k]} size={24} /></span>{k === 'other' ? (avail.stars || avail.premium ? 'Stars/Premium' : t('Boshqa')) : t(KIND_LABEL[k])}</button>))}
+    <div className="cats">{Object.keys(KIND_LABEL).map(k => (<button key={k} className={'cat' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}><span><Icon n={KIND_ICON[k]} size={24} /></span>{k === 'other' ? (avail.stars || avail.premium || (avail as any).donat ? t('Xizmatlar') : t('Boshqa')) : t(KIND_LABEL[k])}</button>))}
     </div>
     {kind === 'other' && (avail.stars || avail.premium || avail.gifts || (avail as any).donat) && <div className="svcgrid">
-      {avail.stars && <button onClick={() => onService('stars')}><span className="si s1"><Icon n="star" size={26} /></span><b>Stars</b><small>{t('Telegram Stars sotib olish')}</small></button>}
-      {avail.premium && <button onClick={() => onService('premium')}><span className="si s2"><Icon n="gem" size={26} /></span><b>Premium</b><small>{t('Telegram Premium obuna')}</small></button>}
-      {(avail as any).donat && <button onClick={() => onService('donat')}><span className="si s2"><Icon n="rocket" size={26} /></span><b>Donat</b><small>{t("O'yinlar: PUBG, Free Fire, MLBB…")}</small></button>}
-      {avail.gifts && <button onClick={() => onService('gifts')}><span className="si s3"><Icon n="gift" size={26} /></span><b>{t("Sovg'alar")}</b><small>{t("Oddiy Telegram sovg'alari — avtomatik")}</small></button>}
+      {avail.stars && <button className="svc1" onClick={() => onService('stars')}><img className="svcimg" src="/svc/stars.svg" alt="" /><b>Stars</b><small>{t('Telegram Stars sotib olish')}</small></button>}
+      {avail.premium && <button className="svc2" onClick={() => onService('premium')}><img className="svcimg" src="/svc/premium.svg" alt="" /><b>Premium</b><small>{t('Telegram Premium obuna')}</small></button>}
+      {(avail as any).donat && <button className="svc4" onClick={() => onService('donat')}><img className="svcimg" src="/svc/donat.svg" alt="" /><b>Donat</b><small>{t("O'yinlar: PUBG, Free Fire, MLBB…")}</small></button>}
+      {avail.gifts && <button className="svc3" onClick={() => onService('gifts')}><img className="svcimg" src="/svc/gifts.svg" alt="" /><b>{t("Sovg'alar")}</b><small>{t("Oddiy Telegram sovg'alari — avtomatik")}</small></button>}
     </div>}
     {kind !== 'other' && <>
     <div className="tools"><label className="search"><Icon n="search" size={18} /><input placeholder={t("Qidirish…")} value={search} onChange={e => setSearch(e.target.value)} /></label>
@@ -265,7 +265,9 @@ function DonatSheet({ games, me, onClose, onTopup, onDone }: { games: any[]; me:
   const [gi, setGi] = useState(0), [pi, setPi] = useState<number | null>(null), [uid, setUid] = useState(''), [zone, setZone] = useState(''), [busy, setBusy] = useState(false);
   const g = gs[gi], pack = g?.packs.find((p: any) => p.id === pi) || g?.packs[0];
   const short = pack ? Math.max(0, pack.price - me.user.balance) : 0;
-  const ok = !!pack && uid.trim().length >= 4 && (!g.server || zone.trim().length > 0);
+  const needSrv = !!g?.server || !!pack?.needs_server, ok = !!pack && uid.trim().length >= 4 && (!needSrv || zone.trim().length > 0);
+  const [srv, setSrv] = useState<Record<string, string>>({});
+  useEffect(() => { setSrv({}); setZone(''); if (pack?.auto && (g?.server || pack?.needs_server)) api<Record<string, string>>('/donat/servers?pack=' + pack.id).then(x => setSrv(x || {})).catch(() => {}); }, [pack?.id]);
   const buy = async () => {
     if (!pack) return;
     if (short > 0) return onTopup(short);
@@ -278,8 +280,8 @@ function DonatSheet({ games, me, onClose, onTopup, onDone }: { games: any[]; me:
     <div style={{ display: 'grid', gap: 8, margin: '12px 0' }}>{g.packs.map((p: any) => <button key={p.id} className={'row' + (pack?.id === p.id ? ' on' : '')} style={{ textAlign: 'left', border: pack?.id === p.id ? '1.5px solid #6366f1' : '1px solid var(--line)', borderRadius: 14, background: 'var(--card)', color: 'inherit', padding: '12px 14px', display: 'flex', justifyContent: 'space-between' }} onClick={() => setPi(p.id)}><b>{p.title}</b><span>{som(p.price)}</span></button>)}</div>
     <label className="sub">{g.name}: o'yindagi ID</label>
     <input className="field" inputMode="numeric" placeholder="Masalan: 5123456789" value={uid} onChange={e => setUid(e.target.value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24))} />
-    {g.server && <><label className="sub">Server (Zone) ID</label><input className="field" inputMode="numeric" placeholder="Masalan: 2345" value={zone} onChange={e => setZone(e.target.value.replace(/\D/g, '').slice(0, 8))} /></>}
-    <p className="sub" style={{ marginTop: 8 }}>ID ni to'g'ri yozing: noto'g'ri ID ga tushgan donat qaytarilmaydi. Buyurtma qo'lda bajariladi, odatda tez.</p>
+    {needSrv && <><label className="sub">Server (Zone) ID</label>{Object.keys(srv).length > 0 ? <select className="field" value={zone} onChange={e => setZone(e.target.value)}><option value="">Tanlang…</option>{Object.entries(srv).map(([k, v]) => <option key={v} value={v}>{k}</option>)}</select> : <input className="field" placeholder="Masalan: 2345" value={zone} onChange={e => setZone(e.target.value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32))} />}</>}
+    <p className="sub" style={{ marginTop: 8 }}>ID ni to'g'ri yozing: noto'g'ri ID ga tushgan donat qaytarilmaydi. {pack?.auto ? 'Buyurtma avtomatik bajariladi, odatda bir necha daqiqada.' : "Buyurtma qo'lda bajariladi, odatda tez."}</p>
     <button className="btn full" disabled={busy || !ok} onClick={buy}>{short > 0 ? `${t("Balansni to'ldirish")}: ${som(short)}` : busy ? t('Kuting…') : `${t('Sotib olish')} · ${som(pack?.price ?? 0)}`}</button>
   </Sheet>);
 }

@@ -487,19 +487,34 @@ function AdsTab({ setMsg }: { setMsg: (m: string) => void }) {
 
 function DonatTab({ setMsg }: { setMsg: (m: string) => void }) {
   const [games, setGames] = useState<any[]>([]), [f, setF] = useState<Record<string, { t: string; p: string }>>({});
-  const load = () => ad('/donat').then(setGames).catch(e => setMsg(e.message));
+  const [st, setSt] = useState<any>(null), [tok, setTok] = useState(''), [q, setQ] = useState<Record<string, string>>({}), [res, setRes] = useState<Record<string, any[]>>({}), [sv, setSv] = useState<Record<string, string>>({}), [busy, setBusy] = useState('');
+  const load = () => { ad('/donat').then(setGames).catch(e => setMsg(e.message)); ad('/gd/status').then(x => { setSt(x); setSv({ donatMarkup: String(x.markup), rateUSD: String(x.rates.USD), rateEUR: String(x.rates.EUR), rateRUB: String(x.rates.RUB), rateKZT: String(x.rates.KZT) }); }).catch(() => {}); };
   useEffect(() => { load(); }, []);
   const add = async (g: any) => { const x = f[g.slug]; try { await ad('/donat', { game: g.slug, title: x?.t, price: Number(x?.p) }); setF({ ...f, [g.slug]: { t: '', p: '' } }); setMsg(''); load(); } catch (e: any) { setMsg(e.message); } };
+  const search = async (g: any) => { setBusy(g.slug); try { setRes({ ...res, [g.slug]: await ad('/gd/search?q=' + encodeURIComponent(q[g.slug] || g.name)) }); setMsg(''); } catch (e: any) { setMsg(e.message); } finally { setBusy(''); } };
+  const addAuto = async (g: any, r: any) => { try { await ad('/gd/add', { game: g.slug, offerId: r.offerId, title: r.name, cost: r.price, cur: r.currency, needsServer: r.needsServer }); setMsg(''); load(); } catch (e: any) { setMsg(e.message); } };
+  const saveSet = async () => { try { await ad('/settings', Object.fromEntries(Object.entries(sv).map(([k, v]) => [k, Number(v)]))); setMsg(''); alert('Saqlandi'); load(); } catch (e: any) { setMsg(e.message); } };
   return (<>
-    <div className="card-a muted" style={{ marginBottom: 12 }}>Har bir o'yinga paketlarni o'zingiz qo'shing (nomi va sotish narxi). Mijoz buyurtma bergach, «Xizmatlar → Buyurtmalar» da ko'rinadi: o'yin ID'si bilan. Siz sotib olib yuborasiz va «Berdim» bosasiz.</div>
+    <div className="card-a" style={{ marginBottom: 12 }}>
+      <b>GamesDrop (avtomatik yetkazish)</b>
+      {st?.enabled ? <p className="muted" style={{ margin: '6px 0' }}>Ulangan (…{st.tokenTail}) · balans: <b>{st.balance ? `${st.balance.balance} ${st.balance.currency?.code}` : st.error || '—'}</b></p> : <p className="muted" style={{ margin: '6px 0' }}>Ulanmagan. gamesdrop.io da do'kon (store) yarating, token oling va shu yerga qo'ying. Token faqat serverda saqlanadi.</p>}
+      <span style={{ display: 'flex', gap: 6 }}><input style={{ flex: 1, minWidth: 0 }} type="password" autoComplete="off" placeholder="GamesDrop token…" value={tok} onChange={e => setTok(e.target.value)} /><button className="btn sm" disabled={tok.length < 16} onClick={async () => { try { await ad('/gd/token', { token: tok }); setTok(''); setMsg(''); load(); } catch (e: any) { setMsg(e.message); } }}>Saqlash</button></span>
+      <p className="muted" style={{ margin: '10px 0 4px' }}>Narx = tannarx × kurs × (1 + ustama%). Kurslar (so'm): tekshirib turing.</p>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', gap: 6 }}>{[['donatMarkup', 'Ustama %'], ['rateUSD', 'USD'], ['rateEUR', 'EUR'], ['rateRUB', 'RUB'], ['rateKZT', 'KZT']].map(([k, n]) => <label key={k} className="muted" style={{ fontSize: 11 }}>{n}<input style={{ width: '100%' }} inputMode="numeric" value={sv[k] ?? ''} onChange={e => setSv({ ...sv, [k]: e.target.value.replace(/\D/g, '') })} /></label>)}</div>
+      <button className="btn sm" style={{ marginTop: 8 }} onClick={saveSet}>Kurs va ustamani saqlash</button>
+    </div>
+    <div className="card-a muted" style={{ marginBottom: 12 }}>Har bir o'yinda: «GamesDrop'dan qo'shish» bilan avtomatik paket qo'shing (narx o'zi hisoblanadi, buyurtma o'zi bajariladi), yoki pastdagi qo'lda paket qo'shing (o'zingiz sotib olib «Berdim» bosasiz).</div>
     {games.map(g => <div className="card-a" key={g.slug} style={{ marginBottom: 10 }}>
       <b>{g.name}</b> <span className="muted">({g.cur}) · {g.packs.length} ta paket</span>
       {g.packs.map((p: any) => <div key={p.id} style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '6px 0', opacity: p.active ? 1 : .5 }}>
-        <span style={{ flex: 1 }}>{p.title} · <b>{som(p.price)}</b></span>
-        <button className="btn sm alt" onClick={async () => { await ad('/donat', { ...p, active: p.active ? 0 : 1 }); load(); }}>{p.active ? "O'chirish" : 'Yoqish'}</button>
+        <span style={{ flex: 1 }}>{p.title} · <b>{som(p.price)}</b>{p.auto && <small className="muted"> · avto · tannarx {som(p.cost_som)} ({p.cost} {p.cur}){!p.stock ? ' · OMBORDA YO\'Q' : ''}</small>}</span>
+        <button className="btn sm alt" onClick={async () => { await ad('/donat', { ...p, price: p.auto ? 1 : p.price, active: p.active ? 0 : 1 }); load(); }}>{p.active ? "O'chirish" : 'Yoqish'}</button>
         <button className="btn sm alt" onClick={() => confirm("Paket butunlay o'chirilsinmi?") && ad('/donat/delete', { id: p.id }).then(load)}>✕</button>
       </div>)}
-      <span style={{ display: 'flex', gap: 6, marginTop: 8 }}><input style={{ flex: 1, minWidth: 0 }} placeholder={'Nomi: 660 ' + g.cur} value={f[g.slug]?.t ?? ''} onChange={e => setF({ ...f, [g.slug]: { t: e.target.value, p: f[g.slug]?.p ?? '' } })} /><input style={{ width: 90 }} inputMode="numeric" placeholder="narx" value={f[g.slug]?.p ?? ''} onChange={e => setF({ ...f, [g.slug]: { t: f[g.slug]?.t ?? '', p: e.target.value.replace(/\D/g, '') } })} /><button className="btn sm" onClick={() => add(g)}>+</button></span>
+      {st?.enabled && <><span style={{ display: 'flex', gap: 6, marginTop: 8 }}><input style={{ flex: 1, minWidth: 0 }} placeholder={'Qidirish: ' + g.name} value={q[g.slug] ?? ''} onChange={e => setQ({ ...q, [g.slug]: e.target.value })} /><button className="btn sm" disabled={busy === g.slug} onClick={() => search(g)}>{busy === g.slug ? '…' : "GamesDrop'dan qo'shish"}</button></span>
+        {(res[g.slug] || []).slice(0, 40).map((r: any) => <div key={r.offerId} style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '5px 0', fontSize: 13 }}><span style={{ flex: 1 }}>{r.product}: <b>{r.name}</b> <span className="muted">{r.price} {r.currency}{r.region ? ' · ' + r.region : ''}{r.inStock ? '' : ' · yo\'q'}</span></span><button className="btn sm" disabled={!r.inStock} onClick={() => addAuto(g, r)}>+</button></div>)}
+        {res[g.slug] && res[g.slug].length === 0 && <p className="muted">Topilmadi</p>}</>}
+      <span style={{ display: 'flex', gap: 6, marginTop: 8 }}><input style={{ flex: 1, minWidth: 0 }} placeholder={'Qo\'lda: 660 ' + g.cur} value={f[g.slug]?.t ?? ''} onChange={e => setF({ ...f, [g.slug]: { t: e.target.value, p: f[g.slug]?.p ?? '' } })} /><input style={{ width: 90 }} inputMode="numeric" placeholder="narx" value={f[g.slug]?.p ?? ''} onChange={e => setF({ ...f, [g.slug]: { t: f[g.slug]?.t ?? '', p: e.target.value.replace(/\D/g, '') } })} /><button className="btn sm" onClick={() => add(g)}>+</button></span>
     </div>)}
   </>);
 }

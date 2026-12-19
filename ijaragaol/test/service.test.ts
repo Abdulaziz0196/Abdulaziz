@@ -782,3 +782,46 @@ test('donat: paket, buyurtma, balans yechiladi', () => {
   assert.equal(svc.user(2)!.balance, 10000);
   svc.decideOrder(o.id, false); assert.equal(svc.user(2)!.balance, 30000);
 });
+
+test('GamesDrop: adapter, narx hisobi va poller', async () => {
+  const { createServer } = await import('node:http');
+  const { makeGamesDrop, gdPoll, GdError } = await import('../server/gamesdrop.ts');
+  const status: Record<string, string> = { 'ijara-1': 'COMPLETED', 'ijara-2': 'FAILED' };
+  const srv = createServer((req, res) => {
+    let body = ''; req.on('data', c => (body += c)); req.on('end', () => {
+      const j = body ? JSON.parse(body) : {}; res.setHeader('content-type', 'application/json');
+      if (req.headers.authorization !== 'TOK') { res.statusCode = 401; return res.end(JSON.stringify({ error: { code: 'INVALID_TOKEN', message: 'bad' } })); }
+      if (req.url === '/api/v1/offers/sync') return res.end(JSON.stringify({ count: 1, rows: [{ offerGroupId: 101, productName: 'PUBG Mobile', offerGroupName: '60 UC', price: 0.99, currency: 'USD', inStock: true, isRequiredGameUserId: true, isRequiredGameServerId: false }] }));
+      if (req.url === '/api/v1/offers/find-one') return res.end(JSON.stringify({ offerId: j.offerId, productOfferId: 7, unitPrice: 1, price: 1, currency: 'USD', canFulfillQuantity: true, isRequiredGameUserId: true, isReturnDataForCustomer: false, offerName: '60 UC' }));
+      if (req.url === '/api/v1/offers/check-game-data') return res.end(JSON.stringify(j.gameUserId === '111111' ? { status: 'VALID', gameUserLogin: 'Ali' } : { status: 'INVALID', message: 'yo\'q' }));
+      if (req.url === '/api/v1/offers/create-order') return res.end(JSON.stringify({ orderId: 5, status: 'PROCESSING', transactionId: j.transactionId }));
+      if (req.url === '/api/v1/offers/order-status') return res.end(JSON.stringify({ orderId: 5, status: status[j.transactionId] || 'PROCESSING' }));
+      res.statusCode = 404; res.end('{}');
+    });
+  });
+  await new Promise<void>(r => srv.listen(0, r));
+  const gd = makeGamesDrop(() => 'TOK', fetch, `http://127.0.0.1:${(srv.address() as any).port}`);
+  try {
+    assert.equal((await gd.search('PUBG'))[0].offerId, 101);
+    const q = await gd.findOne(101); assert.equal(q.price, 1); assert.equal(q.direct, true); assert.equal(q.inStock, true);
+    assert.equal((await gd.check(101, '111111')).ok, true); assert.equal((await gd.check(101, '222222')).ok, false);
+    assert.equal((await gd.createOrder({ offerId: 101, price: 1, transactionId: 't1', gameUserId: '111111' })).status, 'PROCESSING');
+    const bad = makeGamesDrop(() => 'XXX', fetch, `http://127.0.0.1:${(srv.address() as any).port}`);
+    await assert.rejects(bad.findOne(101), (e: any) => e instanceof GdError && e.code === 'INVALID_TOKEN');
+
+    const { svc } = setup();
+    svc.donatAddAuto({ game: 'pubgm', offerId: 101, title: '60 UC', cost: 1, cur: 'USD', needsServer: false });
+    const pk = svc.donatCatalog().find(g => g.slug === 'pubgm')!.packs[0];
+    assert.equal(pk.price, Math.ceil(12700 * 1.08 / 100) * 100); // 13800
+    svc.donatCost(101, 1, 'USD', false); assert.equal(svc.donatCatalog().find(g => g.slug === 'pubgm')!.packs.length, 0);
+    svc.donatCost(101, 1, 'USD', true);
+    svc.adjustBalance(2, 50000, 'test');
+    const o1 = svc.donatOrder(2, pk.id, '111111', '', false), o2 = svc.donatOrder(2, pk.id, '222222', '', false);
+    svc.run('INSERT INTO settings(key,value) VALUES(?,?)', `gdo_${o1.id}`, 'ijara-1'); svc.run('INSERT INTO settings(key,value) VALUES(?,?)', `gdo_${o2.id}`, 'ijara-2');
+    assert.equal(svc.user(2)!.balance, 50000 - 2 * 13800);
+    await gdPoll(svc, gd, () => {});
+    assert.equal(svc.get<any>('SELECT status FROM orders WHERE id=?', o1.id).status, 'done');
+    assert.equal(svc.get<any>('SELECT status FROM orders WHERE id=?', o2.id).status, 'refunded');
+    assert.equal(svc.user(2)!.balance, 50000 - 13800);
+  } finally { srv.close(); }
+});

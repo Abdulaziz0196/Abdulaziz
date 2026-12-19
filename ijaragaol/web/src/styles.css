@@ -447,3 +447,16 @@ s.old{opacity:.5;font-size:.75em;margin-right:6px;font-weight:500}
 .sheet{-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
 @supports (height:1dvh){.sheet{max-height:92dvh}}
 .cbody{-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+
+/* xizmat kartalari: rasmli, zamonaviy */
+.svcgrid{grid-template-columns:repeat(2,1fr);gap:12px}
+.svcgrid button{position:relative;overflow:hidden;padding:16px 10px 14px;border-radius:24px;border:1px solid rgba(255,255,255,.12);transition:transform .15s}
+.svcgrid button:active{transform:scale(.97)}
+.svcgrid button::before{content:"";position:absolute;left:50%;top:-30px;width:160px;height:160px;margin-left:-80px;border-radius:50%;filter:blur(34px);opacity:.55;pointer-events:none}
+.svcgrid button.svc1{background:linear-gradient(160deg,#2a1d0a,#14110d)}.svcgrid button.svc1::before{background:#f59e0b}
+.svcgrid button.svc2{background:linear-gradient(160deg,#171a3d,#0f1024)}.svcgrid button.svc2::before{background:#6366f1}
+.svcgrid button.svc3{background:linear-gradient(160deg,#35101e,#170d14)}.svcgrid button.svc3::before{background:#f43f5e}
+.svcgrid button.svc4{background:linear-gradient(160deg,#0e2540,#0b1424)}.svcgrid button.svc4::before{background:#3b82f6}
+.svcimg{position:relative;width:84px;height:84px;object-fit:contain;margin-bottom:2px;animation:svcfloat 3.6s ease-in-out infinite}
+.svcgrid button b{position:relative;font-size:17px}.svcgrid button small{position:relative}
+@keyframes svcfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
