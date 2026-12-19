@@ -1,45 +1,109 @@
 <!doctype html><html lang="uz"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0b0b12">
+<title>Drama</title>
 <style>
-body{margin:0;background:#0f0f14;color:#fff;font-family:system-ui;padding:12px}
-input{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:0;background:#1c1c26;color:#fff;font-size:16px}
-.card{background:#1c1c26;border-radius:12px;padding:14px;margin:8px 0}
-button,.btn{background:#2a7fff;color:#fff;border:0;border-radius:10px;padding:10px 14px;font-size:15px;display:inline-block;text-decoration:none;margin:3px}
-video{width:100%;border-radius:12px;background:#000;margin-top:8px}
-.eps{display:flex;flex-wrap:wrap}
+:root{--bg:#0b0b12;--card:#161622;--card2:#1d1d2c;--txt:#f4f4fa;--mut:#8b8ba3;--acc:#ff4d6d;--acc2:#7c5cff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,system-ui,Segoe UI,Roboto,sans-serif;padding:0 0 90px}
+header{position:sticky;top:0;z-index:5;padding:14px 14px 10px;background:linear-gradient(var(--bg) 70%,transparent)}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.logo{width:36px;height:36px;border-radius:11px;background:linear-gradient(135deg,var(--acc),var(--acc2));display:grid;place-items:center;font-size:19px}
+.brand b{font-size:20px;letter-spacing:.3px}.brand small{display:block;color:var(--mut);font-size:12px}
+.search{position:relative}
+.search input{width:100%;padding:13px 14px 13px 42px;border-radius:14px;border:1px solid #26263a;background:var(--card);color:var(--txt);font-size:16px;outline:none}
+.search input:focus{border-color:var(--acc2)}
+.search span{position:absolute;left:14px;top:12px;font-size:17px;opacity:.6}
+h2{font-size:16px;margin:18px 14px 10px}
+.hero{margin:6px 14px;border-radius:20px;padding:20px;min-height:150px;background:linear-gradient(135deg,#3b1d6e,#ff4d6d);position:relative;overflow:hidden}
+.hero b{font-size:22px;display:block;max-width:75%}.hero p{margin:8px 0 14px;color:#ffffffcc;font-size:13px;max-width:75%}
+.hero .big{position:absolute;right:-6px;bottom:-14px;font-size:96px;opacity:.25}
+.btn{background:#fff;color:#16161f;border:0;border-radius:12px;padding:10px 18px;font-weight:700;font-size:14px}
+.row{display:flex;gap:12px;overflow-x:auto;padding:0 14px 4px;scrollbar-width:none}.row::-webkit-scrollbar{display:none}
+.poster{flex:0 0 130px}
+.cover{height:180px;border-radius:16px;display:grid;place-items:center;font-size:44px;position:relative;box-shadow:0 8px 20px #0006}
+.cover i{position:absolute;left:8px;bottom:8px;background:#0009;border-radius:8px;padding:3px 8px;font-size:11px;font-style:normal}
+.poster p{margin:8px 2px 0;font-size:13px;font-weight:600;line-height:1.25}
+.card{background:var(--card);border-radius:18px;margin:10px 14px;padding:14px}
+.card .top{display:flex;gap:12px;align-items:center}
+.card .cv{width:56px;height:76px;border-radius:12px;display:grid;place-items:center;font-size:26px;flex:none}
+.card b{font-size:16px}.card small{color:var(--mut);display:block;margin-top:3px}
+.eps{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:14px}
+.ep{background:var(--card2);border:1px solid #2a2a40;color:var(--txt);border-radius:11px;padding:11px 0;font-size:14px;font-weight:600}
+.ep.on{background:linear-gradient(135deg,var(--acc),var(--acc2));border:0}
+.ep.seen{color:var(--mut)}
+.player{margin-top:14px;border-radius:14px;overflow:hidden;background:#000}
+video{width:100%;display:block;max-height:60vh}
+.gate{margin:40px 14px;text-align:center;background:var(--card);border-radius:22px;padding:28px 20px}
+.gate .ic{font-size:46px}.gate p{color:var(--mut);margin:8px 0 20px}
+.gate .btn{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;margin:4px;display:inline-block;text-decoration:none}
+.gate .btn.s{background:var(--card2)}
+.empty{text-align:center;color:var(--mut);padding:50px 20px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#10101aee;backdrop-filter:blur(14px);border-top:1px solid #20203080;padding:8px 0 max(10px,env(safe-area-inset-bottom))}
+nav a{flex:1;text-align:center;font-size:11px;color:var(--mut)}nav a.on{color:#fff}nav a span{display:block;font-size:21px}
+.err{color:#ff8a8a;padding:14px;font-size:13px;white-space:pre-wrap}
 </style></head><body>
-<input id="q" placeholder="Kod yoki nom..." enterkeyhint="search">
-<div id="out"></div>
+<header>
+ <div class="brand"><div class="logo">🎭</div><div><b>Drama</b><small>Seriallar va kinolar</small></div></div>
+ <div class="search"><span>🔍</span><input id="q" placeholder="Kod yoki nom bo'yicha qidirish" enterkeyhint="search"></div>
+</header>
+<div id="out"><div class="empty">Yuklanmoqda…</div></div>
+<nav><a class="on" href="#"><span>🏠</span>Bosh</a><a href="#" onclick="soon();return false"><span>🎞️</span>Reels</a><a href="#" onclick="soon();return false"><span>🔖</span>Saqlangan</a></nav>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script>
-const tg=Telegram.WebApp;tg.ready();tg.expand();
-const I=encodeURIComponent(tg.initData);
+const DEMO=new URLSearchParams(location.search).has('demo');
+const tg=window.Telegram&&Telegram.WebApp;if(tg){tg.ready();tg.expand();tg.setHeaderColor&&tg.setHeaderColor('#0b0b12');tg.setBackgroundColor&&tg.setBackgroundColor('#0b0b12')}
+const I=encodeURIComponent(tg?tg.initData:'');
 const out=document.getElementById('out'),q=document.getElementById('q');
-let cur=null,timer=null;
-async function load(){
-  const r=await fetch(`/api/list?init=${I}&q=${encodeURIComponent(q.value)}`);
-  const d=await r.json();
-  if(d.error==='sub'){
-    out.innerHTML=`<div class=card>Davom etish uchun kanalga qo'shiling:<br><br>
-    <a class=btn href="https://t.me/${d.channel.replace('@','')}" onclick="tg.openTelegramLink(this.href);return false">📢 Qo'shilish</a>
-    <button onclick="load()">✅ Qo'shildim</button></div>`;return;}
-  if(d.error){out.textContent="Telegram ichida oching";return;}
-  const g={};d.items.forEach(i=>(g[i.title]=g[i.title]||[]).push(i));
-  out.innerHTML=Object.entries(g).map(([t,a])=>`<div class=card><b>${t}</b>
-   <div class=eps>${a.map(i=>`<button onclick="play(${i.id},this)">${i.part}-qism</button>`).join('')}</div></div>`).join('')||'<div class=card>Topilmadi</div>';
-  const c=new URLSearchParams(location.search).get('code');
-  if(c&&!q.value){q.value=c;load();history.replaceState(0,'','/');}
+const GR=['#3b1d6e,#ff4d6d','#0f4c75,#3282b8','#6a1b4d,#f08a5d','#1b5e4a,#9bdeac','#4a1e6e,#d4a5ff','#7a3b00,#ffb347'];
+const EM=['💔','🌸','🔥','👑','🌙','🎻'];
+const g=(s)=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))>>>0;return h%GR.length};
+const bg=s=>`linear-gradient(135deg,${GR[g(s)]})`;
+let timer=null,seen=JSON.parse(localStorage.seen||'{}');
+function soon(){tg&&tg.showAlert?tg.showAlert("Tez orada!"):alert("Tez orada!")}
+const MOCK=[{id:1,code:'777',title:'Sevgi dramasi',part:1},{id:2,code:'777',title:'Sevgi dramasi',part:2},{id:3,code:'777',title:'Sevgi dramasi',part:3},{id:4,code:'777',title:'Sevgi dramasi',part:4},{id:5,code:'777',title:'Sevgi dramasi',part:5},{id:6,code:'12',title:'Qirollik sirlari',part:1},{id:7,code:'12',title:'Qirollik sirlari',part:2},{id:8,code:'31',title:'Oy tunida',part:1},{id:9,code:'44',title:'Yurak sadosi',part:1},{id:10,code:'44',title:'Yurak sadosi',part:2}];
+async function api(path){
+  if(DEMO){await new Promise(r=>setTimeout(r,150));return path.startsWith('/api/list')?{items:MOCK}:{pos:0}}
+  const r=await fetch(path);return r.json();
 }
+async function load(){
+  let d;try{d=await api(`/api/list?init=${I}&q=${encodeURIComponent(q.value)}`)}catch(e){out.innerHTML='<div class=err>Ulanishda xato: '+e+'</div>';return}
+  if(d.error==='sub'){
+    out.innerHTML=`<div class=gate><div class=ic>📢</div><b style="font-size:19px">Kanalga qo'shiling</b>
+    <p>Dramalarni ko'rish uchun bizning kanalga obuna bo'ling.</p>
+    <a class=btn href="https://t.me/${d.channel.replace('@','')}" onclick="tg&&tg.openTelegramLink(this.href);return false">Qo'shilish</a>
+    <button class="btn s" onclick="load()">✅ Qo'shildim</button></div>`;return}
+  if(d.error){out.innerHTML='<div class=empty>Telegram ichida oching</div>';return}
+  const groups={};d.items.forEach(i=>(groups[i.title]=groups[i.title]||[]).push(i));
+  const names=Object.keys(groups);
+  if(!names.length){out.innerHTML='<div class=empty>😕<br>Hech narsa topilmadi</div>';return}
+  let h='';
+  if(!q.value){
+    const f=names[0];
+    h+=`<div class=hero style="background:${bg(f)}"><b>${f}</b><p>${groups[f].length} qism · kod: ${groups[f][0].code}</p><button class=btn onclick="openCard('${f.replace(/'/g,"\\'")}')">▶ Ko'rish</button><div class=big>${EM[g(f)]}</div></div>`;
+    h+='<h2>🔥 Yangi qo\'shilganlar</h2><div class=row>'+names.map(n=>`<div class=poster onclick="openCard('${n.replace(/'/g,"\\'")}')"><div class=cover style="background:${bg(n)}">${EM[g(n)]}<i>${groups[n].length} qism</i></div><p>${n}</p></div>`).join('')+'</div><h2>📚 Barcha dramalar</h2>';
+  }
+  h+=names.map(n=>`<div class=card id="c-${btoa(unescape(encodeURIComponent(n))).replace(/=/g,'')}"><div class=top><div class=cv style="background:${bg(n)}">${EM[g(n)]}</div><div><b>${n}</b><small>Kod: ${groups[n][0].code} · ${groups[n].length} qism</small></div></div>
+   <div class=eps>${groups[n].map(i=>`<button class="ep ${seen[i.id]?'seen':''}" onclick="play(${i.id},this)">${i.part}</button>`).join('')}</div></div>`).join('');
+  out.innerHTML=h;
+  const c=new URLSearchParams(location.search).get('code');
+  if(c&&!q.value){q.value=c;load();history.replaceState(0,'','/')}
+}
+function openCard(n){const el=document.getElementById('c-'+btoa(unescape(encodeURIComponent(n))).replace(/=/g,''));el&&el.scrollIntoView({behavior:'smooth',block:'center'})}
 async function play(id,el){
-  document.querySelectorAll('video').forEach(v=>v.remove());
-  const v=document.createElement('video');v.controls=true;v.autoplay=true;v.playsInline=true;
-  v.src=`/stream/${id}?init=${I}`;
-  el.closest('.card').appendChild(v);
-  const p=await (await fetch(`/api/progress?init=${I}&v=${id}`)).json();
+  document.querySelectorAll('.player').forEach(v=>v.remove());
+  document.querySelectorAll('.ep.on').forEach(b=>b.classList.remove('on'));
+  el.classList.add('on');seen[id]=1;localStorage.seen=JSON.stringify(seen);
+  const box=document.createElement('div');box.className='player';
+  const v=document.createElement('video');v.controls=true;v.autoplay=true;v.playsInline=true;v.setAttribute('playsinline','');
+  if(!DEMO)v.src=`/stream/${id}?init=${I}`;
+  box.appendChild(v);el.closest('.card').appendChild(box);box.scrollIntoView({behavior:'smooth',block:'center'});
+  const p=await api(`/api/progress?init=${I}&v=${id}`).catch(()=>({pos:0}));
   v.addEventListener('loadedmetadata',()=>{if(p.pos>5)v.currentTime=p.pos});
   clearInterval(timer);
-  timer=setInterval(()=>{if(!v.paused)fetch(`/api/progress?init=${I}&v=${id}&pos=${v.currentTime}`)},10000);
+  if(!DEMO)timer=setInterval(()=>{if(!v.paused)fetch(`/api/progress?init=${I}&v=${id}&pos=${v.currentTime}`)},10000);
 }
 let t;q.oninput=()=>{clearTimeout(t);t=setTimeout(load,400)};
+window.addEventListener('error',e=>{out.innerHTML='<div class=err>JS xato: '+e.message+'</div>'});
 load();
 </script></body></html>
