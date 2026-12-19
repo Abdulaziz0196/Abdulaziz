@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160"><defs><linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#67e8f9"/><stop offset=".55" stop-color="#3b82f6"/><stop offset="1" stop-color="#7c3aed"/></linearGradient><filter id="s" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="9" stdDeviation="7" flood-color="#3b82f6" flood-opacity=".6"/></filter></defs>
+<g filter="url(#s)"><path d="M42 52h76c18 0 28 16 31 42l3 24c1 10-12 14-19 6l-18-20H45l-18 20c-7 8-20 4-19-6l3-24c3-26 13-42 31-42z" fill="url(#a)" stroke="#bfdbfe" stroke-width="3" stroke-linejoin="round"/><path d="M42 52h76c10 0 18 5 23 15H19c5-10 13-15 23-15z" fill="#fff" opacity=".28"/></g>
+<g fill="#0f172a" opacity=".85"><rect x="40" y="78" width="26" height="8" rx="4"/><rect x="49" y="69" width="8" height="26" rx="4"/></g>
+<circle cx="112" cy="74" r="6" fill="#fde047"/><circle cx="126" cy="88" r="6" fill="#f472b6"/><circle cx="98" cy="88" r="6" fill="#4ade80"/><circle cx="112" cy="102" r="6" fill="#f87171"/>
+<g fill="#fff" opacity=".9"><circle cx="26" cy="30" r="4"/><circle cx="138" cy="28" r="3"/></g></svg>

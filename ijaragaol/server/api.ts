@@ -1,17 +1,30 @@
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
-import { timingSafeEqual } from 'node:crypto';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { unlinkSync } from 'node:fs';
 import { config } from './config.ts';
 import { validateInitData, signToken, verifyToken, type TgUser } from './auth.ts';
 import { AppError, type Service } from './service.ts';
+import { Address } from '@ton/core';
 import { providers } from './payments.ts';
+import type { StarGifts } from './stargifts.ts';
+import type { MarketPay } from './marketpay.ts';
+import type { MarketSync } from './marketsync.ts';
+import { type GamesDrop, GdError, gdDone, gdFail, gdDeliverKey } from './gamesdrop.ts';
+import { makeMarketapp, tonRate as tonRateFn, type RentKind } from './marketapp.ts';
+import type { Ton } from './ton.ts';
+import { smsIncoming } from './sms.ts';
+import { makeAvtotolov, type Avtotolov } from './avtotolov.ts';
+import { createHash } from 'node:crypto';
 
 declare module 'fastify' { interface FastifyRequest { uid: number } }
 
-export function buildApi(svc: Service, webDir: string) {
-  const app = Fastify({ logger: false, bodyLimit: 64 * 1024 });
+export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>, ton?: Ton | null, sendMedia?: (userId: number, kind: string, file: string, caption: string) => Promise<void>, mk?: { pay: MarketPay; sync: MarketSync }, avt?: Avtotolov, sg?: StarGifts, alertAdmins?: (t: string) => void, gd?: GamesDrop) {
+  const at = avt ?? makeAvtotolov(process.env, fetch, () => svc.textSetting('avtotolov_key'));
+  const app = Fastify({ logger: false, bodyLimit: 64 * 1024, trustProxy: true });
 
   app.setErrorHandler((err: any, _req, reply) => {
     if (err instanceof AppError) return reply.code(err.status).send({ error: err.message });
@@ -27,6 +40,15 @@ export function buildApi(svc: Service, webDir: string) {
     if (!a || t - a.t > 15 * 60_000) { attempts.set(ip, { n: 1, t }); return false; }
     return ++a.n > 8;
   };
+  setInterval(() => { const t = Date.now(); for (const [k, v] of attempts) if (t - v.t > 15 * 60_000) attempts.delete(k); for (const [k, v] of hits) if (t - v.t > 60_000) hits.delete(k); }, 5 * 60_000).unref();
+  // Har bir foydalanuvchiga daqiqasiga 240 ta so'rov (botlar/spam/DoS dan himoya); og'ir yo'llar uchun kamroq
+  const hits = new Map<string, { n: number; t: number }>();
+  const tooMany = (key: string, max: number) => { const t = Date.now(), h = hits.get(key); if (!h || t - h.t > 60_000) { hits.set(key, { n: 1, t }); return false; } return ++h.n > max; };
+  // Xavfsizlik sarlavhalari
+  app.addHook('onSend', async (req, reply) => {
+    reply.header('X-Content-Type-Options', 'nosniff').header('Referrer-Policy', 'same-origin');
+    if (String(req.headers['x-forwarded-proto'] || '') === 'https') reply.header('Strict-Transport-Security', 'max-age=15552000');
+  });
 
   // ---------- Mini App auth ----------
   const userAuth = async (req: FastifyRequest, reply: FastifyReply) => {
@@ -38,79 +60,549 @@ export function buildApi(svc: Service, webDir: string) {
     const u = svc.upsertUser(tg);
     if (u.banned) return reply.code(403).send({ error: 'Hisobingiz bloklangan' });
     req.uid = u.id;
+    if (tooMany('u' + u.id, 240) || (/^\/api\/(loan\/appraise|chat|sub\/gift\/wait)/.test(req.url) && tooMany('h' + u.id + req.url.split('?')[0], 30))) return reply.code(429).send({ error: "Juda ko'p so'rov, biroz kuting" });
+    if (config.adminIds.includes(u.id)) touchAdmin();
   };
+
+  // Required channel subscription ("Kanalga obuna bo'ling"). Channels come from the admin setting, comma separated @names.
+  const channels = () => svc.textSetting('required_channels').split(/[\s,]+/).map(c => c.trim()).filter(Boolean).map(c => (c.startsWith('@') ? c : '@' + c));
+  const chanWarn = new Map<string, number>();
+  const warnChan = (c: string, e: any) => { if (Date.now() - (chanWarn.get(c) || 0) < 6 * 3600_000) return; chanWarn.set(c, Date.now()); alertAdmins?.(`⚠️ Majburiy kanal ${c} tekshirilmadi (${String(e?.description || e?.message || e).slice(0, 120)}). Bot kanalga ADMIN qilib qo'shilganini va nom to'g'ri ekanini tekshiring. Hozircha hamma o'tkazilyapti.`); };
+  const memo = new Map<string, { ok: boolean; t: number }>();
+  const missing = async (uid: number): Promise<string[]> => {
+    if (!isMember || config.adminIds.includes(uid)) return [];
+    const out: string[] = [];
+    for (const c of channels()) {
+      const k = uid + c, m = memo.get(k);
+      let ok: boolean;
+      if (m && Date.now() - m.t < (m.ok ? 120_000 : 3_000)) ok = m.ok;
+      else { ok = await isMember(uid, c).catch((e: any) => { warnChan(c, e); return true; }); memo.set(k, { ok, t: Date.now() }); }
+      if (!ok) out.push(c);
+    }
+    return out;
+  };
+  const needSub = async (uid: number) => { if ((await missing(uid)).length) throw new AppError('Avval kanalga obuna bo\'ling', 403); };
 
   const int = (v: unknown, d = 0) => { const n = Math.floor(Number(v)); return Number.isFinite(n) ? n : d; };
   const withMeta = <T extends { meta: string }>(l: T) => ({ ...l, meta: safeJson(l.meta) });
   const safeJson = (s: string) => { try { return JSON.parse(s); } catch { return {}; } };
 
+  // ---------- chat with admin (text, photo, voice, video) ----------
+  let adminSeen = Number(svc.textSetting('admin_seen', '0')) * 1000, seenSaved = 0;
+  const touchAdmin = () => {
+    adminSeen = Date.now();
+    if (adminSeen - seenSaved > 60_000) { seenSaved = adminSeen; svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'admin_seen', String(Math.floor(adminSeen / 1000))); }
+  };
+  const adminOnline = () => Date.now() - adminSeen < 120_000;
+  const adminInfo = () => ({ online: adminOnline(), seen: Math.floor(adminSeen / 1000), name: svc.textSetting('admin_name') || 'Admin', avatar: svc.textSetting('admin_avatar') || null });
+  const MEDIA: Record<string, { kind: 'image' | 'voice' | 'video'; ext: string; max: number }> = {
+    'image/jpeg': { kind: 'image', ext: 'jpg', max: 3 << 20 }, 'image/png': { kind: 'image', ext: 'png', max: 3 << 20 }, 'image/webp': { kind: 'image', ext: 'webp', max: 3 << 20 },
+    'audio/webm': { kind: 'voice', ext: 'webm', max: 3 << 20 }, 'audio/ogg': { kind: 'voice', ext: 'ogg', max: 3 << 20 }, 'audio/mp4': { kind: 'voice', ext: 'm4a', max: 3 << 20 },
+    'audio/x-m4a': { kind: 'voice', ext: 'm4a', max: 3 << 20 }, 'audio/mpeg': { kind: 'voice', ext: 'mp3', max: 3 << 20 }, 'audio/aac': { kind: 'voice', ext: 'aac', max: 3 << 20 },
+    'video/mp4': { kind: 'video', ext: 'mp4', max: 12 << 20 }, 'video/webm': { kind: 'video', ext: 'webm', max: 12 << 20 }, 'video/quicktime': { kind: 'video', ext: 'mov', max: 12 << 20 },
+  };
+  /** Validates an incoming chat payload and stores its media. Returns the row fields to insert. */
+  const chatPayload = async (b: any): Promise<{ kind: string; body: string; media: string | null }> => {
+    const body = String(b?.text ?? '').trim().slice(0, 1000);
+    if (!b?.data) { if (!body) throw new AppError('Xabar bo\'sh'); return { kind: 'text', body, media: null }; }
+    if (!uploadsDir) throw new AppError('Fayl yuklash o\'chirilgan');
+    const mime = String(b.mime ?? '').split(';')[0].trim().toLowerCase(), m = MEDIA[mime], data = String(b.data);
+    if (!m || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw new AppError('Fayl turi qo\'llab-quvvatlanmaydi');
+    const buf = Buffer.from(data, 'base64');
+    if (buf.length < 100) throw new AppError('Fayl buzilgan');
+    if (buf.length > m.max) throw new AppError(`Fayl juda katta (${m.max >> 20} MB gacha)`);
+    if (m.kind === 'image') {
+      const ok = (mime === 'image/jpeg' && buf[0] === 0xff && buf[1] === 0xd8) || (mime === 'image/png' && buf.subarray(1, 4).toString() === 'PNG') || (mime === 'image/webp' && buf.subarray(0, 4).toString() === 'RIFF' && buf.subarray(8, 12).toString() === 'WEBP');
+      if (!ok) throw new AppError('Rasm buzilgan yoki formati mos emas');
+    }
+    mkdirSync(uploadsDir, { recursive: true });
+    const name = randomBytes(12).toString('hex') + '.' + m.ext;
+    writeFileSync(join(uploadsDir, name), buf);
+    // Voice: iPhone cannot play WebM/OGG, so convert to AAC (.m4a) when ffmpeg is there; otherwise keep the original.
+    if (m.kind === 'voice' && !['m4a', 'mp3'].includes(m.ext)) {
+      const out = name.replace(/\.\w+$/, '.m4a');
+      const ok = await new Promise<boolean>(res => execFile('ffmpeg', ['-y', '-loglevel', 'error', '-i', join(uploadsDir, name), '-vn', '-c:a', 'aac', '-b:a', '64k', join(uploadsDir, out)], { timeout: 20_000 }, err => res(!err)));
+      if (ok) { try { unlinkSync(join(uploadsDir, name)); } catch { /* keep going */ } return { kind: m.kind, body, media: '/uploads/' + out }; }
+    }
+    return { kind: m.kind, body, media: '/uploads/' + name };
+  };
+  const KIND_NOTE: Record<string, string> = { image: '📷 Rasm', voice: '🎤 Ovozli xabar', video: '🎥 Video' };
+  const preview = (p: { kind: string; body: string }) => (p.kind === 'text' ? p.body : (KIND_NOTE[p.kind] + (p.body ? ': ' + p.body : ''))).slice(0, 120);
+  const addMsg = (uid: number, fromAdmin: boolean, p: { kind: string; body: string; media: string | null }) =>
+    svc.run('INSERT INTO messages(user_id,from_admin,kind,body,media_url,read,created_at) VALUES(?,?,?,?,?,0,?)', uid, fromAdmin ? 1 : 0, p.kind, p.body, p.media, Math.floor(Date.now() / 1000));
+  const threadMsgs = (uid: number) => svc.all('SELECT id,from_admin,kind,body,media_url,created_at FROM messages WHERE user_id=? ORDER BY id DESC LIMIT 150', uid).reverse();
+
   app.register(async api => {
     api.addHook('preHandler', userAuth);
 
+
+    // ---- Garov evaziga qarz ----
+    let collCache: { t: number; rows: any[] } = { t: 0, rows: [] };
+    api.post('/loan/appraise', async req => {
+      const b = (req.body ?? {}) as { kind?: string; item?: string };
+      const item = String(b.item || '').trim(); const kind = String(b.kind || 'gift');
+      let appraisal = 0, matched = '', floorTon = 0;
+      if (kind === 'gift' && item.length >= 2) {
+        const ma = makeMarketapp(() => svc.textSetting('marketapp_token') || process.env.MARKETAPP_TOKEN || '');
+        if (ma.enabled) {
+          try {
+            if (Date.now() - collCache.t > 600_000) collCache = { t: Date.now(), rows: await ma.collections() };
+            const lk = item.match(/t\.me\/nft\/([A-Za-z0-9_]+?)-\d+/i); // https://t.me/nft/PlushPepe-1234
+            const norm = (x: string) => x.toLowerCase().replace(/#\d+.*$/, '').replace(/[^a-z0-9]/g, '');
+            const q = norm(lk ? lk[1] : item);
+            const hit = collCache.rows.find(c => norm(String(c.name)) === q) ?? collCache.rows.find(c => q.length >= 3 && norm(String(c.name)).includes(q));
+            let f = Number(hit?.extra_data?.floor); if (f >= 1e6) f = f / 1e9; // Marketapp floor nanoTON'da keladi
+            if (hit && f > 0) { floorTon = f; matched = hit.name; appraisal = Math.round(f * (await tonRateFn())); }
+          } catch { /* baho qo'lda */ }
+        }
+      }
+      return { appraisal, matched, floorTon, offer: svc.loanOffer(appraisal), cfg: svc.loanCfg(), rules: svc.loanRules(), manual: appraisal === 0 };
+    });
+    api.post('/loan', async req => { const b = (req.body ?? {}) as any; return svc.loanRequest(req.uid, String(b.kind || 'gift'), String(b.item || ''), Number(b.appraisal) || 0, Number(b.days) || 7, b.agree === true); });
+    api.get('/loans', async req => ({ loans: svc.myLoans(req.uid), cfg: svc.loanCfg() }));
+    api.post('/loan/:id/repay', async req => svc.loanRepay(req.uid, int((req.params as any).id)));
+    api.post('/loan/:id/cancel', async req => svc.loanCancel(req.uid, int((req.params as any).id)));
     api.get('/me', async req => {
       const u = svc.user(req.uid)!;
       const mine = svc.rentalsOf(req.uid, 'renter');
-      return { user: u, fees: svc.fees(), activeRentals: mine.filter(r => ['pending', 'active', 'ended'].includes(r.status)).length, isAdmin: config.adminIds.includes(req.uid) };
+      return { user: u, fees: svc.fees(), activeRentals: mine.filter(r => ['pending', 'active', 'ended'].includes(r.status)).length, chatUnread: svc.get<{ n: number }>('SELECT COUNT(*) n FROM messages WHERE user_id=? AND from_admin=1 AND read=0', req.uid)!.n, stats: { listings: svc.get<{ n: number }>('SELECT COUNT(*) n FROM listings WHERE owner_id=?', req.uid)!.n, spent: svc.get<{ n: number }>("SELECT COALESCE(SUM(total),0) n FROM rentals WHERE renter_id=? AND status!='cancelled'", req.uid)!.n }, canWithdraw: svc.canWithdraw(req.uid), daily: svc.daily(req.uid), perk: svc.perkOf(req.uid), credit: svc.creditInfo(req.uid), sub: { ...svc.subInfo(req.uid), gifts: svc.subGifts(req.uid) }, hide: { sp: svc.setting('hide_sp', 0) === 1, pro: svc.setting('hide_pro', 0) === 1 }, isAdmin: config.adminIds.includes(req.uid), canList: config.adminIds.includes(req.uid) || (!!ton && svc.textSetting('user_listings') !== '0') };
     });
 
+    api.post('/sub/buy', async req => svc.buySub(req.uid));
+    api.post('/sub/gift', async req => svc.claimSubGift(req.uid, (req.body as any)?.kind === 'gift' ? 'gift' : 'username'));
+    api.post('/sub/gift/wait', async req => svc.waitSubGift(req.uid, (req.body as any)?.kind === 'gift' ? 'gift' : 'username'));
+    api.post('/sub/auto', async req => svc.setSubAuto(req.uid, !!(req.body as any)?.on));
+    api.post('/checkin', async req => svc.checkin(req.uid));
+    api.post('/coins/gift', async req => { await needSub(req.uid); return svc.claimVoucher(req.uid, (req.body as any)?.which === 'number' ? 'number' : 'gift'); });
+    api.get('/coins/shop', async req => svc.coinShop(req.uid));
+    api.post('/coins/rent', async req => { await needSub(req.uid); return svc.rentWithCoins(req.uid, int((req.body as any)?.listing)); });
+    api.get('/gate', async req => { const m = await missing(req.uid); return { ok: m.length === 0, channels: m.map(c => ({ name: c, url: 'https://t.me/' + c.slice(1) })) }; });
+
+    api.get('/banners', async () => svc.all('SELECT id,title,subtitle,image_url,color,link_kind FROM banners WHERE active=1 ORDER BY sort, id'));
+
+    api.get('/listings/facets', async req => svc.facets((req.query as any).kind));
     api.get('/listings', async req => {
       const q = req.query as Record<string, string>;
-      return svc.listListings({ kind: q.kind, search: q.search?.slice(0, 50), sort: q.sort, minPrice: int(q.minPrice), maxPrice: int(q.maxPrice), limit: int(q.limit, 40), offset: int(q.offset) }).map(withMeta);
+      return svc.listListings({ kind: q.kind, search: q.search?.slice(0, 60), model: q.model?.slice(0, 60), backdrop: q.backdrop?.slice(0, 60), symbol: q.symbol?.slice(0, 60), sort: q.sort, minPrice: int(q.minPrice), maxPrice: int(q.maxPrice), limit: int(q.limit, 40), offset: int(q.offset) }).map(withMeta).map(l => ({ ...l, tier_cap: svc.capFor(l as any), hard_cap: svc.hardCap(l as any) }));
     });
 
     api.get('/quote', async req => {
       const q = req.query as Record<string, string>;
-      return svc.quote(req.uid, int(q.listing), int(q.days));
+      const qq = svc.quote(req.uid, int(q.listing), int(q.days), q.short === '1');
+      return { ...qq, later: qq.shortfall > 0 && q.short !== '1' ? svc.laterQuote(req.uid, int(q.listing), qq.days) : null };
     });
 
     api.post('/rent', async req => {
-      const b = req.body as { listing?: number; days?: number };
-      return svc.rent(req.uid, int(b?.listing), int(b?.days));
+      const b = req.body as { listing?: number; days?: number; short?: boolean; later?: boolean };
+      await needSub(req.uid);
+      if (b?.later) { const r = svc.rentLater(req.uid, int(b?.listing), int(b?.days)); return r; }
+      const l0 = svc.get<{ meta: string }>('SELECT meta FROM listings WHERE id=?', int(b?.listing));
+      const isMa = !!safeJson(l0?.meta ?? '{}').marketapp;
+      if (isMa && b?.short) throw new AppError('Bu e\'lon faqat kunlik ijaraga beriladi');
+      const rental = svc.rent(req.uid, int(b?.listing), int(b?.days), !!b?.short);
+      if (isMa) {
+        const m = safeJson(l0?.meta ?? '{}').marketapp, rate = await tonRateFn();
+        svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_cost_${rental.id}`, String(Math.round(Number(m.nano_per_day) * rental.days / 1e9 * rate)));
+        if (mk) void mk.pay.fulfil(rental.id);
+      }
+      return rental;
+    });
+    api.get('/new-items', async () => ({ at: svc.setting('ma_new_at', 0), n: svc.setting('ma_new_n', 0), txt: svc.textSetting('ma_new_txt') }));
+    api.post('/rentals/:id/access', async req => {
+      if (!mk) throw new AppError('Avtomatik berish yoqilmagan', 503);
+      return mk.pay.access(req.uid, int((req.params as any).id), (req.body ?? {}) as any);
     });
 
-    api.get('/rentals', async req => ({ asRenter: svc.rentalsOf(req.uid, 'renter'), asOwner: svc.rentalsOf(req.uid, 'owner') }));
+    api.get('/chat', async req => {
+      const messages = threadMsgs(req.uid);
+      svc.run('UPDATE messages SET read=1 WHERE user_id=? AND from_admin=1 AND read=0', req.uid);
+      return { messages, adminOnline: adminOnline(), admin: adminInfo() };
+    });
+    api.post('/chat', { bodyLimit: 18 * 1024 * 1024 }, async req => {
+      const recent = svc.get<{ n: number }>('SELECT COUNT(*) n FROM messages WHERE user_id=? AND from_admin=0 AND created_at>?', req.uid, Math.floor(Date.now() / 1000) - 60)!.n;
+      if (recent >= 20) throw new AppError('Juda tez yozyapsiz, biroz kuting', 429);
+      const p = await chatPayload(req.body);
+      addMsg(req.uid, false, p);
+      const u = svc.user(req.uid)!, who = `${u.first_name}${u.username ? ' @' + u.username : ''}`;
+      for (const a of config.adminIds) {
+        if (p.media && sendMedia && uploadsDir) sendMedia(a, p.kind, join(uploadsDir, p.media.slice('/uploads/'.length)), `💬 ${who}${p.body ? ': ' + p.body : ''}\nJavob: Admin panel → Chat`).catch(() => {});
+        else svc.notify(a, `💬 ${who}: ${preview(p)}\nAdmin panel → Chat`);
+      }
+      return { messages: threadMsgs(req.uid), adminOnline: adminOnline(), admin: adminInfo() };
+    });
+
+    api.get('/rentals', async req => {
+      const mark = (rows: any[]) => rows.map(r => ({ ...r, displayed: svc.setting(`ma_disp_${r.id}`, 0) === 1 }));
+      return { asRenter: mark(svc.rentalsOf(req.uid, 'renter')), asOwner: svc.rentalsOf(req.uid, 'owner') };
+    });
+    api.post('/rentals/:id/auto', async req => { const r = svc.setAutoRenew(req.uid, int((req.params as any).id), !!(req.body as any)?.on); return { ok: true, auto_renew: (r as any).auto_renew, ext_days: (r as any).ext_days }; });
+    // Renter pastes the Fragment "Copy Link" (tc://...) so our TON wallet connects to their Fragment session.
+    api.post('/rentals/:id/connect', async req => {
+      if (!ton) throw new AppError('Avtomatik ulash hozircha yoqilmagan', 503);
+      const id = int((req.params as any).id), r = svc.get<any>('SELECT r.*, l.meta FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=?', id);
+      if (!r || r.renter_id !== req.uid) throw new AppError('Ijara topilmadi', 404);
+      if (!safeJson(r.meta).auto) throw new AppError('Bu e\'lon avtomatik ulanmaydi');
+      if (r.status !== 'pending' && r.status !== 'active') throw new AppError('Ijara holati mos emas');
+      const tm = Number(r.minutes) || Number(safeJson(r.meta).test_minutes) || 0;
+      await ton.connect(id, String((req.body as any)?.link ?? ''), tm ? Math.max(1, Math.ceil(tm / 60) + 1) : Math.max(1, r.days * 24 + 24));
+      if (r.status === 'pending') svc.confirmDelivered(id, 'admin');
+      return { ok: true };
+    });
     api.post('/rentals/:id/delivered', async req => svc.confirmDelivered(int((req.params as any).id), req.uid));
     api.post('/rentals/:id/returned', async req => svc.confirmReturned(int((req.params as any).id), req.uid));
     api.post('/rentals/:id/cancel', async req => svc.cancelRental(int((req.params as any).id), req.uid));
 
-    api.get('/my/listings', async req => svc.all('SELECT * FROM listings WHERE owner_id=? ORDER BY id DESC', req.uid));
-    api.post('/my/listings', async req => svc.saveListing(req.uid, req.body as any));
-    api.patch('/my/listings/:id', async req => svc.saveListing(req.uid, req.body as any, int((req.params as any).id)));
+    api.get('/my/listings', async req => svc.all("SELECT * FROM listings WHERE owner_id=? AND meta NOT LIKE '%\"marketapp\"%' ORDER BY id DESC LIMIT 300", req.uid));
+    // Users may list their own items only when the admin has switched "user_listings" on (default: admins only).
+    const canList = (uid: number) => config.adminIds.includes(uid) || (!!ton && svc.textSetting('user_listings') !== '0');
+    // Admins add listings by hand; everybody else lists an NFT they have already sent to the bot wallet (see /my/listings/nft).
+    api.post('/my/listings', async req => { if (!config.adminIds.includes(req.uid)) throw new AppError("E'lon qo'shish uchun narsani bot hamyoniga yuboring", 403); return svc.saveListing(req.uid, req.body as any); });
+    api.get('/my/price-hint', async req => svc.priceHint(String((req.query as any).kind || 'username')));
+    api.get('/my/deposit', async req => { if (!ton || !canList(req.uid)) throw new AppError("Hozircha e'lon qo'shib bo'lmaydi", 403); return { address: ton.address }; });
+    api.post('/my/listings/nft', async req => {
+      if (!ton || !canList(req.uid)) throw new AppError("Hozircha e'lon qo'shib bo'lmaydi", 403);
+      const b = (req.body ?? {}) as { nft?: string; kind?: string; title?: string; price_per_day?: number; subtitle?: string; deposit?: number };
+      const nft = String(b.nft ?? '').trim();
+      const info = await ton.nftInfo(nft);
+      if (!ton.sameAddress(info.owner)) throw new AppError("Bu NFT hali bot hamyonida emas. Avval uni ko'rsatilgan manzilga yuboring, 1–2 daqiqadan so'ng qayta tekshiring", 409);
+      const key = Address.parse(nft).toRawString();
+      const dup = svc.all<{ meta: string }>("SELECT meta FROM listings WHERE status!='hidden' OR meta LIKE '%\"nft_address\"%'").some(l => safeJson(l.meta).nft_address === key && !safeJson(l.meta).withdrawn);
+      if (dup) throw new AppError("Bu NFT allaqachon e'lon qilingan", 409);
+      const kind = String(b.kind ?? 'username');
+      const dep = Math.round(Number(b.deposit));
+      const meta = { nft_address: key, deposited_by: req.uid, ...(kind === 'username' ? { auto: true } : {}), ...(dep > 0 && dep <= 50_000_000 ? { deposit: dep } : {}) };
+      const l = svc.saveListing(req.uid, { kind: kind as any, title: String(b.title || info.name || '').trim(), subtitle: String(b.subtitle ?? ''), price_per_day: Number(b.price_per_day), min_days: 1, max_days: 30, meta: JSON.stringify(meta) } as any);
+      for (const a of config.adminIds) svc.notify(a, `📥 Yangi e'lon: «${l.title}» (${kind}), egasi ID ${req.uid}. NFT bot hamyoniga tushgan.`);
+      return l;
+    });
+    // The owner takes his item back: only while it is not rented. The bot sends the NFT to his TON address.
+    api.post('/my/listings/:id/withdraw', async req => {
+      if (!ton) throw new AppError('TON yoqilmagan', 503);
+      const id = int((req.params as any).id), to = String((req.body as any)?.to ?? '').trim();
+      const l = svc.get<any>('SELECT * FROM listings WHERE id=?', id);
+      const m = l ? safeJson(l.meta) : {};
+      if (!l || l.owner_id !== req.uid || m.deposited_by !== req.uid || !m.nft_address || m.withdrawn) throw new AppError('Topilmadi', 404);
+      if (l.status === 'rented' || svc.get("SELECT 1 FROM rentals WHERE listing_id=? AND status IN ('pending','active','ended')", id)) throw new AppError("Ijarada turgan narsani olib bo'lmaydi. Ijara tugashini kuting");
+      try { Address.parse(to); } catch { throw new AppError("TON manzili noto'g'ri"); }
+      svc.run("UPDATE listings SET status='hidden', meta=? WHERE id=?", JSON.stringify({ ...m, withdrawn: true }), id);
+      try { await ton.transferNft(m.nft_address, to); }
+      catch (e) { svc.run('UPDATE listings SET status=?, meta=? WHERE id=?', l.status, l.meta, id); throw e; }
+      for (const a of config.adminIds) svc.notify(a, `📤 «${l.title}» egasiga (ID ${req.uid}) qaytarildi.`);
+      return { ok: true };
+    });
+    api.patch('/my/listings/:id', async req => {
+      const cur = svc.get<any>('SELECT meta FROM listings WHERE id=?', int((req.params as any).id));
+      if (cur && safeJson(cur.meta).withdrawn) throw new AppError("Bu e'lon bekor qilingan", 400);
+      return svc.saveListing(req.uid, req.body as any, int((req.params as any).id));
+    });
 
     api.get('/top', async req => svc.top((req.query as any).period === 'month' ? 'month' : 'week', req.uid));
+    const promoFails = new Map<number, { n: number; t: number }>();
+    api.post('/promo', async req => {
+      const f = promoFails.get(req.uid); const t = Date.now();
+      if (f && t - f.t < 3600_000 && f.n >= 8) throw new AppError('Juda ko\'p xato urinish. Bir soatdan keyin urinib ko\'ring', 429);
+      try {
+        const r = svc.redeemPromo(req.uid, String((req.body as any)?.code ?? ''));
+        promoFails.delete(req.uid);
+        return r;
+      } catch (e) {
+        const cur = f && t - f.t < 3600_000 ? f : { n: 0, t };
+        promoFails.set(req.uid, { n: cur.n + 1, t: cur.t });
+        throw e;
+      }
+    });
+    api.get('/contest', async req => svc.contest(req.uid, undefined, (req.query as any).period === 'month' ? 'month' : 'week'));
     api.get('/referral', async req => svc.referralInfo(req.uid));
     api.get('/ledger', async req => svc.ledger(req.uid));
 
+    api.get('/withdrawals', async req => ({ min: svc.minWithdraw(), can: svc.withdrawable(req.uid), list: svc.all('SELECT id,amount,card,status,created_at FROM withdrawals WHERE user_id=? ORDER BY id DESC LIMIT 20', req.uid) }));
+    api.post('/withdraw', async req => {
+      const b = req.body as { amount?: number; card?: string; holder?: string };
+      return svc.requestWithdraw(req.uid, int(b?.amount), String(b?.card ?? ''), String(b?.holder ?? ''));
+    });
+
+    api.post('/topup/:id/cancel', async req => {
+      const id = int((req.params as any).id);
+      const t = svc.get<any>("SELECT * FROM topups WHERE id=? AND user_id=? AND status='pending'", id, req.uid);
+      if (!t) throw new AppError("So'rov topilmadi", 404);
+      const inv = /inv:([^;\s]+)/.exec(t.note || '')?.[1];
+      if (inv && at.enabled()) await at.cancel(inv);
+      svc.run("UPDATE topups SET status='rejected', note='bekor (foydalanuvchi)', decided_at=? WHERE id=?", Math.floor(Date.now() / 1000), id);
+      return { ok: true };
+    });
+    api.get('/stargifts', async () => { if (!sg) return []; return (await sg.list()).map(g => ({ id: g.id, stars: g.stars, emoji: g.emoji, remaining: g.remaining, price: sg.price(g.stars), img: !!g.thumb })); });
+    api.post('/stargift/buy', async req => {
+      if (!sg) throw new AppError('Sovg\'alar hozir mavjud emas', 503);
+      await needSub(req.uid);
+      const id = String((req.body as any)?.gift_id ?? '');
+      const g = (await sg.list()).find(x => x.id === id);
+      if (!g) throw new AppError('Bu sovg\'a hozir mavjud emas', 404);
+      const o = svc.createDirectOrder(req.uid, `Telegram sovg'a ${g.emoji} (${g.stars}⭐)`, sg.price(g.stars), '@' + (svc.user(req.uid)?.username || req.uid));
+      try { await sg.send(req.uid, id); svc.decideOrder(o.id, true); return { ok: true, id: o.id }; }
+      catch (e) {
+        svc.decideOrder(o.id, false);
+        alertAdmins?.(`⚠️ Sovg'a yuborilmadi (buyurtma #${o.id}, ID ${req.uid}): ${String((e as Error).message || e).slice(0, 200)}\nPul mijozga qaytarildi. Bot Stars balansini tekshiring.`);
+        throw new AppError('Hozir sovg\'ani yubora olmadik. Pulingiz qaytarildi, keyinroq urinib ko\'ring', 503);
+      }
+    });
+    // ---------- Stars / Premium: Marketapp Fragment API orqali avtomatik ----------
+    const fragOn = () => !!mk && !!(svc.textSetting('marketapp_token') || process.env.MARKETAPP_TOKEN);
+    const fragKind = (v: unknown): 'stars' | 'premium' => { if (v !== 'stars' && v !== 'premium') throw new AppError("Noto'g'ri tur"); return v; };
+    const fragN = (kind: 'stars' | 'premium', v: unknown) => {
+      const n = Math.round(Number(v));
+      if (kind === 'stars' ? !(n >= 50 && n <= 100000) : ![3, 6, 12].includes(n)) throw new AppError(kind === 'stars' ? "Stars miqdori 50 dan 100 000 gacha bo'lsin" : 'Premium 3, 6 yoki 12 oy');
+      return n;
+    };
+    api.get('/fragment/catalog', async req => {
+      if (!fragOn()) return { enabled: false };
+      const sb = svc.perkOf(req.uid) === 'sub';
+      const packs = [50, 100, 250, 500, 1000, 2500];
+      const [st, pr] = await Promise.all([Promise.allSettled(packs.map(n => mk!.pay.fragSom('stars', n, sb))), Promise.allSettled([3, 6, 12].map(n => mk!.pay.fragSom('premium', n, sb)))]);
+      // Obunachiga: oddiy narx ham yuboriladi (ilovada chizib ko'rsatiladi); obunasizga — faqat oddiy narx
+      const [stf, prf] = sb ? await Promise.all([Promise.allSettled(packs.map(n => mk!.pay.fragSom('stars', n, false))), Promise.allSettled([3, 6, 12].map(n => mk!.pay.fragSom('premium', n, false)))]) : [[], []];
+      const stars = packs.map((n, i) => ({ n, price: (st[i] as any).value as number, full: sb ? (stf[i] as any)?.value as number : undefined })).filter((_, i) => st[i].status === 'fulfilled');
+      const premium = [3, 6, 12].map((m, i) => ({ months: m, price: (pr[i] as any).value as number, full: sb ? (prf[i] as any)?.value as number : undefined })).filter((_, i) => pr[i].status === 'fulfilled');
+      return { enabled: stars.length + premium.length > 0, stars, premium };
+    });
+    api.get('/fragment/price', async req => { const q = req.query as any, kind = fragKind(q.kind); return { price: await mk!.pay.fragSom(kind, fragN(kind, q.n), svc.perkOf(req.uid) === 'sub') }; });
+    api.get('/fragment/recipient', async req => { const q = req.query as any, u = String(q.u ?? ''); if (!fragOn() || !/^@?[A-Za-z0-9_]{4,32}$/.test(u)) return null; return mk!.pay.fragRecipient(fragKind(q.kind), u); });
+    api.post('/fragment/order', async req => {
+      await needSub(req.uid);
+      if (!fragOn()) throw new AppError('Xizmat hozir mavjud emas', 503);
+      const b = (req.body ?? {}) as any, kind = fragKind(b.kind), n = fragN(kind, b.n), target = String(b.target ?? '').trim();
+      if (!/^@?[A-Za-z0-9_]{4,32}$/.test(target)) throw new AppError('Telegram username kiriting (masalan @ism)');
+      const who = await mk!.pay.fragRecipient(kind, target);
+      if (!who) throw new AppError("Bu username Telegram'da topilmadi");
+      if (who.premium) throw new AppError("Bu foydalanuvchida Premium allaqachon bor");
+      const price = await mk!.pay.fragSom(kind, n, svc.perkOf(req.uid) === 'sub'), title = kind === 'stars' ? `${n} Stars` : `Premium ${n} oy`;
+      const o = svc.createDirectOrder(req.uid, title, price, '@' + target.replace(/^@/, ''));
+      const manual = (why: string) => { try { svc.hooks.order?.(o); } catch { /* ignore */ } alertAdmins?.(why); return { ok: true, status: 'pending', order: o.id }; };
+      if (mk!.pay.dry()) return manual(`🧪 SINOV: buyurtma #${o.id} (${title} → ${o.target}) avtomatik bajarilmadi: hamyon seed'i yo'q yoki dry-run yoqilgan. Qo'lda bering.`);
+      try {
+        // Narx o'zgargan bo'lsa zarar ko'rmaslik uchun: eng yangi tannarx sotuv narxidan (3% zaxira bilan) oshsa — bajarmaymiz, pul qaytadi
+        const cost = await mk!.pay.fragCost(kind, n, true);
+        if (cost > price * 0.97) throw new AppError(`Narx o'zgardi (tannarx ${Math.round(cost)} so'm)`);
+        await mk!.pay.fragBuy(kind, target, n);
+        svc.decideOrder(o.id, true);
+        return { ok: true, status: 'done', order: o.id };
+      } catch (e: any) {
+        const msg = String(e?.message || e).slice(0, 200);
+        if (e?.sent) return manual(`⚠️ Buyurtma #${o.id} (${title} → ${o.target}): tranzaksiya yuborilishida xato (${msg}). Pul KETGAN bo'lishi mumkin: Marketapp tarixini tekshiring, keyin buyurtmani tasdiqlang yoki qaytaring.`);
+        svc.decideOrder(o.id, false);
+        alertAdmins?.(`⚠️ Buyurtma #${o.id} (${title} → ${o.target}) bajarilmadi: ${msg}\nMijozga pul qaytarildi.`);
+        throw new AppError("Hozir bajarib bo'lmadi, pul qaytarildi. Birozdan keyin urinib ko'ring", 503);
+      }
+    });
+    api.get('/products', async () => svc.products());
+    api.get('/donat', async () => svc.donatCatalog());
+    const srvCache = new Map<number, { at: number; v: Record<string, string> }>();
+    api.get('/donat/servers', async req => {
+      const p = svc.get<any>('SELECT offer_id FROM donat_packs WHERE id=? AND active=1', int((req.query as any).pack));
+      if (!p?.offer_id || !gd?.enabled()) return {};
+      const c = srvCache.get(p.offer_id); if (c && Date.now() - c.at < 600_000) return c.v;
+      try { const v = await gd.servers(p.offer_id); srvCache.set(p.offer_id, { at: Date.now(), v: v && typeof v === 'object' ? v : {} }); return srvCache.get(p.offer_id)!.v; } catch { return {}; }
+    });
+    api.post('/donat/order', async req => {
+      const b = (req.body ?? {}) as any, packId = int(b.pack), uid = String(b.uid || '').trim(), server = String(b.server || '').trim();
+      const p = svc.get<any>('SELECT * FROM donat_packs WHERE id=? AND active=1', packId);
+      if (!p?.offer_id || !gd?.enabled()) return svc.donatOrder(req.uid, packId, uid, server);   // qo'lda bajariladigan paket
+      // 1) o'yin ID'sini oldindan tekshiramiz (xato bo'lsa pul yechilmaydi)
+      if (p.needs_user !== 0) try { const c = await gd.check(p.offer_id, uid, server); if (!c.ok) throw new AppError("O'yin ID topilmadi yoki noto'g'ri. Tekshirib qayta kiriting"); } catch (e) { if (e instanceof AppError) throw e; /* tekshirib bo'lmadi: yakuniy tekshiruv buyurtmada */ }
+      const o = svc.donatOrder(req.uid, packId, uid, server, false), tx = `ijara-${o.id}`;
+      svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `gdo_${o.id}`, tx);
+      const refund = (why: string) => { try { svc.decideOrder(o.id, false); } catch { /* allaqachon */ } svc.run('DELETE FROM settings WHERE key=?', `gdo_${o.id}`); alertAdmins?.(`⚠️ Donat #${o.id} (${o.title} → ${o.target}) bajarilmadi: ${why}\nMijozga pul qaytarildi.`); };
+      const manual = (why: string) => { try { svc.hooks.order?.(o); } catch { /* ignore */ } alertAdmins?.(why); return { ok: true, status: 'pending', order: o.id }; };
+      try {
+        const q = await gd.findOne(p.offer_id);
+        if (!q.inStock) { svc.donatCost(p.offer_id, q.price, q.currency, false); refund('omborda yo\'q'); throw new AppError("Bu paket hozir mavjud emas, pul qaytarildi", 409); }
+        svc.donatCost(p.offer_id, q.price, q.currency, true);
+        if (svc.donatCostSom(q.price, q.currency) > o.price) { refund(`narx o'zgardi (tannarx ${svc.donatCostSom(q.price, q.currency)} so'm)`); throw new AppError("Narx o'zgardi, pul qaytarildi. Qayta urinib ko'ring", 409); }
+        const bal = await gd.balance().catch(() => null);
+        if (bal && !bal.isPostpaid && bal.currency?.code === q.currency && bal.balance < q.price) return manual(`⚠️ GamesDrop balansi yetmaydi (${bal.balance} ${q.currency}). Donat #${o.id} (${o.title} → ${o.target}) qo'lda kutmoqda. Balansni to'ldiring, keyin «Berdim» bosing.`);
+        const r = await gd.createOrder({ offerId: p.offer_id, price: q.price, transactionId: tx, productOfferId: q.productOfferId, gameUserId: p.needs_user === 0 ? undefined : uid, gameServerId: server || undefined });
+        if (gdDone(r.status)) { gdDeliverKey(svc, o.id, r.key); svc.decideOrder(o.id, true); svc.run('DELETE FROM settings WHERE key=?', `gdo_${o.id}`); return { ok: true, status: 'done', order: o.id }; }
+        if (gdFail(r.status)) { refund(`GamesDrop: ${r.status}`); throw new AppError("Hozir bajarib bo'lmadi, pul qaytarildi. Birozdan keyin urinib ko'ring", 503); }
+        return { ok: true, status: 'pending', order: o.id }; // SUBMITTED/PROCESSING: orqa fonda tekshiriladi
+      } catch (e: any) {
+        if (e instanceof AppError) throw e;
+        if (e instanceof GdError && e.unknown) return manual(`⚠️ Donat #${o.id} (${o.title} → ${o.target}): GamesDrop javobi noaniq (${e.message}). Pul KETGAN bo'lishi mumkin. Bot o'zi holatni tekshiradi; 30 daqiqada hal bo'lmasa qo'lda ko'ring.`);
+        refund(String(e?.message || e).slice(0, 160));
+        throw new AppError("Hozir bajarib bo'lmadi, pul qaytarildi. Birozdan keyin urinib ko'ring", 503);
+      }
+    });
+    api.get('/lookup', async req => {
+      const u = String((req.query as any)?.u ?? '').replace(/^@/, '').trim().toLowerCase();
+      if (u.length < 4) return null;
+      const r = svc.all('SELECT first_name, username, photo_url FROM users WHERE lower(username)=? LIMIT 1', u)[0] as any;
+      return r ? { name: r.first_name, username: r.username, photo_url: r.photo_url } : null;
+    });
+    api.get('/my/orders', async req => svc.all('SELECT * FROM orders WHERE user_id=? ORDER BY id DESC LIMIT 30', req.uid));
+    api.post('/order', async req => { await needSub(req.uid); const b = req.body as any; return svc.createOrder(req.uid, int(b?.product_id), String(b?.target ?? '')); });
+    api.get('/topup/open', async req => {
+      if (!at.enabled()) return null;
+      const nowS = Math.floor(Date.now() / 1000);
+      const o = svc.get<any>("SELECT * FROM topups WHERE user_id=? AND provider='avtotolov' AND status='pending' AND created_at>? ORDER BY id DESC LIMIT 1", req.uid, nowS - 330);
+      const m = o && /card:([^;]*)/.exec(o.note || '');
+      if (!o || !m || !m[1]) return null;
+      return { ...o, tail: 0, payUrl: null, expires_at: Number(/exp:(\d+)/.exec(o.note || '')?.[1]) || null, card: { number: m[1], holder: '' }, reused: true };
+    });
     api.post('/topup', async req => {
       const b = req.body as { amount?: number };
+      await needSub(req.uid);
+      if (at.enabled()) {
+        const want = int(b?.amount), nowS = Math.floor(Date.now() / 1000);
+        // Foydalanuvchida bitta ochiq to'lov bo'ladi: bir xil summa bo'lsa o'shani qaytaramiz, boshqa summa bo'lsa eskisi bekor qilinadi.
+        const open = svc.all<any>("SELECT * FROM topups WHERE user_id=? AND provider='avtotolov' AND status='pending' AND created_at>? ORDER BY id DESC", req.uid, nowS - 330);
+        const parse = (n: string) => ({ inv: /inv:([^;\s]+)/.exec(n)?.[1], card: /card:([^;]*)/.exec(n)?.[1] || '', exp: Number(/exp:(\d+)/.exec(n)?.[1]) || null, base: Number(/base:(\d+)/.exec(n)?.[1]) || 0 });
+        for (const o of open) {
+          const m = parse(o.note || '');
+          if (m.card) return { ...o, amount: o.amount, tail: 0, payUrl: null, expires_at: m.exp, card: { number: m.card, holder: '' }, reused: true, other: m.base !== want ? m.base : undefined };
+          if (m.inv) await at.cancel(m.inv);
+          svc.run("UPDATE topups SET status='rejected', note=?, decided_at=? WHERE id=? AND status='pending'", 'bekor (yangi so\'rov)', nowS, o.id);
+        }
+        const t = svc.requestTopup(req.uid, want, 'avtotolov');
+        try {
+          const inv = await at.create(t.amount, String(t.id));
+          svc.run('UPDATE topups SET amount=?, note=? WHERE id=?', inv.amount, `inv:${inv.id};card:${inv.card};exp:${inv.expires_at ?? ''};base:${want}`, t.id);
+          return { ...t, amount: inv.amount, tail: 0, payUrl: null, expires_at: inv.expires_at, card: { number: inv.card, holder: '' } };
+        } catch (e) {
+          svc.run("UPDATE topups SET status='rejected', note='xato', decided_at=? WHERE id=?", nowS, t.id);
+          throw e;
+        }
+      }
+      if (!process.env.MANUAL_TOPUP) throw new AppError('Avto-to\'lov hozir sozlanmagan. Keyinroq urinib ko\'ring', 503);
       const t = svc.requestTopup(req.uid, int(b?.amount));
       const p = providers[t.provider];
       const payUrl = p ? (await p.createInvoice(t.id, t.amount, req.uid)).payUrl : null;
-      return { ...t, payUrl };
+      const card = { number: svc.textSetting('card_number'), holder: svc.textSetting('card_holder') };
+      return { ...t, payUrl, card: card.number ? card : null };
     });
   }, { prefix: '/api' });
 
   // ---------- Admin ----------
   const eq = (a: string, b: string) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };
 
+  // Avto-to'lov tizimi webhooki: X-Signature = HMAC-SHA256(xom tana, KALIT)
+  app.register(async s => {
+    s.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => { (req as any).rawBody = body; try { done(null, JSON.parse(String(body))); } catch (e) { done(e as Error); } });
+    s.post('/api/pay/avtotolov', async (req, reply) => {
+      const raw = String((req as any).rawBody ?? '');
+      if (!at.verify(raw, String(req.headers['x-signature'] ?? ''))) return reply.code(403).send({ error: 'imzo noto\'g\'ri' });
+      const b: any = req.body ?? {};
+      if (!at.isPaid(b.event ?? b.status)) return { ok: true, ignored: true };
+      const ok = at.settle(svc, Number(b.order_id), Number(b.amount));
+      return { ok: true, credited: ok };
+    });
+  });
+  // Avto-to'lov: telefondan kelgan bank SMS'i shu manzilga yuboriladi (iPhone «Shortcuts» / Android «SMS forwarder»)
+  const smsKey = () => { let k = svc.textSetting('sms_secret'); if (!k) { k = randomBytes(16).toString('hex'); svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'sms_secret', k); } return k; };
+  app.addContentTypeParser('text/plain', { parseAs: 'string' }, (_r, body, done) => done(null, { text: body }));
+  app.get('/api/stargift-img/:id', async (req, reply) => {
+    const r = sg ? await sg.img(String((req.params as any).id).slice(0, 40)).catch(() => null) : null;
+    if (!r) return reply.code(404).send();
+    return reply.header('Cache-Control', 'public, max-age=86400').type(r.type).send(r.buf);
+  });
+  app.post('/api/sms/:key', async (req, reply) => {
+    if (!eq(String((req.params as any).key), smsKey())) return reply.code(404).send({ error: 'Topilmadi' });
+    const b: any = req.body ?? {};
+    const text = String(b.text ?? b.message ?? b.body ?? '').slice(0, 2000);
+    if (!text.trim()) return { ok: false, reason: 'empty' };
+    const h = createHash('sha256').update(text).digest('hex').slice(0, 24);
+    if (svc.setting(`sms_seen_${h}`, 0) && Date.now() / 1000 - svc.setting(`sms_seen_${h}`, 0) < 600) return { ok: true, duplicate: true };
+    svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `sms_seen_${h}`, String(Math.floor(Date.now() / 1000)));
+    const amount = smsIncoming(text);
+    if (amount === null) return { ok: true, matched: false, reason: 'not-incoming' };
+    const t = svc.get<{ id: number }>("SELECT id FROM topups WHERE status='pending' AND provider='manual' AND amount=? AND created_at>=? ORDER BY id DESC LIMIT 1", amount, Math.floor(Date.now() / 1000) - 86400);
+    if (!t) { svc.cashiers().forEach(a => svc.notify(a, `💳 SMS keldi: ${amount} so'm, lekin mos to'ldirish so'rovi topilmadi. Qo'lda tekshiring.`)); return { ok: true, matched: false, amount }; }
+    svc.decideTopup(t.id, true);
+    return { ok: true, matched: true, topup: t.id, amount };
+  });
+
   app.post('/api/admin/login', async (req, reply) => {
     if (limited(req.ip)) return reply.code(429).send({ error: 'Ko\'p urinish. Keyinroq urinib ko\'ring' });
     const pw = String((req.body as any)?.password ?? '');
     if (!config.adminPassword || !eq(pw, config.adminPassword)) return reply.code(401).send({ error: 'Parol noto\'g\'ri' });
-    return { token: signToken({ admin: true }, config.sessionSecret) };
+    return { token: signToken({ admin: true }, config.sessionSecret, 30 * 24 * 3600) };
   });
 
   app.register(async adm => {
     adm.addHook('preHandler', async (req, reply) => {
       const tok = String(req.headers.authorization || '').replace(/^Bearer /, '');
       if (!verifyToken(tok, config.sessionSecret)?.admin) return reply.code(401).send({ error: 'Kirish kerak' });
+      touchAdmin();
     });
     const q = (req: FastifyRequest) => req.query as Record<string, string>;
 
-    adm.get('/stats', async () => svc.stats());
+    adm.get('/chat', async () => svc.all(`SELECT u.id, u.first_name, u.username, u.photo_url, m.kind, m.body, m.from_admin, m.created_at,
+        (SELECT COUNT(*) FROM messages x WHERE x.user_id=u.id AND x.from_admin=0 AND x.read=0) AS unread
+      FROM users u JOIN messages m ON m.id=(SELECT MAX(id) FROM messages WHERE user_id=u.id) ORDER BY m.id DESC LIMIT 100`));
+    adm.get('/chat/:uid', async req => {
+      const uid = int((req.params as any).uid);
+      const messages = threadMsgs(uid);
+      svc.run('UPDATE messages SET read=1 WHERE user_id=? AND from_admin=0 AND read=0', uid);
+      return { messages, adminOnline: true };
+    });
+    adm.post('/chat/:uid', { bodyLimit: 18 * 1024 * 1024 }, async req => {
+      const uid = int((req.params as any).uid);
+      if (!svc.user(uid)) throw new AppError('Foydalanuvchi topilmadi', 404);
+      const p = await chatPayload(req.body);
+      addMsg(uid, true, p);
+      if (p.media && sendMedia && uploadsDir) sendMedia(uid, p.kind, join(uploadsDir, p.media.slice('/uploads/'.length)), `💬 Admin${p.body ? ': ' + p.body : ''}\nJavob: ilova → Chat`).catch(() => {});
+      else svc.notify(uid, `💬 Admin javob berdi: ${preview(p)}\nIlovani oching → Chat`);
+      return { messages: threadMsgs(uid), adminOnline: true };
+    });
+    adm.get('/stats', async () => ({ ...svc.stats(), unreadChat: svc.get<{ n: number }>('SELECT COUNT(DISTINCT user_id) n FROM messages WHERE from_admin=0 AND read=0')!.n }));
     adm.get('/users', async req => {
-      const s = `%${q(req).search || ''}%`;
-      return svc.all('SELECT * FROM users WHERE first_name LIKE ? OR username LIKE ? OR CAST(id AS TEXT) LIKE ? ORDER BY created_at DESC LIMIT 200', s, s, s);
+      const s = `%${String(q(req).search || '').trim().replace(/^@/, '')}%`;
+      const sort = String(q(req).sort || 'new'), order = sort === 'active' ? 'u.last_seen DESC' : sort === 'spent' ? 'spent DESC' : sort === 'balance' ? 'u.balance DESC' : sort === 'debt' ? 'u.balance ASC' : 'u.created_at DESC';
+      return svc.all(`SELECT u.*, (u.sub_until>${Math.floor(Date.now() / 1000)}) AS pro, (SELECT COUNT(*) FROM rentals r WHERE r.renter_id=u.id AND r.status!='cancelled') AS cnt, (SELECT COALESCE(SUM(total),0) FROM rentals r WHERE r.renter_id=u.id AND r.status!='cancelled') AS spent FROM users u WHERE u.first_name LIKE ? OR u.username LIKE ? OR CAST(u.id AS TEXT) LIKE ? ORDER BY ${order} LIMIT 300`, s, s, s);
+    });
+    adm.get('/user-stats', async () => svc.userStats());
+    adm.post('/users/:id/gift', async req => {
+      const b = req.body as { type?: string; amount?: number };
+      return svc.giveGift(int((req.params as any).id), String(b?.type ?? ''), int(b?.amount));
+    });
+    adm.get('/sales', async req => svc.sales(Math.min(3650, Math.max(0, Number(q(req).days) || 0))));
+    adm.get('/avtotolov', async () => { const k = svc.textSetting('avtotolov_key'); return { enabled: at.enabled(), tail: (k || process.env.AVTOTOLOV_KEY || '').slice(-4), fromPanel: !!k }; });
+    adm.post('/avtotolov/key', async req => {
+      const k = String((req.body as any)?.key ?? '').trim();
+      if (k && !/^[\w.-]{16,128}$/.test(k)) throw new AppError('Kalit noto\'g\'ri ko\'rinadi (16–128 belgi, probel yo\'q)');
+      svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'avtotolov_key', k);
+      return { ok: true };
+    });
+    adm.get('/sms-info', async () => ({ path: `/api/sms/${smsKey()}` }));
+    adm.get('/analytics', async () => svc.analytics());
+    adm.get('/users/:id', async req => svc.userCard(int((req.params as any).id)));
+    // Reset statistics & payments: needs a one-time code that is sent to the admins in Telegram (shown in the reply only in DEV).
+    // Keeps users, listings, banners, settings and the TON wallet; zeroes balances and wipes rentals, ledger and top-ups.
+    let resetCode: { code: string; exp: number } | null = null;
+    adm.post('/reset/request', async () => {
+      const code = String(100000 + Math.floor(Math.random() * 900000));
+      resetCode = { code, exp: Date.now() + 5 * 60_000 };
+      for (const id of config.adminIds) svc.notify(id, `🔐 Statistika va to'lovlarni 0 ga tushirish kodi: ${code}\n5 daqiqa amal qiladi. Siz so'ramagan bo'lsangiz, e'tibor bermang.`);
+      return { sent: config.adminIds.length, ...(config.devMode ? { code } : {}) };
+    });
+    adm.post('/reset/confirm', async req => {
+      const code = String((req.body as any)?.code ?? '').trim();
+      if (!resetCode || resetCode.exp < Date.now() || code !== resetCode.code) throw new AppError('Kod noto\'g\'ri yoki eskirgan');
+      resetCode = null;
+      try { const f = join(dirname(config.dbFile), `backup-before-reset-${Date.now()}.db`); svc.run('VACUUM INTO ?', f); } catch (e) { throw new AppError('Zaxira nusxa olinmadi, tozalash bekor qilindi'); }
+      svc.reset((req.body as any)?.keepBalances === true, (req.body as any)?.keepActive !== false);
+      return { ok: true };
+    });
+
+    // Broadcast through the bot: sequential (Telegram rate limits), one at a time; "test" sends to the admins only.
+    let casting = false;
+    adm.post('/broadcast', async req => {
+      const b = req.body as { text?: string; audience?: string; test?: boolean };
+      const text = String(b?.text ?? '').trim();
+      if (text.length < 2 || text.length > 3500) throw new AppError("Matn 2–3500 belgi bo'lishi kerak");
+      if (casting) throw new AppError('Oldingi xabar hali yuborilmoqda. Biroz kuting');
+      const aud = b?.audience === 'renters' || b?.audience === 'owners' ? b.audience : 'all';
+      const ids = b?.test ? [...config.adminIds] : svc.audience(aud);
+      casting = true;
+      (async () => { try { for (const id of ids) { try { if (!b?.test) addMsg(id, true, { kind: 'text', body: text, media: null }); svc.notify(id, text); } catch { /* user blocked the bot */ } await new Promise(r => setTimeout(r, 60)); } } finally { casting = false; } })();
+      return { queued: ids.length };
     });
     adm.post('/users/:id/balance', async req => {
       const b = req.body as { amount?: number; note?: string };
@@ -122,12 +614,25 @@ export function buildApi(svc: Service, webDir: string) {
       return svc.user(id);
     });
 
-    adm.get('/listings', async () => svc.all('SELECT l.*, u.first_name AS owner_name FROM listings l JOIN users u ON u.id=l.owner_id ORDER BY l.id DESC LIMIT 300'));
+    adm.get('/listings', async () => svc.all('SELECT l.*, u.first_name AS owner_name FROM listings l JOIN users u ON u.id=l.owner_id ORDER BY (l.meta LIKE \'%"marketapp"%\'), l.id DESC LIMIT 1500'));
+    const imgOk = (v: unknown) => v === null || v === '' || (typeof v === 'string' && v.length < 500 && (/^\/uploads\/[a-f0-9]+\.(jpg|png|webp)$/.test(v) || /^https:\/\/[^\s"'<>]+$/.test(v)));
+    // meta (fill colour / NFT link) is built server-side from validated fields
+    const applyMeta = (meta: Record<string, any>, b: any) => {
+      if (b?.color !== undefined) { if (/^#[0-9a-fA-F]{6}$/.test(b.color)) meta.color = b.color; else delete meta.color; }
+      if (b?.nft_url !== undefined) { if (b.nft_url && !/^https:\/\/[^\s"'<>]{1,300}$/.test(b.nft_url)) throw new AppError('NFT havolasi noto\'g\'ri'); if (b.nft_url) meta.nft_url = b.nft_url; else delete meta.nft_url; }
+      if (b?.test_minutes !== undefined) { const n = Math.floor(Number(b.test_minutes)); if (n >= 1 && n <= 1440) meta.test_minutes = n; else delete meta.test_minutes; }
+      if (b?.auto !== undefined) { if (b.auto) meta.auto = true; else delete meta.auto; }
+      if (b?.deposit !== undefined) { const n = Math.round(Number(b.deposit)); if (n > 0 && n <= 50_000_000) meta.deposit = n; else delete meta.deposit; }
+      for (const k of ['model', 'backdrop', 'symbol'] as const) { if (b?.[k] !== undefined) { const v = String(b[k]).trim().slice(0, 40); if (v) meta[k] = v; else delete meta[k]; } }
+      return meta;
+    };
     adm.post('/listings', async req => {
       const b = req.body as any;
       const owner = int(b?.owner_id) || config.adminIds[0];
+      if (owner && !svc.user(owner) && config.adminIds.includes(owner)) svc.upsertUser({ id: owner, first_name: 'Admin' });
       if (!owner || !svc.user(owner)) throw new AppError('Egasi (Telegram id) topilmadi: u botga kamida bir marta kirgan bo\'lishi kerak');
-      return svc.saveListing(owner, b);
+      if (b?.image_url !== undefined && !imgOk(b.image_url)) throw new AppError('Rasm havolasi noto\'g\'ri');
+      return svc.saveListing(owner, { ...b, image_url: b?.image_url || null, meta: JSON.stringify(applyMeta({}, b)) });
     });
     adm.post('/listings/:id/hide', async req => {
       const id = int((req.params as any).id), hide = (req.body as any)?.hidden !== false;
@@ -138,6 +643,91 @@ export function buildApi(svc: Service, webDir: string) {
       return { ok: true };
     });
 
+
+    // ---- image upload (client sends a downscaled data URL)
+    adm.post('/upload', { bodyLimit: 6 * 1024 * 1024 }, async req => {
+      if (!uploadsDir) throw new AppError('Yuklash o\'chirilgan');
+      const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String((req.body as any)?.data ?? ''));
+      if (!m) throw new AppError('Rasm formati noto\'g\'ri (JPG, PNG yoki WEBP)');
+      const buf = Buffer.from(m[2], 'base64');
+      if (buf.length < 100 || buf.length > 4 * 1024 * 1024) throw new AppError('Rasm hajmi 4 MB dan oshmasin');
+      const ok = (m[1] === 'jpeg' && buf[0] === 0xff && buf[1] === 0xd8) || (m[1] === 'png' && buf.subarray(1, 4).toString() === 'PNG') || (m[1] === 'webp' && buf.subarray(0, 4).toString() === 'RIFF' && buf.subarray(8, 12).toString() === 'WEBP');
+      if (!ok) throw new AppError('Rasm buzilgan yoki formati mos emas');
+      mkdirSync(uploadsDir, { recursive: true });
+      const name = randomBytes(12).toString('hex') + '.' + (m[1] === 'jpeg' ? 'jpg' : m[1]);
+      writeFileSync(join(uploadsDir, name), buf);
+      return { url: '/uploads/' + name };
+    });
+
+    // ---- banners
+    const COLORS = ['blue', 'violet', 'pink', 'gold', 'green'], LINKS = ['', 'all', 'username', 'number', 'gift', 'other'];
+    const bannerData = (b: any) => {
+      const title = String(b?.title ?? '').trim().slice(0, 60), subtitle = String(b?.subtitle ?? '').trim().slice(0, 100);
+      const color = COLORS.includes(b?.color) ? b.color : 'blue', link = LINKS.includes(b?.link_kind) ? b.link_kind : '';
+      if (b?.image_url !== undefined && !imgOk(b.image_url)) throw new AppError('Rasm havolasi noto\'g\'ri');
+      const image = b?.image_url ? String(b.image_url) : null;
+      if (!title && !image) throw new AppError('Sarlavha yoki rasm kerak');
+      return { title, subtitle, color, link, image, active: b?.active === false || b?.active === 0 ? 0 : 1 };
+    };
+    adm.get('/banners', async () => svc.all('SELECT * FROM banners ORDER BY sort, id'));
+    adm.post('/banners', async req => {
+      const d = bannerData(req.body);
+      if ((svc.get<{ c: number }>('SELECT COUNT(*) c FROM banners')?.c ?? 0) >= 4) throw new AppError('Eng ko\'pi bilan 4 ta banner');
+      const next = (svc.get<{ m: number | null }>('SELECT MAX(sort) AS m FROM banners')?.m ?? 0) + 1;
+      const r = svc.run('INSERT INTO banners(title,subtitle,image_url,color,link_kind,sort,active,created_at) VALUES(?,?,?,?,?,?,?,?)', d.title, d.subtitle, d.image, d.color, d.link, next, d.active, Math.floor(Date.now() / 1000));
+      return svc.get('SELECT * FROM banners WHERE id=?', Number(r.lastInsertRowid));
+    });
+    adm.post('/banners/:id', async req => {
+      const id = int((req.params as any).id);
+      if (!svc.get('SELECT id FROM banners WHERE id=?', id)) throw new AppError('Topilmadi', 404);
+      const d = bannerData(req.body);
+      svc.run('UPDATE banners SET title=?,subtitle=?,image_url=?,color=?,link_kind=?,active=? WHERE id=?', d.title, d.subtitle, d.image, d.color, d.link, d.active, id);
+      return svc.get('SELECT * FROM banners WHERE id=?', id);
+    });
+    adm.post('/banners/:id/move', async req => {
+      const id = int((req.params as any).id), dir = (req.body as any)?.dir === 'up' ? -1 : 1;
+      const rows = svc.all<{ id: number }>('SELECT id FROM banners ORDER BY sort, id'), i = rows.findIndex(r => r.id === id), j = i + dir;
+      if (i < 0 || j < 0 || j >= rows.length) return { ok: true };
+      [rows[i], rows[j]] = [rows[j], rows[i]];
+      rows.forEach((r, k) => svc.run('UPDATE banners SET sort=? WHERE id=?', k + 1, r.id));
+      return { ok: true };
+    });
+    adm.post('/banners/:id/delete', async req => { svc.run('DELETE FROM banners WHERE id=?', int((req.params as any).id)); return { ok: true }; });
+
+    // ---- listings: edit / delete / bulk
+    adm.post('/listings/:id', async req => {
+      const id = int((req.params as any).id), b = req.body as any;
+      const l = svc.get<any>('SELECT * FROM listings WHERE id=?', id);
+      if (!l) throw new AppError('Topilmadi', 404);
+      if (b?.image_url !== undefined && !imgOk(b.image_url)) throw new AppError('Rasm havolasi noto\'g\'ri');
+      const meta = applyMeta(safeJson(l.meta), b);
+      svc.saveListing(l.owner_id, { ...b, min_days: b?.min_days ?? l.min_days, max_days: b?.max_days ?? l.max_days, image_url: b?.image_url === '' ? null : b?.image_url, status: undefined }, id);
+      if (b?.image_url === '') svc.run('UPDATE listings SET image_url=NULL WHERE id=?', id);
+      svc.run('UPDATE listings SET meta=? WHERE id=?', JSON.stringify(meta), id);
+      return svc.get('SELECT * FROM listings WHERE id=?', id);
+    });
+    adm.post('/listings/:id/delete', async req => {
+      const id = int((req.params as any).id);
+      if (svc.get('SELECT id FROM rentals WHERE listing_id=? LIMIT 1', id)) throw new AppError('Ijara tarixi bor: o\'chirish o\'rniga yashiring');
+      svc.run('DELETE FROM listings WHERE id=?', id);
+      return { ok: true };
+    });
+    adm.post('/listings/bulk', async req => {
+      const b = req.body as any, owner = int(b?.owner_id) || config.adminIds[0];
+      if (owner && !svc.user(owner) && config.adminIds.includes(owner)) svc.upsertUser({ id: owner, first_name: 'Admin' });
+      if (!owner || !svc.user(owner)) throw new AppError('Egasi topilmadi: u botga kamida bir marta kirgan bo\'lishi kerak');
+      const out = { added: 0, errors: [] as string[] };
+      for (const raw of String(b?.lines ?? '').split('\n').slice(0, 300)) {
+        const line = raw.trim(); if (!line) continue;
+        const m = /^(.+?)[\s|,;:=-]+([\d\s.]+)$/.exec(line), price = m ? Number(m[2].replace(/[\s.]/g, '')) : NaN;
+        if (!m || !(price >= 1)) { out.errors.push(`${line} — narx topilmadi`); continue; }
+        try { svc.saveListing(owner, { kind: b?.kind, title: m[1].trim(), price_per_day: price, min_days: int(b?.min_days, 1), max_days: int(b?.max_days, 30), subtitle: String(b?.subtitle ?? '') }); out.added++; }
+        catch (e: any) { out.errors.push(`${line} — ${e.message}`); }
+      }
+      return out;
+    });
+
+    adm.post('/rentals/restore', async req => svc.restoreRentals(String((req.body as any)?.text ?? '')));
     adm.get('/rentals', async req => {
       const st = q(req).status;
       return svc.all(`SELECT r.*, l.title, a.first_name AS renter_name, o.first_name AS owner_name FROM rentals r
@@ -146,28 +736,228 @@ export function buildApi(svc: Service, webDir: string) {
     });
     adm.post('/rentals/:id/delivered', async req => svc.confirmDelivered(int((req.params as any).id), 'admin'));
     adm.post('/rentals/:id/returned', async req => svc.confirmReturned(int((req.params as any).id), 'admin'));
+    adm.post('/rentals/:id/forfeit-deposit', async req => svc.forfeitDeposit(int((req.params as any).id), 'admin'));
     adm.post('/rentals/:id/cancel', async req => svc.cancelRental(int((req.params as any).id), 'admin', '(admin)'));
 
     adm.get('/topups', async req => {
       const st = q(req).status;
       return svc.all(`SELECT t.*, u.first_name, u.username FROM topups t JOIN users u ON u.id=t.user_id ${st ? 'WHERE t.status=?' : ''} ORDER BY t.id DESC LIMIT 300`, ...(st ? [st] : []));
     });
+    const tonRate = () => tonRateFn();
+    adm.get('/gift-calc', async req => {
+      const b = q(req); const rate = await tonRate();
+      const ton = Math.max(0, Number(b.ton) || 0), day = Math.max(0, int(b.day)), occ = Math.min(100, Math.max(1, int(b.occ, 50)));
+      const cost = Math.round(ton * rate), per = svc.split(day).owner, perDay = Math.round(per * occ / 100);
+      return { rate: Math.round(rate), cost, ownerPerRent: per, perDayAvg: perDay, breakEvenDays: perDay > 0 && cost > 0 ? Math.ceil(cost / perDay) : null, monthly: perDay * 30 };
+    });
+    const tokenOf = () => svc.textSetting('marketapp_token') || process.env.MARKETAPP_TOKEN || '';
+    const marketapp = makeMarketapp(tokenOf);
+    adm.get('/marketapp', async req => {
+      const b = q(req); const kind = (['gifts', 'usernames', 'numbers'].includes(b.kind) ? b.kind : 'gifts') as RentKind;
+      if (!marketapp.enabled) return { enabled: false, items: [], cursor: null, rate: 0 };
+      const [page, rate] = await Promise.all([marketapp.list(kind, { cursor: b.cursor || undefined, limit: 30, sort_by: b.sort_by || undefined }), tonRate()]);
+      const items = page.items.map(i => {
+        const ton = Number(i.price_per_day) / 1e9;
+        return { nft_address: i.nft_address, name: i.nft_name, ton_per_day: ton, som_per_day: Math.round(ton * rate), min_days: Math.ceil(i.min_duration / 86400), max_days: Math.floor(i.max_duration / 86400), attrs: (i.attributes || []).slice(0, 4).map(a => `${a.trait_type ?? ''}: ${a.value ?? ''}`) };
+      }).sort((a, b) => a.ton_per_day - b.ton_per_day);
+      return { enabled: true, items, cursor: page.cursor, rate: Math.round(rate) };
+    });
+    adm.post('/listings/:id/hot', async req => {
+      const id = int((req.params as any).id), l = svc.get<{ meta: string }>('SELECT meta FROM listings WHERE id=?', id);
+      if (!l) throw new AppError('Topilmadi', 404);
+      const m = safeJson(l.meta); if (m.hot) delete m.hot; else m.hot = 1;
+      svc.run('UPDATE listings SET meta=? WHERE id=?', JSON.stringify(m), id);
+      return { hot: !!m.hot };
+    });
+    adm.post('/listings/:id/discount', async req => {
+      const id = int((req.params as any).id), pct = Math.round(Number((req.body as any)?.pct));
+      if (!Number.isFinite(pct) || pct < 0 || pct > 90) throw new AppError('Chegirma 0–90% bo\'lsin');
+      const l = svc.get<{ meta: string; price_per_day: number; status: string }>('SELECT meta,price_per_day,status FROM listings WHERE id=?', id);
+      if (!l) throw new AppError('Topilmadi', 404);
+      if (l.status === 'rented') throw new AppError('Ijarada turgan narsaga hozir chegirma qo\'yib bo\'lmaydi');
+      const m = safeJson(l.meta), base = Number(m.base) || l.price_per_day;
+      if (pct === 0) { delete m.discount; delete m.base; svc.run('UPDATE listings SET price_per_day=?, meta=? WHERE id=?', base, JSON.stringify(m), id); return { price: base }; }
+      m.discount = pct; m.base = base;
+      const price = Math.max(100, Math.ceil(base * (1 - pct / 100) / 100) * 100);
+      svc.run('UPDATE listings SET price_per_day=?, meta=? WHERE id=?', price, JSON.stringify(m), id);
+      return { price, base };
+    });
+    adm.post('/marketapp/token', async req => {
+      const t = String((req.body as any)?.token ?? '').trim();
+      if (t && !/^[\w.-]{16,200}$/.test(t)) throw new AppError("Token noto'g'ri ko'rinadi");
+      svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'marketapp_token', t);
+      return { ok: true };
+    });
+    // Diagnostika: Marketapp'ning xom javoblari (ijaralar va Telegram ulanish holati)
+    adm.get('/marketapp/debug', async req => {
+      if (!mk) throw new AppError('Marketapp yoqilmagan', 503);
+      const cid = String(q(req).customer_id || '').replace(/\D/g, '');
+      const out: any = {};
+      try { out.my_rented = await mk.pay.raw('/v1/rent/my-rented/'); } catch (e: any) { out.my_rented_error = e.message; }
+      if (cid) { try { out.tg_status = await mk.pay.raw(`/v1/rent/tg/status/?customer_id=${cid}`); } catch (e: any) { out.tg_status_error = e.message; } }
+      return out;
+    });
+    adm.post('/marketapp/sync', async () => { if (!mk) throw new AppError('Marketapp yoqilmagan', 503); return mk.sync.sync(); });
+    adm.get('/fragment/overview', async () => {
+      if (!mk || !tokenOf()) return { enabled: false };
+      const mu = { stars: mk.pay.fragPct('stars'), premium: mk.pay.fragPct('premium') };
+      const rows = await Promise.all([['stars', 50], ['stars', 100], ['stars', 500], ['stars', 1000], ['premium', 3], ['premium', 6], ['premium', 12]].map(async ([k, n]) => {
+        try { const cost = await mk.pay.fragCost(k as any, n as number, true), price = await mk.pay.fragSom(k as any, n as number); return { label: k === 'stars' ? `${n} Stars` : `Premium ${n} oy`, cost: Math.round(cost), price, profit: Math.round(price - cost) }; } catch { return null; }
+      }));
+      return { enabled: true, markup: mu, items: rows.filter(Boolean), dry: mk.pay.dry() };
+    });
+    adm.get('/botstars', async () => ({ balance: sg ? await sg.balance() : null, enabled: !!sg?.enabled() }));
+    adm.post('/botstars/invoice', async req => {
+      const n = Math.round(Number((req.body as any)?.stars)), to = config.adminIds[0];
+      if (!sg?.enabled() || !to) throw new AppError('Bot yoki admin ID sozlanmagan', 503);
+      if (!(n >= 1 && n <= 100000)) throw new AppError("Stars soni noto'g'ri");
+      try { await sg.invoice(to, n); } catch (e: any) { throw new AppError(`Invoys yuborilmadi: ${String(e?.message || e).slice(0, 120)}. Avval botga /start bosing`, 502); }
+      return { ok: true };
+    });
+    adm.get('/marketapp/status', async () => ({ wallet: mk ? await mk.pay.address() : null, enabled: !!mk && marketapp.enabled, tokenTail: tokenOf().slice(-4), tokenFromPanel: !!svc.textSetting('marketapp_token'), dryRun: mk?.pay.dry() ?? true, markup: svc.setting('marketapp_markup', 25), notifyUsers: svc.setting('marketapp_notify_users', 0) === 1, lastAdded: { at: svc.setting('ma_new_at', 0), n: svc.setting('ma_new_n', 0) }, listed: svc.get<{ n: number }>("SELECT COUNT(*) n FROM listings WHERE status='active' AND meta LIKE '%\"marketapp\"%'")!.n }));
+    adm.get('/promos', async () => svc.all('SELECT * FROM promo_codes ORDER BY id DESC LIMIT 300'));
+    adm.post('/promos', async req => {
+      const b = (req.body ?? {}) as any;
+      return svc.createPromo({ code: b.code, amount: int(b.amount), max_uses: int(b.max_uses), per_user: int(b.per_user, 1), user_id: int(b.user_id) || null, expires_at: int(b.expires_at) || null, note: b.note });
+    });
+    adm.post('/promos/:id/toggle', async req => { svc.run('UPDATE promo_codes SET active=1-active WHERE id=?', int((req.params as any).id)); return { ok: true }; });
+    adm.get('/withdrawals', async req => {
+      const st = q(req).status;
+      return svc.all(`SELECT w.*, u.first_name, u.username FROM withdrawals w JOIN users u ON u.id=w.user_id ${st ? 'WHERE w.status=?' : ''} ORDER BY w.id DESC LIMIT 300`, ...(st ? [st] : []));
+    });
+    adm.post('/withdrawals/:id/paid', async req => svc.decideWithdraw(int((req.params as any).id), true));
+    adm.post('/withdrawals/:id/reject', async req => svc.decideWithdraw(int((req.params as any).id), false));
     adm.post('/topups/:id/approve', async req => svc.decideTopup(int((req.params as any).id), true));
     adm.post('/topups/:id/reject', async req => svc.decideTopup(int((req.params as any).id), false));
 
-    adm.get('/settings', async () => svc.fees());
+    // ---- TON wallet (automatic connect)
+    adm.get('/ton', async () => {
+      if (!ton) return { enabled: false };
+      await ton.ready;
+      return {
+        enabled: true, address: ton.address, balance: await ton.balance(), sessions: ton.active(),
+        autosign: svc.textSetting('ton_autosign') === '1', whitelist: svc.textSetting('ton_whitelist').split(/[\s,]+/).filter(Boolean),
+        log: svc.all('SELECT * FROM ton_log ORDER BY id DESC LIMIT 60'),
+      };
+    });
+    // Backup words: re-enter the admin password; never logged.
+    adm.post('/ton/words', async req => {
+      if (!ton) throw new AppError('TON yoqilmagan', 503);
+      if (limited(req.ip)) throw new AppError('Ko\'p urinish. Keyinroq urinib ko\'ring', 429);
+      if (!config.adminPassword || !eq(String((req.body as any)?.password ?? ''), config.adminPassword)) throw new AppError('Parol noto\'g\'ri', 401);
+      return { words: await ton.words() };
+    });
+    // New wallet: only when the old one is verifiably empty and the admin confirmed there are no NFTs in it.
+    adm.post('/ton/reset', async req => {
+      if (!ton) throw new AppError('TON yoqilmagan', 503);
+      const b = req.body as { password?: string; confirmEmpty?: boolean };
+      if (!config.adminPassword || !eq(String(b?.password ?? ''), config.adminPassword)) throw new AppError('Parol noto\'g\'ri', 401);
+      if (!b.confirmEmpty) throw new AppError('Hamyonda username/NFT yo\'qligini tasdiqlang');
+      const bal = await ton.balance();
+      if (bal === null) throw new AppError('Balansni tekshirib bo\'lmadi. Keyinroq urinib ko\'ring');
+      if (bal > 0.05) throw new AppError(`Hamyonda ${bal} TON bor. Avval uni chiqarib oling`);
+      if (ton.active() > 0) throw new AppError('Faol ulanishlar bor');
+      await ton.reset();
+      return { address: ton.address };
+    });
+    // Withdraw the whole TON balance to an address (TON only; NFTs are moved from a wallet app).
+    adm.post('/ton/withdraw', async req => {
+      if (!ton) throw new AppError('TON yoqilmagan', 503);
+      if (limited(req.ip)) throw new AppError('Ko\'p urinish. Keyinroq urinib ko\'ring', 429);
+      const b = req.body as { password?: string; to?: string };
+      if (!config.adminPassword || !eq(String(b?.password ?? ''), config.adminPassword)) throw new AppError('Parol noto\'g\'ri', 401);
+      if (ton.active() > 0) throw new AppError('Faol ulanishlar bor');
+      await ton.withdrawAll(String(b?.to ?? '').trim());
+      return { ok: true };
+    });
+    adm.post('/ton/nft', async req => {
+      if (!ton) throw new AppError('TON yoqilmagan', 503);
+      if (limited(req.ip)) throw new AppError('Ko\'p urinish. Keyinroq urinib ko\'ring', 429);
+      const b = req.body as { password?: string; nft?: string; to?: string };
+      if (!config.adminPassword || !eq(String(b?.password ?? ''), config.adminPassword)) throw new AppError('Parol noto\'g\'ri', 401);
+      if (ton.active() > 0) throw new AppError('Faol ulanishlar bor');
+      await ton.transferNft(String(b?.nft ?? '').trim(), String(b?.to ?? '').trim());
+      return { ok: true };
+    });
+    adm.post('/ton/log/clear', async () => { if (!ton) throw new AppError('TON yoqilmagan', 503); ton.clearLog(); return { ok: true }; });
+    adm.post('/ton/settings', async req => {
+      const b = req.body as { autosign?: boolean; allow?: string; remove?: string };
+      const cur = svc.textSetting('ton_whitelist').split(/[\s,]+/).filter(Boolean);
+      const norm = (a: string) => { try { return Address.parse(a).toString(); } catch { throw new AppError('Manzil noto\'g\'ri'); } };
+      let wl = cur;
+      if (b.allow) { const a = norm(b.allow); if (!wl.includes(a)) wl = [...wl, a]; }
+      if (b.remove) wl = wl.filter(x => x !== b.remove);
+      const put = (k: string, v: string) => svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, v);
+      put('ton_whitelist', wl.join(','));
+      if (b.autosign !== undefined) put('ton_autosign', b.autosign ? '1' : '0');
+      return { ok: true };
+    });
+
+    const TEXT_KEYS = ['card_number', 'card_holder', 'cashier_ids', 'required_channels', 'user_listings', 'admin_name', 'admin_avatar', 'streak_gift_link', 'streak_number_title'];
+    const allSettings = () => ({ ...svc.fees(), prizePool: svc.prizeCfg().pool, prizeWinners: svc.prizeCfg().winners, prizeMin: svc.prizeCfg().min, prizePoolMonth: svc.prizeCfg('month').pool, prizeWinnersMonth: svc.prizeCfg('month').winners, prizeMinMonth: svc.prizeCfg('month').min, marketappFee: svc.setting('marketapp_fee', 0), subPrice: svc.setting('sub_price', 15000), laterOn: svc.setting('later_on', 1), laterPct: svc.setting('later_pct', 10), laterMinRentals: svc.setting('later_min_rentals', 2), laterStep: svc.setting('later_step', 5000), laterMax: svc.setting('later_max', 30000), laterGraceDays: svc.setting('later_grace_days', 14), hideSp: svc.setting('hide_sp', 0), hidePro: svc.setting('hide_pro', 0), loanOn: svc.setting('loan_on', 1), loanLtv: svc.setting('loan_ltv', 40), loanPct7: svc.setting('loan_pct_7', 10), loanPct14: svc.setting('loan_pct_14', 20), loanPct21: svc.setting('loan_pct_21', 25), loanPct31: svc.setting('loan_pct_31', 30), loanLatePct: svc.setting('loan_late_pct', 10), loanLateDays: svc.setting('loan_late_days', 2), loanForfeitDays: svc.setting('loan_forfeit_days', 5), loanMax: svc.setting('loan_max', 500000), loanMin: svc.setting('loan_min', 20000), subGiftUsernameId: svc.setting('subgift_username', 0), subGiftGiftId: svc.setting('subgift_gift', 0), marketappGasMton: svc.setting('marketapp_gas_mton', 100), starSom: svc.setting('star_som', 200), fragMarkup: svc.setting('frag_markup', 15), fragMarkupStars: svc.setting('frag_markup_stars', -1), fragMarkupPremium: svc.setting('frag_markup_premium', -1), marketappMarkupGifts: svc.setting('marketapp_markup_gifts', -1), marketappMarkupUsernames: svc.setting('marketapp_markup_usernames', -1), marketappMarkupNumbers: svc.setting('marketapp_markup_numbers', -1), coinSom: svc.setting('coin_som', 100), streakGiftCoins: svc.setting('streak_gift_coins', 15), giftMarkup: svc.setting('gift_markup', 25), marketappMarkup: svc.setting('marketapp_markup', 25), marketappNotifyUsers: svc.setting('marketapp_notify_users', 0), marketappNotifyAdmin: svc.setting('marketapp_notify_admin', 0), ...Object.fromEntries(TEXT_KEYS.map(k => [k, svc.textSetting(k)])) });
+
+    // ---- «Keyin to'laysiz» bo'limi ----
+    adm.get('/later', async () => ({
+      debtors: svc.all<any>('SELECT id, first_name, username, balance FROM users WHERE balance<0 ORDER BY balance LIMIT 300').map(u => ({ ...u, limit: svc.creditLimit(u.id), overdue: svc.debtOverdue(u.id) })),
+      loans: svc.all<any>('SELECT l.*, u.first_name, u.username FROM loans l JOIN users u ON u.id=l.user_id ORDER BY (l.status IN (\'requested\',\'active\',\'repaid\')) DESC, l.id DESC LIMIT 200').map(l => ({ ...l, total: svc.loanDue(l) })),
+    }));
+    adm.post('/loans/:id/decide', async req => { const b = (req.body ?? {}) as any; return svc.loanDecide(int((req.params as any).id), !!b.approve, b.amount === undefined || b.amount === '' ? undefined : Number(b.amount), String(b.note || '')); });
+    adm.post('/loans/:id/close', async req => svc.loanClose(int((req.params as any).id), (req.body as any)?.how === 'forfeit' ? 'forfeit' : 'returned'));
+    adm.post('/users/:id/credit', async req => { const v = Number((req.body as any)?.limit); const id = int((req.params as any).id); svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `credit_${id}`, String(v >= 0 ? Math.round(v) : -1)); return { ok: true }; });
+    adm.get('/ads', async () => svc.adChannels());
+    adm.post('/ads', async req => { const b = (req.body ?? {}) as any; return svc.adSave(String(b.src || ''), String(b.title || ''), Number(b.cost) || 0, !!b.fresh, b.pct === undefined || b.pct === '' ? -1 : Number(b.pct)); });
+    adm.post('/ads/pay', async req => svc.adPay(String((req.body as any)?.src || ''), Number((req.body as any)?.amount)));
+    adm.post('/ads/delete', async req => svc.adDelete(String((req.body as any)?.src || '')));
+    adm.get('/settings', async () => allSettings());
+    adm.get('/gd/status', async () => {
+      const r: any = { enabled: !!gd?.enabled(), tokenTail: (svc.textSetting('gd_token') || process.env.GAMESDROP_TOKEN || '').slice(-4), rates: { USD: svc.setting('rate_USD', 12700), EUR: svc.setting('rate_EUR', 14800), RUB: svc.setting('rate_RUB', 155), KZT: svc.setting('rate_KZT', 25) }, markup: svc.setting('donat_markup', 8) };
+      if (gd?.enabled()) { try { r.balance = await gd.balance(); } catch (e: any) { r.error = String(e?.message || e).slice(0, 120); } }
+      return r;
+    });
+    adm.post('/gd/token', async req => {
+      const t = String((req.body as any)?.token ?? '').trim();
+      if (t && !/^[\w.\-]{16,300}$/.test(t)) throw new AppError("Token noto'g'ri ko'rinadi");
+      svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'gd_token', t);
+      return { ok: true };
+    });
+    adm.get('/gd/search', async req => { if (!gd?.enabled()) throw new AppError('Avval GamesDrop tokenini kiriting', 400); try { return await gd.search(String((req.query as any).q || '').slice(0, 60)); } catch (e: any) { throw new AppError('GamesDrop: ' + String(e?.message || e).slice(0, 140), 502); } });
+    adm.post('/gd/add', async req => { const b = (req.body ?? {}) as any; let nu = true; try { nu = !!(await gd?.findOne(int(b.offerId)))?.needsUser; } catch { /* tekshirib bo'lmadi: ID so'raladi */ nu = true; } return svc.donatAddAuto({ game: String(b.game), offerId: int(b.offerId), title: String(b.title || ''), cost: Number(b.cost), cur: String(b.cur || 'USD'), needsServer: !!b.needsServer, needsUser: nu }); });
+    adm.get('/donat', async () => svc.donatCatalog(true));
+    adm.post('/donat', async req => svc.donatSave((req.body ?? {}) as any));
+    adm.post('/donat/delete', async req => svc.donatDelete(int((req.body as any)?.id)));
+    adm.get('/products', async () => svc.products(true));
+    adm.post('/products', async req => svc.saveProduct((req.body ?? {}) as any));
+    adm.get('/orders', async () => svc.all('SELECT o.*, u.first_name, u.username FROM orders o LEFT JOIN users u ON u.id=o.user_id ORDER BY (o.status=\'pending\') DESC, o.id DESC LIMIT 200'));
+    adm.post('/orders/:id/decide', async req => svc.decideOrder(int((req.params as any).id), !!(req.body as any)?.ok));
     adm.post('/settings', async req => {
       const b = req.body as Record<string, number>;
-      const map: Record<string, string> = { serviceFee: 'service_fee', commissionPct: 'owner_commission_pct', referralBonus: 'referral_bonus' };
+      const map: Record<string, string> = { donatMarkup: 'donat_markup', rateUSD: 'rate_USD', rateEUR: 'rate_EUR', rateRUB: 'rate_RUB', rateKZT: 'rate_KZT', hideSp: 'hide_sp', hidePro: 'hide_pro', serviceFee: 'service_fee', commissionPct: 'owner_commission_pct', referralPct: 'referral_pct', referralMax: 'referral_max', vatPct: 'vat_pct', shortMinutes: 'short_minutes', shortPrice: 'short_price', prizePool: 'prize_pool', prizeWinners: 'prize_winners', prizeMin: 'prize_min', prizePoolMonth: 'prize_pool_month', prizeWinnersMonth: 'prize_winners_month', prizeMinMonth: 'prize_min_month', marketappFee: 'marketapp_fee', subPrice: 'sub_price', laterOn: 'later_on', laterPct: 'later_pct', laterMinRentals: 'later_min_rentals', laterStep: 'later_step', laterMax: 'later_max', laterGraceDays: 'later_grace_days', loanOn: 'loan_on', loanLtv: 'loan_ltv', loanPct7: 'loan_pct_7', loanPct14: 'loan_pct_14', loanPct21: 'loan_pct_21', loanPct31: 'loan_pct_31', loanLatePct: 'loan_late_pct', loanLateDays: 'loan_late_days', loanForfeitDays: 'loan_forfeit_days', loanMax: 'loan_max', loanMin: 'loan_min', subGiftUsernameId: 'subgift_username', subGiftGiftId: 'subgift_gift', marketappGasMton: 'marketapp_gas_mton', starSom: 'star_som', fragMarkup: 'frag_markup', fragMarkupStars: 'frag_markup_stars', fragMarkupPremium: 'frag_markup_premium', marketappMarkupGifts: 'marketapp_markup_gifts', marketappMarkupUsernames: 'marketapp_markup_usernames', marketappMarkupNumbers: 'marketapp_markup_numbers', coinSom: 'coin_som', streakGiftCoins: 'streak_gift_coins', giftMarkup: 'gift_markup', marketappMarkup: 'marketapp_markup', marketappNotifyUsers: 'marketapp_notify_users', marketappNotifyAdmin: 'marketapp_notify_admin' };
       for (const [k, key] of Object.entries(map)) {
         if (b[k] === undefined) continue;
-        const v = Math.round(Number(b[k]));
-        if (!(v >= 0) || (k === 'commissionPct' && v > 100)) throw new AppError(`${k} noto'g'ri`);
+        const opt = /^(fragMarkup(Stars|Premium)|marketappMarkup(Gifts|Usernames|Numbers))$/.test(k); // bo'sh/manfiy = umumiy foiz ishlatiladi
+        const v = opt && (String(b[k]) === '' || Number(b[k]) < 0) ? -1 : Math.round(Number(b[k]));
+        if (!(v >= 0 || (opt && v === -1)) || ((k === 'commissionPct' || k === 'vatPct') && v > 100)) throw new AppError(`${k} noto'g'ri`);
         svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, String(v));
       }
-      return svc.fees();
+      for (const k of TEXT_KEYS) {
+        const v = (b as any)[k];
+        if (v === undefined) continue;
+        const t = k === 'user_listings' ? (v === true || v === '1' || v === 1 ? '1' : '0') : String(v).trim().slice(0, 300);
+        if (k === 'card_number' && t && !/^[0-9 ]{12,25}$/.test(t)) throw new AppError('Karta raqami noto\'g\'ri');
+        if (k === 'admin_avatar' && t && !imgOk(t)) throw new AppError('Rasm havolasi noto\'g\'ri');
+        if (k === 'required_channels' && t && !/^[@A-Za-z0-9_,\s]+$/.test(t)) throw new AppError('Kanal nomlari noto\'g\'ri');
+        svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, t);
+      }
+      if ((b.marketappMarkup !== undefined || b.marketappGasMton !== undefined || b.marketappMarkupGifts !== undefined || b.marketappMarkupUsernames !== undefined || b.marketappMarkupNumbers !== undefined || b.marketappFee !== undefined) && mk) mk.sync.sync().catch(() => {}); // foiz o'zgardi: barcha e'lonlar narxi darhol qayta hisoblanadi
+      return allSettings();
     });
   }, { prefix: '/api/admin' });
+
+  // ---------- uploaded images ----------
+  if (uploadsDir) {
+    mkdirSync(uploadsDir, { recursive: true });
+    app.register(fastifyStatic, { root: uploadsDir, prefix: '/uploads/', decorateReply: false, index: false, maxAge: '30d', immutable: true });
+  }
 
   // ---------- static Mini App + admin (SPA) ----------
   if (existsSync(webDir)) {

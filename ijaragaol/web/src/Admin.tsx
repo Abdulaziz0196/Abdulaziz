@@ -1,88 +1,764 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Icon, IconName } from './Icon';
+import { BannerCard, BannerT, DEFAULT_BANNERS, GRAD } from './Banner';
+import { Analytics, Broadcast, Sales, UserCard, downloadCsv } from './AdminStats';
+import { ChatView, ChatData, Msg } from './Chat';
 import { api, fmtDate as dt, hasAdminToken, setAdminToken, som } from './api';
 
-const ad = <T = any,>(path: string, body?: unknown) => api<T>('/admin' + path, { admin: true, body, method: body !== undefined ? 'POST' : 'GET' });
+type Row = Record<string, any>;
+export const ad = <T = any,>(path: string, body?: unknown) => api<T>('/admin' + path, { admin: true, body, method: body !== undefined ? 'POST' : 'GET' });
 
+/* ---------- small building blocks ---------- */
 function Login({ onOk }: { onOk: () => void }) {
-  const [pw, setPw] = useState(''), [err, setErr] = useState('');
-  const go = async () => { try { const r = await api('/admin/login', { body: { password: pw } }); setAdminToken(r.token); onOk(); } catch (e: any) { setErr(e.message); } };
-  return (<div className="login"><img src="/logo.png" /><h1 style={{ fontSize: 22, margin: '0 0 14px' }}>IjaragaOl panel</h1>
+  const [pw, setPw] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const go = async () => { setBusy(true); try { const r = await api('/admin/login', { body: { password: pw } }); setAdminToken(r.token); onOk(); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } };
+  return (<div className="login"><img src="/logo.png" alt="" /><h1>IjaragaOl panel</h1>
     <input type="password" placeholder="Parol" value={pw} autoFocus onChange={e => setPw(e.target.value)} onKeyDown={e => e.key === 'Enter' && go()} />
-    {err && <p style={{ color: 'var(--red)', marginBottom: 8 }}>{err}</p>}<button className="btn full" onClick={go}>Kirish</button></div>);
+    {err && <p className="err">{err}</p>}<button className="btn full" disabled={busy || !pw} onClick={go}>Kirish</button></div>);
 }
 
-type Row = Record<string, any>;
-function Table({ cols, rows }: { cols: [string, (r: Row) => React.ReactNode][]; rows: Row[] }) {
-  return (<div className="scroll"><table><thead><tr>{cols.map(([h]) => <th key={h}>{h}</th>)}</tr></thead>
-    <tbody>{rows.map((r, i) => <tr key={r.id ?? i}>{cols.map(([h, f]) => <td key={h}>{f(r)}</td>)}</tr>)}{rows.length === 0 && <tr><td colSpan={cols.length} style={{ color: 'var(--mute)' }}>Bo'sh</td></tr>}</tbody></table></div>);
+const TONE: Record<string, [string, string]> = {
+  pending: ['Kutilmoqda', 'warn'], paid: ["O'tkazildi", 'ok'], approved: ['Tasdiqlangan', 'ok'], rejected: ['Rad etilgan', 'bad'],
+  active: ['Faol', 'ok'], rented: ['Ijarada', 'info'], hidden: ['Yashirin', 'mute'],
+  ended: ['Muddat tugadi', 'warn'], returned: ['Qaytarildi', 'mute'], cancelled: ['Bekor', 'bad'],
+};
+export const Badge = ({ s, text }: { s: string; text?: string }) => <span className={'bd ' + (TONE[s]?.[1] || 'mute')}>{text || TONE[s]?.[0] || s}</span>;
+export const RENTAL_LABEL: Record<string, string> = { pending: 'Topshirilmagan', active: 'Ijarada', ended: 'Muddat tugadi', returned: 'Qaytarildi', cancelled: 'Bekor' };
+
+function Table({ cols, rows, empty = "Hozircha bo'sh" }: { cols: [string, (r: Row) => React.ReactNode][]; rows: Row[]; empty?: string }) {
+  if (!rows.length) return <div className="empty-a"><Icon n="list" size={28} sw={1.5} /><span>{empty}</span></div>;
+  return (<div className="scroll"><table><thead><tr>{cols.map(([h], i) => <th key={i}>{h}</th>)}</tr></thead>
+    <tbody>{rows.map((r, i) => <tr key={r.id ?? i}>{cols.map(([h, f], j) => <td key={j} data-label={h}>{f(r)}</td>)}</tr>)}</tbody></table></div>);
+}
+
+export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  useEffect(() => { const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
+  return createPortal(<div className="adm a-modal-bg" onMouseDown={e => e.target === e.currentTarget && onClose()}><div className="a-modal"><div className="a-modal-h"><b>{title}</b><button className="ib" onClick={onClose}><Icon n="x" size={18} /></button></div>{children}</div></div>, document.body);
+}
+
+const Field = ({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) => <div className="fl"><span>{label}</span>{children}{hint && <em>{hint}</em>}</div>;
+
+async function resize(file: File, maxW: number): Promise<string> {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, maxW / bmp.width), c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+  return file.type === 'image/png' ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.86);
+}
+
+function ImageField({ value, onChange, maxW = 1100 }: { value: string | null; onChange: (v: string | null) => void; maxW?: number }) {
+  const ref = useRef<HTMLInputElement>(null), [busy, setBusy] = useState(false), [err, setErr] = useState('');
+  const pick = async (f?: File) => {
+    if (!f) return;
+    setBusy(true); setErr('');
+    try { const r = await ad<{ url: string }>('/upload', { data: await resize(f, maxW) }); onChange(r.url); }
+    catch (e: any) { setErr(e.message || 'Yuklanmadi'); } finally { setBusy(false); if (ref.current) ref.current.value = ''; }
+  };
+  return (<div className="imgf">
+    {value ? <div className="imgp" style={{ backgroundImage: `url("${value}")` }} /> : <div className="imgp empty"><Icon n="image" size={26} sw={1.4} /></div>}
+    <div className="imgb">
+      <input ref={ref} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={e => pick(e.target.files?.[0])} />
+      <button type="button" className="b" disabled={busy} onClick={() => ref.current?.click()}><Icon n="upload" size={15} /> {busy ? 'Yuklanmoqda…' : value ? 'Almashtirish' : 'Rasm yuklash'}</button>
+      {value && <button type="button" className="b g" onClick={() => onChange(null)}><Icon n="trash" size={15} /> Olib tashlash</button>}
+      {err && <small className="err">{err}</small>}
+    </div></div>);
+}
+
+/* ---------- Dashboard ---------- */
+function Dashboard({ stats, go }: { stats: Row; go: (t: string) => void }) {
+  const cards: [string, any, IconName, string?][] = [
+    ['Foydalanuvchilar', stats.users, 'users'], ["Faol e'lonlar", stats.listings, 'tag'], ['Ochiq ijaralar', stats.activeRentals, 'clock'],
+    ['Aylanma', som(stats.turnover), 'trend'], ['Xizmat haqi daromadi', som(stats.fees), 'wallet'], ['Foydalanuvchi balanslari', som(stats.balances), 'wallet'],
+  ];
+  const todo: [string, number, string, IconName][] = [["To'lov so'rovlari kutmoqda", stats.pendingTopups, 'topups', 'wallet'], ['Topshirilmagan ijaralar', stats.pendingDelivery, 'rentals', 'clock'], ["Qaytarilishi kutilmoqda", stats.endedRentals || 0, 'rentals', 'undo']];
+  const steps: [string, string, string][] = [['settings', "1. Karta raqamini kiriting", "Sozlamalar: mijozlar pulni shu kartaga o'tkazadi"], ['listings', "2. E'lon qo'shing", "E'lonlar: username, raqam yoki giftni narxi bilan joylang"], ['banners', '3. Bannerlarni qo\'ying', "Tepadagi 4 ta aylanadigan rasm"], ['topups', "4. To'lovni tasdiqlang", "Karta tushgach, «To'ldirishlar»da Tasdiqlash bosing"]];
+  return (<>
+    <details className="guide"><summary><h3 style={{ display: 'inline' }}>Qanday ishlatiladi</h3></summary>{steps.map(([t, n, d]) => <button key={t} onClick={() => go(t)}><b>{n}</b><small>{d}</small></button>)}</details>
+    <div className="todo">{todo.map(([t, n, tab, ic]) => <button key={tab} className={'td' + (n ? ' hot' : '')} onClick={() => go(tab)}><Icon n={ic} size={22} /><div><b>{n}</b><small>{t}</small></div><Icon n="up" size={16} className="rot" /></button>)}</div>
+    <div className="cards">{cards.map(([k, v, ic]) => <div className="c" key={k}><span className="ci"><Icon n={ic} size={18} /></span><small>{k}</small><b>{v}</b></div>)}</div>
+  </>);
+}
+
+/* ---------- Banners ---------- */
+const LINKS: [string, string][] = [['', "Bosilmaydi"], ['all', 'Hammasi'], ['username', 'Username'], ['number', 'Raqamlar'], ['gift', 'Giftlar'], ['other', 'Boshqa']];
+function BannerForm({ init, def, onClose, onSaved }: { init: Row | null; def?: BannerT; onClose: () => void; onSaved: () => void }) {
+  const [f, setF] = useState<Row>(init || { title: def?.title ?? '', subtitle: def?.subtitle ?? '', image_url: null, color: def?.color ?? 'blue', link_kind: def?.link_kind ?? '', active: 1 }), [err, setErr] = useState('');
+  const set = (k: string, v: any) => setF(s => ({ ...s, [k]: v }));
+  const save = async () => { try { await ad(init ? `/banners/${init.id}` : '/banners', { ...f, active: true }); onSaved(); } catch (e: any) { setErr(e.message); } };
+  return (<Modal title={init ? 'Bannerni tahrirlash' : 'Yangi banner'} onClose={onClose}>
+    <div className="bprev"><BannerCard b={f as BannerT} /></div>
+    <Field label="Rasm" hint="Tavsiya: keng rasm (masalan 1200×500). Rasm qo'ysangiz sarlavha va matn ko'rsatilmaydi, yozuvni rasmning o'ziga joylang."><ImageField value={f.image_url} onChange={v => set('image_url', v)} maxW={1200} /></Field>
+    <Field label="Sarlavha"><input value={f.title} maxLength={60} onChange={e => set('title', e.target.value)} placeholder="Masalan: Chegirma haftasi" /></Field>
+    <Field label="Qisqa matn"><input value={f.subtitle} maxLength={100} onChange={e => set('subtitle', e.target.value)} placeholder="Ixtiyoriy" /></Field>
+    {!f.image_url && <Field label="Rang"><div className="sw">{Object.entries(GRAD).map(([k, g]) => <button key={k} type="button" className={f.color === k ? 'on' : ''} style={{ background: g }} onClick={() => set('color', k)} />)}</div></Field>}
+    <Field label="Bosilganda"><select value={f.link_kind} onChange={e => set('link_kind', e.target.value)}>{LINKS.map(([k, n]) => <option key={k} value={k}>{k ? `${n} bo'limini ochadi` : n}</option>)}</select></Field>
+    {err && <p className="err">{err}</p>}
+    <div className="a-modal-f"><button className="b g" onClick={onClose}>Bekor</button><button className="b" onClick={save}>Saqlash</button></div>
+  </Modal>);
+}
+
+function Banners({ data, reload }: { data: Row[]; reload: () => void }) {
+  const [edit, setEdit] = useState<{ b: Row | null; def?: BannerT } | undefined>(undefined);
+  const del = async (b: Row) => { if (!confirm("Bu banner o'chirilib, o'rniga standart banner qaytadimi?")) return; await ad(`/banners/${b.id}/delete`, {}).catch(e => alert(e.message)); reload(); };
+  const firstEmpty = data.length;
+  return (<>
+    <p className="muted" style={{ marginBottom: 14 }}>Ilovaning eng tepasida <b>4 ta banner</b> o'zi aylanib turadi. Har birini o'zgartirish uchun «O'zgartirish» tugmasini bosing: rasm yuklang va matn yozing.</p>
+    <div className="blist">{[0, 1, 2, 3].map(i => {
+      const b = data[i], def = DEFAULT_BANNERS[i];
+      return (<div className="bi" key={i}>
+        <div className="slotn">{i + 1}</div>
+        <div className="bprev sm"><BannerCard b={(b || def) as BannerT} /></div>
+        <div className="bact">
+          {b ? <><Badge s="active" text="Sizniki" /><button className="b" onClick={() => setEdit({ b })}><Icon n="edit" size={15} /> O'zgartirish</button><button className="ib bad" onClick={() => del(b)} title="Standartga qaytarish"><Icon n="trash" size={16} /></button></>
+            : <><Badge s="hidden" text="Standart" />{i === firstEmpty ? <button className="b" onClick={() => setEdit({ b: null, def })}><Icon n="edit" size={15} /> O'zgartirish</button> : <small className="muted">Avvalgisini to'ldiring</small>}</>}
+        </div>
+      </div>);
+    })}</div>
+    {edit && <BannerForm init={edit.b} def={edit.def} onClose={() => setEdit(undefined)} onSaved={() => { setEdit(undefined); reload(); }} />}
+  </>);
+}
+
+/* ---------- Listings ---------- */
+const KINDS: [string, string][] = [['username', 'Username'], ['number', '+888 raqam'], ['gift', 'NFT gift'], ['other', 'Boshqa']];
+function ListingForm({ init, onClose, onSaved }: { init: Row | null; onClose: () => void; onSaved: () => void }) {
+  const meta = init ? (() => { try { return JSON.parse(init.meta); } catch { return {}; } })() : {};
+  const [f, setF] = useState<Row>(init ? { ...init, color: meta.color || '', nft_url: meta.nft_url || '', auto: !!meta.auto, test_minutes: meta.test_minutes || '', deposit: meta.deposit || '', model: meta.model || '', backdrop: meta.backdrop || '', symbol: meta.symbol || '' } : { kind: 'username', title: '', subtitle: '', price_per_day: '', min_days: 1, max_days: 30, image_url: null, color: '', nft_url: '', owner_id: '', auto: false, test_minutes: '', deposit: '', model: '', backdrop: '', symbol: '' });
+  const [err, setErr] = useState(''), set = (k: string, v: any) => setF(s => ({ ...s, [k]: v }));
+  const save = async () => {
+    try {
+      const body = { ...f, price_per_day: Number(f.price_per_day), min_days: Number(f.min_days), max_days: Number(f.max_days), image_url: f.image_url || '', subtitle: f.subtitle || KINDS.find(k => k[0] === f.kind)?.[1] };
+      await ad(init ? `/listings/${init.id}` : '/listings', init ? body : { ...body, owner_id: Number(f.owner_id) || undefined, meta: JSON.stringify({ ...(f.color && { color: f.color }), ...(f.nft_url && { nft_url: f.nft_url }) }) });
+      onSaved();
+    } catch (e: any) { setErr(e.message); }
+  };
+  return (<Modal title={init ? "E'lonni tahrirlash" : "Yangi e'lon"} onClose={onClose}>
+    {!init && <Field label="Turi"><div className="seg2">{KINDS.map(([k, n]) => <button key={k} type="button" className={f.kind === k ? 'on' : ''} onClick={() => set('kind', k)}>{n}</button>)}</div></Field>}
+    <Field label="Nomi" hint={f.kind === 'username' ? '@ bilan, masalan @rais_toga' : f.kind === 'number' ? '+888 0123 4567' : undefined}><input value={f.title} maxLength={80} onChange={e => set('title', e.target.value)} /></Field>
+    <div className="g3"><Field label="Narx / kun (so'm)"><input inputMode="numeric" value={f.price_per_day} onChange={e => set('price_per_day', e.target.value.replace(/\D/g, ''))} /></Field>
+      <Field label="Min kun"><input inputMode="numeric" value={f.min_days} onChange={e => set('min_days', e.target.value.replace(/\D/g, ''))} /></Field>
+      <Field label="Max kun"><input inputMode="numeric" value={f.max_days} onChange={e => set('max_days', e.target.value.replace(/\D/g, ''))} /></Field></div>
+    <Field label="Rasm" hint="Ixtiyoriy. Rasm bo'lmasa nom yoki ikonka ko'rsatiladi."><ImageField value={f.image_url} onChange={v => set('image_url', v)} maxW={900} /></Field>
+    <Field label="NFT havolasi" hint="Fragment yoki Getgems havolasi. Ijarachi 'NFT ni ko'rish' tugmasini ko'radi."><input value={f.nft_url} onChange={e => set('nft_url', e.target.value.trim())} placeholder="https://fragment.com/username/…" /></Field>
+    <div className="g3"><Field label="Fon rangi (ixtiyoriy)"><div className="clr"><input type="color" value={f.color || '#2b2f8f'} onChange={e => set('color', e.target.value)} />{f.color && <button type="button" className="b g" onClick={() => set('color', '')}>Tozalash</button>}</div></Field>
+      {!init && <Field label="Egasi (Telegram ID)" hint="Bo'sh = siz"><input inputMode="numeric" value={f.owner_id} onChange={e => set('owner_id', e.target.value.replace(/\D/g, ''))} /></Field>}</div>
+    <label className="chk"><input type="checkbox" checked={!!f.auto} onChange={e => set('auto', e.target.checked)} /> Avtomatik ulash (TON hamyon): username mening TON hamyonimda turadi</label>
+    <Field label="Test ijara (daqiqa)" hint="Masalan 10: ijara 10 daqiqa davom etadi, narx 'Kunlik narx' maydonidagi summa, xizmat haqi odatdagidek olinadi. Oddiy e'lon uchun bo'sh qoldiring."><input inputMode="numeric" value={f.test_minutes} onChange={e => set('test_minutes', e.target.value.replace(/\D/g, ''))} placeholder="10" /></Field>
+    <Field label="Garov (so'm)" hint="Narsa qo'lda topshiriladigan (masalan gift) bo'lsa tavsiya etiladi: ijarachi bu summani ham to'laydi, narsa qaytsa unga qaytariladi, qaytmasa — egasiga beriladi. Bo'sh = garovsiz."><input inputMode="numeric" value={f.deposit} onChange={e => set('deposit', e.target.value.replace(/\D/g, ''))} placeholder="masalan 50000" /></Field>
+    {f.kind === 'gift' && <div className="g3">
+      <Field label="Model (ixtiyoriy)"><input value={f.model} maxLength={40} onChange={e => set('model', e.target.value)} placeholder="masalan Sprinkles" /></Field>
+      <Field label="Fon (ixtiyoriy)"><input value={f.backdrop} maxLength={40} onChange={e => set('backdrop', e.target.value)} placeholder="masalan Blue" /></Field>
+      <Field label="Belgi (ixtiyoriy)"><input value={f.symbol} maxLength={40} onChange={e => set('symbol', e.target.value)} placeholder="masalan Star" /></Field>
+    </div>}
+    {err && <p className="err">{err}</p>}
+    <div className="a-modal-f"><button className="b g" onClick={onClose}>Bekor</button><button className="b" onClick={save}>{init ? 'Saqlash' : "Qo'shish"}</button></div>
+  </Modal>);
+}
+
+function BulkForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+  const [f, setF] = useState({ kind: 'username', lines: '', min_days: '1', max_days: '30', owner_id: '' }), [res, setRes] = useState<Row | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const set = (k: string, v: string) => setF(s => ({ ...s, [k]: v }));
+  const n = f.lines.split('\n').filter(l => l.trim()).length;
+  const go = async () => { setBusy(true); try { const r = await ad('/listings/bulk', { ...f, owner_id: Number(f.owner_id) || undefined }); setRes(r); setErr(''); if (!r.errors.length) setTimeout(onSaved, 900); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } };
+  return (<Modal title="Ko'p qo'shish" onClose={res?.added ? onSaved : onClose}>
+    <Field label="Turi"><div className="seg2">{KINDS.map(([k, name]) => <button key={k} type="button" className={f.kind === k ? 'on' : ''} onClick={() => set('kind', k)}>{name}</button>)}</div></Field>
+    <Field label="Ro'yxat" hint="Har qatorda bitta: nom va narx (kuniga so'm). Masalan: @alpha - 5000"><textarea rows={8} value={f.lines} onChange={e => set('lines', e.target.value)} placeholder={'@alpha - 5000\n@beta - 7000\n+888 0123 4567 - 2500'} /></Field>
+    <div className="g3"><Field label="Min kun"><input inputMode="numeric" value={f.min_days} onChange={e => set('min_days', e.target.value.replace(/\D/g, ''))} /></Field>
+      <Field label="Max kun"><input inputMode="numeric" value={f.max_days} onChange={e => set('max_days', e.target.value.replace(/\D/g, ''))} /></Field>
+      <Field label="Egasi ID" hint="Bo'sh = siz"><input inputMode="numeric" value={f.owner_id} onChange={e => set('owner_id', e.target.value.replace(/\D/g, ''))} /></Field></div>
+    {res && <div className={'resbox' + (res.errors.length ? ' w' : '')}><b>{res.added} ta qo'shildi</b>{res.errors.map((e: string, i: number) => <div key={i}>{e}</div>)}</div>}
+    {err && <p className="err">{err}</p>}
+    <div className="a-modal-f"><button className="b g" onClick={res?.added ? onSaved : onClose}>{res ? 'Yopish' : 'Bekor'}</button><button className="b" disabled={busy || !n} onClick={go}>{busy ? 'Kuting…' : `${n} ta qo'shish`}</button></div>
+  </Modal>);
+}
+
+function Listings({ data, reload }: { data: Row[]; reload: () => void }) {
+  const [src, setSrc] = useState(''), [edit, setEdit] = useState<Row | null | undefined>(undefined), [bulk, setBulk] = useState(false), [q, setQ] = useState(''), [kind, setKind] = useState('');
+  const isMa = (l: Row) => /"marketapp"/.test(typeof l.meta === 'string' ? l.meta : JSON.stringify(l.meta || {}));
+  const rows = data.filter(l => (!kind || l.kind === kind) && (!src || (src === 'ma') === isMa(l)) && (!q || (l.title + ' ' + (l.owner_name || '')).toLowerCase().includes(q.toLowerCase())));
+  const call = (path: string, body: unknown = {}, c?: string) => async () => { if (c && !confirm(c)) return; await ad(path, body).catch(e => alert(e.message)); reload(); };
+  return (<>
+    <div className="bar"><div className="filters"><label className="sbox"><Icon n="search" size={16} /><input placeholder="Qidirish…" value={q} onChange={e => setQ(e.target.value)} /></label>
+      <select value={kind} onChange={e => setKind(e.target.value)}><option value="">Hammasi</option>{KINDS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
+      <select value={src} onChange={e => setSrc(e.target.value)}><option value="">Barcha manba</option><option value="user">Foydalanuvchilar (meniki)</option><option value="ma">Marketapp</option></select></div>
+      <div><button className="b g" onClick={() => setBulk(true)}><Icon n="list" size={15} /> Ko'p qo'shish</button><button className="b" onClick={() => setEdit(null)}><Icon n="plus" size={15} sw={2.4} /> Yangi e'lon</button></div></div>
+    <Table rows={rows} empty="E'lonlar yo'q. «Yangi e'lon» yoki «Ko'p qo'shish» ni bosing." cols={[
+      ['', r => r.image_url ? <img className="th" src={r.image_url} alt="" /> : <span className="th ph"><Icon n={r.kind === 'username' ? 'at' : r.kind === 'number' ? 'phone' : 'gift'} size={18} /></span>],
+      ['Nomi', r => <b>{r.title}</b>], ['Narx / kun', r => som(r.price_per_day)], ['Muddat', r => `${r.min_days}–${r.max_days} kun`], ['Egasi', r => r.owner_name], ['Holat', r => <Badge s={r.status} />],
+      ['', r => <div className="acts">
+        <button className="ib" onClick={() => setEdit(r)} title="Tahrirlash" disabled={r.status === 'rented'}><Icon n="edit" size={16} /></button>
+        <button className="ib" onClick={call(`/listings/${r.id}/hot`)} title="Qaynoq taklif" style={{ opacity: /"hot":1/.test(typeof r.meta === 'string' ? r.meta : JSON.stringify(r.meta || {})) ? 1 : 0.35 }}>🔥</button><button className="ib" title="Chegirma %" style={{ opacity: /"discount":/.test(typeof r.meta === 'string' ? r.meta : JSON.stringify(r.meta || {})) ? 1 : 0.35 }} onClick={async () => { const v = window.prompt('Chegirma foizi (0 = olib tashlash, 1–90):', '10'); if (v === null) return; try { await ad(`/listings/${r.id}/discount`, { pct: Number(v) }); reload(); } catch (e: any) { alert(e.message); } }}>🏷</button>
+        {r.status !== 'rented' && <button className="ib" onClick={call(`/listings/${r.id}/hide`, { hidden: r.status !== 'hidden' })} title={r.status === 'hidden' ? "Ko'rsatish" : 'Yashirish'}><Icon n={r.status === 'hidden' ? 'eye' : 'eyeoff'} size={16} /></button>}
+        {r.status !== 'rented' && <button className="ib bad" onClick={call(`/listings/${r.id}/delete`, {}, `${r.title} o'chirilsinmi?`)} title="O'chirish"><Icon n="trash" size={16} /></button>}</div>]]} />
+    {edit !== undefined && <ListingForm init={edit} onClose={() => setEdit(undefined)} onSaved={() => { setEdit(undefined); reload(); }} />}
+    {bulk && <BulkForm onClose={() => setBulk(false)} onSaved={() => { setBulk(false); reload(); }} />}
+  </>);
+}
+
+/* ---------- Reset (statistics & payments) ---------- */
+function ResetBox() {
+  const [keep, setKeep] = useState(true), [keepA, setKeepA] = useState(true), [step, setStep] = useState(0), [code, setCode] = useState(''), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
+  const ask = async () => {
+    if (!confirm("Barcha ijaralar, to'lovlar va statistika o'chadi, hisobot, kirim-chiqim va qarzlar 0 dan boshlanadi (balanslar: pastdagi tanlovga qarab). Foydalanuvchilar, e'lonlar, bannerlar, sozlamalar va TON hamyon qoladi. Davom etasizmi?")) return;
+    setBusy(true); setMsg('');
+    try { const r = await ad('/reset/request', {}); setStep(1); setMsg(r.code ? `Kod (DEV): ${r.code}` : "Tasdiqlash kodi Telegram'da botdan sizga yuborildi."); } catch (e: any) { setMsg(e.message); } finally { setBusy(false); }
+  };
+  const go = async () => {
+    setBusy(true);
+    try { await ad('/reset/confirm', { code, keepBalances: keep, keepActive: keepA }); setStep(0); setCode(''); setMsg("✓ Tozalandi. Sahifani yangilang."); } catch (e: any) { setMsg(e.message); } finally { setBusy(false); }
+  };
+  return (<div className="danger"><h3>Xavfli zona</h3><p className="muted">Statistika va to'lovlarni 0 dan boshlash. Foydalanuvchilar, e'lonlar va TON hamyon o'chmaydi.</p>
+    <label style={{ display: 'flex', gap: 8, margin: '8px 0', alignItems: 'center' }}><input type="checkbox" checked={keep} onChange={e => setKeep(e.target.checked)} /> Foydalanuvchilar balansini saqlash (hisobot esa 0 dan)</label>
+    <label style={{ display: 'flex', gap: 8, margin: '8px 0', alignItems: 'center' }}><input type="checkbox" checked={keepA} onChange={e => setKeepA(e.target.checked)} /> Hozir faol ijaralarni saqlash (tugaganlari o'chadi)</label>
+    {step === 0 ? <button className="b sm r" disabled={busy} onClick={ask}>Hammasini 0 ga tushirish</button> : <div className="fl"><span>Telegram'dagi 6 xonali kod</span><input inputMode="numeric" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} />
+      <div className="acts" style={{ marginTop: 8 }}><button className="b sm r" disabled={busy || code.length !== 6} onClick={go}>Tasdiqlash va o'chirish</button><button className="b sm g" onClick={() => { setStep(0); setCode(''); setMsg(''); }}>Bekor</button></div></div>}
+    {msg && <p className={msg.startsWith('✓') ? 'ok-a' : 'muted'} style={{ marginTop: 8 }}>{msg}</p>}</div>);
+}
+
+/* ---------- Settings ---------- */
+function PayKeyBox() {
+  const [st, setSt] = useState<any>(null), [k, setK] = useState('');
+  const load = () => ad('/avtotolov').then(setSt).catch(() => {});
+  useEffect(() => { load(); }, []);
+  const save = async (v: string) => { try { await ad('/avtotolov/key', { key: v }); setK(''); load(); alert(v ? 'Saqlandi' : 'Kalit o\'chirildi'); } catch (e: any) { alert(e.message); } };
+  return (<div className="card-a" style={{ maxWidth: 460, marginBottom: 14 }}>
+    <h4>🏦 Karta avto-to'lov kaliti</h4>
+    <p className="muted">{st?.enabled ? `✅ Ulangan (…${st.tail})` : '❌ Ulanmagan'} · To'lov botidagi «Kassa KEY» ni shu yerga qo'ying.</p>
+    <input value={k} onChange={e => setK(e.target.value)} placeholder="Kassa KEY" autoComplete="off" />
+    <button className="b sm g" disabled={k.trim().length < 16} onClick={() => save(k.trim())}>Saqlash</button>
+    {st?.fromPanel && <button className="b sm" onClick={() => confirm('Kalit o\'chirilsinmi?') && save('')}>O'chirish</button>}
+    <p className="muted">Webhook manzili (to'lov botiga qo'yiladi): <b>{location.origin}/api/pay/avtotolov</b></p>
+  </div>);
+}
+function SmsBox() {
+  const [path, setPath] = useState('');
+  useEffect(() => { ad('/sms-info').then((r: any) => setPath(r.path)).catch(() => {}); }, []);
+  const url = path ? location.origin + path : '…';
+  return (<div className="card-a" style={{ maxWidth: 460, marginBottom: 14 }}>
+    <h4>💳 Avto-to'lov (bank SMS)</h4>
+    <p className="muted">Telefoningizga Humo SMS kelganda shu manzilga yuboriladi, balans o'zi to'ldiriladi. Manzilni hech kimga bermang.</p>
+    <input readOnly value={url} onFocus={e => e.currentTarget.select()} />
+    <button className="b sm g" onClick={() => { navigator.clipboard?.writeText(url); alert('Nusxalandi'); }}>Nusxa olish</button>
+    <p className="muted">iPhone: Shortcuts → Automation → Message (yuboruvchi: HUMO / karta xabarlari) → «Run Immediately» → «Get Contents of URL»: POST, JSON, kalit <b>text</b> = «Shortcut Input» (xabar matni).</p>
+  </div>);
+}
+function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
+  const [v, setV] = useState<Row>(s);
+  useEffect(() => setV(s), [s]);
+  const F = ({ k, label, hint }: { k: string; label: string; hint: string }) => <Field label={label} hint={hint}><input inputMode="numeric" value={Number(v[k]) < 0 ? '' : v[k] ?? ''} onChange={e => setV({ ...v, [k]: e.target.value.replace(/\D/g, '') })} /></Field>;
+  return (<div className="card-a" style={{ maxWidth: 460 }}>
+    <F k="serviceFee" label="Xizmat haqi (so'm)" hint="Har bir ijaradan ijarachidan olinadi" />
+    <F k="commissionPct" label="Bot ulushi (%)" hint="Sof foydadan bot oladi (40 = egasiga 60, botga 40)" />
+    <F k="vatPct" label="QQS (%)" hint="Ijara narxidan avval ayiriladi, qolgan sof foyda taqsimlanadi. 0 = QQS yo'q" />
+    <F k="referralPct" label="Referal bonusi (%)" hint="Do'stning BIRINCHI ijarasi summasidan, ijara boshlanganda. Har yangi do'st alohida bonus beradi. Standart 5" />
+    <F k="referralMax" label="Referal bonusi chegarasi (so'm)" hint="Bitta do'st uchun eng ko'pi bilan. Standart 5000" />
+    <h3 style={{ margin: '18px 0 8px' }}>Qisqa ijara</h3>
+    <F k="shortMinutes" label="Qisqa ijara muddati (daqiqa)" hint="Har qanday e'londa, istalgan odam cheksiz marta ola oladi. 0 = o'chiq" />
+    <F k="shortPrice" label="Qisqa ijara narxi (so'm)" hint="Xizmat haqi (yuqorida) ustiga qo'shiladi" />
+    <h3 style={{ margin: '18px 0 8px' }}>Reyting mukofoti (haftalik va oylik)</h3>
+    <F k="prizePool" label="HAFTALIK mukofot jamg'armasi (so'm)" hint="Har hafta (dushanba 00:00) g'oliblar o'rtasida bo'linadi, balansga tushadi. 0 = mukofotsiz" />
+    <F k="prizeWinners" label="Haftalik g'oliblar soni (1–10)" hint="1-o'rin eng ko'p oladi. Masalan 5 ta: ulush 5:4:3:2:1 nisbatida (100 000 → 33 333 / 26 666 / 20 000 / 13 333 / 6 666)" />
+    <F k="prizeMin" label="Haftalik minimal ball" hint="Mukofot olish uchun hafta davomida kamida shuncha so'm sarflash kerak (1 so'm = 1 ball)" />
+    <F k="prizePoolMonth" label="OYLIK mukofot jamg'armasi (so'm)" hint="Har oy 1-sanasi 00:00 da yangilanadi, g'oliblarga balansga tushadi. 0 = oylik mukofotsiz" />
+    <F k="prizeWinnersMonth" label="Oylik g'oliblar soni (1–10)" hint="Yuqori o'rin ko'proq oladi" />
+    <F k="prizeMinMonth" label="Oylik minimal ball" hint="Mukofot olish uchun oy davomida kamida shuncha so'm sarflash kerak" />
+    <h3 style={{ margin: '18px 0 8px' }}>Kunlik seriya (coin)</h3>
+    <F k="coinSom" label="1 coin = necha so'm" hint="Coin bilan olinadigan narsa narxi shundan hisoblanadi (faqat sizning o'z e'lonlaringiz, 1 kunlik). Pulga almashtirilmaydi. Standart 100" />
+    <Field label="15 kunlik seriya mukofoti: gift havolasi" hint="Admin e'lonlaringiz ichida shu nomli gift bo'lishi kerak (masalan ChillFlame #31641). Foydalanuvchi uni 1 kunga bepul oladi"><input value={v.streak_gift_link ?? ''} onChange={e => setV({ ...v, streak_gift_link: e.target.value })} placeholder="https://t.me/nft/ChillFlame-31641" /></Field>
+    <F k="streakGiftCoins" label="Mukofot gifti necha coin" hint="Seriya gifti (yuqoridagi havola) shu coin evaziga 1 kunga olinadi. Standart 15" />
+    <Field label="31-kunlik mukofot: raqam sarlavhasi (ixtiyoriy)" hint="Bo'sh qoldirsangiz — admin e'lonlaridagi birinchi faol raqam beriladi"><input value={v.streak_number_title ?? ''} onChange={e => setV({ ...v, streak_number_title: e.target.value })} placeholder="+888..." /></Field>
+    <BotStarsBox />
+    <h3 style={{ margin: '18px 0 8px' }}>Marketapp</h3>
+ <F k="fragMarkup" label="Stars/Premium umumiy ustama (%)" hint="Marketapp narxiga (TON kursi bilan) qo'shiladi. Quyidagi alohida foiz bo'sh bo'lsa shu ishlaydi. Masalan 15" />
+    <F k="fragMarkupStars" label="Faqat Stars uchun (%)" hint="Bo'sh = umumiy foiz" />
+    <F k="fragMarkupPremium" label="Faqat Premium uchun (%)" hint="Bo'sh = umumiy foiz" />
+ <F k="starSom" label="1 Stars tannarxi (so'm)" hint="Oddiy Telegram sovg'alari narxi shundan hisoblanadi. Masalan 200" />
+    <F k="giftMarkup" label="Oddiy Telegram sovg'alari ustamasi (%)" hint="Telegram sovg'alari (Stars bilan olinadiganlar) ustiga. Masalan 25" />
+    <F k="marketappFee" label="Marketapp xizmat haqi (so'm, har ijaraga bir marta)" hint="Masalan 500. Ustama foiz shu summa ustiga ham qo'yiladi. 0 = qo'shilmaydi" />
+    <F k="marketappGasMton" label="Gaz xarajati (1/1000 TON)" hint="Har Marketapp ijarasiga ketadigan gaz. 100 = 0.1 TON. Narxga avtomatik (kurs bilan) va ustama foiz bilan qo'shiladi. 0 = qo'shilmaydi" />
+    <F k="subGiftUsernameId" label="Obuna sovg'asi: username e'lon ID si" hint="Obunachilarga oyiga bir marta 5 kunga bepul. O'z (Marketapp emas) e'loningiz ID sini yozing. 0 = o'chiq" />
+    <F k="subGiftGiftId" label="Obuna sovg'asi: gift e'lon ID si" hint="Xuddi shunday, gift uchun. E'lonlar bo'limidagi # raqam. 0 = o'chiq" />
+    <h3 style={{ margin: '18px 0 8px' }}>«Keyin to'laysiz» va obuna</h3>
+    <F k="hideSp" label="Stars/Premium kartalarini yashirish (1 = yashirin, 0 = ko'rinadi)" hint="Ilovada Stars va Premium tugmalari ko'rinmaydi" />
+    <F k="hidePro" label="PRO belgisi va «Obuna» qatorini yashirish (1 = yashirin, 0 = ko'rinadi)" hint="Ko'k PRO belgisi va Profildagi Obuna qatori ko'rinmaydi" />
+    <F k="laterOn" label="«Keyin to'laysiz» (1 = yoqiq, 0 = o'chiq)" hint="Faqat o'zingizning (Marketapp emas) narsalaringiz uchun. Qarz = manfiy balans, to'ldirilganda avtomatik yopiladi" />
+    <F k="laterPct" label="Kechiktirish xizmati (%)" hint="Qarzga olingan summaga qo'shiladi (bir marta). Standart 10" />
+    <F k="laterMinRentals" label="Limit ochilishi uchun ijaralar soni" hint="Shuncha ijarani muvaffaqiyatli tugatgan odamga qarz limiti ochiladi. Standart 2" />
+    <F k="laterStep" label="Har keyingi ijara uchun limit o'sishi (so'm)" hint="Standart 5000" />
+    <F k="laterMax" label="Eng katta qarz limiti (so'm)" hint="Standart 30000" />
+    <F k="laterGraceDays" label="Qarz muddati (kun)" hint="Shundan ko'p to'lanmasa yangi qarz yopiladi. Standart 14" />
+    <F k="subPrice" label="Obuna narxi (so'm / 25 kun)" hint="Obunali foydalanuvchi hamma narsani 31 kungacha oladi. Standart 15000. 0 = obuna o'chiq" />
+    <F k="marketappMarkup" label="Umumiy ustama foiz (%)" hint="NFT gift, username, raqam — Marketapp narxi ustiga. Quyidagi alohida foiz bo'sh bo'lsa shu ishlaydi. Masalan 25" />
+    <F k="marketappMarkupGifts" label="Faqat NFT gift uchun (%)" hint="Bo'sh = umumiy foiz" />
+    <F k="marketappMarkupUsernames" label="Faqat username uchun (%)" hint="Bo'sh = umumiy foiz" />
+    <F k="marketappMarkupNumbers" label="Faqat raqam (+888) uchun (%)" hint="Bo'sh = umumiy foiz" />
+    <F k="marketappNotifyAdmin" label="Yangi narsa haqida Telegramda adminga xabar (1 = ha, 0 = yo'q)" hint="Standart: 0. Admin panelda ovozli bildirishnoma baribir ishlaydi" />
+    <F k="marketappNotifyUsers" label="Yangi narsa haqida foydalanuvchilarga xabar (1 = ha, 0 = yo'q)" hint="Adminlarga xabar doim boradi. Foydalanuvchilarga — 6 soatda ko'pi bilan bir marta" />
+    <h3 style={{ margin: '18px 0 8px' }}>To'lov va obuna</h3>
+    <Field label="Karta raqami" hint="Mijozlar shu kartaga pul o'tkazadi"><input inputMode="numeric" value={v.card_number ?? ''} onChange={e => setV({ ...v, card_number: e.target.value })} placeholder="8600 0000 0000 0000" /></Field>
+    <Field label="Kassir (to'lovlarni tasdiqlovchi akkaunt)" hint="Telegram ID. Bir nechta bo'lsa vergul bilan. U botga kirib, to'lovlarni tasdiqlaydi (admin bo'lishi shart emas)"><input value={v.cashier_ids ?? ''} onChange={e => setV({ ...v, cashier_ids: e.target.value })} placeholder="123456789" /></Field>
+    <Field label="Karta egasi" hint="Ism familiya (ixtiyoriy)"><input value={v.card_holder ?? ''} onChange={e => setV({ ...v, card_holder: e.target.value })} /></Field>
+    <Field label="Majburiy kanallar" hint="Vergul bilan: @kanal1, @kanal2. Bot kanalda admin bo'lishi kerak. Bo'sh qoldirsangiz obuna so'ralmaydi."><input value={v.required_channels ?? ''} onChange={e => setV({ ...v, required_channels: e.target.value })} placeholder="@mening_kanalim" /></Field>
+    <h3 style={{ margin: '18px 0 8px' }}>Chat (admin profili)</h3>
+    <Field label="Admin nomi" hint="Chatda foydalanuvchiga ko'rinadi"><input value={v.admin_name ?? ''} maxLength={40} onChange={e => setV({ ...v, admin_name: e.target.value })} placeholder="Admin" /></Field>
+    <Field label="Admin rasmi" hint="Chat tepasida katta dumaloq rasm bo'lib chiqadi"><ImageField value={v.admin_avatar || null} onChange={x => setV({ ...v, admin_avatar: x || '' })} maxW={400} /></Field>
+    <label className="chk" style={{ margin: '10px 0' }}><input type="checkbox" checked={v.user_listings !== '0'} onChange={e => setV({ ...v, user_listings: e.target.checked ? '1' : '0' })} /> Foydalanuvchilar o'z narsasini ijaraga qo'ya olsin (NFT ni bot hamyoniga yuboradi)</label>
+    <button className="b" onClick={() => onSave(v)}>Saqlash</button><p className="muted" style={{ marginTop: 12 }}>Marketapp foizi saqlanganda bozordagi barcha e'lonlar narxi darhol yangilanadi. Boshlangan ijaralar narxi o'zgarmaydi. Xizmat haqi va QQS — yangi ijaralarga.</p>
+    <ResetBox /></div>);
+}
+
+function DebugBox() {
+  const [cid, setCid] = useState(''), [out, setOut] = useState(''), [busy, setBusy] = useState(false);
+  const run = async () => { setBusy(true); try { setOut(JSON.stringify(await ad(`/marketapp/debug?customer_id=${encodeURIComponent(cid)}`), null, 1).slice(0, 4000)); } catch (e: any) { setOut(e.message); } finally { setBusy(false); } };
+  return (<details style={{ marginBottom: 12 }}><summary className="muted">Diagnostika (Marketapp xom javoblari)</summary>
+    <div style={{ display: 'flex', gap: 8, margin: '8px 0' }}><input style={{ flex: 1 }} placeholder="Mijoz Telegram ID (ixtiyoriy)" value={cid} onChange={e => setCid(e.target.value)} /><button className="btn sm" disabled={busy} onClick={run}>Ko'rish</button></div>
+    {out && <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all', fontSize: 12 }}>{out}</pre>}</details>);
+}
+function BotStarsBox() {
+  const [st, setSt] = useState<any>(null), [n, setN] = useState('100'), [m, setM] = useState('');
+  useEffect(() => { ad('/botstars').then(setSt).catch(() => {}); }, []);
+  const send = async () => { try { await ad('/botstars/invoice', { stars: Number(n) }); setM("Invoys botdan sizga yuborildi: Telegramda botni oching va to'lang."); } catch (e: any) { setM(e.message); } };
+  return (<div className="note" style={{ margin: '10px 0' }}>
+    <b>Botning Stars balansi: {st?.balance ?? '—'} ⭐</b>
+    <div className="muted">Oddiy Telegram sovg'alari shu balansdan yuboriladi. Balans tugasa mijozlarga pul qaytariladi.</div>
+    <div style={{ display: 'flex', gap: 8, marginTop: 8 }}><input style={{ flex: 1 }} inputMode="numeric" value={n} onChange={e => setN(e.target.value.replace(/\D/g, ''))} /><button className="btn sm" disabled={!(Number(n) >= 1)} onClick={send}>Botga to'ldirish</button></div>
+    {m && <small>{m}</small>}
+  </div>);
+}
+function TokenBox({ st, reload }: { st: any; reload: () => void }) {
+  const [v, setV] = useState(''), [open, setOpen] = useState(false), [m, setM] = useState('');
+  const save = async (t: string) => { try { await ad('/marketapp/token', { token: t }); setV(''); setOpen(false); setM(''); reload(); } catch (e: any) { setM(e.message); } };
+  if (st?.enabled && !open) return <p className="muted" style={{ marginBottom: 10 }}>API token ulangan (…{st.tokenTail}) <button className="btn sm alt" onClick={() => setOpen(true)}>Almashtirish</button></p>;
+  return (<div className="note" style={{ marginBottom: 12 }}>
+    <b>Marketapp API token</b> — marketapp.org/api-token dan oling (Free tarif) va shu yerga qo'ying. Token faqat serverda saqlanadi.
+    <div style={{ display: 'flex', gap: 8, marginTop: 8 }}><input style={{ flex: 1 }} type="password" autoComplete="off" placeholder="Token…" value={v} onChange={e => setV(e.target.value)} /><button className="btn sm" disabled={v.length < 16} onClick={() => save(v)}>Saqlash</button>{st?.tokenFromPanel && <button className="btn sm alt" onClick={() => save('')}>O'chirish</button>}</div>
+    {m && <small style={{ color: 'var(--red)' }}>{m}</small>}
+  </div>);
+}
+function MarketappTab() {
+  const [kind, setKind] = useState('gifts'), [d, setD] = useState<any>(null), [err, setErr] = useState('');
+  const [st, setSt] = useState<any>(null), [busy, setBusy] = useState(false);
+  useEffect(() => { ad('/marketapp/status').then(setSt).catch(() => {}); }, []);
+  const syncNow = async () => { setBusy(true); try { const r = await ad('/marketapp/sync', {}); setErr(`Yangi: ${Object.values(r.added as Record<string, number>).reduce((a, b) => a + b, 0)}, yangilandi: ${r.updated}, yashirildi: ${r.hidden}`); ad('/marketapp/status').then(setSt); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } };
+  useEffect(() => { setD(null); ad(`/marketapp?kind=${kind}`).then(x => { setD(x); setErr(''); }).catch((e: any) => setErr(e.message)); }, [kind]);
+  return (<>
+    {st?.enabled && <div className="note" style={{ marginBottom: 12 }}>Bozorda <b>{st.listed}</b> ta Marketapp e'loni · ustama <b>{st.markup}%</b> · to'lov rejimi: <b>{st.dryRun ? 'SINOV (pul yuborilmaydi)' : 'HAQIQIY (avtomatik)'}</b>{st.wallet && <> · bot hamyoni: <code>{st.wallet.slice(0, 6)}…{st.wallet.slice(-5)}</code> (token olgan hamyon bilan bir xil bo'lishi shart)</>} · har 10 daqiqada yangilanadi <button className="btn sm" style={{ marginLeft: 8 }} disabled={busy} onClick={syncNow}>Hozir yangilash</button></div>}
+    <div className="seg" style={{ maxWidth: 360, marginBottom: 12 }}>{[['gifts', 'Giftlar'], ['usernames', 'Usernamelar'], ['numbers', 'Raqamlar']].map(([k, n]) => <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{n}</button>)}</div>
+    {err && <p className="muted" style={{ color: 'var(--red)' }}>{err}</p>}
+    {st?.enabled && <DebugBox />}
+    <TokenBox st={st} reload={() => { ad('/marketapp/status').then(setSt); setD(null); ad(`/marketapp?kind=${kind}`).then(x => { setD(x); setErr(''); }).catch((e: any) => setErr(e.message)); }} />
+    {d?.enabled && <p className="muted">1 TON = {som(d.rate)} · arzondan qimmatga (birinchi 30 ta)</p>}
+    {d?.enabled && <Table rows={d.items} empty="Bo'sh" cols={[['Nomi', r => <><b>{r.name}</b><br /><span className="muted">{r.attrs.join(' · ')}</span></>], ['Kuniga', r => <><b>{r.ton_per_day.toFixed(3)} TON</b><br /><span className="muted">{som(r.som_per_day)}</span></>], ['Muddat', r => `${r.min_days}–${r.max_days} kun`]]} />}
+  </>);
+}
+
+function FragBox() {
+  const [o, setO] = useState<any>(null);
+  const load = () => ad('/fragment/overview').then(r => { setO(r); }).catch(() => {});
+  useEffect(() => { load(); const t = setInterval(load, 60_000); return () => clearInterval(t); }, []);
+  if (!o?.enabled) return <p className="muted">Stars/Premium avtomatikasi: Marketapp token ulanmagan.</p>;
+  return (<div className="card-a" style={{ marginBottom: 14 }}>
+    <b>Stars / Premium — avtomatik narx</b> {o.dry && <span className="muted">(sinov rejimi: to'lov yuborilmaydi)</span>}
+    <div className="muted">Tannarx Marketapp narxi × TON kursi. Har daqiqada yangilanadi. Narx o'zgarib zarar bo'ladigan bo'lsa, buyurtma bajarilmay, pul qaytadi.</div>
+    <div style={{ margin: '8px 0' }}>Hozirgi ustama: Stars <b>{o.markup?.stars}%</b> · Premium <b>{o.markup?.premium}%</b> <span className="muted">(o'zgartirish: Sozlamalar → Marketapp)</span></div>
+    {o.items.map((i: any) => <div key={i.label} style={{ display: 'flex', justifyContent: 'space-between' }}><span>{i.label}</span><span className="muted">tannarx {i.cost} → narx <b>{i.price}</b> · <span style={{ color: i.profit > 0 ? 'var(--green, #22c55e)' : 'var(--red)' }}>foyda {i.profit}</span></span></div>)}
+  </div>);
+}
+function ServicesTab() {
+  const [prods, setProds] = useState<any[]>([]), [orders, setOrders] = useState<any[]>([]), [f, setF] = useState({ kind: 'stars', title: '', price: '' }), [msg, setMsg] = useState('');
+  const load = () => { ad('/products').then(setProds).catch(() => {}); ad('/orders').then(setOrders).catch(() => {}); };
+  useEffect(() => { load(); }, []);
+  const add = async () => { try { await ad('/products', { ...f, price: Number(f.price) }); setF({ kind: f.kind, title: '', price: '' }); setMsg('Qo\'shildi'); load(); } catch (e: any) { setMsg(e.message); } };
+  const decide = async (id: number, ok: boolean) => { try { await ad(`/orders/${id}/decide`, { ok }); load(); } catch (e: any) { setMsg(e.message); } };
+  return (<div style={{ maxWidth: 560 }}>
+    <FragBox />
+    <h3>Buyurtmalar</h3>
+    {orders.length === 0 && <p className="muted">Buyurtmalar yo'q</p>}
+    {orders.map(o => <div className="card-a" key={o.id} style={{ marginBottom: 8 }}>
+      <b>#{o.id} · {o.title}</b> · {o.price} so'm<br /><span className="muted">Kimga: {o.target} · {o.first_name} {o.username ? '@' + o.username : ''} (ID {o.user_id})</span><br />
+      {o.status === 'pending' ? <><button className="b" onClick={() => decide(o.id, true)}>✅ Berdim</button> <button className="b" onClick={() => decide(o.id, false)}>↩️ Qaytarish</button></> : <span className="muted">{o.status === 'done' ? '✅ Bajarilgan' : '↩️ Qaytarilgan'}</span>}
+    </div>)}
+    <h3 style={{ marginTop: 20 }}>Xizmatlar ro'yxati</h3>
+    {prods.map(p => <div className="card-a" key={p.id} style={{ marginBottom: 8, opacity: p.active ? 1 : .5 }}>
+      <b>{p.kind === 'premium' ? '💎' : '⭐'} {p.title}</b> · {p.price} so'm
+      <button className="b" style={{ marginLeft: 10 }} onClick={async () => { await ad('/products', { ...p, active: p.active ? 0 : 1 }); load(); }}>{p.active ? 'O\'chirish' : 'Yoqish'}</button>
+    </div>)}
+    <div className="card-a">
+      <b>Yangi xizmat</b>
+      <select className="field" value={f.kind} onChange={e => setF({ ...f, kind: e.target.value })}><option value="stars">⭐ Stars</option><option value="premium">💎 Premium</option><option value="other">Boshqa</option></select>
+      <input className="field" placeholder="Nomi (masalan: Premium 1 oy)" value={f.title} onChange={e => setF({ ...f, title: e.target.value.slice(0, 60) })} />
+      <input className="field" inputMode="numeric" placeholder="Narxi (so'm)" value={f.price} onChange={e => setF({ ...f, price: e.target.value.replace(/\D/g, '').slice(0, 9) })} />
+      <button className="b" disabled={!f.title || !f.price} onClick={add}>Qo'shish</button> {msg && <span className="muted">{msg}</span>}
+    </div>
+  </div>);
+}
+
+function BuyTab() {
+  const [f, setF] = useState({ ton: '', day: '', occ: '50' }), [r, setR] = useState<any>(null), [err, setErr] = useState('');
+  useEffect(() => { const t = setTimeout(() => { ad(`/gift-calc?ton=${f.ton || 0}&day=${f.day || 0}&occ=${f.occ || 50}`).then(x => { setR(x); setErr(''); }).catch((e: any) => setErr(e.message)); }, 300); return () => clearTimeout(t); }, [f]);
+  const num = (k: 'ton' | 'day' | 'occ', ph: string) => <input inputMode="decimal" placeholder={ph} value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value.replace(/[^\d.]/g, '').slice(0, 9) })} />;
+  const link = (href: string, text: string) => <a className="b" style={{ display: 'inline-block', marginRight: 8, marginBottom: 8, textDecoration: 'none' }} href={href} target="_blank" rel="noreferrer">{text}</a>;
+  return (<div style={{ maxWidth: 460 }}>
+    <div className="card-a" style={{ marginBottom: 14 }}>
+      <h3 style={{ margin: '0 0 8px' }}>Arzon NFT qayerdan topiladi</h3>
+      <p className="muted" style={{ marginTop: 0 }}>Narx bo'yicha saralab ko'ring (havolalar o'zgargan bo'lishi mumkin, u holda saytning o'zidan «narx bo'yicha» ni tanlang):</p>
+      {link('https://fragment.com/gifts?sort=price_asc&filter=sale', 'Fragment: giftlar (arzondan)')}
+      {link('https://fragment.com/?sort=price_asc&filter=sale', 'Fragment: usernamelar')}
+      {link('https://getgems.io/', 'Getgems')}
+      <p className="muted" style={{ marginBottom: 0 }}>Telegram ichida: Profil → Giftlar → bozor (Telegram hamyoningiz TON bilan to'lanadi).</p>
+    </div>
+    <div className="card-a">
+      <h3 style={{ margin: '0 0 8px' }}>Foyda kalkulyatori</h3>
+      <Field label="Sotib olish narxi (TON)">{num('ton', 'masalan 7')}</Field>
+      <Field label="Kunlik ijara narxi (so'm)" hint="Egasi oladigan qism: QQS va bot ulushi ayirilgach">{num('day', 'masalan 5000')}</Field>
+      <Field label="Qancha kun ijarada bo'ladi (%)" hint="50 = oyning yarmida kimdir ijaraga olgan">{num('occ', '50')}</Field>
+      {err && <p className="muted" style={{ color: 'var(--red)' }}>{err}</p>}
+      {r && <div className="muted" style={{ lineHeight: 1.8 }}>
+        1 TON = <b>{som(r.rate)}</b><br />
+        Sotib olish: <b>{som(r.cost)}</b><br />
+        Sizga qoladi (1 kun ijaradan): <b>{som(r.ownerPerRent)}</b><br />
+        O'rtacha kuniga: <b>{som(r.perDayAvg)}</b> · oyiga: <b>{som(r.monthly)}</b><br />
+        Pul qaytishi: <b>{r.breakEvenDays ? r.breakEvenDays + ' kun' : '—'}</b>
+      </div>}
+    </div>
+  </div>);
+}
+
+function LaterTab({ setMsg }: { setMsg: (m: string) => void }) {
+  const [d, setD] = useState<any>(null), [s, setS] = useState<Row>({}), [amt, setAmt] = useState<Record<number, string>>({}), [lim, setLim] = useState<Record<number, string>>({});
+  const load = () => { ad('/later').then(setD).catch(e => setMsg(e.message)); ad('/settings').then(setS).catch(() => {}); };
+  useEffect(() => { load(); }, []);
+  const go = async (fn: () => Promise<any>, ok: string) => { try { await fn(); setMsg(''); load(); alert(ok); } catch (e: any) { setMsg(e.message); } };
+  const K: [string, string][] = [['laterOn', "«Keyin to'laysiz» (1/0)"], ['laterPct', 'Kechiktirish xizmati %'], ['laterMinRentals', 'Limit uchun ijaralar soni'], ['laterStep', "Limit o'sishi (so'm)"], ['laterMax', 'Eng katta limit'], ['laterGraceDays', 'Qarz muddati (kun)'], ['loanOn', 'Garov qarzi (1/0)'], ['loanLtv', 'Garov: narxning % i (LTV)'], ['loanPct7', '7 kunga xizmat %'], ['loanPct14', '14 kunga xizmat %'], ['loanPct21', '21 kunga xizmat %'], ['loanPct31', '31 kunga xizmat %'], ['loanLatePct', 'Kechikish: har bosqichga %'], ['loanLateDays', 'Kechikish bosqichi (kun)'], ['loanForfeitDays', 'Garov qolishi (kechikkan kun)'], ['loanMin', 'Garov: eng kam summa'], ['loanMax', 'Garov: eng katta summa']];
+  const [v, setV] = useState<Row>({}); useEffect(() => setV(s), [s]);
+  const ST: Record<string, string> = { requested: 'Kutilmoqda', active: 'Faol', repaid: 'Qaytarilgan (garov qaytarilsin)', returned: 'Yopilgan', rejected: 'Rad', cancelled: 'Bekor', forfeited: 'Garov qoldi' };
+  if (!d) return <div className="card-a">Yuklanmoqda…</div>;
+  return (<>
+    <h3>Garov evaziga qarz so'rovlari</h3>
+    <Table rows={d.loans} empty="So'rovlar yo'q" cols={[['#', r => r.id], ['Kim', r => <>{r.first_name} {r.username && <span className="muted">@{r.username}</span>} <span className="muted">({r.user_id})</span></>], ['Garov', r => `${r.kind}: ${r.item}`], ['Baho', r => r.appraisal ? som(r.appraisal) : "qo'lda"], ['Qarz', r => som(r.amount)], ['Qaytarish', r => som(r.total)], ['Holat', r => ST[r.status] || r.status],
+      ['', r => r.status === 'requested' ? <span style={{ display: 'flex', gap: 6 }}><input style={{ width: 90 }} inputMode="numeric" placeholder={String(r.amount)} value={amt[r.id] ?? ''} onChange={e => setAmt({ ...amt, [r.id]: e.target.value.replace(/\D/g, '') })} /><button className="btn sm" onClick={() => go(() => ad(`/loans/${r.id}/decide`, { approve: true, amount: amt[r.id] || undefined }), 'Tasdiqlandi, pul balansga tushdi')}>Garov olindi — tasdiqlash</button><button className="btn sm alt" onClick={() => go(() => ad(`/loans/${r.id}/decide`, { approve: false }), 'Rad etildi')}>Rad</button></span>
+        : r.status === 'repaid' ? <button className="btn sm" onClick={() => go(() => ad(`/loans/${r.id}/close`, { how: 'returned' }), 'Garov qaytarildi deb belgilandi')}>Garov qaytarildi</button>
+        : r.status === 'active' ? <button className="btn sm alt" onClick={() => confirm('Garov bizda qoladimi?') && go(() => ad(`/loans/${r.id}/close`, { how: 'forfeit' }), 'Garov hisobiga qoldi')}>Garovni olib qolish</button> : null]]} />
+    <h3 style={{ marginTop: 18 }}>Qarzdorlar («Keyin to'laysiz»)</h3>
+    <Table rows={d.debtors} empty="Qarzdorlar yo'q" cols={[['#', r => r.id], ['Kim', r => <>{r.first_name} {r.username && <span className="muted">@{r.username}</span>}</>], ['Qarz', r => som(-r.balance)], ['Limit', r => som(r.limit)], ['Muddat', r => r.overdue ? '⚠️ o\'tgan' : 'ok'],
+      ['Limit o\'zgartirish', r => <span style={{ display: 'flex', gap: 6 }}><input style={{ width: 80 }} inputMode="numeric" placeholder="so'm" value={lim[r.id] ?? ''} onChange={e => setLim({ ...lim, [r.id]: e.target.value.replace(/\D/g, '') })} /><button className="btn sm" onClick={() => go(() => ad(`/users/${r.id}/credit`, { limit: lim[r.id] === undefined || lim[r.id] === '' ? -1 : Number(lim[r.id]) }), 'Saqlandi')}>OK</button></span>]]} />
+    <h3 style={{ margin: '18px 0 8px' }}>Sozlamalar</h3>
+    {K.map(([k, n]) => <Field key={k} label={n}><input inputMode="numeric" value={v[k] ?? ''} onChange={e => setV({ ...v, [k]: e.target.value.replace(/\D/g, '') })} /></Field>)}
+    <button className="btn" onClick={() => go(() => ad('/settings', Object.fromEntries(K.map(([k]) => [k, v[k]]))), 'Saqlandi')}>Saqlash</button>
+  </>);
+}
+
+function AdsTab({ setMsg }: { setMsg: (m: string) => void }) {
+  const [rows, setRows] = useState<any[]>([]), [title, setTitle] = useState(''), [cost, setCost] = useState(''), [ed, setEd] = useState<Record<string, string>>({}), [pe, setPe] = useState<Record<string, string>>({}), [per, setPer] = useState<'d7' | 'd30' | 'all'>('d7');
+  const load = () => ad('/ads').then(setRows).catch(e => setMsg(e.message));
+  useEffect(() => { load(); }, []);
+  const slug = (x: string) => x.toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 28);
+  const save = async (s: string, t: string, c: string, fresh = false, pct?: string) => { try { await ad('/ads', { src: s, title: t, cost: Number(c) || 0, fresh, pct: pct === undefined || pct === '' ? undefined : Number(pct) }); setMsg(''); load(); } catch (e: any) { setMsg(e.message); } };
+  const copy = (l: string) => { navigator.clipboard?.writeText(l).then(() => alert('Havola nusxalandi:\n' + l)).catch(() => prompt('Havola:', l)); };
+  const groups: Record<string, any[]> = {}; rows.forEach(r => { (groups[r.title] ||= []).push(r); });
+  const sum = (a: any[], f: (r: any) => number) => a.reduce((x, r) => x + f(r), 0);
+  const PN = { d7: '7 kun', d30: '30 kun', all: 'Hammasi' };
+  const tot = { users: sum(rows, r => r.p[per].users), income: sum(rows, r => r.p[per].income), cost: sum(rows, r => r.cost) };
+  return (<>
+    <div className="card-a" style={{ marginBottom: 12 }}>
+      <b>Yangi reklama</b>
+      <p className="muted" style={{ margin: '4px 0' }}>Bitta kanalga 3 marta reklama bersangiz, shu nom bilan 3 marta qo'shing: har safar yangi havola chiqadi va hammasi bitta kanal ostida jamlanadi.</p>
+      <Field label="Kanal nomi"><input value={title} placeholder="Masalan: Tezkor UZ" onChange={e => setTitle(e.target.value)} /></Field>
+      <Field label="Reklama narxi (so'm, to'lagan summangiz)"><input inputMode="numeric" value={cost} placeholder="0" onChange={e => setCost(e.target.value.replace(/\D/g, ''))} /></Field>
+      <button className="btn" onClick={async () => { await save(slug(title), title.trim(), cost, true); setTitle(''); setCost(''); }}>Reklama qo'shish</button>
+    </div>
+    <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>{(['d7', 'd30', 'all'] as const).map(k => <button key={k} className={'btn sm' + (per === k ? '' : ' alt')} onClick={() => setPer(k)}>{PN[k]}</button>)}</div>
+    <div className="kpis" style={{ marginBottom: 12 }}>{[['Kirganlar (' + PN[per] + ')', String(tot.users)], ['Daromad (' + PN[per] + ')', som(tot.income)], ['Reklama xarajati (jami)', som(tot.cost)], ['Sof foyda (jami)', som(sum(rows, r => r.profit))]].map(([k, v]) => <div className="kpi" key={k}><small>{k}</small><b>{v}</b></div>)}</div>
+    {rows.length === 0 && <div className="card-a muted">Hali reklama yo'q. Yuqorida qo'shing, havolani nusxalab reklamaga qo'ying.</div>}
+    {Object.entries(groups).map(([name, g]) => <div className="card-a" key={name} style={{ marginBottom: 12 }}>
+      <b style={{ fontSize: 16 }}>{name}</b> <span className="muted">· {g.length} ta reklama</span>
+      <p style={{ margin: '6px 0 2px' }}>Kirdi: <b>{sum(g, r => r.p[per].users)}</b> · faol: <b>{sum(g, r => r.p[per].active)}</b> · xarid: <b>{sum(g, r => r.p[per].buyers)}</b></p>
+      <p style={{ margin: '2px 0 8px' }}>Daromad: <b>{som(sum(g, r => r.p[per].income))}</b> · xarajat: <b>{som(sum(g, r => r.cost))}</b> · foyda (jami): <b style={{ color: sum(g, r => r.profit) >= 0 ? '#16a34a' : '#dc2626' }}>{som(sum(g, r => r.profit))}</b></p>
+      <p style={{ margin: '0 0 8px' }}>Kanalga beriladigan ulush: <b>{som(sum(g, r => r.share))}</b> · to'langan {som(sum(g, r => r.paid))} · <b>to'lash kerak: {som(sum(g, r => r.owed))}</b></p>
+      {g.map((r, i) => <div key={r.src} style={{ borderTop: '1px solid rgba(128,128,128,.25)', paddingTop: 8, marginTop: 8 }}>
+        <small className="muted">Reklama #{i + 1} · narx {som(r.cost)} · kirdi {r.p[per].users} · daromad {som(r.p[per].income)}</small>
+        <p className="muted" style={{ wordBreak: 'break-all', margin: '3px 0' }}>{r.link}</p>
+        <p style={{ margin: '3px 0' }}>Kanal ulushi: <b>{r.pct}%</b> = {som(r.share)} · to'langan {som(r.paid)} · <b>to'lash kerak: {som(r.owed)}</b></p>
+        <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}><button className="btn sm" onClick={() => copy(r.link)}>Nusxalash</button>{r.owed > 0 && <button className="btn sm" onClick={() => confirm(`${som(r.owed)} kanal egasiga to'landimi?`) && ad('/ads/pay', { src: r.src, amount: r.owed }).then(load)}>To'landi ({som(r.owed)})</button>}<input style={{ width: 60 }} inputMode="numeric" placeholder={'% ' + r.pct} value={pe[r.src] ?? ''} onChange={e => setPe({ ...pe, [r.src]: e.target.value.replace(/\D/g, '') })} /><input style={{ width: 100 }} inputMode="numeric" placeholder="narx" value={ed[r.src] ?? ''} onChange={e => setEd({ ...ed, [r.src]: e.target.value.replace(/\D/g, '') })} /><button className="btn sm" onClick={() => save(r.src, r.title, ed[r.src] ?? String(r.cost), false, pe[r.src])}>Saqlash</button><button className="btn sm alt" onClick={() => confirm("Reklama ro'yxatdan o'chirilsinmi? (foydalanuvchilar qoladi)") && ad('/ads/delete', { src: r.src }).then(load)}>O'chirish</button></span>
+      </div>)}
+    </div>)}
+  </>);
+}
+
+function DonatTab({ setMsg }: { setMsg: (m: string) => void }) {
+  const [games, setGames] = useState<any[]>([]), [f, setF] = useState<Record<string, { t: string; p: string }>>({});
+  const [st, setSt] = useState<any>(null), [tok, setTok] = useState(''), [q, setQ] = useState<Record<string, string>>({}), [res, setRes] = useState<Record<string, any[]>>({}), [sv, setSv] = useState<Record<string, string>>({}), [busy, setBusy] = useState('');
+  const load = () => { ad('/donat').then(setGames).catch(e => setMsg(e.message)); ad('/gd/status').then(x => { setSt(x); setSv({ donatMarkup: String(x.markup), rateUSD: String(x.rates.USD), rateEUR: String(x.rates.EUR), rateRUB: String(x.rates.RUB), rateKZT: String(x.rates.KZT) }); }).catch(() => {}); };
+  useEffect(() => { load(); }, []);
+  const add = async (g: any) => { const x = f[g.slug]; try { await ad('/donat', { game: g.slug, title: x?.t, price: Number(x?.p) }); setF({ ...f, [g.slug]: { t: '', p: '' } }); setMsg(''); load(); } catch (e: any) { setMsg(e.message); } };
+  const search = async (g: any) => { setBusy(g.slug); try { setRes({ ...res, [g.slug]: await ad('/gd/search?q=' + encodeURIComponent(q[g.slug] || g.name)) }); setMsg(''); } catch (e: any) { setMsg(e.message); } finally { setBusy(''); } };
+  const addAuto = async (g: any, r: any) => { try { await ad('/gd/add', { game: g.slug, offerId: r.offerId, title: r.name, cost: r.price, cur: r.currency, needsServer: r.needsServer }); setMsg(''); load(); } catch (e: any) { setMsg(e.message); } };
+  const saveSet = async () => { try { await ad('/settings', Object.fromEntries(Object.entries(sv).map(([k, v]) => [k, Number(v)]))); setMsg(''); alert('Saqlandi'); load(); } catch (e: any) { setMsg(e.message); } };
+  return (<>
+    <div className="card-a" style={{ marginBottom: 12 }}>
+      <b>GamesDrop (avtomatik yetkazish)</b>
+      {st?.enabled ? <p className="muted" style={{ margin: '6px 0' }}>Ulangan (…{st.tokenTail}) · balans: <b>{st.balance ? `${st.balance.balance} ${st.balance.currency?.code}` : st.error || '—'}</b></p> : <p className="muted" style={{ margin: '6px 0' }}>Ulanmagan. gamesdrop.io da do'kon (store) yarating, token oling va shu yerga qo'ying. Token faqat serverda saqlanadi.</p>}
+      <span style={{ display: 'flex', gap: 6 }}><input style={{ flex: 1, minWidth: 0 }} type="password" autoComplete="off" placeholder="GamesDrop token…" value={tok} onChange={e => setTok(e.target.value)} /><button className="btn sm" disabled={tok.length < 16} onClick={async () => { try { await ad('/gd/token', { token: tok }); setTok(''); setMsg(''); load(); } catch (e: any) { setMsg(e.message); } }}>Saqlash</button></span>
+      <p className="muted" style={{ margin: '10px 0 4px' }}>Narx = tannarx × kurs × (1 + ustama%). Kurslar (so'm): tekshirib turing.</p>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', gap: 6 }}>{[['donatMarkup', 'Ustama %'], ['rateUSD', 'USD'], ['rateEUR', 'EUR'], ['rateRUB', 'RUB'], ['rateKZT', 'KZT']].map(([k, n]) => <label key={k} className="muted" style={{ fontSize: 11 }}>{n}<input style={{ width: '100%' }} inputMode="numeric" value={sv[k] ?? ''} onChange={e => setSv({ ...sv, [k]: e.target.value.replace(/\D/g, '') })} /></label>)}</div>
+      <button className="btn sm" style={{ marginTop: 8 }} onClick={saveSet}>Kurs va ustamani saqlash</button>
+    </div>
+    <div className="card-a muted" style={{ marginBottom: 12 }}>Har bir o'yinda: «GamesDrop'dan qo'shish» bilan avtomatik paket qo'shing (narx o'zi hisoblanadi, buyurtma o'zi bajariladi), yoki pastdagi qo'lda paket qo'shing (o'zingiz sotib olib «Berdim» bosasiz).</div>
+    {games.map(g => <div className="card-a" key={g.slug} style={{ marginBottom: 10 }}>
+      <b>{g.name}</b> <span className="muted">({g.cur}) · {g.packs.length} ta paket</span>
+      {g.packs.map((p: any) => <div key={p.id} style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '6px 0', opacity: p.active ? 1 : .5 }}>
+        <span style={{ flex: 1 }}>{p.title} · <b>{som(p.price)}</b>{p.auto && <small className="muted"> · avto · tannarx {som(p.cost_som)} ({p.cost} {p.cur}){!p.stock ? ' · OMBORDA YO\'Q' : ''}</small>}</span>
+        <button className="btn sm alt" onClick={async () => { await ad('/donat', { ...p, price: p.auto ? 1 : p.price, active: p.active ? 0 : 1 }); load(); }}>{p.active ? "O'chirish" : 'Yoqish'}</button>
+        <button className="btn sm alt" onClick={() => confirm("Paket butunlay o'chirilsinmi?") && ad('/donat/delete', { id: p.id }).then(load)}>✕</button>
+      </div>)}
+      {st?.enabled && <><span style={{ display: 'flex', gap: 6, marginTop: 8 }}><input style={{ flex: 1, minWidth: 0 }} placeholder={'Qidirish: ' + g.name} value={q[g.slug] ?? ''} onChange={e => setQ({ ...q, [g.slug]: e.target.value })} /><button className="btn sm" disabled={busy === g.slug} onClick={() => search(g)}>{busy === g.slug ? '…' : "GamesDrop'dan qo'shish"}</button></span>
+        {(res[g.slug] || []).slice(0, 40).map((r: any) => <div key={r.offerId} style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '5px 0', fontSize: 13 }}><span style={{ flex: 1 }}>{r.product}: <b>{r.name}</b> <span className="muted">{r.price} {r.currency}{r.region ? ' · ' + r.region : ''}{r.inStock ? '' : ' · yo\'q'}</span></span><button className="btn sm" disabled={!r.inStock} onClick={() => addAuto(g, r)}>+</button></div>)}
+        {res[g.slug] && res[g.slug].length === 0 && <p className="muted">Topilmadi</p>}</>}
+      <span style={{ display: 'flex', gap: 6, marginTop: 8 }}><input style={{ flex: 1, minWidth: 0 }} placeholder={'Qo\'lda: 660 ' + g.cur} value={f[g.slug]?.t ?? ''} onChange={e => setF({ ...f, [g.slug]: { t: e.target.value, p: f[g.slug]?.p ?? '' } })} /><input style={{ width: 90 }} inputMode="numeric" placeholder="narx" value={f[g.slug]?.p ?? ''} onChange={e => setF({ ...f, [g.slug]: { t: f[g.slug]?.t ?? '', p: e.target.value.replace(/\D/g, '') } })} /><button className="btn sm" onClick={() => add(g)}>+</button></span>
+    </div>)}
+  </>);
+}
+
+function RestoreBox({ reload }: { reload: () => void }) {
+  const [t, setT] = useState(''), [rep, setRep] = useState<string[]>([]), [busy, setBusy] = useState(false);
+  const go = async () => { setBusy(true); try { const r = await ad('/rentals/restore', { text: t }); setRep(r.report); if (r.ok) reload(); } catch (e: any) { setRep([e.message]); } finally { setBusy(false); } };
+  return (<details className="card-a" style={{ marginBottom: 12 }}><summary><b>Ijaralarni qo'lda tiklash (bir martalik)</b></summary>
+    <p className="muted">Har qatorga: <code>@username e'lonID qolganKun</code>. Masalan: <code>@ali 12 5</code>. E'lon ID — «E'lonlar» bo'limidagi # raqam. Pul olinmaydi.</p>
+    <textarea rows={6} style={{ width: '100%' }} value={t} onChange={e => setT(e.target.value)} placeholder={'@ali 12 5\n123456789 7 3'} />
+    <button className="b sm" disabled={busy || !t.trim()} onClick={go}>Tiklash</button>
+    {rep.map((x, i) => <div key={i} className="muted">{x}</div>)}
+  </details>);
+}
+
+function PromoTab({ rows, reload, setMsg }: { rows: Row[]; reload: () => void; setMsg: (m: string) => void }) {
+  const [f, setF] = useState({ code: '', amount: '', max_uses: '', per_user: '1', user_id: '', date: '', note: '' });
+  const set = (k: string, v: string) => setF(s => ({ ...s, [k]: v }));
+  const num = (k: 'amount' | 'max_uses' | 'per_user' | 'user_id') => <input inputMode="numeric" value={f[k]} onChange={e => set(k, e.target.value.replace(/\D/g, ''))} />;
+  const create = async () => {
+    try {
+      const expires_at = f.date ? Math.floor(new Date(f.date + 'T23:59:59+05:00').getTime() / 1000) : 0;
+      await ad('/promos', { code: f.code, amount: Number(f.amount), max_uses: Number(f.max_uses || 0), per_user: Number(f.per_user || 1), user_id: Number(f.user_id || 0), expires_at, note: f.note });
+      setF({ code: '', amount: '', max_uses: '', per_user: '1', user_id: '', date: '', note: '' }); setMsg(''); reload();
+    } catch (e: any) { setMsg(e.message); }
+  };
+  return (<>
+    <div className="card-a" style={{ maxWidth: 460, marginBottom: 14 }}>
+      <h3 style={{ margin: '0 0 8px' }}>Yangi promokod</h3>
+      <Field label="Kod" hint="Bo'sh qoldirsangiz o'zi yaratadi (masalan IJK7M2PQ)"><input value={f.code} onChange={e => set('code', e.target.value.toUpperCase())} placeholder="YANGIYIL" /></Field>
+      <Field label="Bonus (so'm)" hint="Foydalanuvchi balansiga tushadi (kartaga yechib bo'lmaydi, faqat ijaraga)">{num('amount')}</Field>
+      <Field label="Jami necha marta ishlatiladi" hint="Hamma odamlar bo'yicha umumiy limit. 0 = cheksiz. Bir kishiga: 1">{num('max_uses')}</Field>
+      <Field label="Bir odam necha marta" hint="Masalan 25 desangiz, bitta odam 25 marta ishlata oladi">{num('per_user')}</Field>
+      <Field label="Faqat bitta odamga (Telegram ID)" hint="Bo'sh = hammaga ochiq">{num('user_id')}</Field>
+      <Field label="Muddat (shu kunning oxirigacha)" hint="Bo'sh = muddatsiz"><input type="date" value={f.date} onChange={e => set('date', e.target.value)} /></Field>
+      <Field label="Izoh (faqat siz uchun)"><input value={f.note} maxLength={80} onChange={e => set('note', e.target.value)} /></Field>
+      <button className="b" disabled={!f.amount} onClick={create}>Yaratish</button>
+    </div>
+    <Table rows={rows} empty="Promokodlar yo'q" cols={[['Kod', r => <b className="copy" onClick={() => { navigator.clipboard?.writeText(r.code); setMsg('Kod nusxalandi'); }}>{r.code}</b>], ['Bonus', r => som(r.amount)], ['Ishlatildi', r => `${r.used}${r.max_uses ? ' / ' + r.max_uses : ''}`], ['Kishiga', r => r.user_id ? 'ID ' + r.user_id : r.per_user + ' marta'], ['Muddat', r => r.expires_at ? dt(r.expires_at) : '—'], ['Izoh', r => <span className="muted">{r.note}</span>],
+      ['', r => <div className="acts"><B cls={r.active ? 'r' : ''} onClick={async () => { try { await ad(`/promos/${r.id}/toggle`, {}); reload(); } catch (e: any) { setMsg(e.message); } }}>{r.active ? "O'chirish" : 'Yoqish'}</B></div>]]} />
+  </>);
+}
+
+const B = ({ children, cls = '', onClick }: { children: React.ReactNode; onClick: () => void; cls?: string }) => <button className={'b sm ' + cls} onClick={onClick}>{children}</button>;
+
+/** Clipboard that also works inside Telegram's in-app browser (falls back to a hidden textarea + execCommand). */
+async function copyText(text: string): Promise<boolean> {
+  try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; } } catch { /* fall through */ }
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px';
+  document.body.appendChild(ta); ta.focus(); ta.select(); ta.setSelectionRange(0, text.length);
+  let ok = false; try { ok = document.execCommand('copy'); } catch { ok = false; }
+  document.body.removeChild(ta); return ok;
+}
+
+/* ---------- TON ---------- */
+function PwModal({ title, warn, action, onClose, onDone, extra }: { title: string; warn: string; action: (pw: string) => Promise<any>; onClose: () => void; onDone: (r: any) => void; extra?: React.ReactNode }) {
+  const [pw, setPw] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const go = async () => { setBusy(true); try { onDone(await action(pw)); } catch (e: any) { if (!hasAdminToken()) { setErr('Sessiya tugadi. Sahifa qayta yuklanadi, qaytadan kiring'); setTimeout(() => location.reload(), 1500); } else setErr(e.message); } finally { setBusy(false); } };
+  return (<Modal title={title} onClose={onClose}>
+    <p className="muted" style={{ marginBottom: 12 }}>{warn}</p>{extra}
+    <Field label="Admin parolini qayta kiriting"><input type="password" value={pw} onChange={e => setPw(e.target.value)} autoFocus /></Field>
+    {err && <p className="err">{err}</p>}
+    <div className="a-modal-f"><button className="b g" onClick={onClose}>Bekor</button><button className="b" disabled={busy || !pw} onClick={go}>{busy ? 'Kuting…' : 'Davom etish'}</button></div>
+  </Modal>);
+}
+
+function TonTab({ t, reload }: { t: Row; reload: () => void }) {
+  const [addr, setAddr] = useState(''), [modal, setModal] = useState<'words' | 'reset' | 'out' | 'nft' | null>(null), [words, setWords] = useState<string[] | null>(null), [empty, setEmpty] = useState(false), [outTo, setOutTo] = useState(''), [nftA, setNftA] = useState(''), [copied, setCopied] = useState(false), [addrCopied, setAddrCopied] = useState(false);
+  const call = async (b: Row) => { try { await ad('/ton/settings', b); reload(); } catch (e: any) { alert(e.message); } };
+  if (t.enabled === undefined) return null;
+  if (!t.enabled) return (<div className="card-a" style={{ maxWidth: 520 }}><h3>TON hamyon yoqilmagan</h3><p className="muted">Serverdagi <b>.env</b> fayliga <b>TON_ENABLED=1</b> qatorini qo'shing va dasturni qayta ishga tushiring.</p></div>);
+  const dests: string[] = []; for (const l of t.log || []) { try { for (const m of JSON.parse(l.data).messages || []) if (!dests.includes(m.address)) dests.push(m.address); } catch { /* ignore */ } }
+  const checks: [boolean, string][] = [[(t.balance ?? 0) >= 0.5, "Hamyonda kamida 0.5–1 TON bor (komissiya uchun)"], [!!(t.log || []).length || (t.whitelist || []).length > 0, "Sinov ijarasi o'tkazilgan (jurnalda yozuv bor)"], [(t.whitelist || []).length > 0, "Fragment manzili ruxsat ro'yxatida"], [!!t.autosign, 'Avto-imzo yoqilgan']];
+  return (<div style={{ maxWidth: 640 }}>
+    <div className="card-a"><h3>Qanday ishlaydi</h3>
+      <ol className="guide-ol">
+        <li><b>Hamyon yarating va zaxiralang.</b> Pastdagi «Zaxira so'zlarni ko'rsatish» ni bosib 24 so'zni qog'ozga yozing va Tonkeeper'ga (W5) kiriting. Shunda server o'chsa ham narsalaringizni olasiz. So'zlarni hech kimga va hech qayerga yubormang.</li>
+        <li><b>Hamyonga 1–2 TON yuboring</b> (komissiya uchun). Avval 0.1 TON bilan manzilni sinab ko'ring.</li>
+        <li><b>Usernameni hamyonga o'tkazing</b> (avval Telegram profilingizdan yeching). Avval <u>arzon</u> username bilan sinang.</li>
+        <li><b>E'lonlar → yangi e'lon</b> va «Avtomatik ulash» belgisini qo'ying.</li>
+        <li><b>Sinov:</b> boshqa hisobdan ijaraga olib, «Ulash» ni bajaring. Fragment so'ragan manzillar pastdagi <b>Jurnal</b>da chiqadi. Ishonsangiz «Ruxsat» → «Avto-imzo» ni yoqing.</li>
+        <li><b>Tugagach:</b> ijara tugaganda sizga xabar keladi. Usernameni ijarachidan qaytarib oling va «Ijaralar»da «Qaytib oldim» ni bosing.</li>
+      </ol></div>
+    <div className="card-a" style={{ marginTop: 14 }}><h3>Tayyorlik</h3>{checks.map(([ok, n]) => <div key={n} className={'chk2' + (ok ? ' ok' : '')}><Icon n={ok ? 'check' : 'clock'} size={16} sw={2.4} /> {n}</div>)}</div>
+    <div className="card-a" style={{ marginTop: 14 }}><h3>Hamyon manzili</h3><p className="muted">Ijaraga beriladigan username/NFT ni <b>shu manzilga</b> o'tkazing.</p>
+      <input readOnly value={t.address || ''} onFocus={e => e.target.select()} /><button className="b" style={{ width: '100%', marginTop: 8 }} onClick={async () => { setAddrCopied(await copyText(t.address || '')); setTimeout(() => setAddrCopied(false), 3000); }}><Icon n="copy" size={15} /> {addrCopied ? 'Manzil nusxalandi ✓' : 'Manzilni nusxalash'}</button><p className="muted" style={{ marginTop: 8 }}>Balans: <b>{t.balance ?? '?'} TON</b> · Faol ulanishlar: <b>{t.sessions}</b></p>
+      <div className="acts" style={{ marginTop: 10 }}><button className="b" onClick={() => setModal('words')}><Icon n="lock" size={15} /> Zaxira so'zlarni ko'rsatish</button><button className="b g" onClick={() => setModal('reset')}>Yangi hamyon yaratish</button><button className="b g" onClick={() => setModal('out')}>TON yechib olish</button><button className="b g" onClick={() => setModal('nft')}>Username/NFT chiqarish</button></div></div>
+    <div className="card-a" style={{ marginTop: 14 }}><h3>Xavfsizlik</h3>
+      <label className="chk"><input type="checkbox" checked={!!t.autosign} onChange={e => call({ autosign: e.target.checked })} /> Avto-imzo yoqilgan (faqat ruxsat etilgan manzillarga)</label>
+      <p className="muted">Avto-imzo faqat quyidagi <b>ruxsat ro'yxatidagi</b> manzillarga va 0.5 TON gacha summaga ishlaydi. Qolganlari rad etiladi va jurnalda ko'rinadi.</p>
+      {(t.whitelist || []).map((a: string) => <div key={a} className="acts" style={{ margin: '6px 0' }}><code style={{ wordBreak: 'break-all' }}>{a}</code><B cls="r" onClick={() => call({ remove: a })}>Olib tashlash</B></div>)}
+      {!(t.whitelist || []).length && <p className="muted">Ruxsat ro'yxati bo'sh.</p>}
+      <div style={{ display: 'flex', gap: 8, marginTop: 8 }}><input value={addr} onChange={e => setAddr(e.target.value.trim())} placeholder="Manzil qo'shish" /><button className="b" onClick={() => { call({ allow: addr }); setAddr(''); }}>Qo'shish</button></div></div>
+    <div className="card-a" style={{ marginTop: 14 }}><h3>Jurnal</h3>{(t.log || []).length > 0 && <button className="b g" style={{ marginBottom: 8 }} onClick={async () => { if (confirm("Jurnalni butunlay tozalaysizmi?")) { try { await ad('/ton/log/clear', {}); reload(); } catch (e: any) { alert(e.message); } } }}>Jurnalni tozalash</button>}
+      {dests.length > 0 && <><p className="muted">Fragment so'ragan manzillar. Ishonchli bo'lsa «Ruxsat» bosing:</p>{dests.map(a => <div key={a} className="acts" style={{ margin: '6px 0' }}><code style={{ wordBreak: 'break-all' }}>{a}</code>{!(t.whitelist || []).includes(a) && <B onClick={() => call({ allow: a })}>Ruxsat</B>}</div>)}</>}
+      {(t.log || []).map((l: Row) => <div key={l.id} className="muted" style={{ padding: '6px 0', borderTop: '1px solid #ffffff14', wordBreak: 'break-all' }}><b>#{l.rental_id ?? '–'} {l.kind}</b> · {l.status} · {dt(l.created_at)}<br /><small>{l.data}</small></div>)}
+      {!(t.log || []).length && <p className="muted">Hali hech narsa yo'q.</p>}</div>
+    {modal === 'words' && <PwModal title="Zaxira so'zlar" warn="Bu 24 so'z hamyonning kaliti. Atrofda hech kim ko'rmayotganiga ishoning, qog'ozga yozing. Ekranni suratga olmang va hech kimga yubormang." action={pw => ad('/ton/words', { password: pw })} onClose={() => setModal(null)} onDone={r => { setWords(r.words); setModal(null); }} />}
+    {words && <Modal title="24 ta so'z" onClose={() => setWords(null)}><textarea className="wordline" readOnly rows={4} value={words.join(' ')} onFocus={e => { e.target.select(); e.target.setSelectionRange(0, 9999); }} />
+      <button className="b" style={{ width: '100%', margin: '10px 0 14px' }} onClick={async () => { const ok = await copyText(words.join(' ')); setCopied(ok); if (ok) setTimeout(() => copyText(' '), 60_000); else alert("Avtomatik nusxalanmadi. Yuqoridagi maydonni bosib turing → «Hammasini tanlash» → «Nusxa olish»."); }}><Icon n="copy" size={15} /> {copied ? "Nusxalandi ✓ (1 daqiqadan so'ng tozalanadi)" : "Hammasini nusxalash"}</button><div className="wordgrid">{words.map((w, i) => <div key={i}><small>{i + 1}</small>{w}</div>)}</div><p className="muted" style={{ marginTop: 12 }}>Tonkeeper → hamyon qo'shish → «Mavjud hamyon» → birinchi maydonga <b>qo'ying</b> (hammasi o'zi taqsimlanadi) → versiya <b>W5</b>. Tugagach «Yopish» ni bosing.</p><div className="a-modal-f"><button className="b" onClick={() => { setWords(null); setCopied(false); }}>Yopish</button></div></Modal>}
+    {modal === 'nft' && <PwModal title="Username/NFT chiqarish" warn="Hamyondagi bitta username/NFT ni siz yozgan manzilga o'tkazadi. Gaz uchun hamyonda kamida 0.06 TON qoldiring: avval NFT ni chiqaring, TON ni oxirida yeching." extra={<><Field label="NFT manzili (Fragment'dagi username sahifasidan)"><input value={nftA} onChange={e => setNftA(e.target.value.trim())} placeholder="EQ…" /></Field><Field label="Qabul qiluvchi manzil"><input value={outTo} onChange={e => setOutTo(e.target.value.trim())} placeholder="UQ…" /></Field></>} action={pw => ad('/ton/nft', { password: pw, nft: nftA, to: outTo })} onClose={() => setModal(null)} onDone={() => { setModal(null); setNftA(''); setOutTo(''); alert('Yuborildi. Bir necha daqiqada tushadi.'); reload(); }} />}
+    {modal === 'out' && <PwModal title="TON yechib olish" warn="Hamyondagi barcha TON siz yozgan manzilga yuboriladi. Manzilni diqqat bilan tekshiring. Username/NFT bu yerdan chiqmaydi." extra={<Field label="Qabul qiluvchi manzil"><input value={outTo} onChange={e => setOutTo(e.target.value.trim())} placeholder="UQ…" /></Field>} action={pw => ad('/ton/withdraw', { password: pw, to: outTo })} onClose={() => setModal(null)} onDone={() => { setModal(null); setOutTo(''); alert('Yuborildi. Bir necha soniyada tushadi.'); reload(); }} />}
+    {modal === 'reset' && <PwModal title="Yangi hamyon yaratish" warn="Eski hamyon o'chadi va yangi manzil beriladi. Eski hamyonda TON yoki username/NFT bo'lsa, ular yo'qolishi mumkin: avval ularni chiqarib oling." extra={<label className="chk" style={{ marginBottom: 12 }}><input type="checkbox" checked={empty} onChange={e => setEmpty(e.target.checked)} /> Eski hamyonda username/NFT yo'q</label>} action={pw => ad('/ton/reset', { password: pw, confirmEmpty: empty })} onClose={() => setModal(null)} onDone={() => { setModal(null); setEmpty(false); reload(); }} />}
+  </div>);
+}
+
+/* ---------- Chat with users ---------- */
+function ChatAdmin({ threads, reload, toast }: { threads: Row[]; reload: () => void; toast: (t: string) => void }) {
+  const [sel, setSel] = useState<Row | null>(null);
+  useEffect(() => { const t = setInterval(reload, 5000); return () => clearInterval(t); }, [reload]);
+  const load = useCallback(() => ad<ChatData>('/chat/' + sel!.id), [sel]);
+  const send = useCallback((p: any) => ad<ChatData>('/chat/' + sel!.id, p), [sel]);
+  if (sel) return (<><button className="btn sm alt" onClick={() => { setSel(null); reload(); }}>← Orqaga</button>
+    <ChatView key={sel.id} load={load} send={send} mine={(m: Msg) => !!m.from_admin} toast={toast} online title={`${sel.first_name}${sel.username ? ' @' + sel.username : ''}`} /></>);
+  const note = (r: Row) => r.kind === 'text' ? r.body : ({ image: '📷 Rasm', voice: '🎤 Ovozli xabar', video: '🎥 Video' } as Row)[r.kind];
+  if (!threads.length) return <div className="empty-a"><Icon n="chat" size={28} sw={1.5} /><span>Hozircha xabarlar yo'q</span></div>;
+  return (<div className="tlist">{threads.map(r => (
+    <button key={r.id} className="trow" onClick={() => setSel(r)}>
+      <div className="cava sm">{r.photo_url ? <img src={r.photo_url} alt="" /> : <span>{String(r.first_name || '?')[0]}</span>}</div>
+      <div className="tmid"><b>{r.first_name} {r.username && <span className="muted">@{r.username}</span>}</b>
+        <small>{r.from_admin ? 'Siz: ' : ''}{String(note(r) || '').slice(0, 70)}</small></div>
+      <div className="tright"><small>{dt(r.created_at)}</small>{r.unread > 0 && <i className="cnt2">{r.unread}</i>}</div>
+    </button>))}</div>);
+}
+
+/* ---------- Shell ---------- */
+const MAIN = ['home', 'rentals', 'topups', 'analytics'];
+function alertNew(n: number) {
+  try { navigator.vibrate?.([200, 100, 200, 100, 300]); } catch { /* ignore */ }
+  try {
+    const C = window.AudioContext || (window as any).webkitAudioContext, c = new C();
+    [660, 880, 1100].forEach((f, i) => { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; o.connect(g); g.connect(c.destination); const t = c.currentTime + i * 0.18; g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16); o.start(t); o.stop(t + 0.17); });
+  } catch { /* autoplay blocked */ }
+  void n;
 }
 
 export default function Admin() {
-  const [authed, setAuthed] = useState(hasAdminToken()), [tab, setTab] = useState('topups'), [stats, setStats] = useState<Row | null>(null);
-  const [data, setData] = useState<Row[]>([]), [msg, setMsg] = useState(''), [search, setSearch] = useState('');
-  const [settings, setSettings] = useState<Row>({});
+  const [authed, setAuthed] = useState(hasAdminToken()), [tab, setTab] = useState('home'), [more, setMore] = useState(false), [stats, setStats] = useState<Row | null>(null);
+  const [data, setData] = useState<Row[]>([]), [an, setAn] = useState<Row | null>(null), [rf, setRf] = useState(''), [rq, setRq] = useState(''), [uid, setUid] = useState<number | null>(null), [msg, setMsg] = useState(''), [search, setSearch] = useState(''), [usort, setUsort] = useState('new'), [ust, setUst] = useState<Row | null>(null), [settings, setSettings] = useState<Row>({});
 
   const load = useCallback(async () => {
     try {
       setStats(await ad('/stats'));
       if (tab === 'settings') setSettings(await ad('/settings'));
-      else setData(await ad(tab === 'users' ? `/users?search=${encodeURIComponent(search)}` : tab === 'topups' ? '/topups' : '/' + tab));
+      else if (tab === 'ton') setSettings(await ad('/ton'));
+      else if (tab === 'analytics' || tab === 'home') setAn(await ad('/analytics'));
+      else if (tab !== 'broadcast' && tab !== 'later' && tab !== 'ads' && tab !== 'donat') { if (tab === 'users') setUst(await ad('/user-stats')); setData(await ad(tab === 'users' ? `/users?search=${encodeURIComponent(search)}&sort=${usort}` : '/' + tab)); }
       setMsg('');
     } catch (e: any) { if (!hasAdminToken()) setAuthed(false); else setMsg(e.message); }
-  }, [tab, search]);
+  }, [tab, search, usort]);
   useEffect(() => { if (authed) load(); }, [authed, load]);
+  const [fresh, setFresh] = useState(''), seenNew = useRef<number | null>(null), loadRef = useRef(load);
+  loadRef.current = load;
+  useEffect(() => {
+    if (!authed) return;
+    const t = setInterval(async () => {
+      try {
+        const st = await ad('/marketapp/status');
+        const at = st?.lastAdded?.at ?? 0;
+        if (seenNew.current !== null && at > seenNew.current) { setFresh(`${st.lastAdded.n} ta yangi narsa qo'shildi`); alertNew(st.lastAdded.n); loadRef.current(); }
+        seenNew.current = at;
+      } catch { /* ignore */ }
+    }, 15000);
+    return () => clearInterval(t);
+  }, [authed]);
   if (!authed) return <Login onOk={() => setAuthed(true)} />;
 
   const act = (path: string, body: unknown = {}, confirmMsg?: string) => async () => {
     if (confirmMsg && !confirm(confirmMsg)) return;
     try { await ad(path, body); await load(); } catch (e: any) { setMsg(e.message); }
   };
-  const B = ({ children, ...p }: { children: React.ReactNode; onClick: () => void; cls?: string }) => <button className={'b ' + (p.cls || '')} onClick={p.onClick}>{children}</button>;
+  const go = (t: string) => { setData([]); setTab(t); setMore(false); window.scrollTo(0, 0); };
 
-  const tabs: [string, string][] = [['topups', "To'ldirishlar"], ['rentals', 'Ijaralar'], ['listings', "E'lonlar"], ['users', 'Foydalanuvchilar'], ['settings', 'Sozlamalar']];
+  const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['chat', 'Chat', 'chat', stats?.unreadChat], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['withdrawals', 'Yechish', 'wallet', stats?.pendingWithdrawals], ['later', "Keyin to'laysiz", 'wallet'], ['promos', 'Promokod', 'gift'], ['buy', 'Sotib olish', 'market'], ['services', 'Xizmatlar', 'gift', stats?.pendingOrders], ['marketapp', 'Marketapp', 'market'], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['sales', 'Hisobot', 'wallet'], ['analytics', 'Tahlil', 'trend'], ['broadcast', 'Xabar', 'rocket'], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['ton', 'TON hamyon', 'lock'], ['ads', 'Reklama kanallari', 'rocket'], ['donat', 'Donat (o\'yinlar)', 'gift'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
   return (<div className="adm">
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h1>🛡 IjaragaOl panel</h1><div><button className="b g" onClick={load}>Yangilash</button><button className="b g" onClick={() => { setAdminToken(''); setAuthed(false); }}>Chiqish</button></div></div>
-    {stats && <div className="cards">{([['Foydalanuvchilar', stats.users], ["Faol e'lonlar", stats.listings], ['Ochiq ijaralar', stats.activeRentals], ['Topshirilmagan', stats.pendingDelivery], ["Kutilayotgan to'lov", stats.pendingTopups], ['Aylanma', som(stats.turnover)], ['Xizmat haqi daromadi', som(stats.fees)], ['Foydalanuvchi balanslari', som(stats.balances)]] as [string, any][]).map(([k, v]) => <div className="c" key={k}><small>{k}</small><b>{v}</b></div>)}</div>}
-    <div className="tabs">{tabs.map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => { setData([]); setTab(k); }}>{n}</button>)}</div>
-    {msg && <p style={{ color: 'var(--red)', margin: '8px 0' }}>{msg}</p>}
+    {fresh && <div className="freshtoast" onClick={() => setFresh('')}><span className="nti"><Icon n="sparkles" size={18} sw={2} /></span><b>{fresh}</b></div>}
+    <header className="ah"><div className="brand"><img src="/logo-192.png" alt="" /><div><b>IjaragaOl</b><small>Boshqaruv paneli</small></div></div>
+      <div><button className="ib" onClick={load} title="Yangilash"><Icon n="refresh" size={18} /></button><button className="ib" onClick={() => { setAdminToken(''); setAuthed(false); }} title="Chiqish"><Icon n="logout" size={18} /></button></div></header>
+    <h2 className="ptitle">{tabs.find(t => t[0] === tab)?.[1]}</h2>
+    {msg && <p className="err" style={{ margin: '10px 0' }}>{msg}</p>}
+    <main className="am" key={tab}>
+      {tab === 'home' && stats && <>
+        {an && <div className="kpis" style={{ marginBottom: 14 }}>{[['Bugun daromad', som(an.periods.today.income)], ['Bugun ijaralar', an.periods.today.rentals + ' ta'], ['7 kun daromad', som(an.periods.d7.income)], ['Prognoz (7 kun)', som(an.forecast.income7)]].map(([k, v]) => <div className="kpi" key={k}><small>{k}</small><b>{v}</b></div>)}</div>}
+        <Dashboard stats={stats} go={go} /></>}
+      {tab === 'sales' && <Sales />}
+      {tab === 'analytics' && <Analytics an={an} />}
+      {tab === 'broadcast' && <Broadcast />}
 
-    {tab === 'topups' && <Table rows={data} cols={[['#', r => r.id], ['Kim', r => <>{r.first_name} {r.username && '@' + r.username}</>], ['Summa', r => som(r.amount)], ['Holat', r => r.status], ['Vaqt', r => dt(r.created_at)],
-      ['', r => r.status === 'pending' && <><B onClick={act(`/topups/${r.id}/approve`, {}, `${som(r.amount)} ni ${r.first_name} balansiga qo'shilsinmi? To'lov kelganini tekshirdingizmi?`)}>Tasdiqlash</B><B cls="r" onClick={act(`/topups/${r.id}/reject`)}>Rad</B></>]]} />}
+      {tab === 'topups' && <Table rows={data} empty="To'lov so'rovlari yo'q" cols={[['#', r => r.id], ['Kim', r => <>{r.first_name} {r.username && <span className="muted">@{r.username}</span>}</>], ['Summa', r => <b>{som(r.amount)}</b>], ['Holat', r => <Badge s={r.status} />], ['Vaqt', r => dt(r.created_at)],
+        ['', r => r.status === 'pending' && <div className="acts"><B onClick={act(`/topups/${r.id}/approve`, {}, `${som(r.amount)} ni ${r.first_name} balansiga qo'shilsinmi? To'lov kelganini tekshirdingizmi?`)}><Icon n="check" size={14} sw={2.4} /> Tasdiqlash</B><B cls="r" onClick={act(`/topups/${r.id}/reject`)}>Rad</B></div>]]} />}
 
-    {tab === 'rentals' && <Table rows={data} cols={[['#', r => r.id], ['Narsa', r => r.title], ['Ijarachi', r => r.renter_name], ['Egasi', r => r.owner_name], ['Kun', r => r.days], ['Jami', r => som(r.total)], ['Holat', r => r.status], ['Tugaydi', r => dt(r.ends_at)],
-      ['', r => <>{r.status === 'pending' && <><B onClick={act(`/rentals/${r.id}/delivered`)}>Topshirildi</B><B cls="r" onClick={act(`/rentals/${r.id}/cancel`, {}, 'Bekor qilinib, pul qaytarilsinmi?')}>Bekor</B></>}{(r.status === 'active' || r.status === 'ended') && <B onClick={act(`/rentals/${r.id}/returned`, {}, 'Qaytdi deb belgilansinmi? Egasiga pul to\'lanadi.')}>Qaytdi</B>}</>]]} />}
+      {tab === 'buy' && <BuyTab />}
+      {tab === 'services' && <ServicesTab />}
+      {tab === 'marketapp' && <MarketappTab />}
+      {tab === 'later' && <LaterTab setMsg={setMsg} />}
+      {tab === 'ads' && <AdsTab setMsg={setMsg} />}
+      {tab === 'donat' && <DonatTab setMsg={setMsg} />}
+      {tab === 'promos' && <PromoTab rows={data} reload={load} setMsg={setMsg} />}
 
-    {tab === 'listings' && <>
-      <NewListing onDone={load} />
-      <Table rows={data} cols={[['#', r => r.id], ['Tur', r => r.kind], ['Nomi', r => r.title], ['Narx/kun', r => som(r.price_per_day)], ['Kun', r => `${r.min_days}–${r.max_days}`], ['Egasi', r => r.owner_name], ['Holat', r => r.status],
-        ['', r => r.status !== 'rented' && <B cls="g" onClick={act(`/listings/${r.id}/hide`, { hidden: r.status !== 'hidden' })}>{r.status === 'hidden' ? 'Ko\'rsatish' : 'Yashirish'}</B>]]} /></>}
+      {tab === 'withdrawals' && <Table rows={data} empty="Yechish so'rovlari yo'q" cols={[['#', r => r.id], ['Kim', r => <>{r.first_name} {r.username && <span className="muted">@{r.username}</span>}</>], ['Summa', r => <b>{som(r.amount)}</b>], ['Karta', r => <b className="copy" onClick={() => { navigator.clipboard?.writeText(r.card); setMsg('Karta nusxalandi'); }}>{r.card.replace(/(.{4})/g, '$1 ').trim()}</b>], ['Holat', r => <Badge s={r.status} />], ['Vaqt', r => dt(r.created_at)],
+        ['', r => r.status === 'pending' && <div className="acts"><B onClick={act(`/withdrawals/${r.id}/paid`, {}, `${som(r.amount)} ni kartaga qo'lda o'tkazdingizmi?`)}><Icon n="check" size={14} sw={2.4} /> To'landi</B><B cls="r" onClick={act(`/withdrawals/${r.id}/reject`, {}, "Rad etilsa pul foydalanuvchi balansiga qaytadi. Davom etasizmi?")}>Rad</B></div>]]} />}
 
-    {tab === 'users' && <>
-      <input placeholder="Qidirish (ism, @username, id)" value={search} onChange={e => setSearch(e.target.value)} style={{ width: 280 }} />
-      <Table rows={data} cols={[['ID', r => r.id], ['Ism', r => r.first_name], ['@', r => r.username], ['Balans', r => som(r.balance)], ['Holat', r => r.banned ? '🚫 bloklangan' : ''],
-        ['', r => <><B onClick={async () => { const a = prompt(`${r.first_name}: balansga qo'shish (manfiy = ayirish), so'm:`); if (a) act(`/users/${r.id}/balance`, { amount: Number(a), note: 'Admin' })(); }}>± Balans</B><B cls={r.banned ? 'g' : 'r'} onClick={act(`/users/${r.id}/ban`, { banned: !r.banned })}>{r.banned ? 'Blokdan chiqarish' : 'Bloklash'}</B></>]]} /></>}
+      {tab === 'rentals' && <>
+        <RestoreBox reload={load} />
+        <div className="bar"><label className="sbox"><Icon n="search" size={16} /><input placeholder="Narsa yoki ism" value={rq} onChange={e => setRq(e.target.value)} /></label><button className="b sm g" onClick={() => downloadCsv('ijaralar', ['ID', 'Narsa', 'Ijarachi', 'Egasi', 'Kun', 'Jami', 'Holat', 'Yaratilgan'], data.map(r => [r.id, r.title, r.renter_name, r.owner_name, r.days, r.total, RENTAL_LABEL[r.status], dt(r.created_at)]))}>CSV</button></div>
+        <div className="seg">{[['', 'Hammasi'], ['pending', 'Topshirilmagan'], ['active', 'Ijarada'], ['ended', 'Tugagan'], ['returned', 'Qaytarilgan'], ['cancelled', 'Bekor']].map(([k, n]) => <button key={k} className={rf === k ? 'on' : ''} onClick={() => setRf(k)}>{n}</button>)}</div>
+        <Table rows={data.filter(r => (!rf || r.status === rf) && (!rq || (r.title + ' ' + r.renter_name + ' ' + r.owner_name).toLowerCase().includes(rq.toLowerCase())))} empty="Ijaralar yo'q" cols={[['#', r => r.id], ['Narsa', r => <b>{r.title}</b>], ['Ijarachi', r => r.renter_name], ['Egasi', r => r.owner_name], ['Kun', r => r.days], ['Jami', r => <>{som(r.total)}{r.deposit > 0 && <small className="muted"> (garov {som(r.deposit)})</small>}</>], ['Holat', r => <Badge s={r.status} text={RENTAL_LABEL[r.status]} />], ['Tugaydi', r => dt(r.ends_at)],
+        ['', r => <div className="acts">{r.status === 'pending' && <><B onClick={act(`/rentals/${r.id}/delivered`)}>Topshirildi</B><B cls="r" onClick={act(`/rentals/${r.id}/cancel`, {}, 'Bekor qilinib, pul qaytarilsinmi?')}>Bekor</B></>}{(r.status === 'active' || r.status === 'ended') && <B onClick={act(`/rentals/${r.id}/returned`, {}, "Qaytdi deb belgilansinmi? Egasiga pul to'lanadi.")}>Qaytdi</B>}{(r.status === 'active' || r.status === 'ended') && r.deposit > 0 && <B cls="r" onClick={act(`/rentals/${r.id}/forfeit-deposit`, {}, `Narsa qaytarilmadimi? Garov (${som(r.deposit)}) egasiga beriladi, ijarachiga qaytarilmaydi.`)}>Garovni berish</B>}</div>]]} /></>}
 
-    {tab === 'settings' && <Settings s={settings} onSave={async v => { try { setSettings(await ad('/settings', v)); setMsg(''); } catch (e: any) { setMsg(e.message); } }} />}
+      {tab === 'chat' && <ChatAdmin threads={data} reload={load} toast={setMsg} />}
+      {tab === 'listings' && <Listings data={data} reload={load} />}
+      {tab === 'banners' && <Banners data={data} reload={load} />}
+
+      {tab === 'users' && <>
+        {ust && <div className="ust">
+          <div><small>Jami ro'yxatdan o'tgan</small><b>{ust.total}</b><i>bugun +{ust.newToday} · 7 kun +{ust.new7} · 30 kun +{ust.new30}</i></div>
+          <div><small>Hozir onlayn (5 daq)</small><b>{ust.online}</b><i>24 soatda faol: {ust.active24}</i></div>
+          <div><small>Faol (7 kun)</small><b>{ust.active7}</b><i>30 kun: {ust.active30}</i></div>
+          <div><small>Ijara olganlar</small><b>{ust.buyers}</b><i>qayta olgan: {ust.repeat}</i></div>
+          <div><small>Obunachilar (PRO)</small><b>{ust.subs}</b><i>avto yangilash: {ust.subsAuto}</i></div>
+          <div><small>Balansi borlar</small><b>{ust.withBalance}</b><i>jami {som(ust.balances)}</i></div>
+          <div><small>Taklif orqali kelgan</small><b>{ust.referred}</b><i>bloklangan: {ust.banned}</i></div>
+          {(ust.sources || []).length > 0 && <div style={{ gridColumn: '1/-1' }}><small>Reklama manbalari (t.me/bot?start=src_NOM)</small>{ust.sources.map((x: any) => <i key={x.src} style={{ display: 'block' }}><b style={{ fontSize: 15 }}>{x.src}</b>: {x.users} kirdi · {x.active7} faol (7 kun) · {x.buyers} xarid qildi</i>)}</div>}
+          <div><small>Qarzdorlar</small><b>{ust.debtors}</b><i>jami qarz {som(ust.debt)}</i></div>
+        </div>}
+        <div className="bar"><label className="sbox"><Icon n="search" size={16} /><input placeholder="Ism, @username yoki ID" value={search} onChange={e => setSearch(e.target.value)} /></label>
+          <select value={usort} onChange={e => setUsort(e.target.value)}><option value="new">Yangilari</option><option value="active">Oxirgi faol</option><option value="spent">Ko'p sarflagan</option><option value="balance">Balansi ko'p</option><option value="debt">Qarzdorlar</option></select>
+          <button className="b sm g" onClick={() => downloadCsv('foydalanuvchilar', ['ID', 'Ism', 'Username', 'Balans', 'Ijara', 'Sarflagan', 'Bloklangan'], data.map(r => [r.id, r.first_name, r.username, r.balance, r.cnt, r.spent, r.banned ? 'ha' : '']))}>CSV</button></div>
+        <Table rows={data} empty="Hech kim topilmadi" cols={[['ID', r => r.id], ['Ism', r => <b>{r.first_name}{!!r.pro && ' ⭐'}</b>], ['@', r => r.username ? '@' + r.username : ''], ['Balans', r => som(r.balance)], ['Ijara', r => r.cnt ? `${r.cnt} · ${som(r.spent)}` : ''], ['Oxirgi faol', r => r.last_seen ? dt(r.last_seen) : ''], ['Holat', r => r.banned ? <Badge s="cancelled" text="Bloklangan" /> : ''],
+          ['', r => <div className="acts"><B onClick={() => setUid(r.id)}>Ko'rish</B><B onClick={async () => { const a = prompt(`${r.first_name}: balansga qo'shish (manfiy = ayirish), so'm:`); if (a) act(`/users/${r.id}/balance`, { amount: Number(a), note: 'Admin' })(); }}>± Balans</B><B onClick={async () => {
+            const t = prompt(`${r.first_name} uchun sovg'a:\n1 = coin\n2 = obuna (kun)\n3 = 1 kunlik bepul gift\n4 = bepul raqam`); const type = ({ '1': 'coins', '2': 'sub', '3': 'voucher', '4': 'number' } as Record<string, string>)[String(t)]; if (!type) return;
+            let amount = 1; if (type === 'coins' || type === 'sub') { const a = prompt(type === 'coins' ? 'Nechta coin?' : 'Necha kun obuna?'); if (!a) return; amount = Number(a); }
+            act(`/users/${r.id}/gift`, { type, amount })();
+          }}>🎁 Sovg'a</B><B cls={r.banned ? 'g' : 'r'} onClick={act(`/users/${r.id}/ban`, { banned: !r.banned })}>{r.banned ? 'Blokdan chiqarish' : 'Bloklash'}</B></div>]]} /></>}
+
+      {uid !== null && <UserCard id={uid} onClose={() => setUid(null)} />}
+      {tab === 'ton' && <TonTab t={settings} reload={load} />}
+      {tab === 'settings' && <PayKeyBox />}
+      {tab === 'settings' && <SmsBox />}
+      {tab === 'settings' && <Settings s={settings} onSave={async v => { try { setSettings(await ad('/settings', v)); setMsg(''); } catch (e: any) { setMsg(e.message); } }} />}
+    </main>
+    <nav className="bnav">{MAIN.map(k => { const t = tabs.find(x => x[0] === k)!; return <button key={k} className={tab === k ? 'on' : ''} onClick={() => go(k)}><Icon n={t[2]} size={21} /><span>{t[1].split(' ')[0]}</span>{!!t[3] && <i className="cnt">{t[3]}</i>}</button>; })}
+      <button className={!MAIN.includes(tab) ? 'on' : ''} onClick={() => setMore(true)}><Icon n="grid" size={21} /><span>Yana</span></button></nav>
+    {more && <Modal title="Bo'limlar" onClose={() => setMore(false)}><div className="mgrid">{tabs.map(([k, n, ic, c]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => go(k)}><Icon n={ic} size={24} /><span>{n}</span>{!!c && <i className="cnt">{c}</i>}</button>)}</div></Modal>}
   </div>);
-}
-
-function NewListing({ onDone }: { onDone: () => void }) {
-  const [f, setF] = useState({ owner_id: '', kind: 'username', title: '', price_per_day: '', min_days: '1', max_days: '30' }), [err, setErr] = useState('');
-  const set = (k: string, v: string) => setF(s => ({ ...s, [k]: v }));
-  const add = async () => { try { await ad('/listings', { ...f, owner_id: Number(f.owner_id) || undefined, price_per_day: Number(f.price_per_day), min_days: Number(f.min_days), max_days: Number(f.max_days), subtitle: f.kind }); setErr(''); setF(s => ({ ...s, title: '', price_per_day: '' })); onDone(); } catch (e: any) { setErr(e.message); } };
-  return (<div style={{ margin: '10px 0' }}>
-    <input placeholder="Egasi Telegram ID" value={f.owner_id} onChange={e => set('owner_id', e.target.value)} style={{ width: 150 }} />
-    <select value={f.kind} onChange={e => set('kind', e.target.value)}>{['username', 'number', 'gift', 'other'].map(k => <option key={k}>{k}</option>)}</select>
-    <input placeholder="Nomi" value={f.title} onChange={e => set('title', e.target.value)} />
-    <input placeholder="Narx/kun" value={f.price_per_day} onChange={e => set('price_per_day', e.target.value)} style={{ width: 100 }} />
-    <input placeholder="min" value={f.min_days} onChange={e => set('min_days', e.target.value)} style={{ width: 60 }} /><input placeholder="max" value={f.max_days} onChange={e => set('max_days', e.target.value)} style={{ width: 60 }} />
-    <button className="b" onClick={add}>＋ Qo'shish</button>{err && <span style={{ color: 'var(--red)' }}> {err}</span>}</div>);
-}
-
-function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
-  const [v, setV] = useState<Row>(s);
-  useEffect(() => setV(s), [s]);
-  const F = ({ k, label }: { k: string; label: string }) => <p style={{ margin: '10px 0' }}><label style={{ display: 'inline-block', width: 260 }}>{label}</label><input value={v[k] ?? ''} onChange={e => setV({ ...v, [k]: e.target.value })} style={{ width: 120 }} /></p>;
-  return (<div><F k="serviceFee" label="Xizmat haqi (so'm, har ijaraga)" /><F k="commissionPct" label="Egasi daromadidan komissiya (%)" /><F k="referralBonus" label="Referal bonusi (so'm)" />
-    <button className="b" onClick={() => onSave(v)}>Saqlash</button><p style={{ color: 'var(--mute)', marginTop: 12 }}>O'zgarish faqat yangi ijaralarga ta'sir qiladi.</p></div>);
 }

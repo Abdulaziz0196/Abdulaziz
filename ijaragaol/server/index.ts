@@ -1,14 +1,26 @@
+import { tonRate } from './marketapp.ts';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { mkdirSync, existsSync, readdirSync, unlinkSync } from 'node:fs';
 import { config } from './config.ts';
 import { openDb } from './db.ts';
 import { makeService } from './service.ts';
 import { buildApi } from './api.ts';
-import { makeBot, makeNotifier } from './bot.ts';
+import { makeAvtotolov } from './avtotolov.ts';
+import { makeStarGifts } from './stargifts.ts';
+import { makeGamesDrop, gdPoll, gdRefresh } from './gamesdrop.ts';
+import { makeBot, makeNotifier, makeMediaSender, makeTopupAlert, makeOrderAlert } from './bot.ts';
+import { makeTon } from './ton.ts';
+import { makeMarketapp } from './marketapp.ts';
+import { makeMarketSync } from './marketsync.ts';
+import { makeMarketPay } from './marketpay.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const db = openDb(config.dbFile);
 
+if (config.devMode && config.botToken) { console.error('XAVFLI: DEV_MODE=1 haqiqiy BOT_TOKEN bilan birga bo\'lmaydi (har kim istalgan foydalanuvchi/admin bo\'lib kira oladi). .env dan DEV_MODE ni olib tashlang.'); process.exit(1); }
+if (!config.devMode && (config.sessionSecret === 'dev-secret-change-me' || config.sessionSecret.length < 16)) { console.error('XAVFLI: SESSION_SECRET o\'rnatilmagan yoki juda qisqa (kamida 16 belgi). Admin kirish tokenini soxtalashtirish mumkin.'); process.exit(1); }
+if (config.adminPassword && config.adminPassword.length < 8) console.warn('OGOHLANTIRISH: ADMIN_PASSWORD 8 belgidan qisqa — kuchliroq parol qo\'ying.');
 if (!config.botToken && !config.devMode) { console.error('BOT_TOKEN kerak (yoki lokal sinov uchun DEV_MODE=1)'); process.exit(1); }
 if (!config.devMode && (!config.adminPassword || config.sessionSecret === 'dev-secret-change-me')) console.warn('⚠ ADMIN_PASSWORD va SESSION_SECRET ni sozlang, aks holda admin panel yopiq/ishonchsiz.');
 
@@ -16,12 +28,105 @@ let notify: (u: number, t: string) => void = () => {};
 const svc = makeService(db, (u, t) => notify(u, t));
 const realBot = config.botToken ? makeBot(svc, root) : null;
 notify = makeNotifier(realBot);
+svc.hooks.topup = makeTopupAlert(realBot, svc);
+svc.hooks.order = makeOrderAlert(realBot, svc);
 
-const app = buildApi(svc, join(root, 'web', 'dist'));
+const dataDir = dirname(config.dbFile);
+const ton = process.env.TON_ENABLED === '1' ? makeTon(svc, dataDir, t => config.adminIds.forEach(a => notify(a, t))) : null;
+if (ton) ton.ready.then(() => console.log('TON hamyon:', ton.address)).catch(e => console.error('TON xato', e));
+
+const tokenOf = () => svc.textSetting('marketapp_token') || process.env.MARKETAPP_TOKEN || '';
+const ma = makeMarketapp(tokenOf);
+// Bir martalik: mukofot sozlamalari (haftalik 50 000 / 3 g'olib / min 70 000; oylik 100 000 / 3 g'olib / min 150 000)
+if (!svc.get('SELECT 1 FROM settings WHERE key=?', 'prize_v2')) {
+  for (const [k, v] of Object.entries({ prize_pool: 50000, prize_winners: 3, prize_min: 70000, prize_pool_month: 100000, prize_winners_month: 3, prize_min_month: 150000, prize_v2: 1 })) svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, String(v));
+}
+const mk = { sync: makeMarketSync(svc, ma, (u, t) => notify(u, t)), pay: makeMarketPay(svc, ma, (u, t) => notify(u, t), config.adminIds, process.env, fetch, tokenOf) };
+mk.pay.onRateShift(() => { mk.sync.sync().catch(() => {}); }); // kurs keskin o'zgarsa narxlar darhol yangilanadi
+const at = makeAvtotolov(process.env, fetch, () => svc.textSetting('avtotolov_key'));
+const gd = makeGamesDrop(() => svc.textSetting('gd_token'));
+const app = buildApi(svc, join(root, 'web', 'dist'), join(dirname(config.dbFile), 'uploads'),
+  realBot ? async (uid, chat) => { const m = await realBot.api.getChatMember(chat, uid); return !['left', 'kicked'].includes(m.status) && !(m.status === 'restricted' && (m as any).is_member === false); } : undefined, ton, makeMediaSender(realBot), mk, at, makeStarGifts(realBot, config.botToken, svc), t => config.adminIds.forEach(a => notify(a, t)), gd);
+const gdAlert = (t: string) => config.adminIds.forEach(a => notify(a, t));
+setInterval(() => { gdPoll(svc, gd, gdAlert).catch(() => {}); }, 20_000).unref();
+setInterval(() => { gdRefresh(svc, gd).catch(() => {}); }, 15 * 60_000).unref();
+setInterval(() => { at.poll(svc).catch(() => {}); }, 15_000);
+// 1 Stars tannarxi (oddiy sovg'alar narxi uchun) Marketapp narxidan har daqiqada yangilanadi — kurs o'zgarsa zarar bo'lmasin
+setInterval(async () => {
+  if (!ma.enabled) return;
+  try { const per = (await mk.pay.fragCost('stars', 500, true)) / 500; if (per > 0) svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'star_som_auto', String(Math.ceil(per))); } catch { /* keyingi daqiqada */ }
+}, 60_000).unref();
+// Marketapp ijarasidagi gaz xarajati (TON) so'mga: kurs o'zgarsa har daqiqada yangilanadi, ijara narxiga qo'shiladi
+setInterval(async () => {
+  if (!ma.enabled) return;
+  try { const r = await tonRate(); const g = svc.setting('marketapp_gas_mton', 100) / 1000; if (r > 0) svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'marketapp_gas_som', String(Math.ceil(g * r / 100) * 100)); } catch { /* keyingi daqiqada */ }
+}, 60_000).unref();
 await app.listen({ port: config.port, host: '0.0.0.0' });
 console.log(`IjaragaOl http://localhost:${config.port}${config.devMode ? '  (DEV_MODE)' : ''}`);
 
-setInterval(() => { try { svc.sweep(); } catch (e) { console.error('sweep', e); } }, 60_000).unref();
+// Marketapp katalogi: har 1 daqiqada yangilanadi (token bo'lsa).
+{ const go = () => (ma.enabled ? mk.sync.sync() : Promise.resolve({ added: {}, updated: 0, hidden: 0, skipped: [] })).then(r => { if (Object.keys(r.added).length || r.updated || r.hidden) console.log('marketsync', JSON.stringify(r)); }).catch(e => console.error('marketsync', e)); setTimeout(go, 15_000).unref(); setInterval(go, 60_000).unref(); }
+
+// Ijara tugashi bilan: Fragment ulanishi darhol uziladi (ton.disconnect), avtomatik (username) ijaralarni
+// hisob-kitob qilib qaytadan bozorga chiqarishni esa svc.sweep() o'zi ichida bajaradi.
+setInterval(() => {
+  try {
+    svc.sweep().endedIds.forEach(id => {
+      ton?.disconnect(id);
+      const r = svc.get<{ title: string; kind: string }>('SELECT l.title, l.kind FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=?', id);
+      if (ton && r?.kind === 'username') config.adminIds.forEach(a => notify(a, `⏰ Ijara #${id} tugadi: ${r.title}\nHamyon ulanishi uzildi, ijarachi uni qayta joylay olmaydi.\n\nUsernameni ijarachi profilidan olish:\n1) Havolani oching: https://fragment.com/username/${r.title.replace(/^@/, '')}\n2) Telegram hisobingiz bilan kiring\n3) «Assigned to» bo'limida boshqa hisobga o'tkazing yoki olib tashlang`));
+    });
+    // Marketapp gifti 15 daqiqada profilga qo'yilmasa — adminga xabar
+    const nowS = Math.floor(Date.now() / 1000);
+    for (const r of svc.all<{ id: number; title: string; renter_id: number }>("SELECT r.id, l.title, r.renter_id FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.status='active' AND l.kind='gift' AND l.meta LIKE '%\"marketapp\"%' AND r.starts_at IS NOT NULL AND r.starts_at<?", nowS - 900)) {
+      if (svc.setting(`ma_disp_${r.id}`, 0) === 1 || svc.setting(`ma_warn_${r.id}`, 0) === 1) continue;
+      svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_warn_${r.id}`, '1');
+      config.adminIds.forEach(a => notify(a, `⚠️ Ijara #${r.id}: ${r.title}\nFoydalanuvchi (${r.renter_id}) giftni 15 daqiqada profiliga qo'ya olmadi. Chatni tekshiring.`));
+    }
+  } catch (e) { console.error('sweep', e); }
+}, 60_000).unref();
+
+// Avto uzaytirish: tugashiga ≤10 daqiqa qolgan ijaralar uchun balansdan yechiladi; balans yetmasa ijara odatdagidek tugaydi va narsa olinadi
+let renewing = false;
+setInterval(async () => {
+  if (renewing) return; renewing = true;
+  try {
+    const nowS = Math.floor(Date.now() / 1000);
+    // 24 soat oldin: balans yetmasa ogohlantirish (bir marta)
+    for (const r of svc.renewalsDue(nowS, 86400)) {
+      if (svc.setting(`renew_warn_${r.id}`, 0) === 1) continue;
+      try { const q = svc.renewQuote(r.id); if (q.shortfall > 0) { svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `renew_warn_${r.id}`, '1'); notify(r.renter_id, `⚠️ Ijara #${r.id} tez orada tugaydi. Avto uzaytirish uchun balansda ${q.total} so'm kerak (hozir ${q.balance}). Balansni to'ldiring, aks holda ijara tugab, narsa olinadi.`); } } catch { /* e'lon yo'q va h.k. */ }
+    }
+    for (const r of svc.renewalsDue(nowS, 600)) {
+      try {
+        const q = svc.renewQuote(r.id);
+        if (q.shortfall > 0) { svc.run('UPDATE rentals SET auto_renew=0 WHERE id=?', r.id); notify(r.renter_id, `❌ Ijara #${r.id}: balans yetmadi (kerak ${q.total} so'm), avto uzaytirish o'chirildi. Ijara muddati tugagach narsa olinadi.`); continue; }
+        if (!(await mk.pay.extend(r.id, q.days))) { svc.run('UPDATE rentals SET auto_renew=0 WHERE id=?', r.id); notify(r.renter_id, `ℹ️ Ijara #${r.id}: avto uzaytirish hozir bajarilmadi. Admin bilan bog'laning.`); continue; }
+        svc.applyRenewal(r.id);
+      } catch (e: any) {
+        svc.run('UPDATE rentals SET auto_renew=0 WHERE id=?', r.id);
+        notify(r.renter_id, `❌ Ijara #${r.id}: avto uzaytirib bo'lmadi. Muddat tugagach narsa olinadi.`);
+        config.adminIds.forEach(a => notify(a, `⚠️ Ijara #${r.id} avto uzaytirilmadi: ${String(e?.message || e).slice(0, 200)}`));
+      }
+    }
+  } catch (e) { console.error('renew', e); } finally { renewing = false; }
+}, 60_000).unref();
+
+setInterval(() => { try { svc.expiryReminders(); } catch (e) { console.error('reminders', e); } }, 5 * 60_000).unref(); // muddatga 1 kun qolganda 3 mahal eslatma
+// Har kuni baza zaxira nusxasi (oxirgi 7 tasi saqlanadi)
+const backup = () => { try { const d = join(dataDir, 'backups'); mkdirSync(d, { recursive: true }); const f = join(d, `db-${new Date().toISOString().slice(0, 10)}.db`); if (!existsSync(f)) { svc.run('VACUUM INTO ?', f); for (const old of readdirSync(d).filter(x => x.startsWith('db-')).sort().slice(0, -7)) unlinkSync(join(d, old)); } } catch (e) { console.error('backup', e); } };
+setTimeout(backup, 30_000).unref(); setInterval(backup, 6 * 3600_000).unref();
+setInterval(() => { try { svc.loanReminders(); } catch (e) { console.error('loans', e); } }, 10 * 60_000).unref();
+setInterval(() => { try { svc.subGiftWaiters(); } catch (e) { console.error('subgift', e); } }, 60_000).unref(); // obuna sovg'asi bo'shadi → xabar
+
+// Obuna: tugashiga 1 soat qolganda balansdan avtomatik uzaytiriladi; balans yetmasa avto o'chadi
+setInterval(() => {
+  try {
+    for (const u of svc.subRenewalsDue()) {
+      try { svc.buySub(u.id); } catch { svc.setSubAuto(u.id, false); notify(u.id, "ℹ️ Obuna muddati tugayapti, lekin balans yetmadi — avto yangilanmadi. Balansni to'ldirib, Profil → Obuna'dan yangilang."); }
+    }
+  } catch (e) { console.error('sub', e); }
+}, 60_000).unref();
 
 if (realBot) {
   await realBot.api.setMyCommands([{ command: 'start', description: 'Bozorni ochish' }, { command: 'help', description: 'Yordam' }]).catch(() => {});

@@ -1,0 +1,252 @@
+/**
+ * Fulfilment of Marketapp-sourced rentals: pays Marketapp from a dedicated hot wallet and gives the renter access.
+ * SAFE BY DEFAULT: no MARKETAPP_MNEMONIC (or MARKETAPP_DRY_RUN=1) means dry-run, per-payment and per-day TON caps apply, and the wallet seed
+ * (MARKETAPP_MNEMONIC) is read from the server environment only. Use a SEPARATE wallet holding a few TON, never your main one.
+ */
+import { mnemonicToPrivateKey } from '@ton/crypto';
+import { Cell, internal, SendMode, TonClient, WalletContractV4, WalletContractV5R1 } from '@ton/ton';
+import { AppError, type Service } from './service.ts';
+import { tonRate, resetRateCache, type Marketapp } from './marketapp.ts';
+
+const API = process.env.TON_API_ENDPOINT || 'https://toncenter.com/api/v2/jsonRPC';
+const BASE = process.env.MARKETAPP_BASE || 'https://api.marketapp.org';
+const meta = (s: string | null | undefined): any => { try { return JSON.parse(s || '{}'); } catch { return {}; } };
+
+export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t: string) => void, adminIds: number[], env = process.env, fetcher: typeof fetch = fetch, getToken: () => string = () => '') {
+  // Seed bo'lsa va MARKETAPP_DRY_RUN=1 deb majburlanmagan bo'lsa — haqiqiy to'lov (seed qo'yish = rozilik).
+  const dry = () => env.MARKETAPP_DRY_RUN === '1' || !(env.MARKETAPP_MNEMONIC || '').trim();
+  const maxTon = () => Number(env.MARKETAPP_MAX_TON || 5);
+  const dailyTon = () => Number(env.MARKETAPP_DAILY_TON || 20);
+  const tell = (t: string) => adminIds.forEach(a => notify(a, t));
+  const today = () => 'ma_spent_' + new Date().toISOString().slice(0, 10);
+
+  async function raw(path: string, body?: unknown): Promise<any> {
+    const token = getToken() || env.MARKETAPP_TOKEN || '';
+    if (!token) throw new AppError('MARKETAPP_TOKEN kiritilmagan', 503);
+    const r = await fetcher(BASE + path, { method: body === undefined ? 'GET' : 'POST', headers: { Authorization: token, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(20000) });
+    const txt = await r.text();
+    if (r.status === 429) throw new AppError("Juda ko'p urinish bo'ldi. 5–10 daqiqadan keyin qayta urinib ko'ring", 429);
+    if (!r.ok) throw new AppError(`Marketapp ${r.status}: ${txt.slice(0, 160)}`, 502);
+    try { return JSON.parse(txt); } catch { return {}; }
+  }
+
+  async function wallet() {
+    const words = (env.MARKETAPP_MNEMONIC || '').trim().split(/\s+/);
+    if (words.length < 12) throw new AppError('MARKETAPP_MNEMONIC kiritilmagan', 503);
+    const kp = await mnemonicToPrivateKey(words);
+    const w = env.MARKETAPP_WALLET === 'v4' ? WalletContractV4.create({ publicKey: kp.publicKey, workchain: 0 }) : WalletContractV5R1.create({ publicKey: kp.publicKey, workchain: 0 });
+    return { kp, w };
+  }
+  /** Bot hamyonining manzili (UQ…), admin panelda token olingan hamyon bilan solishtirish uchun. */
+  async function address(): Promise<string | null> {
+    try { return (await wallet()).w.address.toString({ bounceable: false }); } catch { return null; }
+  }
+
+  async function sendTx(tx: { validUntil?: number; messages: { address: string; amount: string; payload?: string | null; stateInit?: string | null }[] }) {
+    const words = (env.MARKETAPP_MNEMONIC || '').trim().split(/\s+/);
+    if (words.length < 12) throw new AppError('MARKETAPP_MNEMONIC kiritilmagan', 503);
+    const kp = await mnemonicToPrivateKey(words);
+    const w = env.MARKETAPP_WALLET === 'v4' ? WalletContractV4.create({ publicKey: kp.publicKey, workchain: 0 }) : WalletContractV5R1.create({ publicKey: kp.publicKey, workchain: 0 });
+    const client = new TonClient({ endpoint: API, apiKey: env.TONCENTER_API_KEY });
+    const c = client.open(w as any) as any;
+    // toncenter (kalitsiz) soniyasiga 1 ta so'rov beradi: 429 bo'lsa kutib qayta uriniladi (so'rov qabul qilinmagan bo'ladi)
+    const retry = async <T,>(fn: () => Promise<T>): Promise<T> => {
+      for (let i = 0; ; i++) {
+        try { return await fn(); } catch (e: any) {
+          const st = e?.response?.status ?? e?.status;
+          if (i >= 5 || !(st === 429 || st >= 500 || /429/.test(String(e?.message)))) throw e;
+          await new Promise(r => setTimeout(r, 1500 * (i + 1)));
+        }
+      }
+    };
+    const seqno = await retry(() => c.getSeqno());
+    await new Promise(r => setTimeout(r, 1200));
+    await retry(() => c.sendTransfer({
+      seqno, secretKey: kp.secretKey, sendMode: SendMode.PAY_GAS_SEPARATELY + SendMode.IGNORE_ERRORS,
+      messages: tx.messages.map(m => internal({ to: m.address, value: BigInt(m.amount), bounce: true, body: m.payload ? Cell.fromBase64(m.payload) : undefined })),
+    }));
+  }
+
+
+  // ---------- Fragment (Stars / Premium) — Marketapp API orqali, hamyondan TON bilan ----------
+  const fcache = new Map<string, { t: number; v: number }>();
+  const fput = (k: string, v: number) => { fcache.set(k, { t: Date.now(), v }); return v; };
+  /** Narx TON'da (Marketapp'ga to'lanadigan), 60 soniya keshlanadi */
+  async function fragTon(kind: 'stars' | 'premium', n: number, fresh = false): Promise<number> {
+    const key = kind + n, c = fcache.get(key);
+    if (!fresh && c && Date.now() - c.t < 60_000) return c.v;
+    let v = 0;
+    if (kind === 'stars') { const r = await raw('/v1/fragment/stars/price/', { quantity: n }); v = Number(r.ton ?? r.gram); }
+    else {
+      const r = await raw('/v1/fragment/premium/price/', {});
+      for (const m of [3, 6, 12]) { const x = Number(r?.[`months${m}`]?.ton ?? r?.[`months${m}`]?.gram); if (x > 0) fput('premium' + m, x); }
+      v = fcache.get(key)?.v ?? 0;
+    }
+    if (!(v > 0)) throw new AppError('Narx olinmadi', 502);
+    return fput(key, v);
+  }
+  /** Tannarx so'mda (TON narxi * kurs), yaxlitlanmagan. fresh=true: keshsiz, eng yangi narx */
+  async function fragCost(kind: 'stars' | 'premium', n: number, fresh = false): Promise<number> {
+    const [ton, rate] = await Promise.all([fragTon(kind, n, fresh), tonRate()]);
+    if (!(rate > 0)) throw new AppError("TON kursi olinmadi", 503);
+    return ton * rate;
+  }
+  const fragPct = (kind: 'stars' | 'premium') => { const v = svc.setting(`frag_markup_${kind}`, -1); return Math.max(0, v >= 0 ? v : svc.setting('frag_markup', 15)); };
+  /** So'mdagi sotuv narxi: TON narxi * kurs * (1 + ustama%), 100 so'mgacha yuqoriga */
+  async function fragSom(kind: 'stars' | 'premium', n: number, sub = false): Promise<number> {
+    const [ton, rate] = await Promise.all([fragTon(kind, n), tonRate()]);
+    if (!(rate > 0)) throw new AppError('TON kursi olinmadi, birozdan keyin urinib ko\'ring', 503);
+    return Math.ceil(ton * rate * (1 + Math.max(0, fragPct(kind) - (sub ? 5 : 0)) / 100) / 100) * 100; // obunali: ustama 5% kam
+  }
+  /** t.me sahifasidan ochiq profil (ism + rasm). Topilmasa null. 10 daqiqa keshlanadi. */
+  const tgCache = new Map<string, { at: number; v: { name: string; photo: string } | null }>();
+  async function tgProfile(username: string): Promise<{ name: string; photo: string } | null> {
+    const u = username.replace(/^@/, '').toLowerCase(), c = tgCache.get(u);
+    if (c && Date.now() - c.at < 600000) return c.v;
+    let v: { name: string; photo: string } | null = null;
+    try {
+      const r = await fetcher(`https://t.me/${u}`, { signal: AbortSignal.timeout(6000) });
+      const h = await r.text();
+      const og = (k: string) => (h.match(new RegExp(`<meta property="og:${k}" content="([^"]*)"`)) || [])[1] || '';
+      const dec = (x: string) => x.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+      const name = dec(og('title')).replace(/^Telegram: Contact @.*/i, '').trim(), photo = dec(og('image'));
+      if (name || photo.includes('cdn')) v = { name: name || u, photo: /^https:\/\/(cdn|telegram)/.test(photo) && !/telegram\.org\/img/.test(photo) ? photo : '' };
+    } catch { v = null; }
+    tgCache.set(u, { at: Date.now(), v });
+    return v;
+  }
+  /** Marketapp "photo" ba'zan HTML (<img src=...>) yoki nisbiy havola bo'ladi: oddiy https havolaga keltiramiz */
+  function cleanPhoto(x: unknown): string {
+    let p = String(x || '').trim();
+    const m = p.match(/src=["']([^"']+)["']/); if (m) p = m[1];
+    p = p.replace(/&amp;/g, '&');
+    if (p.startsWith('//')) p = 'https:' + p;
+    else if (p.startsWith('/')) p = 'https://fragment.com' + p;
+    return /^(https:\/\/|data:image\/)/.test(p) ? p : '';
+  }
+  /** Telegram'dagi haqiqiy odam (ism + rasm). Premium bo'lsa premium:true. Topilmasa null. */
+  async function fragRecipient(kind: 'stars' | 'premium', username: string): Promise<{ name: string; photo: string; premium?: boolean } | null> {
+    const u = username.replace(/^@/, '');
+    try {
+      const r = await raw(`/v1/fragment/${kind}/recipient/`, { username: u });
+      if (!r?.name) return null;
+      let photo = cleanPhoto(r.photo);
+      if (!photo) photo = (await tgProfile(u))?.photo || '';
+      return { name: String(r.name), photo };
+    } catch (e: any) {
+      const m = String(e?.message);
+      // Fragment: "This account is already subscribed to Telegram Premium" → odamda Premium bor
+      if (kind === 'premium' && /^Marketapp (400|404|422)/.test(m) && /already|subscri|has premium|premium/i.test(m)) {
+        const t = await tgProfile(u);
+        return { name: t?.name || '@' + u, photo: t?.photo || '', premium: true };
+      }
+      if (/^Marketapp (400|404|422)/.test(m)) return null;
+      throw e;
+    }
+  }
+  /** Sotib olish: Marketapp tranzaksiya beradi, hamyon imzolab yuboradi. Xato `sent` bayrog'i bilan: tranzaksiya ketgan-ketmaganini bildiradi. */
+  async function fragBuy(kind: 'stars' | 'premium', username: string, n: number): Promise<number> {
+    const ton = await fragTon(kind, n);
+    if (ton > maxTon()) throw new AppError(`Bir to'lov limiti oshdi (${ton.toFixed(2)} TON)`);
+    const spent = svc.setting(today(), 0) / 1000;
+    if (spent + ton > dailyTon()) throw new AppError(`Kunlik limit oshdi (${(spent + ton).toFixed(2)} TON)`);
+    const u = username.replace(/^@/, '');
+    const sent = await raw(`/v1/fragment/${kind}/buy/`, kind === 'stars' ? { username: u, quantity: n, currency: 'TON' } : { username: u, months: n, currency: 'TON' });
+    const real = (sent.transaction?.messages || []).reduce((a: number, x: any) => a + Number(x.amount || 0), 0) / 1e9;
+    if (!(real > 0) || real > maxTon()) throw new AppError(`Tranzaksiya summasi noto'g'ri (${real} TON)`);
+    try { await sendTx(sent.transaction); } catch (e: any) { e.sent = true; throw e; }
+    svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', today(), String(Math.round((spent + real) * 1000)));
+    return real;
+  }
+
+  /** Called right after a customer rents a Marketapp-sourced listing. Never throws. */
+  let rateHook: (() => void) | undefined; // kurs o'zgarganda: narxlarni darhol yangilash
+  const onRateShift = (f: () => void) => { rateHook = f; };
+  async function fulfil(rentalId: number): Promise<void> {
+    const r = svc.get<any>('SELECT r.*, l.meta lmeta, l.title FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=?', rentalId);
+    const m = meta(r?.lmeta).marketapp;
+    if (!r || !m || r.status !== 'pending') return;
+    try {
+      const ton = Number(m.nano_per_day) * r.days / 1e9;
+      if (ton > maxTon()) throw new AppError(`Bir to'lov limiti oshdi (${ton.toFixed(2)} TON)`);
+      const spent = svc.setting(today(), 0) / 1000;
+      if (spent + ton > dailyTon()) throw new AppError(`Kunlik limit oshdi (${(spent + ton).toFixed(2)} TON)`);
+      // Kurs keskin o'zgargan bo'lsa zarar ko'rmaslik uchun: haqiqiy tannarx (TON narx + gaz) mijoz to'lagan ijara narxidan oshsa — to'lamaymiz, pul qaytadi
+      resetRateCache(); const rate = await tonRate().catch(() => 0); // eng yangi kurs
+      if (rate > 0) { const costSom = (ton + Math.max(0, svc.setting('marketapp_gas_mton', 100)) / 1000) * rate; if (costSom > r.rent) throw new AppError(`TON kursi keskin o'zgardi: tannarx ${Math.round(costSom)} so'm, ijara narxi ${r.rent} so'm (zarar bo'lardi)`); }
+      if (dry()) { tell(`🧪 SINOV (dry-run): ijara #${rentalId} «${r.title}» uchun Marketapp'ga ${ton.toFixed(3)} TON to'lanardi. Hamyon seed'i (MARKETAPP_MNEMONIC) kiritilmagani uchun haqiqiy to'lov o'chiq. Ijarani qo'lda bajaring.`); return; }
+      const sent = await raw(`/v1/rent/${m.nft_address}/pay/`, { duration: r.days * 86400, price_per_day: String(m.nano_per_day), sale_during_rent: !!m.sellable });
+      // Haqiqiy yuborilgan summa (gaz/komissiya bilan) — foyda hisobi shunga asoslanadi
+      const real = (sent.transaction?.messages || []).reduce((a: number, x: any) => a + Number(x.amount || 0), 0) / 1e9;
+      await sendTx(sent.transaction);
+      if (real > 0 && ton > 0) {
+        const est = svc.setting(`ma_cost_${rentalId}`, 0);
+        svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_cost_${rentalId}`, String(Math.round(est * real / ton)));
+        svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_real_${rentalId}`, String(Math.round(real * 1000)));
+      }
+      svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', today(), String(Math.round((spent + ton) * 1000)));
+      svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_paid_${rentalId}`, '1');
+      svc.confirmDelivered(rentalId, 'admin');
+      tell(`✅ Ijara #${rentalId} «${r.title}»: Marketapp'ga ${ton.toFixed(3)} TON (narx) / haqiqatda ${real.toFixed(3)} TON yuborildi (gaz bilan).`);
+      notify(r.renter_id, `✅ «${r.title}» tayyor! Ilovada «Ijaralar» bo'limini oching va «Kirish ma'lumotini olish» tugmasini bosing.`);
+    } catch (e: any) {
+      const msg = String(e?.message || e);
+      const shifted = /^TON kursi/.test(msg);
+      if (shifted) { try { rateHook?.(); } catch { /* ignore */ } }
+      const taken = /^Marketapp (400|404|409|410|422)/.test(msg); // Marketapp: narsa endi mavjud emas (boshqa kimdir olgan)
+      tell(`⚠️ Ijara #${rentalId} «${r.title}» avtomatik bajarilmadi: ${msg}\nMijozga pul qaytariladi.${taken ? '\nNarsa Marketapp\'da band bo\'lgan, bozordan yashirildi.' : ''}`);
+      try { svc.cancelRental(rentalId, 'admin', taken ? '(bu narsa hozirgina boshqa mijoz tomonidan olindi)' : shifted ? '(TON kursi o\'zgardi — narxlar yangilandi. Pul qaytarildi, iltimos qayta urinib ko\'ring)' : '(vaqtinchalik texnik xatolik, birozdan keyin qayta urinib ko\'ring)'); } catch (e2) { console.error('marketpay cancel', e2); }
+      if (taken) { try { svc.run("UPDATE listings SET status='hidden' WHERE id=?", r.listing_id); } catch { /* ignore */ } }
+    }
+  }
+
+  /** Marketapp ijarasini `days` kunga uzaytirish (TON to'lovi). Hamyon yo'q/sinov rejimida false qaytaradi (qo'lda uzaytiriladi). */
+  async function extend(rentalId: number, days: number): Promise<boolean> {
+    const r = svc.get<any>('SELECT r.*, l.meta lmeta, l.title FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=?', rentalId);
+    const m = meta(r?.lmeta).marketapp;
+    if (!r || !m) return true; // Marketapp narsasi emas: tashqi to'lov kerak emas
+    const ton = Number(m.nano_per_day) * days / 1e9;
+    if (ton > maxTon()) throw new AppError(`Bir to'lov limiti oshdi (${ton.toFixed(2)} TON)`);
+    const spent = svc.setting(today(), 0) / 1000;
+    if (spent + ton > dailyTon()) throw new AppError(`Kunlik limit oshdi (${(spent + ton).toFixed(2)} TON)`);
+    if (dry()) { tell(`🧪 SINOV: ijara #${rentalId} «${r.title}» ${days} kunga uzaytirilardi (${ton.toFixed(3)} TON), lekin hamyon seed'i yo'q yoki dry-run yoqilgan. Qo'lda uzaytiring.`); return false; }
+    const sent = await raw(`/v1/rent/${m.nft_address}/extend/`, { duration: days * 86400, price_per_day: String(m.nano_per_day) });
+    const real = (sent.transaction?.messages || []).reduce((a: number, x: any) => a + Number(x.amount || 0), 0) / 1e9;
+    // Himoya: Marketapp "duration"ni jami muddat deb tushunsa, summa kutilganidan ancha ko'p bo'ladi — yubormaymiz
+    if (!(real > 0) || real > ton + 0.35) throw new AppError(`Uzaytirish summasi kutilganidan farq qiladi (${real.toFixed(3)} TON, kutilgan ${ton.toFixed(3)})`);
+    await sendTx(sent.transaction);
+    svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', today(), String(Math.round((spent + ton) * 1000)));
+    tell(`🔁 Ijara #${rentalId} «${r.title}» ${days} kunga uzaytirildi: ${ton.toFixed(3)} TON (narx) / ${real.toFixed(3)} TON yuborildi (gaz bilan).`);
+    return true;
+  }
+
+  /** Access data for the renter: numbers -> login code, gifts -> Telegram login link, usernames -> TonConnect. */
+  async function access(userId: number, rentalId: number, body: { link?: string; poll?: boolean; display?: boolean } = {}) {
+    const r = svc.get<any>('SELECT r.*, l.meta lmeta, l.kind FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=?', rentalId);
+    const m = meta(r?.lmeta).marketapp;
+    if (!r || r.renter_id !== userId || !m) throw new AppError('Ijara topilmadi', 404);
+    if (r.status !== 'active' || svc.setting(`ma_paid_${rentalId}`, 0) !== 1) throw new AppError('Ijara hali tayyor emas, birozdan keyin urinib ko\'ring');
+    if (m.kind === 'numbers') {
+      await raw(`/v1/rent/${m.nft_address}/toggle-login-code/`, { can_receive: 1 });
+      return raw(`/v1/rent/${m.nft_address}/login-code/`, {});
+    }
+    if (m.kind === 'gifts') {
+      const cid = String(userId);
+      const st: any = body.poll ? await raw(`/v1/rent/tg/status/?customer_id=${encodeURIComponent(cid)}`) : await raw('/v1/rent/tg/connect/', { customer_id: cid });
+      // Marketapp 4-qadam: Telegram ulangach, giftni mijoz profilida ko'rsatish (display). Soatiga 3 martadan oshmasin.
+      if (st && (st.status === 'confirmed' || st.status === 'ready') && (body.display || svc.setting(`ma_disp_${rentalId}`, 0) !== 1)) {
+        try {
+          const d: any = await raw(`/v1/rent/tg/${m.nft_address}/display/`, { customer_id: cid });
+          svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_disp_${rentalId}`, '1');
+          return { ...st, displayed: d?.displayed || true, display_message: d?.message || '' };
+        } catch (e: any) { return { ...st, display_error: String(e?.message || e) }; }
+      }
+      return st;
+    }
+    const link = String(body.link ?? '').trim();
+    if (!/^(tc|https):\/\//.test(link)) throw new AppError("Havola noto'g'ri");
+    return raw(`/v1/rent/${m.nft_address}/tonconnect/`, { tonconnect_url: link });
+  }
+  return { onRateShift, fulfil, extend, access, dry, address, raw, fragPct, fragTon, fragCost, fragSom, fragRecipient, fragBuy };
+}
+export type MarketPay = ReturnType<typeof makeMarketPay>;
