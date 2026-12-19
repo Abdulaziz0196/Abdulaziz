@@ -591,7 +591,7 @@ const payout = split(r.rent).owner;
 
   // ---------- Donat (o'yin valyutasi): hozircha qo'lda bajariladi, buyurtmalar «Xizmatlar → Buyurtmalar» da ----------
   const DONAT_GAMES: { slug: string; name: string; cur: string; server?: boolean }[] = [
-    { slug: 'pubgm', name: 'PUBG Mobile', cur: 'UC' }, { slug: 'freefire', name: 'Free Fire', cur: 'Almaz' },
+    { slug: 'pubgm', name: 'PUBG Mobile (Global)', cur: 'UC' }, { slug: 'pubgkr', name: 'PUBG Mobile KR (Koreya)', cur: 'UC' }, { slug: 'freefire', name: 'Free Fire', cur: 'Almaz' },
     { slug: 'mlbb', name: 'Mobile Legends', cur: 'Almaz', server: true }, { slug: 'standoff2', name: 'Standoff 2', cur: 'Gold' },
     { slug: 'roblox', name: 'Roblox', cur: 'Robux' }, { slug: 'brawl', name: 'Brawl Stars', cur: 'Gems' },
     { slug: 'coc', name: 'Clash of Clans', cur: 'Gems' }, { slug: 'codm', name: 'Call of Duty Mobile', cur: 'CP' },
