@@ -12,3 +12,10 @@ Masalan: `777 | Sevgi dramasi | 3`. Bir xil kod/nom = bitta drama, ko'p qism.
 
 ## Foydalanuvchi
 Botga kod yoki nom yozadi -> "Ko'rish" tugmasi -> Mini App: obuna tekshiriladi, video oqim bilan o'ynaydi.
+
+## VPS'da tezkor (ijaragaol kabi)
+```
+git clone <repo> /opt/abdulaziz   # birinchi marta
+git -C /opt/abdulaziz pull && bash /opt/abdulaziz/kinobot/deploy/install.sh
+```
+Domen: drama.gegonet.uz (Cloudflare "DNS only", Caddy o'zi HTTPS oladi).

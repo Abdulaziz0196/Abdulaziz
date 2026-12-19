@@ -1,7 +1,19 @@
 services:
   kinobot:
     build: .
-    restart: always
+    restart: unless-stopped
     env_file: .env
-    ports: ["127.0.0.1:8080:8080"]
+    expose: ["8080"]
     volumes: ["./data:/app/data"]
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:-drama.gegonet.uz}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [kinobot]
+volumes:
+  caddy_data:

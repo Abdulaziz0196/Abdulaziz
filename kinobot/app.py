@@ -3,7 +3,7 @@ from urllib.parse import parse_qsl, quote
 from aiohttp import web
 from dotenv import load_dotenv
 from pyrogram import Client, filters, idle
-from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
+from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo, MenuButtonWebApp
 
 load_dotenv()
 TOKEN = os.environ["BOT_TOKEN"]
@@ -56,8 +56,8 @@ async def is_member(uid):
 # ---------- BOT ----------
 @app_tg.on_message(filters.private & filters.command("start"))
 async def start(c, m):
-    await m.reply("Salom! Kino yoki drama kodini yoki nomini yozing.",
-        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🎬 Katalog", web_app=WebAppInfo(url=BASE))]]))
+    await m.reply(f"Salom, {m.from_user.first_name}! 🎬 Kino va dramalar.\nKod yoki nomini yozing yoki pastdagi tugmani bosing.",
+        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🎬 Kinoni ochish", web_app=WebAppInfo(url=BASE))]]))
 
 @app_tg.on_message(filters.private & (filters.video | filters.document) & filters.user(list(ADMINS) or [0]))
 async def add_video(c, m):
@@ -149,6 +149,10 @@ async def stream(r):
 
 async def main():
     await app_tg.start()
+    try:
+        await app_tg.set_chat_menu_button(menu_button=MenuButtonWebApp(text="Kino", web_app=WebAppInfo(url=BASE)))
+    except Exception as e:
+        print("menu button:", e)
     web_app = web.Application()
     web_app.add_routes([web.get("/", index), web.get("/api/list", api_list),
                         web.get("/api/progress", api_progress), web.get("/stream/{id}", stream)])
