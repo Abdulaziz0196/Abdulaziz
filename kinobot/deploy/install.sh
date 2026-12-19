@@ -56,3 +56,5 @@ else
   echo "nginx yo'q: $DOMAIN ni 127.0.0.1:8081 ga yo'naltiring."
 fi
 printf '#!/usr/bin/env bash\ngit -C /opt/abdulaziz pull && bash /opt/abdulaziz/kinobot/deploy/install.sh\n' > /usr/local/bin/yangila && chmod +x /usr/local/bin/yangila
+grep -q '^ADMIN_PASSWORD=' .env || { PW=$(openssl rand -hex 5); echo "ADMIN_PASSWORD=$PW" >> .env; docker compose --env-file .env up -d --force-recreate kinobot >/dev/null 2>&1; }
+echo "== ADMIN PANEL: https://drama.gegonet.uz/admin  |  parol: $(grep '^ADMIN_PASSWORD=' .env | cut -d= -f2)"

@@ -13,6 +13,7 @@ SUB = os.environ["SUB_CHANNEL"]
 BASE = os.environ["BASE_URL"].rstrip("/")
 PORT = int(os.getenv("PORT", 8080))
 CHUNK = 1024 * 1024
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
 PAID_MODE = os.getenv("PAID_MODE", "0") == "1"   # 1 = 2-qismdan boshlab obuna kerak
 PRICES = [int(x) for x in os.getenv("PRICES", "29000,75000,140000,250000").split(",")]
 PLAN_MONTHS = [1, 3, 6, 12]
@@ -27,7 +28,17 @@ db.execute("CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT, 
 db.execute("CREATE TABLE IF NOT EXISTS subs(user INTEGER, months INTEGER, until INTEGER, at INTEGER)")
 db.execute("CREATE TABLE IF NOT EXISTS reels(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, msg_id INTEGER, size INTEGER, mime TEXT, at INTEGER)")
 db.execute("CREATE TABLE IF NOT EXISTS likes(user INTEGER, reel INTEGER, PRIMARY KEY(user,reel))")
+db.execute("CREATE TABLE IF NOT EXISTS titles(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT UNIQUE, kind TEXT DEFAULT 'series', poster INTEGER, descr TEXT DEFAULT '', at INTEGER)")
+db.execute("INSERT OR IGNORE INTO titles(title,at) SELECT DISTINCT title, strftime('%s','now') FROM videos")
 db.commit()
+
+def add_video_row(code, title, part, msg_id, size, mime, kind=None, poster=None, descr=None):
+    db.execute("INSERT INTO videos(code,title,part,msg_id,size,mime) VALUES(?,?,?,?,?,?)", (code, title, part, msg_id, size, mime))
+    db.execute("INSERT OR IGNORE INTO titles(title,at) VALUES(?,?)", (title, int(time.time())))
+    if kind: db.execute("UPDATE titles SET kind=? WHERE title=?", (kind, title))
+    if poster: db.execute("UPDATE titles SET poster=? WHERE title=?", (poster, title))
+    if descr: db.execute("UPDATE titles SET descr=? WHERE title=?", (descr, title))
+    db.commit()
 
 app_tg = Client("kinobot", api_id=int(os.environ["API_ID"]), api_hash=os.environ["API_HASH"],
                 bot_token=TOKEN, workdir="data")
@@ -93,12 +104,11 @@ async def add_video(c, m):
         db.commit()
         return await m.reply(f"✅ Reels qo'shildi: {parts[1]}")
     code, title = parts[0], parts[1]
+    kind = "movie" if len(parts) > 2 and parts[2].lower() in ("kino", "movie") else None
     part = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 1
     f = m.video or m.document
     sent = await m.copy(STORAGE)
-    db.execute("INSERT INTO videos(code,title,part,msg_id,size,mime) VALUES(?,?,?,?,?,?)",
-               (code, title, part, sent.id, f.file_size, f.mime_type or "video/mp4"))
-    db.commit()
+    add_video_row(code, title, part, sent.id, f.file_size, f.mime_type or "video/mp4", kind)
     await m.reply(f"✅ Qo'shildi: {title} ({code}) qism {part}")
 
 @app_tg.on_message(filters.private & filters.command("grant") & filters.user(list(ADMINS) or [0]))
@@ -208,7 +218,12 @@ async def serve_media(r, msg_id, size, mime):
         pass
     return resp
 
+def admin_token():
+    return hmac.new(TOKEN.encode(), ("adm:" + ADMIN_PASSWORD).encode(), hashlib.sha256).hexdigest()
+
 def need_admin(r):
+    if ADMIN_PASSWORD and hmac.compare_digest(r.cookies.get("adm", ""), admin_token()):
+        return {"id": 0}
     u = check_user(r.query.get("init", ""))
     return u if u and u["id"] in ADMINS else None
 
@@ -255,12 +270,24 @@ async def api_admin_stats(r):
         "new24": q(f"SELECT COUNT(*) FROM users WHERE joined>{now-86400}"),
         "recent": [dict(id=i, name=n, username=u) for i, n, u in db.execute("SELECT id,name,username FROM users ORDER BY joined DESC LIMIT 8")],
         "videos_list": [dict(id=i, code=c, title=t, part=p) for i, c, t, p in db.execute("SELECT id,code,title,part FROM videos ORDER BY id DESC LIMIT 60")],
+        "titles": [dict(id=i, title=t, kind=k, poster=bool(p), parts=n) for i, t, k, p, n in db.execute("SELECT t.id,t.title,t.kind,t.poster,(SELECT COUNT(*) FROM videos v WHERE v.title=t.title) FROM titles t ORDER BY t.id DESC LIMIT 100")],
+        "subs": [dict(user=u, months=m, until=x) for u, m, x in db.execute("SELECT user,months,until FROM subs ORDER BY at DESC LIMIT 20")],
         "reels_list": [dict(id=i, title=t) for i, t in db.execute("SELECT id,title FROM reels ORDER BY id DESC LIMIT 60")]})
 
 async def api_admin_del(r):
     if not need_admin(r):
         return web.json_response({"error": "forbidden"}, status=403)
     kind, i = r.query["kind"], int(r.query["id"])
+    if kind == "title":
+        tr = db.execute("SELECT title,poster FROM titles WHERE id=?", (i,)).fetchone()
+        if tr:
+            ids = [x[0] for x in db.execute("SELECT msg_id FROM videos WHERE title=?", (tr[0],))] + ([tr[1]] if tr[1] else [])
+            db.execute("DELETE FROM videos WHERE title=?", (tr[0],)); db.execute("DELETE FROM titles WHERE id=?", (i,)); db.commit()
+            try:
+                await app_tg.delete_messages(STORAGE, ids)
+            except Exception:
+                pass
+        return web.json_response({"ok": 1})
     t = "videos" if kind == "video" else "reels"
     row = db.execute(f"SELECT msg_id FROM {t} WHERE id=?", (i,)).fetchone()
     db.execute(f"DELETE FROM {t} WHERE id=?", (i,)); db.commit()
@@ -283,15 +310,103 @@ async def api_admin_grant(r):
         pass
     return web.json_response({"ok": 1, "until": until})
 
+POSTERS = {}
+async def api_catalog(r):
+    uid = check_init(r.query.get("init", ""))
+    if not uid:
+        return web.json_response({"error": "auth"}, status=401)
+    if not await is_member(uid):
+        return web.json_response({"error": "sub", "channel": SUB})
+    q = r.query.get("q", "").strip()
+    rows = db.execute("""SELECT t.id,t.title,t.kind,t.poster,t.descr,t.at,MAX(v.id) m,MIN(v.code) FROM titles t
+        JOIN videos v ON v.title=t.title WHERE (?='' OR t.title LIKE ? OR v.code=?) GROUP BY t.id ORDER BY m DESC""", (q, f"%{q}%", q)).fetchall()
+    items = []
+    for tid, title, kind, poster, descr, at, _, code in rows:
+        parts = db.execute("SELECT id,part FROM videos WHERE title=? ORDER BY part", (title,)).fetchall()
+        items.append(dict(tid=tid, title=title, kind=kind or "series", poster=bool(poster), descr=descr or "", code=code,
+            new=time.time() - (at or 0) < 3 * 86400, parts=[dict(id=i, part=p, locked=is_locked(uid, p)) for i, p in parts]))
+    return web.json_response({"items": items})
+
+async def poster(r):
+    tid = int(r.match_info["id"])
+    if tid not in POSTERS:
+        row = db.execute("SELECT poster FROM titles WHERE id=?", (tid,)).fetchone()
+        if not row or not row[0]:
+            return web.Response(status=404)
+        msg = await app_tg.get_messages(STORAGE, row[0])
+        POSTERS[tid] = (await app_tg.download_media(msg, in_memory=True)).getvalue()
+    return web.Response(body=POSTERS[tid], content_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
+
+async def admin_page(r):
+    return web.FileResponse("static/admin.html", headers={"Cache-Control": "no-store"})
+
+async def admin_login(r):
+    d = await r.json()
+    if not ADMIN_PASSWORD or not hmac.compare_digest(str(d.get("password", "")), ADMIN_PASSWORD):
+        return web.json_response({"error": "parol noto'g'ri"}, status=401)
+    resp = web.json_response({"ok": 1})
+    resp.set_cookie("adm", admin_token(), max_age=30 * 86400, httponly=True, secure=True, samesite="Lax")
+    return resp
+
+async def admin_upload(r):
+    if not need_admin(r):
+        return web.json_response({"error": "forbidden"}, status=403)
+    os.makedirs("data/tmp", exist_ok=True)
+    f, paths, stamp = {}, {}, int(time.time() * 1000)
+    try:
+        async for p in await r.multipart():
+            if p.name in ("file", "poster"):
+                if not p.filename:
+                    continue
+                path = f"data/tmp/{stamp}_{p.name}"
+                with open(path, "wb") as fh:
+                    while True:
+                        ch = await p.read_chunk(1 << 20)
+                        if not ch:
+                            break
+                        fh.write(ch)
+                paths[p.name] = path
+            else:
+                f[p.name] = (await p.text()).strip()
+        kind, title = f.get("kind", "series"), f.get("title", "")
+        if not title:
+            return web.json_response({"error": "nom kerak"}, status=400)
+        pm = None
+        if "poster" in paths:
+            pm = (await app_tg.send_photo(STORAGE, paths["poster"])).id
+        if "file" in paths:
+            msg = await app_tg.send_video(STORAGE, paths["file"], supports_streaming=True)
+            media = msg.video or msg.document
+            mime = getattr(media, "mime_type", None) or "video/mp4"
+            if kind == "reel":
+                db.execute("INSERT INTO reels(title,msg_id,size,mime,at) VALUES(?,?,?,?,?)", (title, msg.id, media.file_size, mime, int(time.time())))
+                db.commit()
+            else:
+                part = 1 if kind == "movie" else int(f.get("part") or 1)
+                add_video_row(f.get("code") or title[:12], title, part, msg.id, media.file_size, mime, kind, pm, f.get("descr"))
+        elif pm or f.get("descr"):
+            if pm: db.execute("UPDATE titles SET poster=? WHERE title=?", (pm, title)); POSTERS.clear()
+            if f.get("descr"): db.execute("UPDATE titles SET descr=? WHERE title=?", (f["descr"], title))
+            db.commit()
+        return web.json_response({"ok": 1})
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=500)
+    finally:
+        for p in paths.values():
+            try: os.remove(p)
+            except Exception: pass
+
 async def main():
     await app_tg.start()
     try:
         await app_tg.set_chat_menu_button(menu_button=MenuButtonWebApp(text="Drama", web_app=WebAppInfo(url=BASE)))
     except Exception as e:
         print("menu button:", e)
-    web_app = web.Application()
+    web_app = web.Application(client_max_size=0)
     web_app.add_routes([web.get("/", index), web.get("/health", lambda r: web.Response(text="ok")), web.get("/api/list", api_list),
-                        web.get("/api/progress", api_progress), web.get("/api/me", api_me), web.get("/api/reels", api_reels), web.get("/api/like", api_like),
+                        web.get("/api/progress", api_progress), web.get("/api/me", api_me), web.get("/api/catalog", api_catalog), web.get("/poster/{id}", poster),
+                        web.get("/admin", admin_page), web.post("/admin/login", admin_login), web.post("/admin/api/upload", admin_upload),
+                        web.get("/admin/api/stats", api_admin_stats), web.get("/admin/api/del", api_admin_del), web.get("/admin/api/grant", api_admin_grant), web.get("/api/reels", api_reels), web.get("/api/like", api_like),
                         web.get("/rstream/{id}", rstream), web.get("/api/admin/stats", api_admin_stats),
                         web.get("/api/admin/del", api_admin_del), web.get("/api/admin/grant", api_admin_grant), web.get("/stream/{id}", stream)])
     runner = web.AppRunner(web_app)
