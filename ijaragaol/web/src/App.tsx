@@ -265,7 +265,7 @@ function DonatSheet({ games, me, onClose, onTopup, onDone }: { games: any[]; me:
   const [gi, setGi] = useState(0), [pi, setPi] = useState<number | null>(null), [uid, setUid] = useState(''), [zone, setZone] = useState(''), [busy, setBusy] = useState(false);
   const g = gs[gi], pack = g?.packs.find((p: any) => p.id === pi) || g?.packs[0];
   const short = pack ? Math.max(0, pack.price - me.user.balance) : 0;
-  const needSrv = !!g?.server || !!pack?.needs_server, ok = !!pack && uid.trim().length >= 4 && (!needSrv || zone.trim().length > 0);
+  const needSrv = !!g?.server || !!pack?.needs_server, needId = pack?.needs_user !== 0, ok = !!pack && (!needId || uid.trim().length >= 4) && (!needSrv || zone.trim().length > 0);
   const [srv, setSrv] = useState<Record<string, string>>({});
   useEffect(() => { setSrv({}); setZone(''); if (pack?.auto && (g?.server || pack?.needs_server)) api<Record<string, string>>('/donat/servers?pack=' + pack.id).then(x => setSrv(x || {})).catch(() => {}); }, [pack?.id]);
   const buy = async () => {
@@ -278,10 +278,10 @@ function DonatSheet({ games, me, onClose, onTopup, onDone }: { games: any[]; me:
   return (<Sheet onClose={onClose}><h2><Icon n="rocket" size={22} /> Donat</h2>
     <div className="chips">{gs.map((x, i) => <button key={x.slug} className={'chip' + (i === gi ? ' on' : '')} onClick={() => { setGi(i); setPi(null); }}>{x.name}</button>)}</div>
     <div style={{ display: 'grid', gap: 8, margin: '12px 0' }}>{g.packs.map((p: any) => <button key={p.id} className={'row' + (pack?.id === p.id ? ' on' : '')} style={{ textAlign: 'left', border: pack?.id === p.id ? '1.5px solid #6366f1' : '1px solid var(--line)', borderRadius: 14, background: 'var(--card)', color: 'inherit', padding: '12px 14px', display: 'flex', justifyContent: 'space-between' }} onClick={() => setPi(p.id)}><b>{p.title}</b><span>{som(p.price)}</span></button>)}</div>
-    <label className="sub">{g.name}: o'yindagi ID</label>
-    <input className="field" inputMode="numeric" placeholder="Masalan: 5123456789" value={uid} onChange={e => setUid(e.target.value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24))} />
+    {needId ? <><label className="sub">{g.name}: o'yindagi ID</label>
+    <input className="field" inputMode="numeric" placeholder="Masalan: 5123456789" value={uid} onChange={e => setUid(e.target.value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24))} /></> : <p className="sub">Siz kod olasiz: u shu bot orqali yuboriladi. O'yinda «Kodni faollashtirish» ga kiriting.</p>}
     {needSrv && <><label className="sub">Server (Zone) ID</label>{Object.keys(srv).length > 0 ? <select className="field" value={zone} onChange={e => setZone(e.target.value)}><option value="">Tanlang…</option>{Object.entries(srv).map(([k, v]) => <option key={v} value={v}>{k}</option>)}</select> : <input className="field" placeholder="Masalan: 2345" value={zone} onChange={e => setZone(e.target.value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32))} />}</>}
-    <p className="sub" style={{ marginTop: 8 }}>ID ni to'g'ri yozing: noto'g'ri ID ga tushgan donat qaytarilmaydi. {pack?.auto ? 'Buyurtma avtomatik bajariladi, odatda bir necha daqiqada.' : "Buyurtma qo'lda bajariladi, odatda tez."}</p>
+    <p className="sub" style={{ marginTop: 8 }}>{needId ? "ID ni to'g'ri yozing: noto'g'ri ID ga tushgan donat qaytarilmaydi. " : ''}{pack?.auto ? 'Buyurtma avtomatik bajariladi, odatda bir necha daqiqada.' : "Buyurtma qo'lda bajariladi, odatda tez."}</p>
     <button className="btn full" disabled={busy || !ok} onClick={buy}>{short > 0 ? `${t("Balansni to'ldirish")}: ${som(short)}` : busy ? t('Kuting…') : `${t('Sotib olish')} · ${som(pack?.price ?? 0)}`}</button>
   </Sheet>);
 }

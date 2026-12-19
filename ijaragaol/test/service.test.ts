@@ -825,3 +825,16 @@ test('GamesDrop: adapter, narx hisobi va poller', async () => {
     assert.equal(svc.user(2)!.balance, 50000 - 13800);
   } finally { srv.close(); }
 });
+
+test('GamesDrop: kod (voucher) mahsulotida ID so\'ralmaydi va kod mijozga yuboriladi', async () => {
+  const { gdDeliverKey } = await import('../server/gamesdrop.ts');
+  const { svc, msgs } = setup();
+  svc.donatAddAuto({ game: 'pubgm', offerId: 202, title: '60 UC kod', cost: 1, cur: 'USD', needsServer: false, needsUser: false });
+  const pk = svc.donatCatalog().find(g => g.slug === 'pubgm')!.packs[0];
+  assert.equal(pk.needs_user, 0);
+  svc.adjustBalance(2, 50000, 'test');
+  const o = svc.donatOrder(2, pk.id, '', '', false);
+  assert.match(o.target, /Kod/);
+  gdDeliverKey(svc, o.id, 'ABCD-1234');
+  assert.ok(msgs.some(m => m[0] === 2 && m[1].includes('ABCD-1234')));
+});

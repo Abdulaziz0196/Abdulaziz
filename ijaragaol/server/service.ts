@@ -607,12 +607,12 @@ const payout = split(r.rent).owner;
     const packs = all<any>(`SELECT * FROM donat_packs ${all_ ? '' : 'WHERE active=1 AND (offer_id IS NULL OR (stock=1 AND cost>0 AND cur<>\'\'))'} ORDER BY game, sort, id`).map(p => ({ ...p, price: donatPrice(p), cost_som: p.offer_id ? donatCostSom(p.cost, p.cur) : 0, auto: !!p.offer_id })).sort((x, y) => x.price - y.price);
     return DONAT_GAMES.map(g => ({ ...g, packs: packs.filter(p => p.game === g.slug) }));
   }
-  function donatAddAuto(d: { game: string; offerId: number; title: string; cost: number; cur: string; needsServer: boolean }) {
+  function donatAddAuto(d: { game: string; offerId: number; title: string; cost: number; cur: string; needsServer: boolean; needsUser?: boolean }) {
     if (!DONAT_GAMES.some(g => g.slug === d.game)) throw new AppError("O'yin noto'g'ri");
     const title = String(d.title || '').trim().slice(0, 60); if (!title) throw new AppError('Nomi kerak');
     if (!(d.offerId > 0) || !(d.cost > 0)) throw new AppError("Paket ma'lumoti noto'g'ri");
     if (get('SELECT 1 x FROM donat_packs WHERE offer_id=?', d.offerId)) throw new AppError("Bu paket allaqachon qo'shilgan");
-    run('INSERT INTO donat_packs(game,title,price,offer_id,cost,cur,needs_server,stock) VALUES(?,?,?,?,?,?,?,1)', d.game, title, 1, d.offerId, d.cost, String(d.cur).toUpperCase(), d.needsServer ? 1 : 0);
+    run('INSERT INTO donat_packs(game,title,price,offer_id,cost,cur,needs_server,needs_user,stock) VALUES(?,?,?,?,?,?,?,?,1)', d.game, title, 1, d.offerId, d.cost, String(d.cur).toUpperCase(), d.needsServer ? 1 : 0, d.needsUser === false ? 0 : 1);
     return { ok: true };
   }
   function donatCost(offerId: number, cost: number, cur: string, stock: boolean) { run('UPDATE donat_packs SET cost=?, cur=?, stock=? WHERE offer_id=?', cost, String(cur).toUpperCase(), stock ? 1 : 0, offerId); }
@@ -631,9 +631,10 @@ const payout = split(r.rent).owner;
     if (p.offer_id && (!p.stock || !(p.cost > 0))) throw new AppError("Bu paket hozir mavjud emas", 409);
     const g = DONAT_GAMES.find(x => x.slug === p.game)!, needSrv = !!g.server || !!p.needs_server, price = donatPrice(p);
     uid = String(uid ?? '').trim(); server = String(server ?? '').trim();
-    if (!/^[A-Za-z0-9_\-]{4,24}$/.test(uid)) throw new AppError("O'yindagi ID noto'g'ri (faqat harf/raqam)");
+    const noId = p.offer_id && p.needs_user === 0; if (noId) { uid = 'kod'; }
+    if (!/^[A-Za-z0-9_\-]{3,24}$/.test(uid)) throw new AppError("O'yindagi ID noto'g'ri (faqat harf/raqam)");
     if (needSrv && !/^[A-Za-z0-9_-]{1,32}$/.test(server)) throw new AppError('Server (Zone) ID kiriting');
-    const o = createDirectOrder(userId, `${g.name} — ${p.title}`, price, `ID: ${uid}${needSrv ? ` (Zone: ${server})` : ''}`);
+    const o = createDirectOrder(userId, `${g.name} — ${p.title}`, price, noId ? 'Kod botga yuboriladi' : `ID: ${uid}${needSrv ? ` (Zone: ${server})` : ''}`);
     if (notifyAdmin) { try { hooks.order?.(o); } catch { /* ignore */ } }
     return o;
   }

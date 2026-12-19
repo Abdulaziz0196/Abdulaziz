@@ -13,7 +13,7 @@ import { providers } from './payments.ts';
 import type { StarGifts } from './stargifts.ts';
 import type { MarketPay } from './marketpay.ts';
 import type { MarketSync } from './marketsync.ts';
-import { type GamesDrop, GdError, gdDone, gdFail } from './gamesdrop.ts';
+import { type GamesDrop, GdError, gdDone, gdFail, gdDeliverKey } from './gamesdrop.ts';
 import { makeMarketapp, tonRate as tonRateFn, type RentKind } from './marketapp.ts';
 import type { Ton } from './ton.ts';
 import { smsIncoming } from './sms.ts';
@@ -405,7 +405,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const p = svc.get<any>('SELECT * FROM donat_packs WHERE id=? AND active=1', packId);
       if (!p?.offer_id || !gd?.enabled()) return svc.donatOrder(req.uid, packId, uid, server);   // qo'lda bajariladigan paket
       // 1) o'yin ID'sini oldindan tekshiramiz (xato bo'lsa pul yechilmaydi)
-      try { const c = await gd.check(p.offer_id, uid, server); if (!c.ok) throw new AppError("O'yin ID topilmadi yoki noto'g'ri. Tekshirib qayta kiriting"); } catch (e) { if (e instanceof AppError) throw e; /* tekshirib bo'lmadi: yakuniy tekshiruv buyurtmada */ }
+      if (p.needs_user !== 0) try { const c = await gd.check(p.offer_id, uid, server); if (!c.ok) throw new AppError("O'yin ID topilmadi yoki noto'g'ri. Tekshirib qayta kiriting"); } catch (e) { if (e instanceof AppError) throw e; /* tekshirib bo'lmadi: yakuniy tekshiruv buyurtmada */ }
       const o = svc.donatOrder(req.uid, packId, uid, server, false), tx = `ijara-${o.id}`;
       svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `gdo_${o.id}`, tx);
       const refund = (why: string) => { try { svc.decideOrder(o.id, false); } catch { /* allaqachon */ } svc.run('DELETE FROM settings WHERE key=?', `gdo_${o.id}`); alertAdmins?.(`⚠️ Donat #${o.id} (${o.title} → ${o.target}) bajarilmadi: ${why}\nMijozga pul qaytarildi.`); };
@@ -417,8 +417,8 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
         if (svc.donatCostSom(q.price, q.currency) > o.price) { refund(`narx o'zgardi (tannarx ${svc.donatCostSom(q.price, q.currency)} so'm)`); throw new AppError("Narx o'zgardi, pul qaytarildi. Qayta urinib ko'ring", 409); }
         const bal = await gd.balance().catch(() => null);
         if (bal && !bal.isPostpaid && bal.currency?.code === q.currency && bal.balance < q.price) return manual(`⚠️ GamesDrop balansi yetmaydi (${bal.balance} ${q.currency}). Donat #${o.id} (${o.title} → ${o.target}) qo'lda kutmoqda. Balansni to'ldiring, keyin «Berdim» bosing.`);
-        const r = await gd.createOrder({ offerId: p.offer_id, price: q.price, transactionId: tx, productOfferId: q.productOfferId, gameUserId: uid, gameServerId: server || undefined });
-        if (gdDone(r.status)) { svc.decideOrder(o.id, true); svc.run('DELETE FROM settings WHERE key=?', `gdo_${o.id}`); return { ok: true, status: 'done', order: o.id }; }
+        const r = await gd.createOrder({ offerId: p.offer_id, price: q.price, transactionId: tx, productOfferId: q.productOfferId, gameUserId: p.needs_user === 0 ? undefined : uid, gameServerId: server || undefined });
+        if (gdDone(r.status)) { gdDeliverKey(svc, o.id, r.key); svc.decideOrder(o.id, true); svc.run('DELETE FROM settings WHERE key=?', `gdo_${o.id}`); return { ok: true, status: 'done', order: o.id }; }
         if (gdFail(r.status)) { refund(`GamesDrop: ${r.status}`); throw new AppError("Hozir bajarib bo'lmadi, pul qaytarildi. Birozdan keyin urinib ko'ring", 503); }
         return { ok: true, status: 'pending', order: o.id }; // SUBMITTED/PROCESSING: orqa fonda tekshiriladi
       } catch (e: any) {
@@ -919,7 +919,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       return { ok: true };
     });
     adm.get('/gd/search', async req => { if (!gd?.enabled()) throw new AppError('Avval GamesDrop tokenini kiriting', 400); try { return await gd.search(String((req.query as any).q || '').slice(0, 60)); } catch (e: any) { throw new AppError('GamesDrop: ' + String(e?.message || e).slice(0, 140), 502); } });
-    adm.post('/gd/add', async req => { const b = (req.body ?? {}) as any; return svc.donatAddAuto({ game: String(b.game), offerId: int(b.offerId), title: String(b.title || ''), cost: Number(b.cost), cur: String(b.cur || 'USD'), needsServer: !!b.needsServer }); });
+    adm.post('/gd/add', async req => { const b = (req.body ?? {}) as any; let nu = true; try { nu = !!(await gd?.findOne(int(b.offerId)))?.needsUser; } catch { /* tekshirib bo'lmadi: ID so'raladi */ nu = true; } return svc.donatAddAuto({ game: String(b.game), offerId: int(b.offerId), title: String(b.title || ''), cost: Number(b.cost), cur: String(b.cur || 'USD'), needsServer: !!b.needsServer, needsUser: nu }); });
     adm.get('/donat', async () => svc.donatCatalog(true));
     adm.post('/donat', async req => svc.donatSave((req.body ?? {}) as any));
     adm.post('/donat/delete', async req => svc.donatDelete(int((req.body as any)?.id)));

@@ -7,7 +7,7 @@ export class GdError extends Error {
 }
 
 export interface GdQuote { offerId: number; productOfferId?: number; price: number; currency: string; inStock: boolean; needsUser: boolean; needsServer: boolean; name: string; direct: boolean }
-export interface GdOrder { orderId?: number; status: string; transactionId?: string; failure?: string }
+export interface GdOrder { orderId?: number; status: string; transactionId?: string; failure?: string; key?: string }
 
 export function makeGamesDrop(tokenSrc: () => string, fetcher: typeof fetch = fetch, baseUrl = process.env.GAMESDROP_URL || 'https://partner.gamesdrop.io') {
   const token = () => (tokenSrc() || process.env.GAMESDROP_TOKEN || '').trim();
@@ -42,13 +42,13 @@ export function makeGamesDrop(tokenSrc: () => string, fetcher: typeof fetch = fe
       const j = await call('POST', '/api/v1/offers/check-game-data', { offerId: Number(offerId), gameUserId, ...(gameServerId ? { gameServerId } : {}) });
       return j.status === 'VALID' ? { ok: true, login: j.gameUserLogin } : { ok: false, message: j.message };
     },
-    async createOrder(p: { offerId: number; price: number; transactionId: string; productOfferId?: number; gameUserId: string; gameServerId?: string }): Promise<GdOrder> {
-      const j = await call('POST', '/api/v1/offers/create-order', { offerId: Number(p.offerId), price: p.price, transactionId: p.transactionId, ...(p.productOfferId ? { productOfferId: p.productOfferId } : {}), customer: { gameUserId: p.gameUserId, ...(p.gameServerId ? { gameServerId: p.gameServerId } : {}) } });
-      return { orderId: j.orderId, status: String(j.status || 'SUBMITTED'), transactionId: j.transactionId };
+    async createOrder(p: { offerId: number; price: number; transactionId: string; productOfferId?: number; gameUserId?: string; gameServerId?: string }): Promise<GdOrder> {
+      const j = await call('POST', '/api/v1/offers/create-order', { offerId: Number(p.offerId), price: p.price, transactionId: p.transactionId, ...(p.productOfferId ? { productOfferId: p.productOfferId } : {}), customer: { ...(p.gameUserId ? { gameUserId: p.gameUserId } : {}), ...(p.gameServerId ? { gameServerId: p.gameServerId } : {}) } });
+      return { orderId: j.orderId, status: String(j.status || 'SUBMITTED'), transactionId: j.transactionId, key: typeof j.key === 'string' && j.key ? j.key : undefined };
     },
     async orderStatus(transactionId: string): Promise<GdOrder> {
       const j = await call('POST', '/api/v1/offers/order-status', { transactionId });
-      return { orderId: j.orderId, status: String(j.status || ''), failure: j.failureReason || j.failureCode };
+      return { orderId: j.orderId, status: String(j.status || ''), failure: j.failureReason || j.failureCode, key: typeof j.key === 'string' && j.key ? j.key : undefined };
     },
   };
 }
@@ -66,7 +66,7 @@ export async function gdPoll(svc: Service, gd: GamesDrop, alert: (t: string) => 
   for (const o of rows) {
     try {
       const r = await gd.orderStatus(o.tx);
-      if (gdDone(r.status)) { svc.decideOrder(o.id, true); svc.run('DELETE FROM settings WHERE key=?', `gdo_${o.id}`); }
+      if (gdDone(r.status)) { gdDeliverKey(svc, o.id, r.key); svc.decideOrder(o.id, true); svc.run('DELETE FROM settings WHERE key=?', `gdo_${o.id}`); }
       else if (gdFail(r.status)) { svc.decideOrder(o.id, false); svc.run('DELETE FROM settings WHERE key=?', `gdo_${o.id}`); alert(`⚠️ Donat #${o.id} (${o.title} → ${o.target}) GamesDrop'da ${r.status}${r.failure ? ` (${r.failure})` : ''}. Mijozga pul qaytarildi.`); }
     } catch (e) {
       const age = Math.floor(Date.now() / 1000) - o.created_at;
@@ -81,4 +81,13 @@ export async function gdRefresh(svc: Service, gd: GamesDrop) {
   for (const p of svc.all<{ offer_id: number }>('SELECT offer_id FROM donat_packs WHERE offer_id IS NOT NULL AND active=1')) {
     try { const q = await gd.findOne(p.offer_id); if (q.price > 0) svc.donatCost(p.offer_id, q.price, q.currency, q.inStock); } catch { /* keyingi safar */ }
   }
+}
+
+/** Kalit/kod (UC voucher) bo'lgan mahsulotda kodni mijozga yuboradi va zaxira uchun saqlaydi. */
+export function gdDeliverKey(svc: Service, orderId: number, key?: string) {
+  if (!key) return;
+  const o = svc.get<{ user_id: number; title: string }>('SELECT user_id, title FROM orders WHERE id=?', orderId);
+  if (!o) return;
+  setKey(svc, `gdk_${orderId}`, key);
+  svc.notify(o.user_id, `🔑 ${o.title}\nKodingiz: ${key}\n\nO'yinda: Do'kon → Kodni faollashtirish (Redeem) bo'limiga kiriting. Kodni hech kimga bermang.`);
 }
