@@ -24,8 +24,6 @@ PORT=8080
 EOT
   chmod 600 .env
 fi
-if ss -ltn | grep -qE ':(80|443) ' && ! docker compose ps --services 2>/dev/null | grep -q caddy; then
-  echo "DIQQAT: 80/443 portlar band (boshqa Caddy/nginx). Shu loyiha Caddy'siga drama.gegonet.uz -> kinobot:8080 qo'shing."
-fi
 docker compose --env-file .env up -d --build
 docker compose logs --tail=20 kinobot
+echo "Bot 127.0.0.1:8081 da ishlayapti. drama.gegonet.uz ni shu portga yo'naltiring (nginx/caddy)."
