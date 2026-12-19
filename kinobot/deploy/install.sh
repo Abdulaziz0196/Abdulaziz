@@ -26,6 +26,30 @@ EOT
 fi
 docker compose --env-file .env up -d --build --remove-orphans
 docker compose logs --tail=20 kinobot
-echo "Bot 127.0.0.1:8081 da ishlayapti. drama.gegonet.uz ni shu portga yo'naltiring (nginx/caddy)."
-echo "== 80/443 ni ushlab turgan veb-server =="
-systemctl list-units --type=service 2>/dev/null | grep -E 'nginx|caddy|apache|haproxy' || echo "hech narsa topilmadi"
+DOMAIN=$(grep ^DOMAIN= .env | cut -d= -f2); DOMAIN=${DOMAIN:-drama.gegonet.uz}
+if systemctl is-active --quiet nginx; then
+  CONF=/etc/nginx/conf.d/$DOMAIN.conf
+  if [ ! -f "$CONF" ]; then
+    cat > "$CONF" <<EON
+server {
+    listen 80;
+    server_name $DOMAIN;
+    client_max_body_size 0;
+    location / {
+        proxy_pass http://127.0.0.1:8081;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-For \$remote_addr;
+        proxy_buffering off;
+        proxy_read_timeout 3600s;
+    }
+}
+EON
+    nginx -t && systemctl reload nginx
+  fi
+  command -v certbot >/dev/null || apt-get install -y certbot python3-certbot-nginx
+  certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos --register-unsafely-without-email --redirect || echo "certbot xato: DNS (A yozuv 62.144.33.89) va Cloudflare 'DNS only' ni tekshiring"
+  echo "Tayyor: https://$DOMAIN"
+else
+  echo "nginx yo'q: $DOMAIN ni 127.0.0.1:8081 ga yo'naltiring."
+fi
