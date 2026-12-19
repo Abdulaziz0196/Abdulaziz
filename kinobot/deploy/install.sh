@@ -55,3 +55,4 @@ EON
 else
   echo "nginx yo'q: $DOMAIN ni 127.0.0.1:8081 ga yo'naltiring."
 fi
+printf '#!/usr/bin/env bash\ngit -C /opt/abdulaziz pull && bash /opt/abdulaziz/kinobot/deploy/install.sh\n' > /usr/local/bin/yangila && chmod +x /usr/local/bin/yangila
