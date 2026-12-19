@@ -27,7 +27,9 @@ fi
 docker compose --env-file .env up -d --build --remove-orphans
 docker compose logs --tail=20 kinobot
 DOMAIN=$(grep ^DOMAIN= .env | cut -d= -f2); DOMAIN=${DOMAIN:-drama.gegonet.uz}
-if systemctl is-active --quiet nginx; then
+if [ -f /etc/nginx/stream.d/globalchess.conf ]; then
+  bash "$(dirname "$0")/nginx-sni.sh"
+elif systemctl is-active --quiet nginx; then
   CONF=/etc/nginx/conf.d/$DOMAIN.conf
   if [ ! -f "$CONF" ]; then
     cat > "$CONF" <<EON
