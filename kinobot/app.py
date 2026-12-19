@@ -154,7 +154,7 @@ async def main():
     except Exception as e:
         print("menu button:", e)
     web_app = web.Application()
-    web_app.add_routes([web.get("/", index), web.get("/api/list", api_list),
+    web_app.add_routes([web.get("/", index), web.get("/health", lambda r: web.Response(text="ok")), web.get("/api/list", api_list),
                         web.get("/api/progress", api_progress), web.get("/stream/{id}", stream)])
     runner = web.AppRunner(web_app)
     await runner.setup()
