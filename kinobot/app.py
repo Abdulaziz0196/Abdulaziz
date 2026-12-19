@@ -1,4 +1,4 @@
-import os, hmac, hashlib, json, sqlite3, time, asyncio
+import os, hmac, hashlib, json, sqlite3, time, asyncio, datetime
 from urllib.parse import parse_qsl, quote
 from aiohttp import web
 from dotenv import load_dotenv
@@ -13,6 +13,9 @@ SUB = os.environ["SUB_CHANNEL"]
 BASE = os.environ["BASE_URL"].rstrip("/")
 PORT = int(os.getenv("PORT", 8080))
 CHUNK = 1024 * 1024
+PAID_MODE = os.getenv("PAID_MODE", "0") == "1"   # 1 = 2-qismdan boshlab obuna kerak
+PRICES = [int(x) for x in os.getenv("PRICES", "29000,75000,140000,250000").split(",")]
+PLAN_MONTHS = [1, 3, 6, 12]
 
 os.makedirs("data", exist_ok=True)
 db = sqlite3.connect("data/kino.db", check_same_thread=False)
@@ -20,13 +23,15 @@ db.execute("""CREATE TABLE IF NOT EXISTS videos(
  id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT, title TEXT, part INTEGER DEFAULT 1,
  msg_id INTEGER, size INTEGER, mime TEXT)""")
 db.execute("""CREATE TABLE IF NOT EXISTS progress(user INTEGER, video INTEGER, pos REAL, PRIMARY KEY(user,video))""")
+db.execute("CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT, username TEXT, joined INTEGER)")
+db.execute("CREATE TABLE IF NOT EXISTS subs(user INTEGER, months INTEGER, until INTEGER, at INTEGER)")
 db.commit()
 
 app_tg = Client("kinobot", api_id=int(os.environ["API_ID"]), api_hash=os.environ["API_HASH"],
                 bot_token=TOKEN, workdir="data")
 
-def check_init(init: str):
-    """Mini App initData ni tekshiradi, user id qaytaradi."""
+def check_user(init: str):
+    """Mini App initData ni tekshiradi, user dict qaytaradi."""
     try:
         d = dict(parse_qsl(init, keep_blank_values=True))
         h = d.pop("hash")
@@ -36,9 +41,23 @@ def check_init(init: str):
             return None
         if time.time() - int(d["auth_date"]) > 86400:
             return None
-        return json.loads(d["user"])["id"]
+        return json.loads(d["user"])
     except Exception:
         return None
+
+def check_init(init: str):
+    u = check_user(init)
+    return u["id"] if u else None
+
+def sub_until(uid):
+    r = db.execute("SELECT MAX(until) FROM subs WHERE user=?", (uid,)).fetchone()
+    return r[0] or 0
+
+def has_access(uid):
+    return (not PAID_MODE) or uid in ADMINS or sub_until(uid) > time.time()
+
+def is_locked(uid, part):
+    return PAID_MODE and part > 1 and not has_access(uid)
 
 _sub_cache = {}
 async def is_member(uid):
@@ -73,7 +92,23 @@ async def add_video(c, m):
     db.commit()
     await m.reply(f"✅ Qo'shildi: {title} ({code}) qism {part}")
 
-@app_tg.on_message(filters.private & filters.text & ~filters.command("start"))
+@app_tg.on_message(filters.private & filters.command("grant") & filters.user(list(ADMINS) or [0]))
+async def grant(c, m):
+    try:
+        uid, months = int(m.command[1]), int(m.command[2])
+    except Exception:
+        return await m.reply("Foydalanish: /grant <user_id> <oy>")
+    base = max(sub_until(uid), time.time())
+    until = int(base + months * 30 * 86400)
+    db.execute("INSERT INTO subs VALUES(?,?,?,?)", (uid, months, until, int(time.time())))
+    db.commit()
+    await m.reply(f"✅ {uid} ga {months} oylik obuna berildi ({datetime.date.fromtimestamp(until)} gacha)")
+    try:
+        await c.send_message(uid, f"🎉 Obunangiz faollashtirildi: {months} oy.")
+    except Exception:
+        pass
+
+@app_tg.on_message(filters.private & filters.text & ~filters.command(["start", "grant"]))
 async def search(c, m):
     q = m.text.strip()
     row = db.execute("SELECT code,title FROM videos WHERE code=? OR title LIKE ? LIMIT 1", (q, f"%{q}%")).fetchone()
@@ -84,7 +119,19 @@ async def search(c, m):
 
 # ---------- WEB ----------
 async def index(r):
-    return web.FileResponse("static/index.html")
+    return web.FileResponse("static/index.html", headers={"Cache-Control": "no-store, max-age=0"})
+
+async def api_me(r):
+    u = check_user(r.query.get("init", ""))
+    if not u:
+        return web.json_response({"error": "auth"}, status=401)
+    db.execute("INSERT OR REPLACE INTO users(id,name,username,joined) VALUES(?,?,?,COALESCE((SELECT joined FROM users WHERE id=?),?))",
+               (u["id"], u.get("first_name", ""), u.get("username", ""), u["id"], int(time.time())))
+    db.commit()
+    until = sub_until(u["id"])
+    return web.json_response({"id": u["id"], "name": u.get("first_name", ""), "username": u.get("username", ""),
+        "admin": u["id"] in ADMINS, "until": until, "active": until > time.time() or u["id"] in ADMINS,
+        "paid_mode": PAID_MODE, "plans": [{"months": m, "price": p} for m, p in zip(PLAN_MONTHS, PRICES)]})
 
 async def api_list(r):
     uid = check_init(r.query.get("init", ""))
@@ -97,7 +144,7 @@ async def api_list(r):
         rows = db.execute("SELECT id,code,title,part FROM videos WHERE code=? OR title LIKE ? ORDER BY title,part", (q, f"%{q}%")).fetchall()
     else:
         rows = db.execute("SELECT id,code,title,part FROM videos ORDER BY id DESC LIMIT 100").fetchall()
-    return web.json_response({"items": [dict(id=a, code=b, title=c, part=d) for a, b, c, d in rows]})
+    return web.json_response({"items": [dict(id=a, code=b, title=c, part=d, locked=is_locked(uid, d)) for a, b, c, d in rows]})
 
 async def api_progress(r):
     uid = check_init(r.query.get("init", ""))
@@ -115,10 +162,12 @@ async def stream(r):
     uid = check_init(r.query.get("init", ""))
     if not uid or not await is_member(uid):
         return web.Response(status=403)
-    row = db.execute("SELECT msg_id,size,mime FROM videos WHERE id=?", (int(r.match_info["id"]),)).fetchone()
+    row = db.execute("SELECT msg_id,size,mime,part FROM videos WHERE id=?", (int(r.match_info["id"]),)).fetchone()
     if not row:
         return web.Response(status=404)
-    msg_id, size, mime = row
+    msg_id, size, mime, part = row
+    if is_locked(uid, part):
+        return web.Response(status=402)
     start, end = 0, size - 1
     rng = r.headers.get("Range")
     if rng and rng.startswith("bytes="):
@@ -155,7 +204,7 @@ async def main():
         print("menu button:", e)
     web_app = web.Application()
     web_app.add_routes([web.get("/", index), web.get("/health", lambda r: web.Response(text="ok")), web.get("/api/list", api_list),
-                        web.get("/api/progress", api_progress), web.get("/stream/{id}", stream)])
+                        web.get("/api/progress", api_progress), web.get("/api/me", api_me), web.get("/stream/{id}", stream)])
     runner = web.AppRunner(web_app)
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0", PORT).start()
