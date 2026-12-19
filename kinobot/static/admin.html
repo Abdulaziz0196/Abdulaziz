@@ -20,8 +20,26 @@ table{width:100%;border-collapse:collapse}td,th{padding:10px 8px;border-bottom:1
 .bar{height:6px;background:var(--p2);border-radius:9px;overflow:hidden;margin-top:12px;display:none}.bar i{display:block;height:100%;background:var(--ok);width:0;transition:.2s}
 .msg{margin-top:12px;font-size:13px}.msg.ok{color:var(--ok)}.msg.er{color:#ff8a8e}
 @media(max-width:760px){.app{grid-template-columns:1fr}aside{position:static;height:auto;display:flex;gap:6px;overflow-x:auto;padding:10px}aside h2,aside .out{display:none}aside button{white-space:nowrap;width:auto}main{padding:16px}.fr{grid-template-columns:1fr}}
+svg.ic{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+aside button{display:flex;align-items:center;gap:11px}
+.k{display:flex;gap:14px;align-items:center}.k .ki{width:42px;height:42px;border-radius:12px;background:var(--p2);display:grid;place-items:center;color:#ff7a7e}.k .ki svg{width:20px;height:20px}
+.ib{display:grid;gap:8px;margin-top:10px}.it{display:flex;align-items:center;gap:12px;background:var(--p2);border:1px solid var(--l);border-radius:12px;padding:10px 12px}.it.sel{border-color:var(--a)}.it .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.it small{color:var(--m)}
+.it input[type=checkbox]{width:18px;height:18px;accent-color:var(--a)}
+.btn{display:inline-flex;align-items:center;gap:8px;justify-content:center}.btn svg.ic{width:17px;height:17px}
+.sub{color:var(--m);font-size:13px;margin:-10px 0 18px}
 </style></head><body>
-<div id="root"></div>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="i-dash" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></symbol>
+<symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M3 15h18M8 4v16M16 4v16"/></symbol>
+<symbol id="i-reel" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="m10 9 5 3-5 3z"/></symbol>
+<symbol id="i-crown" viewBox="0 0 24 24"><path d="m3 7 4.5 4L12 4l4.5 7L21 7l-2 12H5z"/></symbol>
+<symbol id="i-out" viewBox="0 0 24 24"><path d="M9 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M16 8l4 4-4 4M20 12H9"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></symbol>
+<symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M17 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6"/></symbol>
+<symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3 13l3-8h12l3 8v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 13h5l1 3h6l1-3h5"/></symbol>
+</defs></svg><div id="root"></div>
 <script>
 const R=document.getElementById('root');let S=null,tab='dash';
 const e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -29,11 +47,22 @@ async function j(u,o){const r=await fetch(u,o);if(r.status==403||r.status==401){
 function login(m){R.innerHTML=`<div class=lg><form id=f><h1>Drama · Admin</h1><p>Parolni kiriting</p><input id=pw type=password placeholder="Parol" autofocus><button class=btn>Kirish</button><p style="color:#ff8a8e">${m||''}</p></form></div>`;
  document.getElementById('f').onsubmit=async ev=>{ev.preventDefault();const r=await fetch('/admin/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({password:document.getElementById('pw').value})});r.ok?load():login("Parol noto'g'ri")}}
 async function load(){try{S=await j('/admin/api/stats');}catch(x){return}draw()}
-const T=[['dash','Boshqaruv'],['add','Kontent qo\'shish'],['cat','Katalog'],['reels','Reels'],['subs','Obuna']];
-function draw(){R.innerHTML=`<div class=app><aside><h2>Drama Admin</h2>${T.map(t=>`<button class="${tab==t[0]?'on':''}" onclick="tab='${t[0]}';draw()">${t[1]}</button>`).join('')}<button class="out" onclick="document.cookie='adm=;max-age=0';location.reload()">Chiqish</button></aside><main>${V[tab]()}</main></div>`;if(tab=='add')bind()}
+const ic=n=>`<svg class=ic><use href="#i-${n}"/></svg>`;const sz=b=>b>1e9?(b/1e9).toFixed(1)+' GB':Math.round(b/1e6)+' MB';
+const T=[['dash','Boshqaruv','dash'],['imp','Kanaldan qo\'shish','link'],['add','Fayl yuklash','up'],['cat','Katalog','film'],['reels','Reels','reel'],['subs','Obuna','crown']];
+function draw(){R.innerHTML=`<div class=app><aside><h2>Drama <span style="color:var(--a)">Admin</span></h2>${T.map(t=>`<button class="${tab==t[0]?'on':''}" onclick="tab='${t[0]}';draw()">${ic(t[2])}${t[1]}</button>`).join('')}<button class="out" onclick="document.cookie='adm=;max-age=0';location.reload()">${ic('out')}Chiqish</button></aside><main>${V[tab]()}</main></div>`;if(tab=='add')bind();if(tab=='imp')bindImp()}
 const V={
-dash:()=>`<h3>Boshqaruv</h3><div class=kp><div class=k><b>${S.users}</b><span>Foydalanuvchilar (+${S.new24} bugun)</span></div><div class=k><b>${S.active}</b><span>Faol obuna</span></div><div class=k><b>${S.dramas}</b><span>Nomlar · ${S.videos} qism</span></div><div class=k><b>${S.reels}</b><span>Reels</span></div></div>
+dash:()=>`<h3>Boshqaruv</h3><div class=kp><div class=k><div class=ki>${ic('users')}</div><div><b>${S.users}</b><span>Foydalanuvchi · +${S.new24} bugun</span></div></div><div class=k><div class=ki>${ic('crown')}</div><div><b>${S.active}</b><span>Faol obuna</span></div></div><div class=k><div class=ki>${ic('film')}</div><div><b>${S.dramas}</b><span>Nom · ${S.videos} qism</span></div></div><div class=k><div class=ki>${ic('reel')}</div><div><b>${S.reels}</b><span>Reels</span></div></div></div>
  <h4>Yangi foydalanuvchilar</h4><div class=card><table><tr><th>Ism</th><th>Username</th><th>ID</th></tr>${S.recent.map(u=>`<tr><td>${e(u.name)}</td><td>${u.username?'@'+e(u.username):'—'}</td><td>${u.id}</td></tr>`).join('')||'<tr><td>Hali yo\'q</td></tr>'}</table></div>`,
+imp:()=>`<h3>Kanaldan qo'shish</h3><p class=sub>Maxfiy kanaldagi videolar serverga yuklanmaydi, to'g'ridan-to'g'ri kanaldan oqadi.</p>
+ <form class=card id=im><div class=fr>
+ <div><label>Turi</label><select name=kind id=ik><option value=series>Serial (qismlar)</option><option value=movie>Kino (bitta)</option><option value=reel>Reels</option></select></div>
+ <div><label>Nomi</label><input name=title required list=tl2 placeholder="Masalan: Sevgi dramasi"><datalist id=tl2>${S.titles.map(t=>`<option value="${e(t.title)}">`).join('')}</datalist></div>
+ <div class=ir><label>Kod</label><input name=code placeholder="777"></div><div class=ir id=ip><label>Boshlang'ich qism</label><input name=part type=number min=1 value=1></div>
+ <div class="w ir"><label>Tavsif</label><textarea name=descr rows=2 placeholder="Qisqa mazmun"></textarea></div>
+ <div class=w><label>Kanal havolalari (har biri yangi qatorda, tartib bilan 1,2,3-qism)</label><textarea name=links rows=4 placeholder="https://t.me/c/1234567890/15&#10;https://t.me/c/1234567890/16"></textarea></div></div>
+ ${S.inbox.length?`<h4 style="margin-top:20px">${ic('inbox')} Kanalga tushgan yangi videolar</h4><div class=ib>${S.inbox.map(v=>`<label class=it><input type=checkbox name=ids value="${v.id}"><div class=nm>${e(v.name)||'Video #'+v.id}<br><small>#${v.id} · ${sz(v.size)}${v.dur?' · '+Math.round(v.dur/60)+' daq':''}</small></div></label>`).join('')}</div>`:`<p class=sub style="margin:16px 0 0">Kanalga video tashlasangiz, shu yerda avtomatik chiqadi. Yoki havolani yuqoriga qo'ying.</p>`}
+ <div style="margin-top:16px"><button class=btn id=ib>${ic('link')}Qo'shish</button></div><div class=msg id=im2></div></form>
+ <p class=sub style="margin-top:14px">Havola olish: kanalda videoni bosib turing, «Havolani nusxalash».</p>`,
 add:()=>`<h3>Kontent qo'shish</h3><form class=card id=up><div class=fr>
  <div><label>Turi</label><select name=kind id=kd><option value=series>Serial (qism)</option><option value=movie>Kino (bitta)</option><option value=reel>Reels</option></select></div>
  <div><label>Nomi</label><input name=title required list=tl placeholder="Masalan: Sevgi dramasi"><datalist id=tl>${S.titles.map(t=>`<option value="${e(t.title)}">`).join('')}</datalist></div>
@@ -41,14 +70,20 @@ add:()=>`<h3>Kontent qo'shish</h3><form class=card id=up><div class=fr>
  <div class="w sr"><label>Tavsif</label><textarea name=descr rows=3 placeholder="Qisqa mazmun"></textarea></div>
  <div class="w sr"><label>Poster (rasm, 2:3)</label><input name=poster type=file accept="image/*"></div>
  <div class=w><label>Video fayl</label><input name=file type=file accept="video/*"></div></div>
- <div style="margin-top:16px;display:flex;gap:10px"><button class=btn id=sb>Yuklash</button></div><div class=bar id=bar><i></i></div><div class=msg id=ms></div></form>
+ <div style="margin-top:16px;display:flex;gap:10px"><button class=btn id=sb>${ic('up')}Yuklash</button></div><div class=bar id=bar><i></i></div><div class=msg id=ms></div></form>
  <p style="color:var(--m);margin-top:12px;font-size:13px">Mavjud nomga yangi qism qo'shish uchun nomni aynan shunday yozing. Videosiz faqat poster/tavsifni yangilash ham mumkin.</p>`,
-cat:()=>`<h3>Katalog</h3><div class=card><table><tr><th>Nomi</th><th>Turi</th><th>Qism</th><th>Poster</th><th></th></tr>${S.titles.map(t=>`<tr><td>${e(t.title)}</td><td><span class="tag ${t.kind=='movie'?'m':'s'}">${t.kind=='movie'?'Kino':'Serial'}</span></td><td>${t.parts}</td><td>${t.poster?'bor':'—'}</td><td><button class="btn sm d" onclick="del('title',${t.id})">O'chirish</button></td></tr>`).join('')||'<tr><td>Bo\'sh</td></tr>'}</table></div>`,
-reels:()=>`<h3>Reels</h3><div class=card><table><tr><th>Sarlavha</th><th></th></tr>${S.reels_list.map(t=>`<tr><td>${e(t.title)}</td><td><button class="btn sm d" onclick="del('reel',${t.id})">O'chirish</button></td></tr>`).join('')||'<tr><td>Hali yo\'q. "Kontent qo\'shish" da turi: Reels</td></tr>'}</table></div>`,
+cat:()=>`<h3>Katalog</h3><div class=card><table><tr><th>Nomi</th><th>Turi</th><th>Qism</th><th>Poster</th><th></th></tr>${S.titles.map(t=>`<tr><td>${e(t.title)}</td><td><span class="tag ${t.kind=='movie'?'m':'s'}">${t.kind=='movie'?'Kino':'Serial'}</span></td><td>${t.parts}</td><td>${t.poster?'bor':'—'}</td><td><button class="btn sm d" onclick="del('title',${t.id})">${ic('trash')}</button></td></tr>`).join('')||'<tr><td>Bo\'sh</td></tr>'}</table></div>`,
+reels:()=>`<h3>Reels</h3><div class=card><table><tr><th>Sarlavha</th><th></th></tr>${S.reels_list.map(t=>`<tr><td>${e(t.title)}</td><td><button class="btn sm d" onclick="del('reel',${t.id})">${ic('trash')}</button></td></tr>`).join('')||'<tr><td>Hali yo\'q. "Kontent qo\'shish" da turi: Reels</td></tr>'}</table></div>`,
 subs:()=>`<h3>Obuna</h3><form class=card id=gf><div class=fr><div><label>Foydalanuvchi ID</label><input id=gu inputmode=numeric required></div><div><label>Muddat</label><select id=gm><option value=1>1 oy</option><option value=3>3 oy</option><option value=6>6 oy</option><option value=12>12 oy</option></select></div></div><div style="margin-top:14px"><button class=btn>Obuna berish</button></div><div class=msg id=gms></div></form>
  <h4>So'nggi obunalar</h4><div class=card><table><tr><th>ID</th><th>Muddat</th><th>Tugaydi</th></tr>${S.subs.map(s=>`<tr><td>${s.user}</td><td>${s.months} oy</td><td>${new Date(s.until*1000).toLocaleDateString()}</td></tr>`).join('')||'<tr><td>Hali yo\'q</td></tr>'}</table></div>`};
 async function del(k,id){if(!confirm("O'chirilsinmi?"))return;await j(`/admin/api/del?kind=${k}&id=${id}`);load()}
 document.addEventListener('submit',async ev=>{if(ev.target.id!='gf')return;ev.preventDefault();const r=await j(`/admin/api/grant?uid=${gu.value}&months=${gm.value}`);document.getElementById('gms').className='msg ok';document.getElementById('gms').textContent='Obuna berildi';load()});
+function bindImp(){const f=document.getElementById('im'),k=document.getElementById('ik');
+ const sync=()=>{document.getElementById('ip').style.display=k.value=='series'?'':'none';document.querySelectorAll('.ir').forEach(x=>{if(x.id!='ip')x.style.display=k.value=='reel'?'none':''})};k.onchange=sync;sync();
+ f.onsubmit=async ev=>{ev.preventDefault();const fd=new FormData(f),m=document.getElementById('im2');m.className='msg';m.textContent='Qo\'shilmoqda...';
+  const body={kind:fd.get('kind'),title:fd.get('title'),code:fd.get('code'),part:fd.get('part'),descr:fd.get('descr'),links:fd.get('links'),ids:fd.getAll('ids')};
+  const r=await fetch('/admin/api/import',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});const d=await r.json().catch(()=>({}));
+  if(d.ok){await load();tab='imp';draw();const mm=document.getElementById('im2');mm.className='msg ok';mm.textContent=d.ok+" ta video qo'shildi"}else{m.className='msg er';m.textContent='Xato: '+(d.error||r.status)}}}
 function bind(){const kd=document.getElementById('kd'),f=document.getElementById('up');
  const sync=()=>{const k=kd.value;document.getElementById('pt').style.display=k=='series'?'':'none';document.querySelectorAll('.sr').forEach(x=>{if(k=='reel'&&x!=document.getElementById('pt'))x.style.display='none';else if(x.id!='pt')x.style.display=''})};kd.onchange=sync;sync();
  f.onsubmit=ev=>{ev.preventDefault();const fd=new FormData(f),x=new XMLHttpRequest(),bar=document.getElementById('bar'),ms=document.getElementById('ms'),b=document.getElementById('sb');

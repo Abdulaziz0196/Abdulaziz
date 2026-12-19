@@ -30,6 +30,7 @@ db.execute("CREATE TABLE IF NOT EXISTS reels(id INTEGER PRIMARY KEY AUTOINCREMEN
 db.execute("CREATE TABLE IF NOT EXISTS likes(user INTEGER, reel INTEGER, PRIMARY KEY(user,reel))")
 db.execute("CREATE TABLE IF NOT EXISTS titles(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT UNIQUE, kind TEXT DEFAULT 'series', poster INTEGER, descr TEXT DEFAULT '', at INTEGER)")
 db.execute("INSERT OR IGNORE INTO titles(title,at) SELECT DISTINCT title, strftime('%s','now') FROM videos")
+db.execute("CREATE TABLE IF NOT EXISTS inbox(msg_id INTEGER PRIMARY KEY, size INTEGER, mime TEXT, name TEXT, dur INTEGER, at INTEGER)")
 db.commit()
 
 def add_video_row(code, title, part, msg_id, size, mime, kind=None, poster=None, descr=None):
@@ -110,6 +111,17 @@ async def add_video(c, m):
     sent = await m.copy(STORAGE)
     add_video_row(code, title, part, sent.id, f.file_size, f.mime_type or "video/mp4", kind)
     await m.reply(f"✅ Qo'shildi: {title} ({code}) qism {part}")
+
+@app_tg.on_message(filters.chat(STORAGE) & (filters.video | filters.document))
+async def on_storage(_, m):
+    md = m.video or m.document
+    mime = getattr(md, "mime_type", "") or ""
+    if not mime.startswith("video"):
+        return
+    if db.execute("SELECT 1 FROM videos WHERE msg_id=? UNION SELECT 1 FROM reels WHERE msg_id=?", (m.id, m.id)).fetchone():
+        return
+    db.execute("INSERT OR IGNORE INTO inbox VALUES(?,?,?,?,?,?)", (m.id, md.file_size, mime, (m.caption or getattr(md, "file_name", "") or "")[:80], getattr(md, "duration", 0) or 0, int(time.time())))
+    db.commit()
 
 @app_tg.on_message(filters.private & filters.command("grant") & filters.user(list(ADMINS) or [0]))
 async def grant(c, m):
@@ -272,6 +284,7 @@ async def api_admin_stats(r):
         "videos_list": [dict(id=i, code=c, title=t, part=p) for i, c, t, p in db.execute("SELECT id,code,title,part FROM videos ORDER BY id DESC LIMIT 60")],
         "titles": [dict(id=i, title=t, kind=k, poster=bool(p), parts=n) for i, t, k, p, n in db.execute("SELECT t.id,t.title,t.kind,t.poster,(SELECT COUNT(*) FROM videos v WHERE v.title=t.title) FROM titles t ORDER BY t.id DESC LIMIT 100")],
         "subs": [dict(user=u, months=m, until=x) for u, m, x in db.execute("SELECT user,months,until FROM subs ORDER BY at DESC LIMIT 20")],
+        "inbox": [dict(id=i, size=z, name=n, dur=u) for i, z, n, u in db.execute("SELECT msg_id,size,name,dur FROM inbox ORDER BY msg_id DESC LIMIT 60")],
         "reels_list": [dict(id=i, title=t) for i, t in db.execute("SELECT id,title FROM reels ORDER BY id DESC LIMIT 60")]})
 
 async def api_admin_del(r):
@@ -396,6 +409,54 @@ async def admin_upload(r):
             try: os.remove(p)
             except Exception: pass
 
+async def admin_import(r):
+    if not need_admin(r):
+        return web.json_response({"error": "forbidden"}, status=403)
+    import re
+    try:
+        d = await r.json()
+        kind, title = d.get("kind", "series"), (d.get("title") or "").strip()
+        if not title:
+            return web.json_response({"error": "nom kerak"}, status=400)
+        ids = [int(x) for x in d.get("ids", [])]
+        for ln in (d.get("links") or "").split():
+            m = re.search(r"t\.me/c/(\d+)/(?:\d+/)?(\d+)", ln)
+            if m:
+                if int("-100" + m.group(1)) != STORAGE:
+                    return web.json_response({"error": "bu havola boshqa kanaldan: " + ln}, status=400)
+                ids.append(int(m.group(2)))
+            elif ln.isdigit():
+                ids.append(int(ln))
+        if not ids:
+            return web.json_response({"error": "havola yoki video tanlang"}, status=400)
+        msgs = await app_tg.get_messages(STORAGE, ids)
+        part = int(d.get("part") or 1)
+        n = 0
+        for msg in msgs:
+            md = getattr(msg, "video", None) or getattr(msg, "document", None)
+            if not md:
+                continue
+            mime = getattr(md, "mime_type", None) or "video/mp4"
+            if kind == "reel":
+                db.execute("INSERT INTO reels(title,msg_id,size,mime,at) VALUES(?,?,?,?,?)", (title, msg.id, md.file_size, mime, int(time.time())))
+            else:
+                add_video_row(d.get("code") or title[:12], title, 1 if kind == "movie" else part, msg.id, md.file_size, mime, kind, None, d.get("descr"))
+                part += 1
+            db.execute("DELETE FROM inbox WHERE msg_id=?", (msg.id,))
+            n += 1
+        db.commit()
+        if not n:
+            return web.json_response({"error": "kanalda video topilmadi (bot kanalda admin ekanini tekshiring)"}, status=400)
+        return web.json_response({"ok": n})
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=500)
+
+async def admin_inbox_del(r):
+    if not need_admin(r):
+        return web.json_response({"error": "forbidden"}, status=403)
+    db.execute("DELETE FROM inbox WHERE msg_id=?", (int(r.query["id"]),)); db.commit()
+    return web.json_response({"ok": 1})
+
 async def main():
     await app_tg.start()
     try:
@@ -405,7 +466,7 @@ async def main():
     web_app = web.Application(client_max_size=0)
     web_app.add_routes([web.get("/", index), web.get("/health", lambda r: web.Response(text="ok")), web.get("/api/list", api_list),
                         web.get("/api/progress", api_progress), web.get("/api/me", api_me), web.get("/api/catalog", api_catalog), web.get("/poster/{id}", poster),
-                        web.get("/admin", admin_page), web.post("/admin/login", admin_login), web.post("/admin/api/upload", admin_upload),
+                        web.get("/admin", admin_page), web.post("/admin/login", admin_login), web.post("/admin/api/upload", admin_upload), web.post("/admin/api/import", admin_import), web.get("/admin/api/inbox_del", admin_inbox_del),
                         web.get("/admin/api/stats", api_admin_stats), web.get("/admin/api/del", api_admin_del), web.get("/admin/api/grant", api_admin_grant), web.get("/api/reels", api_reels), web.get("/api/like", api_like),
                         web.get("/rstream/{id}", rstream), web.get("/api/admin/stats", api_admin_stats),
                         web.get("/api/admin/del", api_admin_del), web.get("/api/admin/grant", api_admin_grant), web.get("/stream/{id}", stream)])
