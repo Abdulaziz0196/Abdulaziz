@@ -959,8 +959,9 @@ const payout = split(r.rent).owner;
   /** Admin: reklama kanallari — havola, kirganlar, daromad (xizmat haqi + komissiya + obuna − Marketapp tannarxi), xarajat va foyda. */
   function adChannels(t = now()) {
     const srcs = all<any>("SELECT src FROM users WHERE src<>'' GROUP BY src").map(x => x.src as string);
-    const reg = new Map(all<any>('SELECT * FROM ad_channels').map(r => [r.src as string, r]));
-    for (const k of srcs) if (!reg.has(k)) reg.set(k, { src: k, title: k, cost: 0, created_at: 0, pct: 5, paid: 0 });
+    const rows = all<any>('SELECT * FROM ad_channels'), gone = new Set(rows.filter(r => r.hidden).map(r => r.src as string));
+    const reg = new Map(rows.filter(r => !r.hidden).map(r => [r.src as string, r]));
+    for (const k of srcs) if (!reg.has(k) && !gone.has(k)) reg.set(k, { src: k, title: k, cost: 0, created_at: 0, pct: 5, paid: 0 });
     const periods: [string, number][] = [['d7', t - 7 * DAY], ['d30', t - 30 * DAY], ['all', 0]];
     return [...reg.values()].map(c => {
       const us = all<any>('SELECT id, last_seen, created_at FROM users WHERE src=?', c.src);
@@ -985,14 +986,14 @@ const payout = split(r.rent).owner;
     if (!src) throw new AppError("Havola nomi kerak (lotin harf, raqam, _ )");
     if (fresh && (get('SELECT 1 x FROM ad_channels WHERE src=?', src) || get("SELECT 1 x FROM users WHERE src=? LIMIT 1", src))) { let n = 2; while (get('SELECT 1 x FROM ad_channels WHERE src=?', `${src}_${n}`) || get('SELECT 1 x FROM users WHERE src=? LIMIT 1', `${src}_${n}`)) n++; src = `${src}_${n}`.slice(0, 32); }
     const pc = pct >= 0 ? Math.min(100, Math.round(pct)) : -1;
-    run('INSERT INTO ad_channels(src,title,cost,created_at,pct) VALUES(?,?,?,?,?) ON CONFLICT(src) DO UPDATE SET title=excluded.title, cost=excluded.cost, pct=CASE WHEN ? >= 0 THEN ? ELSE pct END', src, String(title || src).slice(0, 60), Math.max(0, Math.round(Number(cost) || 0)), now(), pc >= 0 ? pc : setting('ad_pct', 5), pc, pc);
+    run('INSERT INTO ad_channels(src,title,cost,created_at,pct) VALUES(?,?,?,?,?) ON CONFLICT(src) DO UPDATE SET hidden=0, title=excluded.title, cost=excluded.cost, pct=CASE WHEN ? >= 0 THEN ? ELSE pct END', src, String(title || src).slice(0, 60), Math.max(0, Math.round(Number(cost) || 0)), now(), pc >= 0 ? pc : setting('ad_pct', 5), pc, pc);
     return { ok: true, src };
   }
   function adPay(src: string, amount: number) {
     const a = Math.round(Number(amount) || 0); if (a <= 0) throw new AppError("Summa noto'g'ri");
     run('UPDATE ad_channels SET paid=paid+? WHERE src=?', a, String(src)); return { ok: true };
   }
-  function adDelete(src: string) { run('DELETE FROM ad_channels WHERE src=?', String(src)); return { ok: true }; }
+  function adDelete(src: string) { src = String(src); run('INSERT INTO ad_channels(src,hidden,created_at) VALUES(?,1,?) ON CONFLICT(src) DO UPDATE SET hidden=1', src, now()); return { ok: true }; }
 
   /** Admin gift: coins, subscription days, balance or a free-gift voucher. */
   function giveGift(userId: number, type: string, amount: number) {

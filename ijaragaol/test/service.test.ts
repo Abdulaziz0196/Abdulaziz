@@ -767,7 +767,9 @@ test('reklama kanallari: royxat, narx va foyda', () => {
   assert.equal(c.pct, 5); assert.equal(c.owed, 0);
   svc.adPay('TezkorUZ', 100); assert.equal(svc.adChannels().find(x => x.src === 'TezkorUZ')!.paid, 100);
   svc.adDelete('TezkorUZ');
-  assert.equal(svc.adChannels().find(x => x.src === 'TezkorUZ')!.cost, 0);
+  assert.equal(svc.adChannels().find(x => x.src === 'TezkorUZ'), undefined);
+  svc.adSave('TezkorUZ', 'Qayta', 10);
+  assert.equal(svc.adChannels().find(x => x.src === 'TezkorUZ')!.p.all.users, 2);
 });
 
 test('donat: paket, buyurtma, balans yechiladi', () => {
