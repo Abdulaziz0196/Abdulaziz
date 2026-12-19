@@ -391,6 +391,8 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       }
     });
     api.get('/products', async () => svc.products());
+    api.get('/donat', async () => svc.donatCatalog());
+    api.post('/donat/order', async req => { const b = (req.body ?? {}) as any; return svc.donatOrder(req.uid, int(b.pack), String(b.uid || ''), String(b.server || '')); });
     api.get('/lookup', async req => {
       const u = String((req.query as any)?.u ?? '').replace(/^@/, '').trim().toLowerCase();
       if (u.length < 4) return null;
@@ -870,6 +872,9 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.post('/ads/pay', async req => svc.adPay(String((req.body as any)?.src || ''), Number((req.body as any)?.amount)));
     adm.post('/ads/delete', async req => svc.adDelete(String((req.body as any)?.src || '')));
     adm.get('/settings', async () => allSettings());
+    adm.get('/donat', async () => svc.donatCatalog(true));
+    adm.post('/donat', async req => svc.donatSave((req.body ?? {}) as any));
+    adm.post('/donat/delete', async req => svc.donatDelete(int((req.body as any)?.id)));
     adm.get('/products', async () => svc.products(true));
     adm.post('/products', async req => svc.saveProduct((req.body ?? {}) as any));
     adm.get('/orders', async () => svc.all('SELECT o.*, u.first_name, u.username FROM orders o LEFT JOIN users u ON u.id=o.user_id ORDER BY (o.status=\'pending\') DESC, o.id DESC LIMIT 200'));

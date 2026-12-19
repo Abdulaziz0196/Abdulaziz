@@ -485,6 +485,25 @@ function AdsTab({ setMsg }: { setMsg: (m: string) => void }) {
   </>);
 }
 
+function DonatTab({ setMsg }: { setMsg: (m: string) => void }) {
+  const [games, setGames] = useState<any[]>([]), [f, setF] = useState<Record<string, { t: string; p: string }>>({});
+  const load = () => ad('/donat').then(setGames).catch(e => setMsg(e.message));
+  useEffect(() => { load(); }, []);
+  const add = async (g: any) => { const x = f[g.slug]; try { await ad('/donat', { game: g.slug, title: x?.t, price: Number(x?.p) }); setF({ ...f, [g.slug]: { t: '', p: '' } }); setMsg(''); load(); } catch (e: any) { setMsg(e.message); } };
+  return (<>
+    <div className="card-a muted" style={{ marginBottom: 12 }}>Har bir o'yinga paketlarni o'zingiz qo'shing (nomi va sotish narxi). Mijoz buyurtma bergach, «Xizmatlar → Buyurtmalar» da ko'rinadi: o'yin ID'si bilan. Siz sotib olib yuborasiz va «Berdim» bosasiz.</div>
+    {games.map(g => <div className="card-a" key={g.slug} style={{ marginBottom: 10 }}>
+      <b>{g.name}</b> <span className="muted">({g.cur}) · {g.packs.length} ta paket</span>
+      {g.packs.map((p: any) => <div key={p.id} style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '6px 0', opacity: p.active ? 1 : .5 }}>
+        <span style={{ flex: 1 }}>{p.title} · <b>{som(p.price)}</b></span>
+        <button className="btn sm alt" onClick={async () => { await ad('/donat', { ...p, active: p.active ? 0 : 1 }); load(); }}>{p.active ? "O'chirish" : 'Yoqish'}</button>
+        <button className="btn sm alt" onClick={() => confirm("Paket butunlay o'chirilsinmi?") && ad('/donat/delete', { id: p.id }).then(load)}>✕</button>
+      </div>)}
+      <span style={{ display: 'flex', gap: 6, marginTop: 8 }}><input style={{ flex: 1, minWidth: 0 }} placeholder={'Nomi: 660 ' + g.cur} value={f[g.slug]?.t ?? ''} onChange={e => setF({ ...f, [g.slug]: { t: e.target.value, p: f[g.slug]?.p ?? '' } })} /><input style={{ width: 90 }} inputMode="numeric" placeholder="narx" value={f[g.slug]?.p ?? ''} onChange={e => setF({ ...f, [g.slug]: { t: f[g.slug]?.t ?? '', p: e.target.value.replace(/\D/g, '') } })} /><button className="btn sm" onClick={() => add(g)}>+</button></span>
+    </div>)}
+  </>);
+}
+
 function RestoreBox({ reload }: { reload: () => void }) {
   const [t, setT] = useState(''), [rep, setRep] = useState<string[]>([]), [busy, setBusy] = useState(false);
   const go = async () => { setBusy(true); try { const r = await ad('/rentals/restore', { text: t }); setRep(r.report); if (r.ok) reload(); } catch (e: any) { setRep([e.message]); } finally { setBusy(false); } };
@@ -628,7 +647,7 @@ export default function Admin() {
       if (tab === 'settings') setSettings(await ad('/settings'));
       else if (tab === 'ton') setSettings(await ad('/ton'));
       else if (tab === 'analytics' || tab === 'home') setAn(await ad('/analytics'));
-      else if (tab !== 'broadcast' && tab !== 'later' && tab !== 'ads') { if (tab === 'users') setUst(await ad('/user-stats')); setData(await ad(tab === 'users' ? `/users?search=${encodeURIComponent(search)}&sort=${usort}` : '/' + tab)); }
+      else if (tab !== 'broadcast' && tab !== 'later' && tab !== 'ads' && tab !== 'donat') { if (tab === 'users') setUst(await ad('/user-stats')); setData(await ad(tab === 'users' ? `/users?search=${encodeURIComponent(search)}&sort=${usort}` : '/' + tab)); }
       setMsg('');
     } catch (e: any) { if (!hasAdminToken()) setAuthed(false); else setMsg(e.message); }
   }, [tab, search, usort]);
@@ -655,7 +674,7 @@ export default function Admin() {
   };
   const go = (t: string) => { setData([]); setTab(t); setMore(false); window.scrollTo(0, 0); };
 
-  const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['chat', 'Chat', 'chat', stats?.unreadChat], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['withdrawals', 'Yechish', 'wallet', stats?.pendingWithdrawals], ['later', "Keyin to'laysiz", 'wallet'], ['promos', 'Promokod', 'gift'], ['buy', 'Sotib olish', 'market'], ['services', 'Xizmatlar', 'gift', stats?.pendingOrders], ['marketapp', 'Marketapp', 'market'], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['sales', 'Hisobot', 'wallet'], ['analytics', 'Tahlil', 'trend'], ['broadcast', 'Xabar', 'rocket'], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['ton', 'TON hamyon', 'lock'], ['ads', 'Reklama kanallari', 'rocket'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
+  const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['chat', 'Chat', 'chat', stats?.unreadChat], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['withdrawals', 'Yechish', 'wallet', stats?.pendingWithdrawals], ['later', "Keyin to'laysiz", 'wallet'], ['promos', 'Promokod', 'gift'], ['buy', 'Sotib olish', 'market'], ['services', 'Xizmatlar', 'gift', stats?.pendingOrders], ['marketapp', 'Marketapp', 'market'], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['sales', 'Hisobot', 'wallet'], ['analytics', 'Tahlil', 'trend'], ['broadcast', 'Xabar', 'rocket'], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['ton', 'TON hamyon', 'lock'], ['ads', 'Reklama kanallari', 'rocket'], ['donat', 'Donat (o\'yinlar)', 'gift'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
   return (<div className="adm">
     {fresh && <div className="freshtoast" onClick={() => setFresh('')}><span className="nti"><Icon n="sparkles" size={18} sw={2} /></span><b>{fresh}</b></div>}
     <header className="ah"><div className="brand"><img src="/logo-192.png" alt="" /><div><b>IjaragaOl</b><small>Boshqaruv paneli</small></div></div>
@@ -678,6 +697,7 @@ export default function Admin() {
       {tab === 'marketapp' && <MarketappTab />}
       {tab === 'later' && <LaterTab setMsg={setMsg} />}
       {tab === 'ads' && <AdsTab setMsg={setMsg} />}
+      {tab === 'donat' && <DonatTab setMsg={setMsg} />}
       {tab === 'promos' && <PromoTab rows={data} reload={load} setMsg={setMsg} />}
 
       {tab === 'withdrawals' && <Table rows={data} empty="Yechish so'rovlari yo'q" cols={[['#', r => r.id], ['Kim', r => <>{r.first_name} {r.username && <span className="muted">@{r.username}</span>}</>], ['Summa', r => <b>{som(r.amount)}</b>], ['Karta', r => <b className="copy" onClick={() => { navigator.clipboard?.writeText(r.card); setMsg('Karta nusxalandi'); }}>{r.card.replace(/(.{4})/g, '$1 ').trim()}</b>], ['Holat', r => <Badge s={r.status} />], ['Vaqt', r => dt(r.created_at)],

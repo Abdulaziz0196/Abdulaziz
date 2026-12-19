@@ -769,3 +769,16 @@ test('reklama kanallari: royxat, narx va foyda', () => {
   svc.adDelete('TezkorUZ');
   assert.equal(svc.adChannels().find(x => x.src === 'TezkorUZ')!.cost, 0);
 });
+
+test('donat: paket, buyurtma, balans yechiladi', () => {
+  const { svc } = setup();
+  svc.donatSave({ game: 'mlbb', title: '86 Almaz', price: 20000 });
+  const pack = svc.donatCatalog().find(g => g.slug === 'mlbb')!.packs[0];
+  assert.throws(() => svc.donatOrder(2, pack.id, '12345678', '2345'), /Balans/);
+  svc.adjustBalance(2, 30000, 'test');
+  assert.throws(() => svc.donatOrder(2, pack.id, '12345678', ''), /Zone|Server/);
+  const o = svc.donatOrder(2, pack.id, '12345678', '2345');
+  assert.equal(o.price, 20000); assert.match(o.target, /Zone: 2345/);
+  assert.equal(svc.user(2)!.balance, 10000);
+  svc.decideOrder(o.id, false); assert.equal(svc.user(2)!.balance, 30000);
+});

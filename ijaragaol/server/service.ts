@@ -588,6 +588,39 @@ const payout = split(r.rent).owner;
       return get<any>('SELECT * FROM orders WHERE id=?', id)!;
     });
   }
+
+  // ---------- Donat (o'yin valyutasi): hozircha qo'lda bajariladi, buyurtmalar «Xizmatlar → Buyurtmalar» da ----------
+  const DONAT_GAMES: { slug: string; name: string; cur: string; server?: boolean }[] = [
+    { slug: 'pubgm', name: 'PUBG Mobile', cur: 'UC' }, { slug: 'freefire', name: 'Free Fire', cur: 'Almaz' },
+    { slug: 'mlbb', name: 'Mobile Legends', cur: 'Almaz', server: true }, { slug: 'standoff2', name: 'Standoff 2', cur: 'Gold' },
+    { slug: 'roblox', name: 'Roblox', cur: 'Robux' }, { slug: 'brawl', name: 'Brawl Stars', cur: 'Gems' },
+    { slug: 'coc', name: 'Clash of Clans', cur: 'Gems' }, { slug: 'codm', name: 'Call of Duty Mobile', cur: 'CP' },
+    { slug: 'genshin', name: 'Genshin Impact', cur: 'Kristal' }, { slug: 'royale', name: 'Clash Royale', cur: 'Gems' },
+  ];
+  function donatCatalog(all_ = false) {
+    const packs = all<any>(`SELECT * FROM donat_packs ${all_ ? '' : 'WHERE active=1'} ORDER BY game, sort, price`);
+    return DONAT_GAMES.map(g => ({ ...g, packs: packs.filter(p => p.game === g.slug) }));
+  }
+  function donatSave(d: { id?: number; game?: string; title?: string; price?: number; active?: number; sort?: number }) {
+    const title = String(d.title ?? '').trim().slice(0, 60), price = Math.round(Number(d.price)), game = String(d.game ?? '');
+    if (!DONAT_GAMES.some(g => g.slug === game)) throw new AppError("O'yin noto'g'ri");
+    if (!title) throw new AppError('Nomi kerak');
+    if (!(price >= 1) || price > 50_000_000) throw new AppError("Narx noto'g'ri");
+    if (d.id) { run('UPDATE donat_packs SET game=?,title=?,price=?,active=?,sort=? WHERE id=?', game, title, price, d.active === 0 ? 0 : 1, Math.round(Number(d.sort ?? 0)), d.id); return { ok: true }; }
+    run('INSERT INTO donat_packs(game,title,price,active,sort) VALUES(?,?,?,?,?)', game, title, price, d.active === 0 ? 0 : 1, Math.round(Number(d.sort ?? 0))); return { ok: true };
+  }
+  function donatDelete(id: number) { run('DELETE FROM donat_packs WHERE id=?', id); return { ok: true }; }
+  function donatOrder(userId: number, packId: number, uid: string, server = '') {
+    const p = get<any>('SELECT * FROM donat_packs WHERE id=? AND active=1', packId);
+    if (!p) throw new AppError('Paket topilmadi', 404);
+    const g = DONAT_GAMES.find(x => x.slug === p.game)!;
+    uid = String(uid ?? '').trim(); server = String(server ?? '').trim();
+    if (!/^[A-Za-z0-9_\-]{4,24}$/.test(uid)) throw new AppError("O'yindagi ID noto'g'ri (faqat harf/raqam)");
+    if (g.server && !/^[0-9]{1,8}$/.test(server)) throw new AppError('Server (Zone) ID kiriting, faqat raqam');
+    const o = createDirectOrder(userId, `${g.name} — ${p.title}`, p.price, `ID: ${uid}${g.server ? ` (Zone: ${server})` : ''}`);
+    try { hooks.order?.(o); } catch { /* ignore */ }
+    return o;
+  }
   function decideOrder(id: number, ok: boolean) {
     return tx(db, () => {
       const o = get<any>('SELECT * FROM orders WHERE id=?', id);
@@ -1122,7 +1155,7 @@ const payout = split(r.rent).owner;
     }
   }
 
-  return { adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;
