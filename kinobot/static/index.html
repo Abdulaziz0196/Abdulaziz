@@ -1,0 +1,45 @@
+<!doctype html><html lang="uz"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+body{margin:0;background:#0f0f14;color:#fff;font-family:system-ui;padding:12px}
+input{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:0;background:#1c1c26;color:#fff;font-size:16px}
+.card{background:#1c1c26;border-radius:12px;padding:14px;margin:8px 0}
+button,.btn{background:#2a7fff;color:#fff;border:0;border-radius:10px;padding:10px 14px;font-size:15px;display:inline-block;text-decoration:none;margin:3px}
+video{width:100%;border-radius:12px;background:#000;margin-top:8px}
+.eps{display:flex;flex-wrap:wrap}
+</style></head><body>
+<input id="q" placeholder="Kod yoki nom..." enterkeyhint="search">
+<div id="out"></div>
+<script>
+const tg=Telegram.WebApp;tg.ready();tg.expand();
+const I=encodeURIComponent(tg.initData);
+const out=document.getElementById('out'),q=document.getElementById('q');
+let cur=null,timer=null;
+async function load(){
+  const r=await fetch(`/api/list?init=${I}&q=${encodeURIComponent(q.value)}`);
+  const d=await r.json();
+  if(d.error==='sub'){
+    out.innerHTML=`<div class=card>Davom etish uchun kanalga qo'shiling:<br><br>
+    <a class=btn href="https://t.me/${d.channel.replace('@','')}" onclick="tg.openTelegramLink(this.href);return false">📢 Qo'shilish</a>
+    <button onclick="load()">✅ Qo'shildim</button></div>`;return;}
+  if(d.error){out.textContent="Telegram ichida oching";return;}
+  const g={};d.items.forEach(i=>(g[i.title]=g[i.title]||[]).push(i));
+  out.innerHTML=Object.entries(g).map(([t,a])=>`<div class=card><b>${t}</b>
+   <div class=eps>${a.map(i=>`<button onclick="play(${i.id},this)">${i.part}-qism</button>`).join('')}</div></div>`).join('')||'<div class=card>Topilmadi</div>';
+  const c=new URLSearchParams(location.search).get('code');
+  if(c&&!q.value){q.value=c;load();history.replaceState(0,'','/');}
+}
+async function play(id,el){
+  document.querySelectorAll('video').forEach(v=>v.remove());
+  const v=document.createElement('video');v.controls=true;v.autoplay=true;v.playsInline=true;
+  v.src=`/stream/${id}?init=${I}`;
+  el.closest('.card').appendChild(v);
+  const p=await (await fetch(`/api/progress?init=${I}&v=${id}`)).json();
+  v.addEventListener('loadedmetadata',()=>{if(p.pos>5)v.currentTime=p.pos});
+  clearInterval(timer);
+  timer=setInterval(()=>{if(!v.paused)fetch(`/api/progress?init=${I}&v=${id}&pos=${v.currentTime}`)},10000);
+}
+let t;q.oninput=()=>{clearTimeout(t);t=setTimeout(load,400)};
+load();
+</script></body></html>
