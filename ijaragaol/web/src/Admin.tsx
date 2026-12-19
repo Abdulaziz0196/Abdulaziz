@@ -279,6 +279,8 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <F k="subGiftUsernameId" label="Obuna sovg'asi: username e'lon ID si" hint="Obunachilarga oyiga bir marta 5 kunga bepul. O'z (Marketapp emas) e'loningiz ID sini yozing. 0 = o'chiq" />
     <F k="subGiftGiftId" label="Obuna sovg'asi: gift e'lon ID si" hint="Xuddi shunday, gift uchun. E'lonlar bo'limidagi # raqam. 0 = o'chiq" />
     <h3 style={{ margin: '18px 0 8px' }}>«Keyin to'laysiz» va obuna</h3>
+    <F k="hideSp" label="Stars/Premium kartalarini yashirish (1 = yashirin, 0 = ko'rinadi)" hint="Ilovada Stars va Premium tugmalari ko'rinmaydi" />
+    <F k="hidePro" label="PRO belgisi va «Obuna» qatorini yashirish (1 = yashirin, 0 = ko'rinadi)" hint="Ko'k PRO belgisi va Profildagi Obuna qatori ko'rinmaydi" />
     <F k="laterOn" label="«Keyin to'laysiz» (1 = yoqiq, 0 = o'chiq)" hint="Faqat o'zingizning (Marketapp emas) narsalaringiz uchun. Qarz = manfiy balans, to'ldirilganda avtomatik yopiladi" />
     <F k="laterPct" label="Kechiktirish xizmati (%)" hint="Qarzga olingan summaga qo'shiladi (bir marta). Standart 10" />
     <F k="laterMinRentals" label="Limit ochilishi uchun ijaralar soni" hint="Shuncha ijarani muvaffaqiyatli tugatgan odamga qarz limiti ochiladi. Standart 2" />
