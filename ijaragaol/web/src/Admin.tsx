@@ -364,6 +364,19 @@ function FragBox() {
     {o.items.map((i: any) => <div key={i.label} style={{ display: 'flex', justifyContent: 'space-between' }}><span>{i.label}</span><span className="muted">tannarx {i.cost} → narx <b>{i.price}</b> · <span style={{ color: i.profit > 0 ? 'var(--green, #22c55e)' : 'var(--red)' }}>foyda {i.profit}</span></span></div>)}
   </div>);
 }
+function TestSendRow({ orderId }: { orderId: number }) {
+  const [uid, setUid] = useState(''), [r, setR] = useState<any>(null), [busy, setBusy] = useState(false);
+  const run = async () => {
+    if (!uid) return;
+    setBusy(true); setR(null);
+    try { setR(await ad(`/orders/${orderId}/test-send`, { uid: Number(uid) })); } catch (e: any) { setR({ ok: false, reason: e.message }); } finally { setBusy(false); }
+  };
+  return (<div style={{ marginTop: 6 }}>
+    <input className="field" style={{ width: 140, display: 'inline-block' }} placeholder="Sizning Telegram ID" value={uid} onChange={e => setUid(e.target.value.replace(/\D/g, ''))} />
+    <button className="b" style={{ marginLeft: 6 }} disabled={busy || !uid} onClick={run}>{busy ? 'Yuborilmoqda…' : "🧪 O'zimga sinab yubor"}</button>
+    {r && <div className="muted" style={{ marginTop: 4 }}>{r.ok ? "✅ Sizga ketdi — demak bot ishlayapti, muammo mijozning maxfiylik sozlamasida." : `❌ ${r.reason} — demak muammo botning o'zida (Stars balansi yoki sozlama), mijozda emas.`}</div>}
+  </div>);
+}
 function ServicesTab() {
   const [prods, setProds] = useState<any[]>([]), [orders, setOrders] = useState<any[]>([]), [f, setF] = useState({ kind: 'stars', title: '', price: '' }), [msg, setMsg] = useState('');
   const load = () => { ad('/products').then(setProds).catch(() => {}); ad('/orders').then(setOrders).catch(() => {}); };
@@ -377,6 +390,7 @@ function ServicesTab() {
     {orders.map(o => <div className="card-a" key={o.id} style={{ marginBottom: 8 }}>
       <b>#{o.id} · {o.title}</b> · {o.price} so'm<br /><span className="muted">Kimga: {o.target} · {o.first_name} {o.username ? '@' + o.username : ''} (ID {o.user_id})</span><br />
       {o.status === 'pending' ? <><button className="b" onClick={() => decide(o.id, true)}>✅ Berdim</button> <button className="b" onClick={() => decide(o.id, false)}>↩️ Qaytarish</button></> : <span className="muted">{o.status === 'done' ? '✅ Bajarilgan' : '↩️ Qaytarilgan'}</span>}
+      {o.status === 'pending' && o.title.startsWith('Telegram sovg') && <TestSendRow orderId={o.id} />}
     </div>)}
     <h3 style={{ marginTop: 20 }}>Xizmatlar ro'yxati</h3>
     {prods.map(p => <div className="card-a" key={p.id} style={{ marginBottom: 8, opacity: p.active ? 1 : .5 }}>

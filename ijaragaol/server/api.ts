@@ -941,6 +941,16 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.post('/products', async req => svc.saveProduct((req.body ?? {}) as any));
     adm.get('/orders', async () => svc.all('SELECT o.*, u.first_name, u.username FROM orders o LEFT JOIN users u ON u.id=o.user_id ORDER BY (o.status=\'pending\') DESC, o.id DESC LIMIT 200'));
     adm.post('/orders/:id/decide', async req => svc.decideOrder(int((req.params as any).id), !!(req.body as any)?.ok));
+    // Mijozga sovg'a yuborilmasa: admin shu sovg'ani o'z Telegram ID'siga sinab yuborib ko'radi — muammo botdami (balans/yopiq)
+    // yoki o'sha mijozning o'zidami (maxfiylik sozlamasi) ekanini ajratish uchun. Buyurtmaning holatini o'zgartirmaydi.
+    adm.post('/orders/:id/test-send', async req => {
+      if (!sg) throw new AppError("Sovg'alar o'chirilgan", 503);
+      const id = int((req.params as any).id), uid = int((req.body as any)?.uid);
+      if (!uid) throw new AppError("Telegram ID kiriting", 400);
+      const gid = svc.textSetting(`sgid_${id}`); if (!gid) throw new AppError("Bu buyurtma sovg'a emas yoki sovg'a ID'si topilmadi", 404);
+      try { await sg.send(uid, gid); return { ok: true }; }
+      catch (e: any) { return { ok: false, reason: String(e?.message || e).slice(0, 200) }; }
+    });
     adm.post('/settings', async req => {
       const b = req.body as Record<string, number>;
       const map: Record<string, string> = { donatMarkup: 'donat_markup', rateUSD: 'rate_USD', rateEUR: 'rate_EUR', rateRUB: 'rate_RUB', rateKZT: 'rate_KZT', hideSp: 'hide_sp', hidePro: 'hide_pro', serviceFee: 'service_fee', commissionPct: 'owner_commission_pct', referralPct: 'referral_pct', referralMax: 'referral_max', vatPct: 'vat_pct', shortMinutes: 'short_minutes', shortPrice: 'short_price', prizePool: 'prize_pool', prizeWinners: 'prize_winners', prizeMin: 'prize_min', prizePoolMonth: 'prize_pool_month', prizeWinnersMonth: 'prize_winners_month', prizeMinMonth: 'prize_min_month', marketappFee: 'marketapp_fee', subPrice: 'sub_price', laterOn: 'later_on', laterPct: 'later_pct', laterMinRentals: 'later_min_rentals', laterStep: 'later_step', laterMax: 'later_max', laterGraceDays: 'later_grace_days', loanOn: 'loan_on', loanLtv: 'loan_ltv', loanPct7: 'loan_pct_7', loanPct14: 'loan_pct_14', loanPct21: 'loan_pct_21', loanPct31: 'loan_pct_31', loanLatePct: 'loan_late_pct', loanLateDays: 'loan_late_days', loanForfeitDays: 'loan_forfeit_days', loanMax: 'loan_max', loanMin: 'loan_min', subGiftUsernameId: 'subgift_username', subGiftGiftId: 'subgift_gift', marketappGasMton: 'marketapp_gas_mton', starSom: 'star_som', fragMarkup: 'frag_markup', fragMarkupStars: 'frag_markup_stars', fragMarkupPremium: 'frag_markup_premium', marketappMarkupGifts: 'marketapp_markup_gifts', marketappMarkupUsernames: 'marketapp_markup_usernames', marketappMarkupNumbers: 'marketapp_markup_numbers', coinSom: 'coin_som', streakGiftCoins: 'streak_gift_coins', giftMarkup: 'gift_markup', marketappMarkup: 'marketapp_markup', marketappNotifyUsers: 'marketapp_notify_users', marketappNotifyAdmin: 'marketapp_notify_admin' };
