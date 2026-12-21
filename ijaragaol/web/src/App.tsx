@@ -236,14 +236,26 @@ function ListingSheet({ l, me, onClose, onTopup, onDone }: { l: Listing; me: Me;
 
 /* ---------------- Topup ---------------- */
 function StarGiftsSheet({ me, onClose, onTopup, onDone }: { me: Me; onClose: () => void; onTopup: (amount: number) => void; onDone: () => void }) {
-  const [list, setList] = useState<any[] | null>(null), [sel, setSel] = useState<any>(null), [busy, setBusy] = useState(false);
+  const [list, setList] = useState<any[] | null>(null), [sel, setSel] = useState<any>(null), [busy, setBusy] = useState(false), [pend, setPend] = useState<{ id: number; reason: string } | null>(null);
   useEffect(() => { api<any[]>('/stargifts').then(setList).catch(fail); }, []);
   const short = sel ? Math.max(0, sel.price - me.user.balance) : 0;
   const buy = async () => {
     if (short > 0) return onTopup(short);
     setBusy(true);
-    try { await api('/stargift/buy', { body: { gift_id: sel.id } }); toast("Sovg'a yuborildi! Telegramni tekshiring 🎁"); onDone(); } catch (e) { fail(e); } finally { setBusy(false); }
+    try { const r = await api<any>('/stargift/buy', { body: { gift_id: sel.id } }); if (r.pending) setPend(r); else { toast("Sovg'a yuborildi! Telegramni tekshiring 🎁"); onDone(); } } catch (e) { fail(e); } finally { setBusy(false); }
   };
+  const retry = async () => {
+    setBusy(true);
+    try { const r = await api<any>('/stargift/retry', { body: { id: pend!.id } }); if (r.pending) setPend(r); else { toast("Sovg'a yuborildi! Telegramni tekshiring 🎁"); onDone(); } } catch (e) { fail(e); } finally { setBusy(false); }
+  };
+  const giveBack = async () => { setBusy(true); try { await api('/stargift/cancel', { body: { id: pend!.id } }); toast("Pul balansingizga qaytarildi"); onDone(); } catch (e) { fail(e); } finally { setBusy(false); } };
+  if (pend) return (<Sheet onClose={onClose}>
+    <h2>⚠️ {t("Sovg'a hali yuborilmadi")}</h2>
+    <div className="note" style={{ marginBottom: 14 }}>{t(pend.reason)}</div>
+    <div className="note" style={{ marginBottom: 14 }}>{t("Pulingiz saqlanib turibdi, hech narsa yo'qolmaydi.")}</div>
+    <button className="btn full" disabled={busy} onClick={retry}>{busy ? t('Kuting…') : t('Qayta yuborish')}</button>
+    <button className="btn sm alt" style={{ marginTop: 8 }} disabled={busy} onClick={giveBack}>{t('Pulni qaytarib olish')}</button>
+  </Sheet>);
   return (<Sheet onClose={onClose}>
     <h2>{sel ? `${sel.emoji} ${sel.stars}⭐` : t("Telegram sovg'alari")}</h2>
     {!sel ? (list === null ? <p className="sub">{t('Yuklanmoqda…')}</p> : <div className="sgrid">{list.map(g => (

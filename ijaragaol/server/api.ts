@@ -338,15 +338,25 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const g = (await sg.list()).find(x => x.id === id);
       if (!g) throw new AppError('Bu sovg\'a hozir mavjud emas', 404);
       const o = svc.createDirectOrder(req.uid, `Telegram sovg'a ${g.emoji} (${g.stars}⭐)`, sg.price(g.stars), '@' + (svc.user(req.uid)?.username || req.uid));
+      svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `sgid_${o.id}`, id);
       try { await sg.send(req.uid, id); svc.decideOrder(o.id, true); return { ok: true, id: o.id }; }
       catch (e) {
-        svc.decideOrder(o.id, false);
-        alertAdmins?.(`⚠️ Sovg'a yuborilmadi (buyurtma #${o.id}, ID ${req.uid}): ${String((e as Error).message || e).slice(0, 200)}\nPul mijozga qaytarildi. Bot Stars balansini tekshiring.`);
+        // Pulni darhol qaytarmaymiz: buyurtma «kutilmoqda» qoladi, mijoz sozlamani tuzatib qayta urinadi yoki o'zi qaytarib oladi
         const msg = String((e as Error).message || e);
-        if (/DISALLOWED_STARGIFTS|PEER_ID_INVALID|chat not found|bot was blocked/i.test(msg)) throw new AppError("Telegram sovg'ani qabul qilmadi. Telegram → Sozlamalar → Maxfiylik → Sovg'alar bo'limida sovg'alarni qabul qilishni yoqing va botga /start bosing. Pulingiz qaytarildi", 400);
-        throw new AppError('Hozir sovg\'ani yubora olmadik. Pulingiz qaytarildi, keyinroq urinib ko\'ring', 503);
+        alertAdmins?.(`⚠️ Sovg'a yuborilmadi (buyurtma #${o.id}, ID ${req.uid}): ${msg.slice(0, 200)}\nBuyurtma kutilmoqda: mijoz qayta urinadi yoki pulni qaytarib oladi. Qo'lda yuborsangiz «Berdim» bosing.`);
+        const privacy = /DISALLOWED_STARGIFTS|PEER_ID_INVALID|chat not found|bot was blocked/i.test(msg);
+        return { ok: false, pending: true, id: o.id, reason: privacy ? "Telegram sovg'ani qabul qilmadi. Telegram → Sozlamalar → Maxfiylik → Sovg'alar bo'limida sovg'alarni qabul qilishni yoqing, botga /start bosing va «Qayta yuborish» ni bosing." : "Hozir sovg'ani yubora olmadik. Birozdan keyin «Qayta yuborish» ni bosing." };
       }
     });
+    const myGiftOrder = (uid: number, id: unknown) => { const o = svc.get<any>("SELECT * FROM orders WHERE id=? AND user_id=? AND status='pending' AND title LIKE 'Telegram sovg%'", Number(id), uid); if (!o) throw new AppError('Buyurtma topilmadi yoki allaqachon hal qilingan', 404); return o; };
+    api.post('/stargift/retry', async req => {
+      if (!sg) throw new AppError('Sovg\'alar hozir mavjud emas', 503);
+      const o = myGiftOrder(req.uid, (req.body as any)?.id);
+      const gid = svc.textSetting(`sgid_${o.id}`); if (!gid) throw new AppError('Sovg\'a topilmadi', 404);
+      try { await sg.send(req.uid, gid); svc.decideOrder(o.id, true); return { ok: true, id: o.id }; }
+      catch (e) { return { ok: false, pending: true, id: o.id, reason: /DISALLOWED_STARGIFTS/i.test(String((e as Error).message)) ? "Sovg'alar hali ham yopiq. Telegram → Sozlamalar → Maxfiylik → Sovg'alar da yoqing." : "Yuborib bo'lmadi, birozdan keyin yana urinib ko'ring." }; }
+    });
+    api.post('/stargift/cancel', async req => { const o = myGiftOrder(req.uid, (req.body as any)?.id); svc.decideOrder(o.id, false); return { ok: true }; });
     // ---------- Stars / Premium: Marketapp Fragment API orqali avtomatik ----------
     const fragOn = () => !!mk && !!(svc.textSetting('marketapp_token') || process.env.MARKETAPP_TOKEN);
     const fragKind = (v: unknown): 'stars' | 'premium' => { if (v !== 'stars' && v !== 'premium') throw new AppError("Noto'g'ri tur"); return v; };
