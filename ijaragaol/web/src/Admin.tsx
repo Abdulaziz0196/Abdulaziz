@@ -288,6 +288,13 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <F k="laterMax" label="Eng katta qarz limiti (so'm)" hint="Standart 30000" />
     <F k="laterGraceDays" label="Qarz muddati (kun)" hint="Shundan ko'p to'lanmasa yangi qarz yopiladi. Standart 14" />
     <F k="subPrice" label="Obuna narxi (so'm / 25 kun)" hint="Obunali foydalanuvchi hamma narsani 31 kungacha oladi. Standart 15000. 0 = obuna o'chiq" />
+    <Field label="🎄 Aksiya narxi (so'm)" hint="Vaqtinchalik chegirma — tugash sanasigacha hamma shu narxda oladi, shu kundan keyin avtomatik oddiy narxga qaytadi. 0 = aksiya o'chiq">
+      <input inputMode="numeric" value={Number(v.subPromoPrice) <= 0 ? '' : v.subPromoPrice} onChange={e => setV({ ...v, subPromoPrice: e.target.value.replace(/\D/g, '') })} placeholder="masalan 5999" />
+    </Field>
+    <Field label="🎄 Aksiya qachongacha" hint="Shu sananing oxirigacha (Toshkent vaqti) aksiya narxi ishlaydi">
+      <input type="date" value={Number(v.subPromoUntil) > 0 ? new Date((Number(v.subPromoUntil) - 5 * 3600) * 1000).toISOString().slice(0, 10) : ''}
+        onChange={e => setV({ ...v, subPromoUntil: e.target.value ? String(Math.floor(new Date(e.target.value + 'T23:59:59+05:00').getTime() / 1000)) : '0' })} />
+    </Field>
     <F k="subMarkupPct" label="Pro obunachilar uchun ustama foiz (%)" hint="NFT gift/username/raqam, Stars/Premium, Donat — barchasida Pro bo'lsa shu past foiz ishlaydi (hozirgi ustama o'rniga, lekin hech qachon undan yuqori emas). Haqiqiy tannarx/gaz kamaymaydi — faqat foyda ulushi. Standart 5" />
     <F k="marketappMarkup" label="Umumiy ustama foiz (%)" hint="NFT gift, username, raqam — Marketapp narxi ustiga. Quyidagi alohida foiz bo'sh bo'lsa shu ishlaydi. Masalan 25" />
     <F k="marketappMarkupGifts" label="Faqat NFT gift uchun (%)" hint="Bo'sh = umumiy foiz" />

@@ -401,6 +401,18 @@ test('Pro obunachi: marketapp ustamasi past (lekin haqiqiy gaz/tannarx o\'zgarma
   assert.equal(svc.quote(2, l.id, 1).extra, 650);
 });
 
+test('obuna aksiyasi: vaqtinchalik past narx, muddat tugagach avtomatik oddiy narxga qaytadi', () => {
+  const { svc } = setup();
+  svc.adjustBalance(2, 20000, 'test');
+  assert.equal(svc.subInfo(2).price, 15000); // aksiyasiz — standart
+  svc.run(`INSERT INTO settings(key,value) VALUES('sub_promo_price','5999'),('sub_promo_until','${Math.floor(Date.now() / 1000) + 3600}')`);
+  assert.equal(svc.subInfo(2).price, 5999); // aksiya faol
+  svc.buySub(2);
+  assert.equal(svc.user(2)!.balance, 20000 - 5999); // haqiqatan aksiya narxida yechildi
+  svc.run("UPDATE settings SET value='1' WHERE key='sub_promo_until'"); // aksiya o'tmishda tugadi
+  assert.equal(svc.subInfo(2).price, 15000); // avtomatik oddiy narxga qaytdi
+});
+
 test('services: order takes balance, admin can refund or mark done', () => {
   const { svc, msgs } = setup();
   const p = svc.saveProduct({ kind: 'premium', title: 'Premium 1 oy', price: 50000 });

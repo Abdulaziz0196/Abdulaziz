@@ -308,7 +308,7 @@ const payout = split(r.rent).owner;
   };
   /** Foydalanuvchi uchun e'londagi eng ko'p kun (imtiyozsiz): bozordagi/bot narsalari uchun narx pog'onasi, o'z username — 7 */
   const capFor = (l: Listing): number | null => ownUsername(l) ? 7 : botStock(l) ? tierCap(l.price_per_day) : null;
-  const subInfo = (userId: number) => { const u = get<{ sub_until: number; sub_auto: number }>('SELECT sub_until, sub_auto FROM users WHERE id=?', userId); return { until: u?.sub_until ?? 0, active: (u?.sub_until ?? 0) > now(), auto: !!u?.sub_auto, price: Math.max(0, setting('sub_price', 15000)) }; };
+  const subInfo = (userId: number) => { const u = get<{ sub_until: number; sub_auto: number }>('SELECT sub_until, sub_auto FROM users WHERE id=?', userId); return { until: u?.sub_until ?? 0, active: (u?.sub_until ?? 0) > now(), auto: !!u?.sub_auto, price: subPriceNow() }; };
   // ---------- «Keyin to'laysiz»: ishonch darajasiga qarab qarz (balans manfiy bo'ladi). Faqat o'z (Marketapp emas) narsalar ----------
   const laterOn = () => setting('later_on', 1) === 1;
   const laterPct = () => Math.max(0, setting('later_pct', 10));
@@ -394,11 +394,16 @@ const payout = split(r.rent).owner;
   }
 
   /** Obuna sotib olish yoki uzaytirish: 25 kun, balansdan yechiladi */
+  /** Hozirgi obuna narxi: agar vaqtinchalik aksiya (sub_promo_price/sub_promo_until) faol bo'lsa — shu, aks holda oddiy sub_price */
+  const subPriceNow = () => {
+    const promo = setting('sub_promo_price', 0), until = setting('sub_promo_until', 0);
+    return promo > 0 && now() < until ? Math.max(0, promo) : Math.max(0, setting('sub_price', 15000));
+  };
   function buySub(userId: number) {
     return tx(db, () => {
       const u = user(userId); if (!u) throw new AppError('Foydalanuvchi topilmadi', 404);
       if (u.banned) throw new AppError('Hisobingiz bloklangan', 403);
-      const price = Math.max(0, setting('sub_price', 15000));
+      const price = subPriceNow();
       if (!(price > 0)) throw new AppError('Obuna hozir mavjud emas', 503);
       if (u.balance < price) throw new AppError(`Balans yetmaydi: ${price - u.balance} so'm kerak`, 402);
       const cur = get<{ sub_until: number }>('SELECT sub_until FROM users WHERE id=?', userId)!.sub_until, base = Math.max(now(), cur);
@@ -469,7 +474,7 @@ const payout = split(r.rent).owner;
       const us = all<{ id: number; sub_until: number; sub_auto: number; balance: number }>('SELECT id, sub_until, sub_auto, balance FROM users WHERE sub_until>? AND sub_until<=?', t, sl.ts + DAY);
       for (const u of us) {
         if (u.sub_until - sl.ts > DAY) continue;
-        const price = Math.max(0, setting('sub_price', 15000));
+        const price = subPriceNow();
         if (u.sub_auto && u.balance >= price) continue; // avto yangilanadi, ogohlantirish shart emas
         if (!mark(`rem_sub_${u.id}_${sl.ts}`)) continue;
         notify(u.id, `${sl.nm}: ⭐ Obunangiz tugashiga ${left(u.sub_until)} qoldi (${hhmm(u.sub_until)} da).\n${u.sub_auto ? `Avto yangilash uchun balansda ${price} so'm kerak (hozir ${u.balance}). Balansni to'ldiring.` : 'Uzaytirish: Profil → Obuna.'}`);
