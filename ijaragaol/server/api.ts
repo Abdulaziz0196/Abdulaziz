@@ -849,7 +849,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       return {
         enabled: true, address: ton.address, balance: await ton.balance(), sessions: ton.active(),
         autosign: svc.textSetting('ton_autosign') === '1', whitelist: svc.textSetting('ton_whitelist').split(/[\s,]+/).filter(Boolean),
-        log: svc.all('SELECT * FROM ton_log ORDER BY id DESC LIMIT 60'),
+        log: svc.all("SELECT t.*, l.title listing_title, r.renter_id, u.first_name renter_name, u.username renter_username FROM ton_log t LEFT JOIN rentals r ON r.id=t.rental_id LEFT JOIN listings l ON l.id=r.listing_id LEFT JOIN users u ON u.id=r.renter_id ORDER BY t.id DESC LIMIT 60"),
       };
     });
     // Backup words: re-enter the admin password; never logged.
