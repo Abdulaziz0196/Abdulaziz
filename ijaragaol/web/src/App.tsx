@@ -525,13 +525,16 @@ function ConnectPanel({ id, onDone }: { id: number; onDone: () => void }) {
 }
 function MaAccess({ id, kind }: { id: number; kind: string }) {
   const [res, setRes] = useState<any>(null), [busy, setBusy] = useState(false), [link, setLink] = useState('');
-  const [stop, setStop] = useState(false);
-  const go = async (quiet = false) => { if (!quiet) setBusy(true); try { const r: any = await api(`/rentals/${id}/access`, { body: { link, poll: quiet, display: !quiet && !!res?.display_error } }); setRes((o: any) => ({ ...r, link: r?.link ?? o?.link })); setStop(false); } catch (e) { if (quiet) setStop(true); else fail(e); } finally { setBusy(false); } };
+  const [stop, setStop] = useState(false), triesRef = useRef(0);
+  const go = async (quiet = false) => { if (!quiet) setBusy(true); try { const r: any = await api(`/rentals/${id}/access`, { body: { link, poll: quiet, display: !quiet && !!res?.display_error } }); setRes((o: any) => ({ ...r, link: r?.link ?? o?.link })); if (r?.status !== 'rate_limited') setStop(false); } catch (e) { if (quiet) setStop(true); else fail(e); } finally { setBusy(false); } };
   const done = res && (res.status === 'confirmed' || res.status === 'ready');
-  // gift: Marketapp Telegram login holati o'zgarishini kuzatamiz (waiting -> consumed -> confirmed)
+  // gift: Marketapp Telegram login holati o'zgarishini kuzatamiz (waiting -> consumed -> confirmed).
+  // Ko'p mijoz bir vaqtda ulanganda Marketapp'ning umumiy limitiga tegib qolmaslik uchun kam-kam (15s) so'raymiz
+  // va 5 daqiqadan (20 marta) keyin avtomatik to'xtab, mijozga tugmani qo'lda bosishni taklif qilamiz.
   useEffect(() => {
     if (kind !== 'gift' || !res || done || stop) return;
-    const t = setInterval(() => go(true), 6000);
+    triesRef.current = 0;
+    const t = setInterval(() => { triesRef.current++; if (triesRef.current > 20) { setStop(true); return; } go(true); }, 15000);
     return () => clearInterval(t);
   }, [kind, !!res, done, stop]);
   const openTg = (url: string) => { try { if (/^https:\/\/t\.me\//.test(url) && (tg as any)?.openTelegramLink) (tg as any).openTelegramLink(url); else if (tg?.openLink) tg.openLink(url); else window.open(url); } catch { window.open(url); } };
@@ -544,7 +547,8 @@ function MaAccess({ id, kind }: { id: number; kind: string }) {
     {kind === 'gift' && res && !done && res.link && <>
       <button className="btn full" onClick={() => openTg(res.link)}>Telegram'da tasdiqlash</button>
       <button className="btn sm alt" disabled={busy} onClick={() => go()}>Yangi havola olish</button>
-      <p className="sub">[{res.status}] {res.status === 'consumed' ? 'Tasdiq kutilmoqda… Telegram so\'rovini «Tasdiqlash» (Confirm) qiling.' : 'Havola Telegram ichida ochiladi. Bu sahifa o\'zi yangilanadi.'}</p></>}
+      <p className="sub">{res.status === 'rate_limited' ? "Hozir juda ko'p so'rov ketyapti, biroz kuting — avtomatik qayta tekshiramiz…" : res.status === 'consumed' ? 'Tasdiq kutilmoqda… Telegram so\'rovini «Tasdiqlash» (Confirm) qiling.' : 'Havola Telegram ichida ochiladi. Bu sahifa o\'zi yangilanadi.'}</p></>}
+    {kind === 'gift' && res && !done && stop && <p className="sub">⏳ Hali tasdiqlanmadi. Telegram'dagi so'rovni tasdiqlang yoki pastdagi tugmani bosib qayta urining.</p>}
     {kind === 'gift' && done && res.displayed && <p className="sub">✅ Gift «{typeof res.displayed === 'string' ? res.displayed : 'profilingiz'}» akkauntida ko'rsatildi. Telegram profilingizni yangilab qarang (bir necha daqiqa ketishi mumkin).</p>}
     {kind === 'gift' && done && !res.displayed && !res.display_error && <p className="sub">⏳ Akkaunt ulandi, gift profilga chiqarilmoqda…</p>}
     {kind === 'gift' && done && res.display_error && <><p className="sub">⚠️ {res.display_error}</p><button className="btn sm alt" disabled={busy} onClick={() => go()}>Qayta urinish</button></>}

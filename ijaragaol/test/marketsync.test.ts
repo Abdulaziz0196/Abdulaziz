@@ -124,6 +124,26 @@ test('fragment: premium prices cached from one call, stars price, recipient 404 
   await assert.rejects(pay.fragBuy('stars', '@x1234', 5000), /limit/);
 });
 
+test("gift ulanishi: Marketapp 429'ni qattiq xatolik emas, 'biroz kuting' deb qaytaradi, va tez-tez so'ralsa qayta so'ramay keshdan beradi", async () => {
+  const { svc, sync, msgs, ma } = setup(() => [item('A', 1)]);
+  await sync.sync();
+  svc.adjustBalance(2, 1_000_000, 'test');
+  const l = svc.get<any>("SELECT id FROM listings LIMIT 1")!;
+  const rental = svc.rent(2, l.id, 2);
+  svc.run("UPDATE rentals SET status='active' WHERE id=?", rental.id);
+  svc.run("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", `ma_paid_${rental.id}`, '1');
+  let calls = 0;
+  const fetcher = (async (url: string) => { calls++; if (/tg\/status/.test(url)) return new Response('rate limited', { status: 429 }); return new Response('{}', { status: 200 }); }) as any;
+  const pay = makeMarketPay(svc, ma, (u, t) => msgs.push([u, t]), [1], { MARKETAPP_TOKEN: 'tok' } as any, fetcher);
+  const r1 = await pay.access(2, rental.id, { poll: true });
+  assert.equal(r1.status, 'rate_limited');
+  assert.equal(calls, 1);
+  // darhol qayta so'ralsa (tanaffusdan oldin) — Marketapp'ga yangi so'rov yubormay, saqlangan natijani qaytaradi
+  const r2 = await pay.access(2, rental.id, { poll: true });
+  assert.equal(r2.status, 'rate_limited');
+  assert.equal(calls, 1);
+});
+
 test("markupPct: tur bo'yicha alohida foiz, bo'sh bo'lsa umumiy", () => {
   const svc = makeService(openDb(':memory:'));
   svc.run("INSERT INTO settings(key,value) VALUES('marketapp_markup','25'),('marketapp_markup_numbers','40')");

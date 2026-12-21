@@ -236,15 +236,33 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     }
     if (m.kind === 'gifts') {
       const cid = String(userId);
-      const st: any = body.poll ? await raw(`/v1/rent/tg/status/?customer_id=${encodeURIComponent(cid)}`) : await raw('/v1/rent/tg/connect/', { customer_id: cid });
+      // Marketapp umumiy (barcha mijozlar uchun bitta) tokenida 429 chiqib qolishining oldini olish uchun:
+      // har bir ijara uchun so'rovlar orasida minimal tanaffus (poll — 10s, tugma bosish — 3s) qo'yamiz,
+      // tez-tez kelgan so'rovlarga esa Marketapp'ga yangi murojaat qilmay, saqlangan oxirgi holatni qaytaramiz.
+      const nowSec = Math.floor(Date.now() / 1000), minGap = body.poll ? 10 : 3;
+      const cacheKey = `ma_laststatus_${rentalId}`, lastKey = `ma_lastcall_${rentalId}`;
+      if (nowSec - svc.setting(lastKey, 0) < minGap) {
+        const cached = svc.textSetting(cacheKey);
+        if (cached) { try { return JSON.parse(cached); } catch { /* ignore, fall through */ } }
+      }
+      svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', lastKey, String(nowSec));
+      let st: any;
+      try {
+        st = body.poll ? await raw(`/v1/rent/tg/status/?customer_id=${encodeURIComponent(cid)}`) : await raw('/v1/rent/tg/connect/', { customer_id: cid });
+      } catch (e: any) {
+        // Marketapp'ning o'zi vaqtincha cheklab qo'yganini "xatolik" emas, "biroz kuting" deb ko'rsatamiz.
+        if (e instanceof AppError && e.status === 429) st = { status: 'rate_limited' };
+        else throw e;
+      }
       // Marketapp 4-qadam: Telegram ulangach, giftni mijoz profilida ko'rsatish (display). Soatiga 3 martadan oshmasin.
       if (st && (st.status === 'confirmed' || st.status === 'ready') && (body.display || svc.setting(`ma_disp_${rentalId}`, 0) !== 1)) {
         try {
           const d: any = await raw(`/v1/rent/tg/${m.nft_address}/display/`, { customer_id: cid });
           svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_disp_${rentalId}`, '1');
-          return { ...st, displayed: d?.displayed || true, display_message: d?.message || '' };
-        } catch (e: any) { return { ...st, display_error: String(e?.message || e) }; }
+          st = { ...st, displayed: d?.displayed || true, display_message: d?.message || '' };
+        } catch (e: any) { st = { ...st, display_error: e instanceof AppError && e.status === 429 ? "Juda ko'p urinish bo'ldi, biroz kuting" : String(e?.message || e) }; }
       }
+      svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', cacheKey, JSON.stringify(st).slice(0, 2000));
       return st;
     }
     const link = String(body.link ?? '').trim();

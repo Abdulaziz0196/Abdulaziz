@@ -581,6 +581,14 @@ function PromoTab({ rows, reload, setMsg }: { rows: Row[]; reload: () => void; s
 }
 
 const B = ({ children, cls = '', onClick }: { children: React.ReactNode; onClick: () => void; cls?: string }) => <button className={'b sm ' + cls} onClick={onClick}>{children}</button>;
+function MaAccessBtn({ rid }: { rid: number }) {
+  const [r, setR] = useState<any>(null), [busy, setBusy] = useState(false);
+  const run = async () => { setBusy(true); setR(null); try { setR(await ad(`/rentals/${rid}/ma-access`, {})); } catch (e: any) { setR({ ok: false, reason: e.message }); } finally { setBusy(false); } };
+  return (<div className="acts" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 4 }}>
+    <B onClick={run}>{busy ? 'Tekshirilmoqda…' : 'Giftni qayta tekshirish'}</B>
+    {r && <small className="muted">{r.status === 'rate_limited' ? "Marketapp hozir band, 5–10 daqiqadan keyin qayta sinab ko'ring" : r.display_error ? `⚠️ ${r.display_error}` : r.displayed ? '✅ Profilga chiqarildi' : r.reason ? `❌ ${r.reason}` : `Holat: ${r.status ?? '—'}`}</small>}
+  </div>);
+}
 
 /** Clipboard that also works inside Telegram's in-app browser (falls back to a hidden textarea + execCommand). */
 async function copyText(text: string): Promise<boolean> {
@@ -745,7 +753,7 @@ export default function Admin() {
         <div className="bar"><label className="sbox"><Icon n="search" size={16} /><input placeholder="Narsa yoki ism" value={rq} onChange={e => setRq(e.target.value)} /></label><button className="b sm g" onClick={() => downloadCsv('ijaralar', ['ID', 'Narsa', 'Ijarachi', 'Egasi', 'Kun', 'Jami', 'Holat', 'Yaratilgan'], data.map(r => [r.id, r.title, r.renter_name, r.owner_name, r.days, r.total, RENTAL_LABEL[r.status], dt(r.created_at)]))}>CSV</button></div>
         <div className="seg">{[['', 'Hammasi'], ['pending', 'Topshirilmagan'], ['active', 'Ijarada'], ['ended', 'Tugagan'], ['returned', 'Qaytarilgan'], ['cancelled', 'Bekor']].map(([k, n]) => <button key={k} className={rf === k ? 'on' : ''} onClick={() => setRf(k)}>{n}</button>)}</div>
         <Table rows={data.filter(r => (!rf || r.status === rf) && (!rq || (r.title + ' ' + r.renter_name + ' ' + r.owner_name).toLowerCase().includes(rq.toLowerCase())))} empty="Ijaralar yo'q" cols={[['#', r => r.id], ['Narsa', r => <b>{r.title}</b>], ['Ijarachi', r => r.renter_name], ['Egasi', r => r.owner_name], ['Kun', r => r.days], ['Jami', r => <>{som(r.total)}{r.deposit > 0 && <small className="muted"> (garov {som(r.deposit)})</small>}</>], ['Holat', r => <Badge s={r.status} text={RENTAL_LABEL[r.status]} />], ['Tugaydi', r => dt(r.ends_at)],
-        ['', r => <div className="acts">{r.status === 'pending' && <><B onClick={act(`/rentals/${r.id}/delivered`)}>Topshirildi</B><B cls="r" onClick={act(`/rentals/${r.id}/cancel`, {}, 'Bekor qilinib, pul qaytarilsinmi?')}>Bekor</B></>}{(r.status === 'active' || r.status === 'ended') && <B onClick={act(`/rentals/${r.id}/returned`, {}, "Qaytdi deb belgilansinmi? Egasiga pul to'lanadi.")}>Qaytdi</B>}{(r.status === 'active' || r.status === 'ended') && r.deposit > 0 && <B cls="r" onClick={act(`/rentals/${r.id}/forfeit-deposit`, {}, `Narsa qaytarilmadimi? Garov (${som(r.deposit)}) egasiga beriladi, ijarachiga qaytarilmaydi.`)}>Garovni berish</B>}</div>]]} /></>}
+        ['', r => <div className="acts">{r.status === 'pending' && <><B onClick={act(`/rentals/${r.id}/delivered`)}>Topshirildi</B><B cls="r" onClick={act(`/rentals/${r.id}/cancel`, {}, 'Bekor qilinib, pul qaytarilsinmi?')}>Bekor</B></>}{(r.status === 'active' || r.status === 'ended') && <B onClick={act(`/rentals/${r.id}/returned`, {}, "Qaytdi deb belgilansinmi? Egasiga pul to'lanadi.")}>Qaytdi</B>}{(r.status === 'active' || r.status === 'ended') && r.deposit > 0 && <B cls="r" onClick={act(`/rentals/${r.id}/forfeit-deposit`, {}, `Narsa qaytarilmadimi? Garov (${som(r.deposit)}) egasiga beriladi, ijarachiga qaytarilmaydi.`)}>Garovni berish</B>}{r.status === 'active' && r.lkind === 'gift' && /"marketapp"/.test(typeof r.lmeta === 'string' ? r.lmeta : JSON.stringify(r.lmeta || {})) && <MaAccessBtn rid={r.id} />}</div>]]} /></>}
 
       {tab === 'chat' && <ChatAdmin threads={data} reload={load} toast={setMsg} />}
       {tab === 'listings' && <Listings data={data} reload={load} />}

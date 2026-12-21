@@ -742,7 +742,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.post('/rentals/restore', async req => svc.restoreRentals(String((req.body as any)?.text ?? '')));
     adm.get('/rentals', async req => {
       const st = q(req).status;
-      return svc.all(`SELECT r.*, l.title, a.first_name AS renter_name, o.first_name AS owner_name FROM rentals r
+      return svc.all(`SELECT r.*, l.title, l.kind lkind, l.meta lmeta, a.first_name AS renter_name, o.first_name AS owner_name FROM rentals r
         JOIN listings l ON l.id=r.listing_id JOIN users a ON a.id=r.renter_id JOIN users o ON o.id=r.owner_id
         ${st ? 'WHERE r.status=?' : ''} ORDER BY r.id DESC LIMIT 300`, ...(st ? [st] : []));
     });
@@ -750,6 +750,15 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.post('/rentals/:id/returned', async req => svc.confirmReturned(int((req.params as any).id), 'admin'));
     adm.post('/rentals/:id/forfeit-deposit', async req => svc.forfeitDeposit(int((req.params as any).id), 'admin'));
     adm.post('/rentals/:id/cancel', async req => svc.cancelRental(int((req.params as any).id), 'admin', '(admin)'));
+    // Marketapp gift/username/raqam ulanishini mijoz o'rniga admin qo'lda qayta tekshiradi/qo'zg'atadi (diagnostika uchun).
+    adm.post('/rentals/:id/ma-access', async req => {
+      if (!mk) throw new AppError('Avtomatik berish yoqilmagan', 503);
+      const id = int((req.params as any).id);
+      const r = svc.get<{ renter_id: number }>('SELECT renter_id FROM rentals WHERE id=?', id);
+      if (!r) throw new AppError('Ijara topilmadi', 404);
+      try { return await mk.pay.access(r.renter_id, id, { display: true }); }
+      catch (e: any) { return { ok: false, reason: String(e?.message || e).slice(0, 200) }; }
+    });
 
     adm.get('/topups', async req => {
       const st = q(req).status;
