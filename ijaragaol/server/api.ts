@@ -342,6 +342,8 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       catch (e) {
         svc.decideOrder(o.id, false);
         alertAdmins?.(`⚠️ Sovg'a yuborilmadi (buyurtma #${o.id}, ID ${req.uid}): ${String((e as Error).message || e).slice(0, 200)}\nPul mijozga qaytarildi. Bot Stars balansini tekshiring.`);
+        const msg = String((e as Error).message || e);
+        if (/DISALLOWED_STARGIFTS|PEER_ID_INVALID|chat not found|bot was blocked/i.test(msg)) throw new AppError("Telegram sovg'ani qabul qilmadi. Telegram → Sozlamalar → Maxfiylik → Sovg'alar bo'limida sovg'alarni qabul qilishni yoqing va botga /start bosing. Pulingiz qaytarildi", 400);
         throw new AppError('Hozir sovg\'ani yubora olmadik. Pulingiz qaytarildi, keyinroq urinib ko\'ring', 503);
       }
     });
