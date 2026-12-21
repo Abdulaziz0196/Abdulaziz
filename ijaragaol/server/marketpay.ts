@@ -166,6 +166,7 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     const r = svc.get<any>('SELECT r.*, l.meta lmeta, l.title FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=?', rentalId);
     const m = meta(r?.lmeta).marketapp;
     if (!r || !m || r.status !== 'pending') return;
+    let paid = false; // TON yuborilgan (yoki yuborilgan bo'lishi mumkin): shundan keyin mijoz pulini avtomatik QAYTARMAYMIZ
     try {
       const ton = Number(m.nano_per_day) * r.days / 1e9;
       if (ton > maxTon()) throw new AppError(`Bir to'lov limiti oshdi (${ton.toFixed(2)} TON)`);
@@ -178,7 +179,8 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
       const sent = await raw(`/v1/rent/${m.nft_address}/pay/`, { duration: r.days * 86400, price_per_day: String(m.nano_per_day), sale_during_rent: !!m.sellable });
       // Haqiqiy yuborilgan summa (gaz/komissiya bilan) — foyda hisobi shunga asoslanadi
       const real = (sent.transaction?.messages || []).reduce((a: number, x: any) => a + Number(x.amount || 0), 0) / 1e9;
-      await sendTx(sent.transaction);
+      try { await sendTx(sent.transaction); } catch (e: any) { paid = !(e instanceof AppError); throw e; }
+      paid = true;
       if (real > 0 && ton > 0) {
         const est = svc.setting(`ma_cost_${rentalId}`, 0);
         svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_cost_${rentalId}`, String(Math.round(est * real / ton)));
@@ -191,6 +193,7 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
       notify(r.renter_id, `✅ «${r.title}» tayyor! Ilovada «Ijaralar» bo'limini oching va «Kirish ma'lumotini olish» tugmasini bosing.`);
     } catch (e: any) {
       const msg = String(e?.message || e);
+      if (paid) { tell(`🚨 DIQQAT: ijara #${rentalId} «${r.title}» uchun TON yuborilgan (yoki yuborilgan bo'lishi mumkin), lekin keyin xato: ${msg}\nMijoz puli AVTOMATIK QAYTARILMADI (zarar bo'lmasligi uchun). Hamyoningizdagi tranzaksiyani tekshiring: agar ketgan bo'lsa Marketapp'da narsani qo'lda bering va «Berdim» bosing; ketmagan bo'lsa ijarani bekor qiling.`); return; }
       const shifted = /^TON kursi/.test(msg);
       if (shifted) { try { rateHook?.(); } catch { /* ignore */ } }
       const taken = /^Marketapp (400|404|409|410|422)/.test(msg); // Marketapp: narsa endi mavjud emas (boshqa kimdir olgan)
