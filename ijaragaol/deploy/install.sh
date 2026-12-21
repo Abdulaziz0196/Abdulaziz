@@ -73,6 +73,9 @@ WEBROOT="/var/www/ijaragaol-acme"
 mkdir -p "$WEBROOT"
 proxy_block() {
 cat <<EOP
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Content-Security-Policy "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org" always;
     location / {
         proxy_pass http://127.0.0.1:${PORT_LOCAL};
         proxy_set_header Host \$host;
@@ -97,6 +100,10 @@ else
 fi
 # Chat: rasm/ovoz/video yuborish uchun yuklash chegarasi (eski sozlamada 1m bo'lishi mumkin)
 if [ -f "$CONF" ] && grep -q 'client_max_body_size 1m;' "$CONF"; then sed -i 's/client_max_body_size 1m;/client_max_body_size 20m;/' "$CONF"; fi
+# Xavfsizlik sarlavhalari (eski o'rnatishda yo'q bo'lishi mumkin): location / dan oldin bir marta qo'shamiz
+if [ -f "$CONF" ] && ! grep -q 'Content-Security-Policy' "$CONF"; then
+  sed -i "/^[[:space:]]*location \/ {/i\\    add_header X-Content-Type-Options \"nosniff\" always;\n    add_header Referrer-Policy \"strict-origin-when-cross-origin\" always;\n    add_header Content-Security-Policy \"frame-ancestors 'self' https://web.telegram.org https://*.telegram.org\" always;" "$CONF"
+fi
 nginx -t
 # Is this domain declared by more than one nginx file? (then nginx ignores ours)
 DUPS="$(nginx -T 2>/dev/null | awk -v d="$DOMAIN" '/^# configuration file /{f=$4; sub(":","",f)} $1=="server_name" && index($0,d){print f}' | sort | uniq -c)"
