@@ -387,6 +387,20 @@ test('marketapp fee: (500 fee) * 1.30 is added once on top of the per-day price;
   assert.equal(q2.rent, 2600 + 650);
 });
 
+test('Pro obunachi: marketapp ustamasi past (lekin haqiqiy gaz/tannarx o\'zgarmaydi)', () => {
+  const { svc } = setup();
+  const l = svc.saveListing(1, { kind: 'gift', title: 'Plush', price_per_day: 1300, min_days: 1, max_days: 30, meta: JSON.stringify({ marketapp: { nft_address: 'x', kind: 'gifts', nano_per_day: '1', sellable: false } }) } as any);
+  svc.run("INSERT INTO settings(key,value) VALUES('marketapp_fee','500'),('marketapp_markup','30'),('sub_markup_pct','5')");
+  const normal = svc.quote(2, l.id, 1);
+  assert.equal(normal.extra, 650); // 500 * 1.30
+  svc.adjustBalance(2, 500000, 'test'); svc.buySub(2);
+  const pro = svc.quote(2, l.id, 1);
+  assert.equal(pro.extra, 525); // 500 * 1.05 — haqiqiy 500 so'mlik tannarx o'zgarmadi, faqat ustama 30% -> 5%
+  // sub_markup_pct normaldan yuqori bo'lsa ham Pro hech qachon oddiy narxdan qimmat to'lamaydi
+  svc.run("UPDATE settings SET value='50' WHERE key='sub_markup_pct'");
+  assert.equal(svc.quote(2, l.id, 1).extra, 650);
+});
+
 test('services: order takes balance, admin can refund or mark done', () => {
   const { svc, msgs } = setup();
   const p = svc.saveProduct({ kind: 'premium', title: 'Premium 1 oy', price: 50000 });

@@ -96,7 +96,8 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
   async function fragSom(kind: 'stars' | 'premium', n: number, sub = false): Promise<number> {
     const [ton, rate] = await Promise.all([fragTon(kind, n), tonRate()]);
     if (!(rate > 0)) throw new AppError('TON kursi olinmadi, birozdan keyin urinib ko\'ring', 503);
-    return Math.ceil(ton * rate * (1 + Math.max(0, fragPct(kind) - (sub ? 5 : 0)) / 100) / 100) * 100; // obunali: ustama 5% kam
+    const normal = fragPct(kind), pct = sub ? Math.min(normal, Math.max(0, svc.setting('sub_markup_pct', 5))) : normal; // Pro: past ustama, haqiqiy TON narxi o'zgarmaydi
+    return Math.ceil(ton * rate * (1 + pct / 100) / 100) * 100;
   }
   /** t.me sahifasidan ochiq profil (ism + rasm). Topilmasa null. 10 daqiqa keshlanadi. */
   const tgCache = new Map<string, { at: number; v: { name: string; photo: string } | null }>();

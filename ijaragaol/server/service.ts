@@ -147,7 +147,8 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     // Marketapp'ning o'z xizmat haqi (har ijaraga bir marta): u ham tannarx hisoblanadi, ustama foiz uning ustiga ham qo'yiladi
     const maFee = !useShort && !tm && /"marketapp"/.test(String(l.meta)) ? Math.max(0, setting('marketapp_fee', 0)) + Math.max(0, setting('marketapp_gas_som', 0)) : 0; // + gaz (TON → so'm, avtomatik)
     const maKind = (String(l.meta).match(/"kind":"(\w+)"/) || [])[1], maKindPct = maKind ? setting(`marketapp_markup_${maKind}`, -1) : -1;
-    const extra = maFee > 0 ? Math.ceil(maFee * (1 + Math.max(0, maKindPct >= 0 ? maKindPct : setting('marketapp_markup', 25)) / 100)) : 0;
+    const maPct = proMarkup(userId, maKindPct >= 0 ? maKindPct : setting('marketapp_markup', 25)); // Pro: past ustama, lekin haqiqiy tannarx (maFee) hech qachon kamaymaydi
+    const extra = maFee > 0 ? Math.ceil(maFee * (1 + maPct / 100)) : 0;
     const rent = useShort ? f.shortPrice : l.price_per_day * days + extra;
     const fee = isSub(userId) ? Math.round(f.serviceFee / 2) : f.serviceFee; // obunali: xizmat haqiga 50% chegirma
     const deposit = listingDeposit(l.meta);
@@ -297,6 +298,9 @@ const payout = split(r.rent).owner;
   const ownUsername = (l: Listing) => l.kind === 'username' && config.adminIds.includes(l.owner_id) && !/"marketapp"/.test(String(l.meta));
   /** Imtiyoz: obunasi bor yoki hali hech narsa ijaraga olmagan (birinchi buyurtma) foydalanuvchi — hamma narsani 31 kungacha ola oladi */
   const isSub = (userId: number): boolean => (get<{ sub_until: number }>('SELECT sub_until FROM users WHERE id=?', userId)?.sub_until ?? 0) > now();
+  /** Pro obunachilar uchun ustama foiz (foyda qismi) — haqiqiy tannarx/gaz hech qachon kamaytirilmaydi, faqat shu foiz. */
+  const subMarkupPct = () => Math.max(0, setting('sub_markup_pct', 5));
+  const proMarkup = (userId: number, normalPct: number) => isSub(userId) ? Math.min(Math.max(0, normalPct), subMarkupPct()) : Math.max(0, normalPct);
   const perkOf = (userId: number): 'sub' | 'first' | null => {
     const u = get<{ sub_until: number }>('SELECT sub_until FROM users WHERE id=?', userId);
     if (u && u.sub_until > now()) return 'sub';
@@ -602,9 +606,9 @@ const payout = split(r.rent).owner;
   /** Tannarx (so'm): provayder narxi × kurs */
   const donatCostSom = (cost: number, cur: string) => Math.ceil(cost * donatRate(cur));
   /** Sotuv narxi: avto paketda tannarx + ustama %, 100 so'mgacha yuqoriga; qo'lda paketda — o'zi qo'ygan narx */
-  const donatPrice = (p: any) => (p.offer_id ? Math.max(100, Math.ceil(donatCostSom(p.cost, p.cur) * (1 + setting('donat_markup', 8) / 100) / 100) * 100) : p.price);
-  function donatCatalog(all_ = false) {
-    const packs = all<any>(`SELECT * FROM donat_packs ${all_ ? '' : 'WHERE active=1 AND (offer_id IS NULL OR (stock=1 AND cost>0 AND cur<>\'\'))'} ORDER BY game, sort, id`).map(p => ({ ...p, price: donatPrice(p), cost_som: p.offer_id ? donatCostSom(p.cost, p.cur) : 0, auto: !!p.offer_id })).sort((x, y) => x.price - y.price);
+  const donatPrice = (p: any, userId = 0) => (p.offer_id ? Math.max(100, Math.ceil(donatCostSom(p.cost, p.cur) * (1 + proMarkup(userId, setting('donat_markup', 8)) / 100) / 100) * 100) : p.price);
+  function donatCatalog(all_ = false, userId = 0) {
+    const packs = all<any>(`SELECT * FROM donat_packs ${all_ ? '' : 'WHERE active=1 AND (offer_id IS NULL OR (stock=1 AND cost>0 AND cur<>\'\'))'} ORDER BY game, sort, id`).map(p => ({ ...p, price: donatPrice(p, userId), cost_som: p.offer_id ? donatCostSom(p.cost, p.cur) : 0, auto: !!p.offer_id })).sort((x, y) => x.price - y.price);
     return DONAT_GAMES.map(g => ({ ...g, packs: packs.filter(p => p.game === g.slug) }));
   }
   function donatAddAuto(d: { game: string; offerId: number; title: string; cost: number; cur: string; needsServer: boolean; needsUser?: boolean }) {
@@ -629,7 +633,7 @@ const payout = split(r.rent).owner;
     const p = get<any>('SELECT * FROM donat_packs WHERE id=? AND active=1', packId);
     if (!p) throw new AppError('Paket topilmadi', 404);
     if (p.offer_id && (!p.stock || !(p.cost > 0))) throw new AppError("Bu paket hozir mavjud emas", 409);
-    const g = DONAT_GAMES.find(x => x.slug === p.game)!, needSrv = !!g.server || !!p.needs_server, price = donatPrice(p);
+    const g = DONAT_GAMES.find(x => x.slug === p.game)!, needSrv = !!g.server || !!p.needs_server, price = donatPrice(p, userId);
     uid = String(uid ?? '').trim(); server = String(server ?? '').trim();
     const noId = p.offer_id && p.needs_user === 0; if (noId) { uid = 'kod'; }
     if (!/^[A-Za-z0-9_\-]{3,24}$/.test(uid)) throw new AppError("O'yindagi ID noto'g'ri (faqat harf/raqam)");
