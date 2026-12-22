@@ -467,3 +467,8 @@ s.old{opacity:.5;font-size:.75em;margin-right:6px;font-weight:500}
 .earn .ei{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:14px;background:#2b1c00;color:#ffd97a}
 .earn .et{flex:1;min-width:0}.earn b{display:block;font-size:16px}.earn small{display:block;margin-top:2px;font-size:13px;color:#4a3300}
 .steps3{margin:10px 0;padding-left:22px;line-height:1.6}
+
+.earn.ny{color:#fff;background:linear-gradient(120deg,#0f6b4f,#164a9c);margin-bottom:0}.earn.ny .ei{background:#ffffff22;font-size:24px}.earn.ny small{color:#d4e6ff}
+.nyc{background:linear-gradient(150deg,#0f6b4f,#14306f)}.nyc h2{margin:0 0 4px;font-size:22px}.nyc>small{color:#d4e6ff}
+.nyp{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 10px}.nyp div{background:#ffffff1c;border-radius:16px;padding:10px 4px;text-align:center}.nyp span{display:block;font-size:26px}.nyp b{display:block;font-size:14px;white-space:nowrap}.nyp small{color:#d4e6ff}
+.nyg{background:#ffd97a;color:#2b1c00;font-weight:700;border-radius:14px;padding:10px 12px;font-size:14px;text-align:center}

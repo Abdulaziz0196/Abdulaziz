@@ -138,7 +138,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   const listingDeposit = (meta: string | null | undefined): number => { try { const n = Math.round(Number(JSON.parse(meta || '{}').deposit)); return n > 0 && n <= 50_000_000 ? n : 0; } catch { return 0; } };
   /** Shu foydalanuvchi shu e'lonni eng ko'pi bilan necha kunga ola oladi (obuna/birinchi buyurtma/narx pog'onasi) */
   function maxDaysFor(userId: number, l: Listing): number {
-    const perk = perkOf(userId);
+    const perk = perkOf(userId) || (l.kind === 'gift' && nyVoucher(userId));
     return ownUsername(l) ? Math.min(l.max_days, 7) : perk && botStock(l) ? Math.min(l.max_days, 31) : botStock(l) ? Math.min(l.max_days, tierCap(l.price_per_day)) : l.max_days;
   }
   function quote(userId: number, listingId: number, days: number, short = false) {
@@ -275,6 +275,8 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       if (r.status !== 'pending') throw new AppError('Faqat topshirilmagan ijarani bekor qilish mumkin');
       ledger(r.renter_id, r.total, 'rent_refund', r.id, `Ijara #${r.id} bekor qilindi ${reason}`.trim());
       const lf = setting(`later_fee_${r.id}`, 0); if (lf > 0) ledger(r.renter_id, lf, 'rent_refund', r.id, `Kechiktirish xizmati qaytarildi (#${r.id})`);
+      // Konkurs sovg'asi (tekin 30 kun) bekor bo'lsa pul emas, sovg'aning o'zi qaytadi
+      if (setting(`ny_rental_${r.id}`, 0) === 1) { ledger(r.renter_id, -r.total, 'bonus_undo', r.id, "Konkurs sovg'asi qaytarildi"); setKey(`ny_gift_${r.renter_id}`, '1'); }
       run("UPDATE rentals SET status='cancelled', closed_at=? WHERE id=?", now(), r.id);
       run("UPDATE listings SET status='active' WHERE id=? AND status='rented'", r.listing_id);
       notify(r.renter_id, `↩️ Ijara #${r.id} bekor qilindi. ${r.total} so'm balansingizga qaytarildi. ${reason}`.trim());
@@ -451,6 +453,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     let cancelled = 0, ended = 0;
     capOwnUsernames();
     try { payPrizes(t); } catch (e) { console.error('prizes', e); }
+    try { payNy(t); } catch (e) { console.error('ny', e); }
     const stale = all<Rental>("SELECT * FROM rentals WHERE status='pending' AND created_at<?", t - config.deliveryTimeoutHours * 3600);
     for (const r of stale) { try { cancelRental(r.id, 'admin', '(topshirilmadi)'); cancelled++; } catch { /* already handled */ } }
     const due = all<Rental & { lmeta: string | null }>(
@@ -537,9 +540,14 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   /** Davr chegaralari (Toshkent vaqti): hafta — dushanbadan, oy — 1-sanadan */
   const monthStart = (t: number, add = 0) => { const d = new Date((t + TZ) * 1000); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + add, 1) / 1000 - TZ; };
   const bounds = (period: Period, t: number) => period === 'month' ? { start: monthStart(t), end: monthStart(t, 1), prevStart: monthStart(t, -1) } : { start: weekStart(t), end: weekStart(t) + 7 * DAY, prevStart: weekStart(t) - 7 * DAY };
-  const weekScores = (from: number, to: number) => all<{ id: number; first_name: string; username: string | null; photo_url: string | null; pro: number; spent: number; cnt: number }>(
-    `SELECT u.id,u.first_name,u.username,u.photo_url,(u.sub_until>${now()}) AS pro,SUM(r.total) AS spent,COUNT(*) AS cnt FROM rentals r JOIN users u ON u.id=r.renter_id
-     WHERE r.status!='cancelled' AND r.created_at>=? AND r.created_at<? GROUP BY u.id ORDER BY spent DESC, MIN(r.created_at) ASC`, from, to);
+  /** Ball = ijara + xizmat haqi (garovsiz). Tekin (coin/sovg'a) ijara 0. Odamlar e'lonida faqat botga qolgan qism:
+   *  aks holda do'stining e'lonini olib, pulining katta qismini qaytarib olib ball yig'ish mumkin edi. */
+  const ptsSql = () => { const f = fees(), pct = Math.min(f.p2pPct, f.p2pPctPro), adm = config.adminIds.map(Number).join(',');
+    return `CASE WHEN EXISTS(SELECT 1 FROM settings s WHERE s.key='coin_rental_'||r.id) THEN 0 ${adm ? `WHEN l.owner_id NOT IN (${adm}) AND l.meta NOT LIKE '%"marketapp"%' THEN r.fee + CAST(r.rent*${pct}/100 AS INTEGER)` : ''} ELSE r.rent+r.fee END`; };
+  /** delivered=true: mukofot berishda faqat topshirilgan ijaralar (keyin bekor qilib pulni qaytarib bo'lmaydiganlari) */
+  const weekScores = (from: number, to: number, delivered = false) => all<{ id: number; first_name: string; username: string | null; photo_url: string | null; pro: number; spent: number; cnt: number }>(
+    `SELECT u.id,u.first_name,u.username,u.photo_url,(u.sub_until>${now()}) AS pro,SUM(${ptsSql()}) AS spent,COUNT(*) AS cnt FROM rentals r JOIN users u ON u.id=r.renter_id JOIN listings l ON l.id=r.listing_id
+     WHERE r.status ${delivered ? "IN ('active','ended','returned')" : "!='cancelled'"} AND r.created_at>=? AND r.created_at<? GROUP BY u.id HAVING spent>0 ORDER BY spent DESC, MIN(r.created_at) ASC`, from, to);
   function contest(userId?: number, t = now(), period: Period = 'week') {
     const { start, end } = bounds(period, t), c = prizeCfg(period);
     const all_ = weekScores(start, end);
@@ -566,7 +574,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       save();
       if (c.pool <= 0) return;
       const shares = prizeShares(c.winners, c.pool);
-      weekScores(prev, cur).slice(0, c.winners).forEach((r, i) => {
+      weekScores(prev, cur, true).slice(0, c.winners).forEach((r, i) => {
         if (r.spent < c.min || shares[i] <= 0) return;
         ledger(r.id, shares[i], 'prize', prev, `${nm} reyting: ${i + 1}-o'rin mukofoti`);
         paid.push({ id: r.id, amount: shares[i] });
@@ -575,6 +583,52 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     });
     if (paid.length) for (const a of config.adminIds) notify(a, `🏆 ${nm} mukofotlar berildi: ${paid.length} ta g'olib, jami ${paid.reduce((x, y) => x + y.amount, 0)} so'm.`);
     return paid;
+  }
+
+  // ---------- Yangi yil konkursi: 23-31 dekabr (Toshkent). 1-3 o'rin balansga pul, keyingilari 30 kunlik bepul gift ----------
+  const NY_START = Date.UTC(2026, 11, 22, 19) / 1000, NY_END = Date.UTC(2026, 11, 31, 19) / 1000;
+  const setKey = (k: string, v: string) => run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, v);
+  const nyCfg = () => ({ on: setting('ny_on', 0) === 1, cash: [setting('ny_p1', 75000), setting('ny_p2', 50000), setting('ny_p3', 25000)], gifts: Math.min(20, setting('ny_gifts', 7)), min: setting('ny_min', 70000), minGift: setting('ny_min_gift', 20000), giftMax: setting('ny_gift_max', 500) });
+  let nyClaiming = 0;
+  const nyVoucher = (userId: number) => nyClaiming === userId || setting(`ny_gift_${userId}`, 0) === 1;
+  const nyVisible = (t = now()) => nyCfg().on && t < NY_END + 7 * DAY;
+  function nyContest(userId?: number, t = now()) {
+    const c = nyCfg(), rows0 = weekScores(NY_START, NY_END, t >= NY_END), n = 3 + c.gifts;
+    const prizeOf = (i: number, spent: number) => i < 3 && spent >= c.min ? { prize: c.cash[i], gift: false } : { prize: 0, gift: i < n && spent >= c.minGift };
+    const idx = userId ? rows0.findIndex(r => r.id === userId) : -1;
+    return { on: nyVisible(t), ended: t >= NY_END, secondsLeft: Math.max(0, NY_END - t), cash: c.cash, gifts: c.gifts, min: c.min, minGift: c.minGift, participants: rows0.length,
+      rows: rows0.slice(0, n).map((r, i) => ({ rank: i + 1, ...r, ...prizeOf(i, r.spent) })), me: idx >= 0 ? { rank: idx + 1, points: rows0[idx].spent, ...prizeOf(idx, rows0[idx].spent) } : null };
+  }
+  /** Konkurs tugagach bir marta mukofot beradi. Tugaganidan 3 kun keyin yoqilsa hech narsa bermaydi. */
+  function payNy(t = now()) {
+    if (!nyCfg().on || t < NY_END || t > NY_END + 3 * DAY || setting('ny_paid', 0) === 1) return 0;
+    return tx(db, () => {
+      setKey('ny_paid', '1');
+      const w = nyContest(undefined, t).rows.filter(r => r.prize > 0 || r.gift);
+      for (const r of w) {
+        if (r.prize > 0) { ledger(r.id, r.prize, 'prize', 2027, `Yangi yil konkursi: ${r.rank}-o'rin`); notify(r.id, `🎄 Tabriklaymiz! Yangi yil konkursida ${r.rank}-o'rin. Balansingizga ${r.prize} so'm qo'shildi.`); }
+        else { setKey(`ny_gift_${r.id}`, '1'); notify(r.id, `🎄 Tabriklaymiz! Yangi yil konkursida ${r.rank}-o'rin. Sovg'a: 1 ta NFT gift 30 kunga bepul. Bozordan giftni oching va «Sovg'amni olish» tugmasini bosing.`); }
+      }
+      for (const a of config.adminIds) notify(a, `🎄 Yangi yil konkursi tugadi. G'oliblar:\n${w.map(r => `${r.rank}. ${r.first_name}${r.username ? ' @' + r.username : ''}: ${r.prize > 0 ? r.prize + " so'm" : '30 kunlik gift'}`).join('\n') || "yo'q (hech kim minimal ballga yetmadi)"}`);
+      return w.length;
+    });
+  }
+  const nyGiftOk = (l: Listing) => l.kind === 'gift' && l.status === 'active' && botStock(l) && l.price_per_day <= nyCfg().giftMax && l.max_days >= 30 && l.min_days <= 30 && listingDeposit(l.meta) === 0;
+  /** G'olib tanlagan giftini 30 kunga tekin oladi */
+  function claimNyGift(userId: number, listingId: number) {
+    if (!nyVoucher(userId)) throw new AppError("Sizda konkurs sovg'asi yo'q", 400);
+    const l = get<Listing>('SELECT * FROM listings WHERE id=?', listingId);
+    if (!l || !nyGiftOk(l)) throw new AppError("Bu giftni sovg'aga olib bo'lmaydi, boshqasini tanlang", 400);
+    const q = quote(userId, listingId, 30);
+    tx(db, () => { run('DELETE FROM settings WHERE key=?', `ny_gift_${userId}`); ledger(userId, q.total, 'bonus', listingId, "Yangi yil konkursi sovg'asi"); });
+    // voucher o'chgan, shuning uchun 30 kunlik chegara rent() ga alohida beriladi
+    try {
+      nyClaiming = userId;
+      const rr = rent(userId, listingId, 30);
+      setKey(`coin_rental_${rr.id}`, '1'); setKey(`ny_rental_${rr.id}`, '1');
+      return rr;
+    } catch (e) { tx(db, () => { ledger(userId, -q.total, 'bonus_undo', listingId, "Konkurs sovg'asi qaytarildi"); setKey(`ny_gift_${userId}`, '1'); }); throw e; }
+    finally { nyClaiming = 0; }
   }
 
   // ---------- balance ----------
@@ -1205,7 +1259,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     }
   }
 
-  return { donatCostSom, donatPrice, donatAddAuto, donatCost, donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, proSave, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { nyCfg, nyContest, nyVisible, nyVoucher, nyGiftOk, claimNyGift, payNy, donatCostSom, donatPrice, donatAddAuto, donatCost, donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, proSave, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;

@@ -259,6 +259,15 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <h3 style={{ margin: '18px 0 8px' }}>Qisqa ijara</h3>
     <F k="shortMinutes" label="Qisqa ijara muddati (daqiqa)" hint="Har qanday e'londa, istalgan odam cheksiz marta ola oladi. 0 = o'chiq" />
     <F k="shortPrice" label="Qisqa ijara narxi (so'm)" hint="Xizmat haqi (yuqorida) ustiga qo'shiladi" />
+    <h3 style={{ margin: '18px 0 8px' }}>🎄 Yangi yil konkursi (23–31 dekabr)</h3>
+    <F k="nyOn" label="Konkurs (1 = yoqiq, 0 = o'chiq)" hint="Yoqilsa bosh sahifa va Top'da chiqadi. 1-yanvar 00:00 da mukofotlar o'zi beriladi" />
+    <F k="nyP1" label="1-o'rin (so'm)" hint="G'olibning balansiga tushadi" />
+    <F k="nyP2" label="2-o'rin (so'm)" hint="Balansga" />
+    <F k="nyP3" label="3-o'rin (so'm)" hint="Balansga" />
+    <F k="nyGifts" label="Gift oladiganlar soni" hint="4-o'rindan boshlab. 7 = 4–10 o'rinlar, 10 = 4–13 o'rinlar" />
+    <F k="nyMin" label="Pul mukofoti uchun minimal ball" hint="1 so'm ijara = 1 ball. Kam to'plagan g'olib pul olmaydi" />
+    <F k="nyMinGift" label="Gift uchun minimal ball" hint="Kam to'plaganlarga gift berilmaydi" />
+    <F k="nyGiftMax" label="Sovg'a gift: eng ko'p kunlik narx (so'm)" hint="G'olib shu narxgacha giftni 30 kunga tekin tanlaydi. Pulini siz to'laysiz" />
     <h3 style={{ margin: '18px 0 8px' }}>Reyting mukofoti (haftalik va oylik)</h3>
     <F k="prizePool" label="HAFTALIK mukofot jamg'armasi (so'm)" hint="Har hafta (dushanba 00:00) g'oliblar o'rtasida bo'linadi, balansga tushadi. 0 = mukofotsiz" />
     <F k="prizeWinners" label="Haftalik g'oliblar soni (1–10)" hint="1-o'rin eng ko'p oladi. Masalan 5 ta: ulush 5:4:3:2:1 nisbatida (100 000 → 33 333 / 26 666 / 20 000 / 13 333 / 6 666)" />

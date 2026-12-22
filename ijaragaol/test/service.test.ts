@@ -337,7 +337,7 @@ test('withdrawal: only earnings, min 5000, reject refunds, paid keeps debit', ()
 test('weekly contest: ranking, min points, prizes paid once, nothing retroactive', () => {
   const { svc, listing } = setup();
   svc.adjustBalance(2, 500000, 't');
-  svc.rent(2, listing.id, 77); // ~36 000+ points for user 2
+  svc.confirmDelivered(svc.rent(2, listing.id, 77).id, 'admin'); // ~36 000+ points for user 2
   svc.run("INSERT INTO settings(key,value) VALUES('prize_min','1000')");
   svc.run("INSERT INTO settings(key,value) VALUES('prize_pool','90000')");
   svc.run("INSERT INTO settings(key,value) VALUES('prize_winners','3')");
@@ -663,7 +663,7 @@ test('oylik reyting: alohida jamg\'arma/min/g\'oliblar, PRO belgisi, oy yangilan
   const { svc, listing } = setup();
   svc.run("INSERT INTO settings(key,value) VALUES('sub_price','1000')");
   svc.adjustBalance(2, 500000, 't'); svc.buySub(2);
-  svc.rent(2, listing.id, 7);
+  svc.confirmDelivered(svc.rent(2, listing.id, 7).id, 'admin');
   svc.run("INSERT INTO settings(key,value) VALUES('prize_pool_month','150000')");
   svc.run("INSERT INTO settings(key,value) VALUES('prize_winners_month','5')");
   svc.run("INSERT INTO settings(key,value) VALUES('prize_min_month','1000')");
@@ -897,5 +897,38 @@ test("odamlar bozori: bot ulushi 20%, Pro egadan 10%, manba filtri", () => {
     svc.run('UPDATE users SET sub_until=? WHERE id=1', Math.floor(Date.now() / 1000) + 9999);
     assert.equal(svc.split(1000, 1).owner, 900);
     assert.equal(svc.priceHint('other', 1).ownerPct, 90);
+  } finally { config.adminIds.splice(0, 99, ...old); }
+});
+
+test("Yangi yil konkursi: pul va gift mukofoti bir marta; do'st e'loni, bekor va topshirilmagan ijara aldamaydi", () => {
+  const old = [...config.adminIds]; config.adminIds.splice(0, 99, 9);
+  try {
+    const { svc, listing } = setup(), END = Date.UTC(2026, 11, 31, 19) / 1000, IN = END - 3 * 86400;
+    svc.upsertUser({ id: 9, first_name: 'Admin' }); svc.upsertUser({ id: 3, first_name: 'Uch' }); svc.upsertUser({ id: 4, first_name: "To'rt" }); svc.upsertUser({ id: 5, first_name: 'Besh' }); svc.upsertUser({ id: 6, first_name: 'Olti' });
+    const put = (k: string, v: number) => svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, String(v));
+    put('ny_min', 5000); put('ny_min_gift', 2000);
+    const buy = (u: number, price: number, deliver = true, lid?: number) => {
+      const id = lid ?? svc.saveListing(9, { kind: 'other', title: `n${u}-${price}`, price_per_day: price, min_days: 1, max_days: 7 }).id;
+      svc.adjustBalance(u, 900000, 't'); const r = svc.rent(u, id, 1); if (deliver) svc.confirmDelivered(r.id, 'admin');
+      svc.run('UPDATE rentals SET created_at=? WHERE id=?', IN, r.id); return r;
+    };
+    buy(2, 40000); buy(3, 30000); buy(4, 20000); buy(5, 10000); buy(6, 90000, false); // 6 topshirilmagan
+    svc.saveListing(1, { price_per_day: 100000 }, listing.id); const fr = buy(5, 0, true, listing.id); // do'st e'loni: 100000 dan faqat 10%
+    assert.equal(svc.nyContest(5, IN + 9).me!.points, 11800 + 10000 + 1800);
+    assert.equal(svc.nyContest(6, IN + 9).me!.rank, 1); assert.equal(svc.nyContest(6, END + 1).me, null);
+    assert.ok(fr.id);
+    put('ny_min', 35000); assert.deepEqual(svc.nyContest(3, IN + 9).rows.slice(0, 4).map(r => [r.prize, r.gift]), [[75000, false], [50000, false], [0, true], [0, true]]); put('ny_min', 5000); // 3-o'rin puliga yetmasa gift oladi
+    assert.equal(svc.payNy(END + 5), 0); // o'chiq
+    put('ny_on', 1); assert.equal(svc.payNy(END - 5), 0);
+    const b = [2, 3, 5, 4].map(u => svc.user(u)!.balance);
+    assert.equal(svc.payNy(END + 5), 4); assert.equal(svc.payNy(END + 65), 0);
+    assert.deepEqual([2, 3, 5, 4].map((u, i) => svc.user(u)!.balance - b[i]), [75000, 50000, 25000, 0]);
+    assert.ok(svc.nyVoucher(4)); assert.ok(!svc.nyVoucher(2));
+    const g = svc.saveListing(9, { kind: 'gift', title: 'Gift #1', price_per_day: 300, min_days: 1, max_days: 31 });
+    const dear = svc.saveListing(9, { kind: 'gift', title: 'Gift #2', price_per_day: 9000, min_days: 1, max_days: 31 });
+    assert.throws(() => svc.claimNyGift(2, g.id), /yo'q/); assert.throws(() => svc.claimNyGift(4, dear.id), /boshqasini/);
+    const bal = svc.user(4)!.balance, r = svc.claimNyGift(4, g.id);
+    assert.equal(r.days, 30); assert.equal(svc.user(4)!.balance, bal); assert.ok(!svc.nyVoucher(4));
+    svc.cancelRental(r.id, 4); assert.equal(svc.user(4)!.balance, bal, "bekor qilinsa pul emas, sovg'a qaytadi"); assert.ok(svc.nyVoucher(4));
   } finally { config.adminIds.splice(0, 99, ...old); }
 });

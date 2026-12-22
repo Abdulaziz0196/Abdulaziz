@@ -8,7 +8,7 @@ import { t, getLang, setLang, LANGS, type Lang } from './i18n';
 
 type Kind = 'gift' | 'username' | 'number' | 'other';
 interface Listing { id: number; owner_id: number; kind: Kind; title: string; subtitle: string; image_url: string | null; price_per_day: number; min_days: number; max_days: number; status: string; meta: Record<string, any>; created_at: number; free_at: number | null }
-interface Me { hide?: { sp: boolean; pro: boolean }; user: { id: number; first_name: string; username: string | null; photo_url: string | null; balance: number }; fees: { serviceFee: number; commissionPct: number; p2pPct: number; p2pPctPro: number; referralPct: number; referralMax: number; shortMinutes?: number; shortPrice?: number }; activeRentals: number; chatUnread: number; stats: { listings: number; spent: number }; canWithdraw: boolean; perk?: 'sub' | 'first' | null; credit?: { limit: number; debt: number; pct: number; on: boolean; trust: number; overdue: boolean }; sub?: { until: number; active: boolean; auto: boolean; price: number; gifts?: { kind: 'username' | 'gift'; listing_id: number; title: string; days: number; state: 'ready' | 'busy' | 'used'; waiting: boolean }[] }; daily?: { streak: number; coins: number; checked: boolean; voucher?: boolean; numberVoucher?: boolean; giftCoins?: number; giftLink?: string; coinSom: number; nextBonus: number | null }; isAdmin: boolean; canList: boolean }
+interface Me { ny?: { on: boolean; gift: boolean }; hide?: { sp: boolean; pro: boolean }; user: { id: number; first_name: string; username: string | null; photo_url: string | null; balance: number }; fees: { serviceFee: number; commissionPct: number; p2pPct: number; p2pPctPro: number; referralPct: number; referralMax: number; shortMinutes?: number; shortPrice?: number }; activeRentals: number; chatUnread: number; stats: { listings: number; spent: number }; canWithdraw: boolean; perk?: 'sub' | 'first' | null; credit?: { limit: number; debt: number; pct: number; on: boolean; trust: number; overdue: boolean }; sub?: { until: number; active: boolean; auto: boolean; price: number; gifts?: { kind: 'username' | 'gift'; listing_id: number; title: string; days: number; state: 'ready' | 'busy' | 'used'; waiting: boolean }[] }; daily?: { streak: number; coins: number; checked: boolean; voucher?: boolean; numberVoucher?: boolean; giftCoins?: number; giftLink?: string; coinSom: number; nextBonus: number | null }; isAdmin: boolean; canList: boolean }
 type Tab = 'market' | 'rentals' | 'top' | 'profile' | 'chat';
 
 const KIND_ICON: Record<string, IconName> = { all: 'grid', username: 'at', number: 'hash', gift: 'gift', other: 'star' };
@@ -88,7 +88,7 @@ function beep() {
   } catch { /* ignore */ }
 }
 const SRC_LABEL = { all: 'Hammasi', own: 'Bizniki', users: 'Odamlarniki', partner: 'Hamkorlar' } as const;
-function Market({ onOpen, onService, avail, onDaily, dailyDone, onEarn, earnPct }: { onEarn?: () => void; earnPct: number; onDaily: () => void; dailyDone: boolean; onOpen: (l: Listing) => void; onService: (k: 'stars' | 'premium' | 'gifts' | 'donat') => void; avail: { stars: boolean; premium: boolean; gifts: boolean } }) {
+function Market({ onOpen, onService, avail, onDaily, dailyDone, onEarn, earnPct, onNy }: { onNy?: () => void; onEarn?: () => void; earnPct: number; onDaily: () => void; dailyDone: boolean; onOpen: (l: Listing) => void; onService: (k: 'stars' | 'premium' | 'gifts' | 'donat') => void; avail: { stars: boolean; premium: boolean; gifts: boolean } }) {
   const [kind, setKind] = useState('all'), [search, setSearch] = useState(''), [sort, setSort] = useState('cheap');
   const [sortOpen, setSortOpen] = useState(false), [src, setSrc] = useState<keyof typeof SRC_LABEL>('all');
   const [attr, setAttr] = useState({ model: '', backdrop: '', symbol: '' });
@@ -138,6 +138,7 @@ function Market({ onOpen, onService, avail, onDaily, dailyDone, onEarn, earnPct 
   return (<>
     {pop && createPortal(<div className="newtop" onClick={() => { setPop(null); setSort('new'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}><span className="nti"><Icon n="sparkles" size={20} sw={2} /></span><div><b>{t("Bozorga yangi narsalar qo'shildi!")}</b><small>{pop.txt}</small></div><span className="ntgo"><Icon n="chev" size={16} sw={2.4} /></span><button aria-label="x" onClick={e => { e.stopPropagation(); setPop(null); }}><Icon n="x" size={14} sw={2.4} /></button></div>, document.body)}
     <Carousel items={[{ title: 'Kunlik coin', subtitle: '', image_url: '/daily-banner.jpg', color: 'blue', link_kind: 'daily' } as BannerT, ...banners]} onPick={b => b.link_kind === 'daily' ? onDaily() : b.link_kind && setKind(b.link_kind)} />
+    {onNy && <button className="earn ny" onClick={onNy}><span className="ei">🎄</span><span className="et"><b>{t('Yangi yil konkursi')}</b><small>{t("Ijara qiling, ball yig'ing, sovrin oling")}</small></span><Icon n="chev" size={18} sw={2.4} /></button>}
     {onEarn && <button className="earn" onClick={onEarn}><span className="ei"><Icon n="wallet" size={24} /></span><span className="et"><b>{t("Narsangni ijaraga ber, pul ishla")}</b><small>{t('Ijara pulining')} {earnPct}% {t('sizniki')}</small></span><Icon n="chev" size={18} sw={2.4} /></button>}
     <div className="cats">{Object.keys(KIND_LABEL).map(k => (<button key={k} className={'cat' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}><span><Icon n={KIND_ICON[k]} size={24} /></span>{k === 'other' ? (avail.stars || avail.premium || (avail as any).donat ? t('Xizmatlar') : t('Boshqa')) : t(KIND_LABEL[k])}</button>))}
     </div>
@@ -228,6 +229,7 @@ function ListingSheet({ l, me, onClose, onTopup, onDone, onPro }: { l: Listing; 
       <div>Balansingiz<b>{som(q.balance)}</b></div>
       {q.shortfall > 0 && <div className="bad">Yetmaydi<b>{som(q.shortfall)}</b></div>}
     </div>}
+    {lx.ny_ok && me.ny?.gift && <button className="btn full" style={{ marginBottom: 12 }} disabled={busy} onClick={async () => { if (!confirm(`${l.title}: 30 kunga bepul olasizmi? Sovg'a bitta giftga yetadi.`)) return; setBusy(true); try { await api('/ny/claim', { body: { listing: l.id } }); toast("Sovg'angiz rasmiylashtirildi!"); onDone(); } catch (e) { fail(e); } finally { setBusy(false); } }}>🎄 Sovg'amni olish: 30 kun bepul</button>}
     {q?.pro_total > 0 && <button className="btn full alt" style={{ marginBottom: 12 }} onClick={onPro}>💎 Pro bilan: {som(q.pro_total)} ({som(q.total - q.pro_total)} tejaysiz)</button>}
     <div style={{ display: 'flex', gap: 8, margin: '0 0 12px' }}><input className="field" style={{ margin: 0, flex: 1 }} placeholder="Promokod" value={pc} autoCapitalize="characters" onChange={e => setPc(e.target.value.toUpperCase())} /><button className="btn sm alt" disabled={pbusy || pc.trim().length < 3} onClick={applyPromo}>{pbusy ? '…' : "Qo'llash"}</button></div>
     <div className="note" style={{ marginBottom: 14 }}>{(l.meta as any)?.marketapp ? <>⚡ To'lovdan keyin gift <b>avtomatik</b> beriladi. Keyin «Profilga qo'yish» tugmasi chiqadi. Muammo bo'lsa — chatda yozing.</> : <>🔒 Pul <b>xavfsiz saqlanadi</b>: egasi narsani bermasa, to'liq qaytariladi.</>}</div>
@@ -656,8 +658,23 @@ function Countdown({ secs }: { secs: number }) {
   return <>{d > 0 ? d + ' kun ' : ''}{p(h)}:{p(m)}:{p(sec)}</>;
 }
 const pts = (n: number) => new Intl.NumberFormat('fr-FR').format(n).replace(/\s/g, ' ');
-function Top() {
-  const [period, setPeriod] = useState<'week' | 'month'>('week');
+function NyTop() {
+  const [c, setC] = useState<any>(null);
+  useEffect(() => { api('/ny').then(setC).catch(fail); }, []);
+  if (!c) return <p className="sub">{t('Yuklanmoqda…')}</p>;
+  const medal = ['🥇', '🥈', '🥉'];
+  return (<>
+    <div className="card nyc"><h2>🎄 {t('Yangi yil konkursi')}</h2><small>{c.ended ? t('Konkurs tugadi') : <>{t('TUGASHIGA')}: <b><Countdown secs={c.secondsLeft} /></b></>}</small>
+      <div className="nyp">{c.cash.map((x: number, i: number) => <div key={i}><span>{medal[i]}</span><b>{som(x)}</b><small>{i + 1}-o'rin</small></div>)}</div>
+      {c.gifts > 0 && <div className="nyg">🎁 4–{3 + c.gifts}-o'rin: NFT gift 30 kunga bepul</div>}</div>
+    <div className="note" style={{ margin: '12px 0' }}>23–31 dekabr kunlari ijara qiling: 1 so'm = 1 ball. Pul mukofoti uchun kamida {pts(c.min)}, gift uchun {pts(c.minGift)} ball kerak. Tekin va bekor qilingan ijaralar, garov hisoblanmaydi. Odamlar e'lonidan ball kamroq.</div>
+    <div className="card" style={{ marginBottom: 12 }}><small className="sub">{t("SIZNING O'RNINGIZ")}</small><div style={{ fontSize: 22, fontWeight: 800 }}>{c.me ? `${c.me.rank}-o'rin · ${pts(c.me.points)} ball` : '—'}</div></div>
+    {c.rows.length === 0 && <div className="empty"><b>{t("Reyting hozircha bo'sh")}</b></div>}
+    {c.rows.map((r: any) => <div className="row" key={r.id}><div className="rank">{medal[r.rank - 1] || r.rank}</div><div className="ava">{r.photo_url ? <img src={r.photo_url} /> : (r.first_name || '?')[0]}</div><div className="mid"><b className="nm"><span>{r.first_name}</span>{!!r.pro && <Verified />}</b><small>{r.prize > 0 ? '+' + som(r.prize) : r.gift ? '🎁 30 kunlik gift' : `Yana ${pts((c.gifts > 0 ? c.minGift : c.min) - r.spent)} ball kerak`}</small></div><b>{pts(r.spent)}</b></div>)}
+  </>);
+}
+function Top({ ny }: { ny: boolean }) {
+  const [period, setPeriod] = useState<'week' | 'month'>('week'), [nyTab, setNyTab] = useState(ny);
   const [cw, setCw] = useState<any>(null), [cm, setCm] = useState<any>(null), [help, setHelp] = useState(false);
   useEffect(() => { api('/contest?period=week').then(setCw).catch(fail); api('/contest?period=month').then(setCm).catch(fail); }, []);
   const Ava = ({ r }: { r: any }) => <div className="ava">{r.photo_url ? <img src={r.photo_url} /> : (r.first_name || '?')[0]}</div>;
@@ -667,7 +684,8 @@ function Top() {
   const pod = (r: any, first = false) => r ? <div className={'pod' + (first ? ' first' : '')}>{first && <div className="crown"><Icon n="crown" size={30} sw={1.8} /></div>}<Ava r={r} /><b className="nm"><span>{r.first_name}</span>{!!r.pro && <Verified />}</b><div className="am">{pts(r.spent) + ' ball'}</div>{r.prize > 0 && <small style={{ color: 'var(--green)' }}>+{som(r.prize)}</small>}</div> : <div className="pod" />;
   return (<>
     <h1>{t('Reyting')}</h1>
-    <div className="seg"><button className={wk ? 'on' : ''} onClick={() => setPeriod('week')}>{t('Haftalik')}</button><button className={!wk ? 'on' : ''} onClick={() => setPeriod('month')}>{t('Oylik')}</button></div>
+    <div className="seg">{ny && <button className={nyTab ? 'on' : ''} onClick={() => setNyTab(true)}>🎄 {t('Yangi yil')}</button>}<button className={!nyTab && wk ? 'on' : ''} onClick={() => { setNyTab(false); setPeriod('week'); }}>{t('Haftalik')}</button><button className={!nyTab && !wk ? 'on' : ''} onClick={() => { setNyTab(false); setPeriod('month'); }}>{t('Oylik')}</button></div>
+    {nyTab ? <NyTop /> : <>
     {c && <>
       <div className="card" style={{ background: 'linear-gradient(160deg,#241659,#0f1224)', marginBottom: 12 }}>
         <div className="row" style={{ justifyContent: 'space-between' }}><b style={{ fontSize: 20 }}>{wk ? t('Haftalik reyting') : t('Oylik reyting')}</b><button className="chip" onClick={() => setHelp(v => !v)}>?</button></div>
@@ -687,6 +705,7 @@ function Top() {
     {rows.length === 0 && c && <div className="empty"><div className="ic"><Icon n="trophy" size={38} sw={1.6} /></div><b>{t("Reyting hozircha bo'sh")}</b></div>}
     {rows.length > 0 && <div className="podium">{pod(rows[1])}{pod(rows[0], true)}{pod(rows[2])}</div>}
     {rows.slice(3).map(r => <div className="row" key={r.id}><div className="rank">{r.rank}</div><Ava r={r} /><div className="mid"><b className="nm"><span>{r.first_name}</span>{!!r.pro && <Verified />}</b><small>{r.cnt} {t('ta xarid')}{r.prize > 0 ? ' · sovrin ' + som(r.prize) : ''}</small></div><b>{val(r)}</b></div>)}
+    </>}
   </>);
 }
 
@@ -843,9 +862,9 @@ export default function App() {
         <button className="cbtn" onClick={() => { setTab('chat'); setTimeout(loadMe, 2500); }} title={t("Admin bilan chat")}><Icon n="chat" size={20} />{me.chatUnread > 0 && <i className="cnt">{me.chatUnread}</i>}</button>
         <div className="bal" onClick={() => setTopup(0)}>{new Intl.NumberFormat('fr-FR').format(u.balance).replace(/\s/g, ' ')}<i><Icon n="plus" size={18} sw={2.4} /></i></div>
       </div>
-      {tab === 'market' && <Market earnPct={100 - (me.perk === 'sub' ? Math.min(me.fees.p2pPct, me.fees.p2pPctPro) : me.fees.p2pPct)} onEarn={me.canList ? () => setEarn(true) : undefined} onDaily={() => setDailyOpen(true)} dailyDone={!!me.daily?.checked} onOpen={setSheet} onService={setSvc} avail={{ stars: !me.hide?.sp && (!!cat?.stars?.length || prods.some(p => p.kind === 'stars')), premium: !me.hide?.sp && (!!cat?.premium?.length || prods.some(p => p.kind === 'premium')), gifts: sgN > 0, donat: dn.some(g => g.packs.length > 0) } as any} />}
+      {tab === 'market' && <Market onNy={me.ny?.on ? () => setTab('top') : undefined} earnPct={100 - (me.perk === 'sub' ? Math.min(me.fees.p2pPct, me.fees.p2pPctPro) : me.fees.p2pPct)} onEarn={me.canList ? () => setEarn(true) : undefined} onDaily={() => setDailyOpen(true)} dailyDone={!!me.daily?.checked} onOpen={setSheet} onService={setSvc} avail={{ stars: !me.hide?.sp && (!!cat?.stars?.length || prods.some(p => p.kind === 'stars')), premium: !me.hide?.sp && (!!cat?.premium?.length || prods.some(p => p.kind === 'premium')), gifts: sgN > 0, donat: dn.some(g => g.packs.length > 0) } as any} />}
       {tab === 'rentals' && <Rentals goMarket={() => setTab('market')} canList={me.canList} me={me} onOpen={setSheet} />}
-      {tab === 'top' && <Top />}
+      {tab === 'top' && <Top ny={!!me.ny?.on} />}
       {tab === 'chat' && <ChatTab onBack={() => setTab('market')} />}
       {tab === 'profile' && <Profile me={me} onTopup={() => setTopup(0)} onChat={() => setTab('chat')} onLang={l => { setLang(l); setRev(v => v + 1); }} onRefresh={loadMe} onDaily={() => setDailyOpen(true)} />}
     </div>
