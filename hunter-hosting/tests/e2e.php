@@ -163,6 +163,8 @@ ok(Setting::has('cron_last_run'), 'cron heartbeat stored');
 
 if (is_resource($server)) { proc_terminate($server); }
 $errlog = (string) @file_get_contents('/tmp/hh-e2e-server.log');
+// PHP itself may warn at start-up about JIT/extension combinations on some CI images; that is not an application error.
+$errlog = preg_replace('/^.*(JIT is incompatible|Xdebug|Failed loading Zend extension).*$/m', '', $errlog);
 ok(!preg_match('/(PHP (Fatal|Warning|Notice|Deprecated)|Uncaught)/', $errlog), 'no PHP warnings/fatals in server log', substr($errlog, 0, 400));
 
 section('Cleanup of test data');
