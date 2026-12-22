@@ -88,7 +88,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     for (const k of ['model', 'backdrop', 'symbol'] as const) if (q[k]) { where.push(`json_extract(meta,'$.${k}')=?`); p.push(q[k]); }
     if (q.minPrice) { where.push('price_per_day>=?'); p.push(q.minPrice); }
     if (q.maxPrice) { where.push('price_per_day<=?'); p.push(q.maxPrice); }
-    const order = { cheap: 'price_per_day ASC', expensive: 'price_per_day DESC', new: 'id DESC', short: 'LENGTH(title) ASC, price_per_day ASC', short_cheap: 'LENGTH(title) ASC, price_per_day ASC', short_exp: 'LENGTH(title) ASC, price_per_day DESC' }[q.sort || 'new'] || 'id DESC';
+    const order = { cheap: "price_per_day ASC, COALESCE(json_extract(meta,'$.exact'),price_per_day) ASC, id DESC", expensive: 'price_per_day DESC', new: 'id DESC', short: 'LENGTH(title) ASC, price_per_day ASC', short_cheap: 'LENGTH(title) ASC, price_per_day ASC', short_exp: 'LENGTH(title) ASC, price_per_day DESC' }[q.sort || 'new'] || 'id DESC';
     p.push(Math.min(q.limit || 40, 100), q.offset || 0);
     // available listings first, rented ones after; rented ones carry the active rental's end time (free_at)
     return all<Listing & { free_at: number | null }>(
@@ -165,6 +165,12 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     const pro_total = !sub && setting('hide_pro', 0) !== 1 && proTotal < total ? proTotal : 0; // «Pro bilan» ko'rsatish uchun
     const balance = user(userId)?.balance ?? 0;
     return { listing_id: l.id, minutes: tm, short: useShort, days, price_per_day: l.price_per_day, extra, rent, fee, fee_full: f.serviceFee, deposit, total, pro_total, balance, shortfall: Math.max(0, total - balance), available: l.status === 'active' };
+  }
+
+  /** Bozor kartochkasi uchun: Pro bilan shu narsani 30 kunga (yoki ruxsat etilgan eng ko'p muddatga) olganda necha so'm tejaladi */
+  function proSave(userId: number, l: Listing): { save: number; days: number } {
+    const mx = maxDaysFor(userId, l), days = Math.max(Math.min(l.min_days, mx), Math.min(30, mx));
+    try { const q = quote(userId, l.id, days); return { save: q.pro_total ? q.total - q.pro_total : 0, days }; } catch { return { save: 0, days }; }
   }
 
   // ---------- rentals ----------
@@ -1192,7 +1198,7 @@ const payout = split(r.rent).owner;
     }
   }
 
-  return { donatCostSom, donatPrice, donatAddAuto, donatCost, donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { donatCostSom, donatPrice, donatAddAuto, donatCost, donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, proSave, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;

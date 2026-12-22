@@ -460,3 +460,5 @@ s.old{opacity:.5;font-size:.75em;margin-right:6px;font-weight:500}
 .svcimg{position:relative;width:84px;height:84px;object-fit:contain;margin-bottom:2px;animation:svcfloat 3.6s ease-in-out infinite}
 .svcgrid button b{position:relative;font-size:17px}.svcgrid button small{position:relative}
 @keyframes svcfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+
+.card small.psave{display:block;margin-top:6px;color:var(--gold);font-weight:700;font-size:12px;text-align:center;white-space:normal}

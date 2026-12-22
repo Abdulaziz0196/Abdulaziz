@@ -183,7 +183,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     api.get('/listings/facets', async req => svc.facets((req.query as any).kind));
     api.get('/listings', async req => {
       const q = req.query as Record<string, string>;
-      return svc.listListings({ kind: q.kind, search: q.search?.slice(0, 60), model: q.model?.slice(0, 60), backdrop: q.backdrop?.slice(0, 60), symbol: q.symbol?.slice(0, 60), sort: q.sort, minPrice: int(q.minPrice), maxPrice: int(q.maxPrice), limit: int(q.limit, 40), offset: int(q.offset) }).map(withMeta).map(l => ({ ...l, tier_cap: svc.capFor(l as any), hard_cap: svc.hardCap(l as any) }));
+      return svc.listListings({ kind: q.kind, search: q.search?.slice(0, 60), model: q.model?.slice(0, 60), backdrop: q.backdrop?.slice(0, 60), symbol: q.symbol?.slice(0, 60), sort: q.sort, minPrice: int(q.minPrice), maxPrice: int(q.maxPrice), limit: int(q.limit, 40), offset: int(q.offset) }).map(withMeta).map(l => ({ ...l, tier_cap: svc.capFor(l as any), hard_cap: svc.hardCap(l as any), pro: l.status === 'active' ? svc.proSave(req.uid, l as any) : null }));
     });
 
     api.get('/quote', async req => {

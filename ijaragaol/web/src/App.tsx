@@ -88,7 +88,7 @@ function beep() {
   } catch { /* ignore */ }
 }
 function Market({ onOpen, onService, avail, onDaily, dailyDone }: { onDaily: () => void; dailyDone: boolean; onOpen: (l: Listing) => void; onService: (k: 'stars' | 'premium' | 'gifts' | 'donat') => void; avail: { stars: boolean; premium: boolean; gifts: boolean } }) {
-  const [kind, setKind] = useState('all'), [search, setSearch] = useState(''), [sort, setSort] = useState('new');
+  const [kind, setKind] = useState('all'), [search, setSearch] = useState(''), [sort, setSort] = useState('cheap');
   const [sortOpen, setSortOpen] = useState(false);
   const [attr, setAttr] = useState({ model: '', backdrop: '', symbol: '' });
   const [items, setItems] = useState<Listing[] | null>(null), [banners, setBanners] = useState<BannerT[]>(fillBanners([]));
@@ -168,6 +168,7 @@ function Market({ onOpen, onService, avail, onDaily, dailyDone }: { onDaily: () 
           <Art l={l} cheap={cheapIds.has(l.id)} />{(l.meta as any).discount ? <span className="disc">-{(l.meta as any).discount}%</span> : null}{(l.meta as any).hot && l.status === 'active' ? <span className="firebadge">🔥</span> : null}<h4>{l.title}</h4><small>{l.subtitle}</small>
           {l.status !== 'active' && l.free_at && <small className="muted">{t("Bo'shaydi:")} {fmtDate(l.free_at)}</small>}
           <button className="buy" disabled={l.status !== 'active'} onClick={() => onOpen(l)}>{l.status === 'active' ? <>{(l.meta as any).discount ? <s className="old">{som((l.meta as any).base).replace(" so'm", '')}</s> : null}{som(l.price_per_day)}</> : t('Ijarada')}</button>
+          {(l as any).pro?.save > 0 && <small className="psave">💎 Pro: {(l as any).pro.days} kunda {som((l as any).pro.save)} tejaysiz</small>}
         </div>))}</div>}
     {items && more && items.length > 0 && <button className="btn full alt" style={{ margin: '14px 0' }} disabled={loadingMore} onClick={async () => { setLoadingMore(true); try { const r = await api<Listing[]>('/listings?' + lq() + '&offset=' + items.length); setItems(prev => [...(prev || []), ...r.filter(x => !(prev || []).some(p => p.id === x.id))]); setMore(r.length >= 40); } catch (e) { fail(e); } finally { setLoadingMore(false); } }}>{loadingMore ? t('Yuklanmoqda…') : t("Yana ko'rsatish")}</button>}
     </>}

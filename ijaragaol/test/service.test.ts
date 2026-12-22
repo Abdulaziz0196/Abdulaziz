@@ -413,6 +413,8 @@ test("Pro: aniq kunlik narx (meta.exact), oddiy mijozga pro_total ko'rsatiladi",
   const pro = svc.quote(2, l.id, 30);
   assert.equal(pro.total, Math.ceil(30 * 30 * 105 / 115) + 945 + 500);
   assert.equal(normal.pro_total, pro.total);
+  assert.equal(svc.proSave(2, svc.listListings({ sort: 'cheap' })[0]).save, 0); // Pro'ning o'ziga «tejaysiz» ko'rsatilmaydi
+  assert.ok(svc.proSave(1, svc.listListings({ sort: 'cheap' })[0]).save > 0);
   assert.equal(pro.pro_total, 0);
 });
 
