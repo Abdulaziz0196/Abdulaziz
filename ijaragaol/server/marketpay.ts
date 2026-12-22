@@ -182,6 +182,9 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
       const real = (sent.transaction?.messages || []).reduce((a: number, x: any) => a + Number(x.amount || 0), 0) / 1e9;
       try { await sendTx(sent.transaction); } catch (e: any) { paid = !(e instanceof AppError); throw e; }
       paid = true;
+      // Haqiqiy gaz sozlamadagidan qimmat chiqsa adminga aytamiz (narx eski gaz bilan hisoblangan)
+      const gas = real - ton, gasSet = Math.max(0, svc.setting('marketapp_gas_mton', 100)) / 1000;
+      if (gas > gasSet + 0.005) tell(`⚠️ Ijara #${rentalId}: haqiqiy gaz ${gas.toFixed(3)} TON, sozlamada ${gasSet.toFixed(3)}. Admin → Sozlamalar → «Gaz xarajati»ni ${Math.ceil(gas * 1000)} qiling.`);
       if (real > 0 && ton > 0) {
         const est = svc.setting(`ma_cost_${rentalId}`, 0);
         svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_cost_${rentalId}`, String(Math.round(est * real / ton)));
