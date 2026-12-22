@@ -20,32 +20,35 @@ export function makeVoicelab(keySrc: () => string, fetcher: typeof fetch = fetch
   const key = () => (keySrc() || process.env.VOICELAB_API_KEY || '').trim();
   const enabled = () => !!key();
   const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
-  async function call(path: string, init: RequestInit = {}, ms = 60_000): Promise<Response> {
+  const sig = (ms: number, stop?: AbortSignal) => stop ? AbortSignal.any([AbortSignal.timeout(ms), stop]) : AbortSignal.timeout(ms);
+  async function call(path: string, init: RequestInit = {}, ms = 60_000, stop?: AbortSignal): Promise<Response> {
     if (!enabled()) throw new Error('VoiceLab kaliti kiritilmagan');
-    const r = await fetcher(base + path, { ...init, headers: { Authorization: `Bearer ${key()}`, ...(init.headers as any) }, signal: AbortSignal.timeout(ms) });
+    const r = await fetcher(base + path, { ...init, headers: { Authorization: `Bearer ${key()}`, ...(init.headers as any) }, signal: sig(ms, stop) });
     if (!r.ok) { const t = await r.text().catch(() => ''); let c = ''; try { const e = JSON.parse(t).error; c = String(e?.code || e?.message || e || ''); } catch { /* matn */ } throw new Error(`VoiceLab ${r.status} ${c || t.slice(0, 100)}`.trim()); }
     return r;
   }
   /** Boshqa joydan olingan AI (OpenAI formati). Avval chat/completions, bo'lmasa responses (GPT/Codex paketlari faqat shuni qabul qilishi mumkin). */
   const llmBase = (u: string) => { const b = u.replace(/\/+$/, '').replace(/\/(chat\/completions|responses|models)$/, ''); return /\/v\d+$/.test(b) ? b : b + '/v1'; };
-  const mode = new Map<string, 'chat' | 'responses'>();
-  async function other(l: Llm, messages: { role: string; content: string }[]): Promise<string> {
+  type Mode = { api: 'chat' | 'responses'; low: boolean };
+  /** low = kam o'ylab tez javob berish. Ba'zi modellar buni qabul qilmaydi, shunda usiz so'raladi. */
+  const MODES: Mode[] = [{ api: 'chat', low: true }, { api: 'chat', low: false }, { api: 'responses', low: true }, { api: 'responses', low: false }];
+  const mode = new Map<string, Mode>();
+  async function other(l: Llm, messages: { role: string; content: string }[], stop?: AbortSignal): Promise<string> {
     const b = llmBase(l.url), k = b + '|' + l.model;
-    const go = async (m: 'chat' | 'responses') => {
-      const body = m === 'chat' ? { model: l.model, messages, stream: false }
-        : { model: l.model, instructions: messages.filter(x => x.role === 'system').map(x => x.content).join('\n\n') || 'Yordam ber.', input: messages.filter(x => x.role !== 'system').map(x => ({ role: x.role, content: [{ type: x.role === 'assistant' ? 'output_text' : 'input_text', text: x.content }] })), stream: true, store: false };
-      const r = await fetcher(b + (m === 'chat' ? '/chat/completions' : '/responses'), { method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${l.key}` }, body: JSON.stringify(body), signal: AbortSignal.timeout(60_000) });
+    const go = async (m: Mode) => {
+      const body = m.api === 'chat' ? { model: l.model, messages, stream: false, ...(m.low ? { reasoning_effort: 'low' } : {}) }
+        : { model: l.model, instructions: messages.filter(x => x.role === 'system').map(x => x.content).join('\n\n') || 'Yordam ber.', input: messages.filter(x => x.role !== 'system').map(x => ({ role: x.role, content: [{ type: x.role === 'assistant' ? 'output_text' : 'input_text', text: x.content }] })), stream: true, store: false, ...(m.low ? { reasoning: { effort: 'low' } } : {}) };
+      const r = await fetcher(b + (m.api === 'chat' ? '/chat/completions' : '/responses'), { method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${l.key}` }, body: JSON.stringify(body), signal: sig(45_000, stop) });
       const { text, err } = readLlm(await r.text());
       if (!r.ok || !text) throw Object.assign(new Error(`AI ${r.status} ${(err || "bo'sh javob").slice(0, 160)}`), { status: r.status });
       return text;
     };
-    const first = mode.get(k) ?? 'chat';
-    try { const t = await go(first); mode.set(k, first); return t; }
-    catch (e: any) {
-      if ([401, 402, 403, 429].includes(e.status) || e.name === 'TimeoutError') throw e; // kalit/limit xatosi: boshqa yo'l foyda bermaydi
-      const alt = first === 'chat' ? 'responses' as const : 'chat' as const;
-      try { const t = await go(alt); mode.set(k, alt); return t; } catch { throw e; }
+    const known = mode.get(k); let first: any;
+    for (const m of known ? [known, ...MODES.filter(x => x !== known)] : MODES) {
+      try { const t = await go(m); mode.set(k, m); return t; }
+      catch (e: any) { first ??= e; if ([401, 402, 403, 429].includes(e.status) || !e.status) throw e; } // kalit, limit, vaqt yoki tarmoq xatosi: boshqa yo'l foyda bermaydi
     }
+    throw first;
   }
   /** Kalit qaysi modellarga ruxsat berishi */
   async function models(url: string, k: string): Promise<string[]> {
@@ -54,23 +57,47 @@ export function makeVoicelab(keySrc: () => string, fetcher: typeof fetch = fetch
     if (!r.ok || !j) throw new Error(`AI ${r.status} ${String(j?.error?.message || j?.error || "ro'yxat kelmadi").slice(0, 120)}`);
     return (j.data ?? j.models ?? []).map((m: any) => String(m.id ?? m.name ?? m)).slice(0, 100);
   }
-  async function chat(messages: { role: string; content: string }[], model = 'aisha-gemma-4', maxTokens = 500): Promise<string> {
-    const l = llmSrc();
-    if (l) try { return await other(l, messages); } catch (e) { if (!enabled()) throw e; console.error('boshqa AI', (e as Error).message); }
-    const r: any = await (await call('/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, messages, max_tokens: maxTokens, ...(model === 'aisha-gemma-4' ? { reasoning_effort: 'none' } : {}) }) })).json();
+  async function own(messages: { role: string; content: string }[], model: string, maxTokens: number, stop?: AbortSignal): Promise<string> {
+    const r: any = await (await call('/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, messages, max_tokens: maxTokens, ...(model === 'aisha-gemma-4' ? { reasoning_effort: 'none' } : {}) }) }, 45_000, stop)).json();
     const out = String(r?.choices?.[0]?.message?.content ?? '').trim();
     if (!out) throw new Error("AI bo'sh javob qaytardi");
     return out;
   }
-  async function transcribe(buf: Buffer, name: string, mime: string): Promise<string> {
-    const f = new FormData(); f.append('audio', new Blob([new Uint8Array(buf)], { type: mime }), name); f.append('language', 'auto');
+  /**
+   * Bittasi qotib qolsa boshqasi yordam beradi: birinchi kelgan javob olinadi, qolganlari to'xtatiladi.
+   * fast = telefon: tez AI darhol boshlaydi, asosiysi izidan. Matnda avval asosiy (sotib olingan) AI.
+   */
+  function chat(messages: { role: string; content: string }[], model = 'aisha-gemma-4', maxTokens = 500, fast = false): Promise<string> {
+    const l = llmSrc(), a = l ? [(x: AbortSignal) => other(l, messages, x)] : [], b = enabled() ? [(x: AbortSignal) => own(messages, model, maxTokens, x)] : [];
+    const plan = fast ? [...b, ...a, ...b] : [...a, ...b, ...(b.length ? b : a)], at = fast ? [0, 1500, 6000] : [0, 9000, 20_000];
+    if (!plan.length) return Promise.reject(new Error('AI kaliti kiritilmagan'));
+    const uniq = new Set(plan).size;
+    return new Promise((ok, no) => {
+      const ctl = new AbortController(), timers: NodeJS.Timeout[] = []; let next = 0, live = 0, err: any = null, over = false;
+      const end = (f: () => void) => { if (over) return; over = true; timers.forEach(clearTimeout); f(); ctl.abort(); };
+      const start = (i: number) => {
+        if (over || i < next || i >= plan.length) return;
+        next = i + 1; live++;
+        plan[i](ctl.signal).then(t => end(() => ok(t)), e => {
+          live--; if (over) return; err ??= e; if (plan.length > 1) console.error('AI', (e as Error).message);
+          if (next < uniq) start(next); else if (!live) end(() => no(err)); // xato: keyingi AI kutmasdan boshlaydi
+        });
+      };
+      plan.forEach((_, i) => { if (i) timers.push(setTimeout(() => start(i), at[i])); });
+      start(0);
+    });
+  }
+  async function transcribe(buf: Buffer, name: string, mime: string, lang = 'auto'): Promise<string> {
+    const f = new FormData(); f.append('audio', new Blob([new Uint8Array(buf)], { type: mime }), name); f.append('language', lang);
     let j: any = await (await call('/v1/stt', { method: 'POST', headers: { 'Idempotency-Key': randomUUID() }, body: f })).json();
-    for (let i = 0; i < 45 && j.status !== 'completed'; i++) {
+    const t0 = Date.now();
+    while (j.status !== 'completed') {
       if (j.status === 'failed') throw new Error('Ovoz tushunilmadi');
-      await sleep(i ? 1500 : 800);
-      j = await (await call('/v1/stt/transcriptions/' + encodeURIComponent(j.id), {}, 20_000)).json();
+      const el = Date.now() - t0; if (el > 65_000) throw new Error('Ovoz uzoq kutildi');
+      await sleep(el < 5000 ? 300 : 1200);
+      try { j = await (await call('/v1/stt/transcriptions/' + encodeURIComponent(j.id), {}, 20_000)).json(); }
+      catch (e) { if (!/ 429 /.test((e as Error).message + ' ')) throw e; await sleep(1000); }
     }
-    if (j.status !== 'completed') throw new Error('Ovoz uzoq kutildi');
     return String(j.transcript ?? '').trim();
   }
   const voices = async (lang = 'uz') => ((await (await call(`/v1/voices?language=${lang}`, {}, 20_000)).json() as any).data ?? []).map((v: any) => ({ id: String(v.id), name: String(v.display_name || v.name || v.id) })) as { id: string; name: string }[];
@@ -108,13 +135,17 @@ KO'P UCHRAYDIGAN MUAMMOLAR
 `;
 }
 /** Bot haqidagi bilim: raqamlar sozlamalardan jonli olinadi, shuning uchun narx o'zgarsa AI ham yangisini aytadi. */
-export function knowledge(svc: Service, uid: number): string {
+const PANEL = `
+ADMIN PANEL BO'LIMLARI (botga /admin; telefonda qolganlari «Yana» ichida)
+Bosh sahifa: bugungi holat. Chat: mijozlar yozishmasi va AI sozlamalari. To'ldirishlar: balans to'ldirishni tasdiqlash. Yechish: kartaga pul so'rovlari. Keyin to'laysiz: limit sozlamasi. Promokod: kod ochish. Xizmatlar: Stars, Premium, gift, donat buyurtmalari. Marketapp: ijara bozori, token, hamyon, ustama. Ijaralar: hamma ijaralar. Hisobot va Tahlil: savdo, foyda. Xabar: hammaga e'lon. E'lonlar: o'z username, gift, raqamlari, chegirma. Bannerlar: bosh sahifa rasmlari. Reklama kanallari: majburiy obuna. Donat: o'yin paketlari va narxi. Foydalanuvchilar: balans, blok, sovg'a. Sozlamalar: narxlar, foizlar, karta, konkurs.
+`;
+export function knowledge(svc: Service, uid: number, owner = false): string {
   const f = svc.fees(), u = svc.user(uid), sub = svc.subInfo(uid), ny = svc.nyCfg(), when = (t: number) => new Date((t + 5 * 3600) * 1000).toISOString().slice(0, 16).replace('T', ' ');
   const ST: Record<string, string> = { pending: 'egasi topshirishini kutmoqda', active: 'faol', ended: 'muddati tugagan', returned: 'yakunlangan', cancelled: 'bekor qilingan, pul qaytgan' };
   const rents = svc.rentalsOf(uid, 'renter').slice(0, 5).map(r => `- #${r.id} ${r.title}: ${ST[r.status] || r.status}, ${r.days} kun, ${som(r.total)}${r.ends_at ? `, tugashi ${when(r.ends_at)}` : ''}`);
   const tops = svc.all<any>('SELECT id,amount,status,created_at FROM topups WHERE user_id=? ORDER BY id DESC LIMIT 3', uid).map(t => `- #${t.id} ${som(t.amount)}: ${({ pending: "tasdiq kutmoqda", approved: 'tushgan', rejected: 'rad etilgan yoki muddati tugagan' } as any)[t.status] || t.status}, ${when(t.created_at)}`);
   const ords = svc.all<any>('SELECT id,title,price,status FROM orders WHERE user_id=? ORDER BY id DESC LIMIT 3', uid).map(o => `- #${o.id} ${o.title} ${som(o.price)}: ${({ pending: 'kutilmoqda', done: 'bajarilgan', refunded: 'pul qaytarilgan' } as any)[o.status] || o.status}`);
-  return `BOT HAQIDA
+  const text = `BOT HAQIDA
 - IjaragaOL: Telegram username, NFT gift va anonim +888 raqamlarni kunlik ijaraga olish va ijaraga berish. Ilova botdagi «Bozorni ochish» tugmasi bilan ochiladi. Bo'limlar: Bozor, Ijaralar, Top, Profil.
 - Ijaraga olish: Bozordan narsani tanlash, kunni tanlash, «Ijaraga olish». Pul balansdan yechiladi.
 - Narx: kunlik narx x kun + xizmat haqi ${som(f.serviceFee)}. Pro obunada xizmat haqi yarmi va narxlar arzonroq.
@@ -134,6 +165,7 @@ Ismi: ${String(u?.first_name ?? '').slice(0, 40)}. Balans: ${som(u?.balance ?? 0
 Ijaralari:\n${rents.join('\n') || "- yo'q"}
 To'ldirishlari:\n${tops.join('\n') || "- yo'q"}
 Buyurtmalari:\n${ords.join('\n') || "- yo'q"}`;
+  return owner ? text.split('\nSHU MIJOZ (')[0] + PANEL : text; // egasiga mijoz qismi emas, panel yo'riqnomasi kerak
 }
 /** Hozirgi muammolar (faqat o'qiydi, hech narsani o'zgartirmaydi) */
 export function problems(svc: Service): { k: string; t: string }[] {
@@ -279,7 +311,7 @@ export function makeSupport(svc: Service, vl: Voicelab, io: SupportIO, clock = (
     if (viaAcc(uid) && io.acc) void io.acc(uid, text, null).then(ok => { if (!ok) bot(); }); else bot();
   }
   const reply = (uid: number, text: string) => { add(uid, text, { admin: true, human: true }); adminReplied(uid); deliver(uid, text); };
-  const llm = (m: { role: string; content: string }[]) => vl.chat(m, svc.textSetting('ai_model') || 'aisha-gemma-4', 700);
+  const llm = (m: { role: string; content: string }[], fast = false) => vl.chat(m, svc.textSetting('ai_model') || 'aisha-gemma-4', fast ? 400 : 700, fast);
   return { enabled, test, vl, llm, speech, channel, viaAcc, humanNow, deliver, reply, calls, stopRing, add, answer, callAdmin, stopCall, adminReplied, tick, last };
 }
 export type Support = ReturnType<typeof makeSupport>;

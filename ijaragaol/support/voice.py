@@ -26,10 +26,20 @@ def pcm_to_wav(pcm: bytes, rate: int) -> bytes:
     return b.getvalue()
 
 
-class Listener:
-    """Kelayotgan ovozdan bitta gapni ajratadi: shovqin darajasiga moslashadi, 0,9 s jimlikda gap tugagan hisoblanadi."""
+def for_stt(pcm: bytes, rate: int) -> bytes:
+    """Nutqni tanish uchun 16 kHz yetadi: fayl 3 baravar kichik, tezroq ketadi"""
+    k = rate // 16000
+    if k < 2 or rate % 16000:
+        return pcm_to_wav(pcm, rate)
+    x = np.frombuffer(pcm[: len(pcm) // 2 * 2], np.int16).astype(np.float32)
+    x = x[: len(x) // k * k].reshape(-1, k).mean(axis=1)
+    return pcm_to_wav(x.astype(np.int16).tobytes(), 16000)
 
-    def __init__(self, rate: int, silence=0.9, min_speech=0.25, max_len=25.0):
+
+class Listener:
+    """Kelayotgan ovozdan bitta gapni ajratadi: shovqin darajasiga moslashadi, 0,65 s jimlikda gap tugagan hisoblanadi."""
+
+    def __init__(self, rate: int, silence=0.65, min_speech=0.25, max_len=25.0):
         self.rate, self.silence, self.min_speech, self.max_len = rate, silence, min_speech, max_len
         self.noise = 120.0
         self.reset()
@@ -68,9 +78,11 @@ class Listener:
 
 
 class Talk:
-    """Bitta qo'ng'iroq. send(kadr) — chiquvchi 10 ms kadr; heard(pcm) — kiruvchi ovoz; ask(wav) -> {'wav', 'end'}."""
+    """Bitta qo'ng'iroq. send(kadr) — chiquvchi 10 ms kadr; heard(pcm) — kiruvchi ovoz; ask(wav) -> {'wav', 'more', 'end'}.
+    more(javob) — javobning qolgan gaplari (asinxron generator). fill — javob kechiksa aytiladigan tayyor gaplar."""
 
-    def __init__(self, send, ask, rate=RATE, limit=600.0, idle=60.0):
+    def __init__(self, send, ask, more=None, fill=(), rate=RATE, limit=600.0, idle=60.0):
+        self.more, self.fill, self.turn = more, [wav_to_pcm(f) for f in fill], 0
         self.send, self.ask, self.rate, self.limit, self.idle = send, ask, rate, limit, idle
         self.ear, self.said, self.closed, self.speaking = Listener(rate), asyncio.Queue(), asyncio.Event(), False
 
@@ -82,28 +94,60 @@ class Talk:
             self.said.put_nowait(out)
 
     async def say(self, pcm: bytes):
-        self.speaking = True
-        try:
-            step, t0, n = FRAME * 2, time.monotonic(), 0
-            pcm += b"\0" * (-len(pcm) % step)
-            for i in range(0, len(pcm), step):
-                if self.closed.is_set():
-                    return
-                await self.send(pcm[i: i + step])
-                n += 1
-                late = t0 + n * 0.01 - time.monotonic()
-                if late > 0:
-                    await asyncio.sleep(late)
-            await asyncio.sleep(0.35)  # tarmoqdagi quyruq
-        finally:
-            self.ear.reset(); self.speaking = False
+        step, t0, n = FRAME * 2, time.monotonic(), 0
+        pcm += b"\0" * (-len(pcm) % step)
+        for i in range(0, len(pcm), step):
+            if self.closed.is_set():
+                return
+            await self.send(pcm[i: i + step])
+            n += 1
+            late = t0 + n * 0.01 - time.monotonic()
+            if late > 0:
+                await asyncio.sleep(late)
 
-    async def run(self, greeting: bytes | None):
+    async def play(self, r):
+        """Javobni gapma-gap aytadi: bittasi aytilayotganda keyingisi olib kelinadi"""
+        q = asyncio.Queue()
+
+        async def fetch():
+            try:
+                if r.get("wav"):
+                    q.put_nowait(r["wav"])
+                if self.more:
+                    async for w in self.more(r):
+                        q.put_nowait(w)
+            finally:
+                q.put_nowait(None)
+
+        t = asyncio.ensure_future(fetch())
+        try:
+            while (w := await q.get()) and not self.closed.is_set():
+                await self.say(wav_to_pcm(w))
+            await asyncio.sleep(0.3)  # tarmoqdagi quyruq
+        finally:
+            t.cancel()
+
+    async def answer(self, pcm: bytes):
+        t = asyncio.ensure_future(self.ask(for_stt(pcm, self.rate)))
+        end = asyncio.ensure_future(self.closed.wait())
+        try:
+            done, _ = await asyncio.wait({t, end}, timeout=1.5, return_when=asyncio.FIRST_COMPLETED)
+            if not done and self.fill:
+                self.turn += 1
+                await self.say(self.fill[self.turn % len(self.fill)])
+            await asyncio.wait({t, end}, return_when=asyncio.FIRST_COMPLETED)
+            return t.result() if t.done() else None
+        finally:
+            t.cancel(); end.cancel()
+
+    async def run(self, greeting: dict | None):
         start = time.monotonic()
-        await asyncio.sleep(0.6)
+        self.speaking = True  # AI gapirayotganda va javob tayyorlanayotganda yangi gap olinmaydi
+        await asyncio.sleep(0.4)
         if greeting:
-            await self.say(wav_to_pcm(greeting))
+            await self.play(greeting)
         while not self.closed.is_set() and time.monotonic() - start < self.limit:
+            self.ear.reset(); self.speaking = False
             get, end = asyncio.ensure_future(self.said.get()), asyncio.ensure_future(self.closed.wait())
             done, _ = await asyncio.wait({get, end}, timeout=self.idle, return_when=asyncio.FIRST_COMPLETED)
             for f in (get, end):
@@ -111,12 +155,13 @@ class Talk:
                     f.cancel()
             if get not in done or self.closed.is_set():
                 return
-            self.speaking = True  # javob tayyorlanayotganda yangi gap olinmaydi
+            self.speaking = True
             try:
-                r = await self.ask(pcm_to_wav(get.result(), self.rate))
-            finally:
-                self.ear.reset(); self.speaking = False
-            if r and r.get("wav"):
-                await self.say(wav_to_pcm(r["wav"]))
+                r = await self.answer(get.result())
+                if r:
+                    await self.play(r)
+            except Exception as x:  # bitta javob xatosi suhbatni uzmasin
+                print("javob:", type(x).__name__, x, flush=True)
+                continue
             if r and r.get("end"):
                 return

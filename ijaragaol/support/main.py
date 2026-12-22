@@ -48,6 +48,10 @@ async def api(path, body, timeout=60):
     return await asyncio.to_thread(post, path, body, timeout)
 
 
+def unpack(r):
+    return {**r, "wav": base64.b64decode(r["wav"]) if r.get("wav") else None}
+
+
 async def to_ogg(wav: bytes) -> bytes:
     p = await asyncio.create_subprocess_exec("ffmpeg", "-loglevel", "error", "-i", "pipe:0", "-c:a", "libopus", "-b:a", "32k", "-f", "ogg", "pipe:1", stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE)
     out, _ = await p.communicate(wav)
@@ -168,9 +172,15 @@ class Support:
                 r = await api("/call/say", {"uid": uid, "audio": base64.b64encode(wav).decode()}, 200)
                 if r.get("text") and not r.get("wav"):
                     await self.send({"uid": uid, "text": r["text"]})
-                return {"wav": base64.b64decode(r["wav"]) if r.get("wav") else None, "end": r.get("end")}
+                return unpack(r)
 
-            talk = Talk(lambda f: self.calls.send_frame(uid, Device.MICROPHONE, f), ask)
+            async def more(r):
+                for i in range(1, r["n"] if r.get("more") else 0):
+                    x = await api("/call/more", {"uid": uid, "id": r["more"], "i": i}, 170)
+                    if x.get("wav"):
+                        yield base64.b64decode(x["wav"])
+
+            talk = Talk(lambda f: self.calls.send_frame(uid, Device.MICROPHONE, f), ask, more, [base64.b64decode(x) for x in s.get("fill") or []])
             self.talk, self.talk_uid = talk, uid
             await self.calls.play(uid, MediaStream(ExternalMedia.AUDIO, AudioParameters(RATE, 1)), CallConfig(timeout=45))
             await self.calls.record(uid, RecordStream(True, AudioParameters(RATE, 1)))
@@ -186,7 +196,7 @@ class Support:
                 await api("/call/answered", {"customer": job["customer"]})
             if not s.get("wav"):
                 await self.send({"uid": uid, "text": s["text"]})
-            await talk.run(base64.b64decode(s["wav"]) if s.get("wav") else None)
+            await talk.run(unpack(s))
         except Exception as x:
             log("suhbat:", type(x).__name__, x)
         finally:

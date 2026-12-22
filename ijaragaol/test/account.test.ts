@@ -4,7 +4,7 @@ import { config } from '../server/config.ts';
 import { openDb } from '../server/db.ts';
 import { makeService } from '../server/service.ts';
 import { knowledge, makeSupport, makeVoicelab, ownerFacts, problems, watch } from '../server/ai.ts';
-import { AccError, giftSender, makeHub, makeOwner, wantsCall } from '../server/account.ts';
+import { AccError, giftSender, makeHub, makeOwner, sentences, wantsCall } from '../server/account.ts';
 import { buildApi } from '../server/api.ts';
 
 const wait = (ms = 20) => new Promise(r => setTimeout(r, ms));
@@ -74,6 +74,7 @@ test('akkaunt yo\'llari: mijozga AI, egaga hisobot va telefon, begona telefon qi
   const [c] = await hub.next(me); assert.equal(c.type, 'call'); assert.equal(c.uid, 1); hub.done(c.id, { ok: true });
   assert.equal((await post('/call/start', { uid: 8 })).json().ok, false); assert.equal((await post('/call/say', { uid: 8, audio: '' })).json().ok, false);
   const st = (await post('/call/start', { uid: 1 })).json(); assert.ok(st.wav && /Assalomu/.test(st.text));
+  assert.ok(st.more && st.n > 1 && st.fill.length === 2); assert.ok((await post('/call/more', { uid: 1, id: st.more, i: 1 })).json().wav); assert.equal((await post('/call/more', { uid: 8, id: st.more, i: 1 })).json().ok, false);
   const say = (await post('/call/say', { uid: 1, audio: 'AAAA' })).json(); assert.equal(say.heard, 'bugun qancha sotuv'); assert.equal(say.text, 'Bugun nol');
   await post('/human', { uid: 8, text: 'ozim yozdim' }); assert.equal(s.humanNow(8), true); assert.equal(await s.answer(8, 'acc'), false);
 });
@@ -85,8 +86,8 @@ test('boshqa AI: chat ishlamasa responses (oqim), kalit xatosida qayta urinmaydi
     if (String(u).endsWith('/chat/completions')) return new Response('{"error":{"message":"use responses"}}', { status: 400 });
     assert.equal(JSON.parse(i.body).instructions, 'S'); return new Response('event: a\ndata: {"type":"response.output_text.delta","delta":"Sa"}\n\ndata: {"type":"response.output_text.delta","delta":"lom"}\n\ndata: {"type":"response.completed","response":{"output":[{"type":"message","content":[{"text":"Salom"}]}]}}\n'); }) as any;
   const vl = makeVoicelab(() => '', f, undefined, () => ({ url: 'https://ai.test', key: 'sk-1', model: 'gpt-x' })), m = [{ role: 'system', content: 'S' }, { role: 'user', content: 'x' }];
-  assert.equal(await vl.chat(m), 'Salom'); assert.deepEqual(urls.map(x => x.replace('https://ai.test', '')), ['/v1/chat/completions', '/v1/responses']);
-  await vl.chat(m); assert.equal(urls.length, 3); // ishlagan yo'l eslab qolinadi
+  assert.equal(await vl.chat(m), 'Salom'); assert.deepEqual(urls.map(x => x.replace('https://ai.test', '')), ['/v1/chat/completions', '/v1/chat/completions', '/v1/responses']);
+  await vl.chat(m); assert.equal(urls.length, 4); // ishlagan yo'l eslab qolinadi
   assert.deepEqual(await vl.models('https://ai.test/v1/', 'sk-1'), ['gpt-x']);
   status = 401; const n = urls.length; await assert.rejects(vl.chat(m), /bad key/); assert.equal(urls.length, n + 1);
 });
@@ -118,4 +119,14 @@ test('buyruqlar: faqat admin, faqat tasdiqdan keyin, bir marta; rad/eskirgan/o\'
   assert.match(await say('hammasini qil'), /1\)[\s\S]*2\) Xizmat haqi[\s\S]*3\)/); svc.decideTopup(1, true); // orada paneldan tasdiqlandi
   const r = await say('tasdiqlayman', 1, true); assert.match(r, /2 ta ish bajarildi, 1 tasi/); assert.equal(bal(), 30000); assert.equal(svc.fees().serviceFee, 1500); assert.ok((svc.user(5) as any).sub_until > 0);
   config.adminIds = [1];
+});
+
+test('tezlik: sekin AI o\'rniga ikkinchisi javob beradi, telefonda avval tez AI; gaplarga bo\'lish', async () => {
+  const hits: string[] = []; let vlMs = 10, otherErr = false;
+  const f = ((u: any, i: any) => new Promise((ok, no) => { const o = String(u).includes('ai.test'); hits.push(o ? 'asosiy' : 'tez'); i.signal?.addEventListener('abort', () => no(new DOMException('x', 'AbortError')));
+    if (o) { if (otherErr) ok(new Response('{"error":{"message":"limit"}}', { status: 429 })); } else setTimeout(() => ok(Response.json({ choices: [{ message: { content: 'tez javob' } }] })), vlMs); })) as any;
+  const vl = makeVoicelab(() => 'vlk_test_test_test_1', f, undefined, () => ({ url: 'https://ai.test', key: 'k', model: 'm' })), m = [{ role: 'user', content: 'x' }];
+  assert.equal(await vl.chat(m, undefined, 100, true), 'tez javob'); assert.deepEqual(hits, ['tez']);
+  otherErr = true; hits.length = 0; const t0 = Date.now(); assert.equal(await vl.chat(m), 'tez javob'); assert.deepEqual(hits, ['asosiy', 'tez']); assert.ok(Date.now() - t0 < 1000);
+  assert.deepEqual(sentences('Bugun beshta savdo bo\'ldi, zo\'r. Foyda 12.500 so\'m atrofida ekan. Xo\'p.'), ["Bugun beshta savdo bo'ldi, zo'r.", "Foyda 12.500 so'm atrofida ekan. Xo'p."]);
 });
