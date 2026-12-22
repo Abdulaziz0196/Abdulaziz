@@ -9,7 +9,7 @@ import type { Support } from './ai.ts';
  *  - egasi «ha, tasdiqlayman» demaguncha hech narsa bajarilmaydi, 5 daqiqada taklif o'chadi.
  */
 export interface Act { text: string; run: () => string | void }
-export interface ActDeps { cast?: (text: string) => number; resync?: () => void }
+export interface ActDeps { cast?: (text: string) => number; resync?: () => void; call?: (uid: number, text: string) => void }
 
 const som = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ' ') + " so'm";
 class Bad extends Error {}
@@ -29,7 +29,7 @@ const PRICES: Record<string, { key: string; name: string; max: number; pct?: boo
 export const ACTIONS_HELP = `BUYRUQ BAJARISH
 Ega biror ishni QILISHNI buyursa, javobing o'rniga har bir ish uchun alohida qatorda [[AMAL {json}]] yoz (JSON bir qatorda). Dastur uni egaga ko'rsatib, o'zi "tasdiqlaysizmi?" deb so'raydi va ega tasdiqlasagina bajaradi. Sen hech qachon "qildim", "bajardim" dema.
 Faqat shu amallar bor ("kim" = mijoz ID yoki @username yoki ismi, "nomer" = pastdagi ro'yxatdagi raqam):
-{"a":"xabar","kim":"5","matn":"..."} mijozga yozish; {"a":"hammaga","matn":"..."} barcha mijozlarga e'lon
+{"a":"xabar","kim":"5","matn":"..."} mijozga yozish; {"a":"hammaga","matn":"..."} barcha mijozlarga e'lon; {"a":"qongiroq","kim":"5","matn":"..."} mijozga telefon qilib shu gapni aytish
 {"a":"balans","kim":"5","summa":10000,"izoh":"..."} balansga qo'shish (ayirish uchun manfiy summa)
 {"a":"toldirish","nomer":1,"ha":true} to'ldirishni tasdiqlash (false = rad etish)
 {"a":"yechish","nomer":1,"ha":true} pul yechishni to'langan deb belgilash (false = rad etish)
@@ -65,6 +65,7 @@ export function parseAct(svc: Service, s: Support, d: ActDeps, x: any): Act {
   };
   switch (x?.a) {
     case 'xabar': { const u = who(x.kim), t = str(x.matn, 1500); return { text: `${nm(u)} ga xabar yuborish: «${t}»`, run: () => { s.reply(u.id, t); } }; }
+    case 'qongiroq': { const u = who(x.kim), t = str(x.matn, 400); if (!d.call) throw new Bad('support akkaunt ulanmagan'); return { text: `${nm(u)} ga TELEFON qilib shuni aytish: «${t}»`, run: () => { d.call!(u.id, t); return "telefon qilinyapti"; } }; }
     case 'hammaga': { const t = str(x.matn, 3000), n = svc.audience('all').length; if (!d.cast) throw new Bad("hammaga xabar yuborib bo'lmaydi"); return { text: `BARCHA ${n} ta mijozga xabar yuborish: «${t}»`, run: () => `${d.cast!(t)} kishiga yuborilyapti` }; }
     case 'balans': { const u = who(x.kim), n = num(x.summa, 'summa', -5_000_000, 5_000_000); if (!n) throw new Bad("summa noto'g'ri"); return { text: `${nm(u)} balansi${n > 0 ? 'ga ' + som(n) + " qo'shish" : 'dan ' + som(-n) + ' ayirish'} (hozir ${som(u.balance)}, bo'ladi ${som(u.balance + n)})`, run: () => `yangi balans ${som(svc.adjustBalance(u.id, n, String(x.izoh || 'Admin (AI orqali)').slice(0, 100)).balance)}` }; }
     case 'toldirish': { const r = row('topups', "To'ldirish"), ok = yes(); return { text: `To'ldirish #${r.id}, ${som(r.amount)}, ${r.u}: ${ok ? 'TASDIQLASH (pul kartangizga tushganini tekshiring)' : 'RAD ETISH'}`, run: () => { svc.decideTopup(r.id, ok); } }; }

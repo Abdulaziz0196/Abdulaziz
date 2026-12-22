@@ -63,7 +63,7 @@ async def to_ogg(wav: bytes) -> bytes:
 class Support:
     def __init__(self, tg, calls=None):
         self.tg, self.calls, self.me, self.stars, self.mine = tg, calls, {}, 0, set()
-        self.talk, self.talk_uid, self.calling, self.tasks = None, 0, False, set()
+        self.talks, self.tasks = {}, set()  # talks: uid -> Talk (None = ulanyapti)
 
     def spawn(self, co):
         t = asyncio.ensure_future(co); self.tasks.add(t); t.add_done_callback(self.tasks.discard)
@@ -158,14 +158,23 @@ class Support:
         from voice import RATE, Talk
         if not self.calls:
             raise RuntimeError("telefon moduli ishlamayapti")
-        if self.calling:
-            raise RuntimeError("hozir boshqa suhbat ketyapti")
-        self.calling, uid, talk = True, int(job["uid"]), None
+        uid, talk = int(job["uid"]), None
+        if uid in self.talks:
+            raise RuntimeError("shu odam bilan suhbat ketyapti")
+        self.talks[uid] = None
         try:
             if not incoming:
                 await self.peer(job)
-            s = await api("/call/start", {"uid": uid, "customer": job.get("customer") or 0}, 160)
+            u = None
+            if incoming:
+                try:
+                    u = await self.tg.get_entity(uid)
+                except ValueError:
+                    pass  # ismi noma'lum, ID yetadi
+            s = await api("/call/start", {"uid": uid, "customer": job.get("customer") or 0, "busy": len(self.talks) - 1, "from": {"first_name": getattr(u, "first_name", "") or "", "username": getattr(u, "username", None)} if incoming else None}, 160)
             if not s.get("ok"):
+                if s.get("text"):
+                    self.spawn(self.send({"uid": uid, "text": s["text"]}))
                 raise RuntimeError("ruxsat yo'q")
 
             async def ask(wav):
@@ -180,12 +189,12 @@ class Support:
                     if x.get("wav"):
                         yield base64.b64decode(x["wav"])
 
-            talk = Talk(lambda f: self.calls.send_frame(uid, Device.MICROPHONE, f), ask, more, [base64.b64decode(x) for x in s.get("fill") or []])
-            self.talk, self.talk_uid = talk, uid
+            talk = Talk(lambda f: self.calls.send_frame(uid, Device.MICROPHONE, f), ask, more, [base64.b64decode(x) for x in s.get("fill") or []], limit=float(s.get("limit") or 600))
+            self.talks[uid] = talk
             await self.calls.play(uid, MediaStream(ExternalMedia.AUDIO, AudioParameters(RATE, 1)), CallConfig(timeout=45))
             await self.calls.record(uid, RecordStream(True, AudioParameters(RATE, 1)))
         except BaseException:
-            self.calling, self.talk, self.talk_uid = False, None, 0
+            self.talks.pop(uid, None)
             raise
         self.spawn(self.converse(uid, job, s, talk))
         return {}
@@ -205,7 +214,11 @@ class Support:
                 await self.calls.leave_call(uid)
             except Exception:
                 pass
-            self.calling, self.talk, self.talk_uid = False, None, 0
+            self.talks.pop(uid, None)
+            try:
+                await api("/call/end", {"uid": uid})
+            except Exception:
+                pass
 
     def attach_calls(self):
         from pytgcalls.types import ChatUpdate, Direction, StreamFrames
@@ -213,17 +226,20 @@ class Support:
         @self.calls.on_update()
         async def upd(_, u):
             if isinstance(u, StreamFrames):
-                if self.talk and u.chat_id == self.talk_uid and u.direction == Direction.INCOMING:
+                t = self.talks.get(u.chat_id)
+                if t and u.direction == Direction.INCOMING:
                     for f in u.frames:
-                        self.talk.heard(f.frame)
+                        t.heard(f.frame)
             elif isinstance(u, ChatUpdate):
                 if u.status & ChatUpdate.Status.INCOMING_CALL:
                     self.spawn(self.incoming(u.chat_id))
-                elif u.status & ChatUpdate.Status.LEFT_CALL and self.talk and u.chat_id == self.talk_uid:
-                    self.talk.closed.set()
+                elif u.status & ChatUpdate.Status.LEFT_CALL and self.talks.get(u.chat_id):
+                    self.talks[u.chat_id].closed.set()
 
     async def incoming(self, uid):
-        """Egasi telefon qilsa ko'taradi (server egasi ekanini tekshiradi), boshqalarniki rad etiladi"""
+        """Ko'tarish-ko'tarmaslikni server hal qiladi (egasi, mijoz, limit)"""
+        if uid in self.talks:
+            return
         try:
             await self.call({"uid": uid}, incoming=True)
         except Exception as x:

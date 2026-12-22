@@ -100,7 +100,7 @@ export function makeVoicelab(keySrc: () => string, fetcher: typeof fetch = fetch
     }
     return String(j.transcript ?? '').trim();
   }
-  const voices = async (lang = 'uz') => ((await (await call(`/v1/voices?language=${lang}`, {}, 20_000)).json() as any).data ?? []).map((v: any) => ({ id: String(v.id), name: String(v.display_name || v.name || v.id) })) as { id: string; name: string }[];
+  const voices = async (lang = 'uz') => ((await (await call(`/v1/voices?language=${lang}&page_size=100`, {}, 20_000)).json() as any).data ?? []).map((v: any) => ({ id: String(v.id), name: String(v.display_name || v.name || v.id), gender: String(v.gender || ''), mine: v.can_manage === true })) as { id: string; name: string; gender: string; mine: boolean }[];
   /** WAV qaytaradi */
   async function speak(text: string, voiceId: string, lang = 'uz'): Promise<Buffer> {
     const r = await call('/v1/tts', { method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': randomUUID() }, body: JSON.stringify({ text: text.slice(0, 900), language: lang, voice_id: voiceId, use_cache: true }) }, 150_000);
@@ -126,7 +126,7 @@ function services(svc: Service, uid: number): string {
   return `- Bosh sahifada Stars, Premium va oddiy Telegram gift sotiladi: xizmatni tanlash, username yoki paketni tanlash, balansdan to'lash. Aniq narx shu oynada ko'rinadi.
 - Gift bormasa: Telegram → Sozlamalar → Maxfiylik → Sovg'alar'ni yoqish, keyin «Qayta yuborish». Bot nomidan kelgan oddiy giftni Stars'ga aylantirib bo'lmaydi, bu Telegram qoidasi; support akkauntdan kelganini odatda bo'ladi.
 ${games.length ? `- O'yin donati (Donat): o'yin va paketni tanlab, o'yindagi ID yoziladi. ID xato bo'lsa pul qaytmasligi mumkin, tekshirib yozish kerak. Narxlar:\n${games.join('\n')}\n` : ''}- Kunlik coin (Profilda): har kuni kirib olinadi, ketma-ket kunlarga bonus, Pro'ga 2 baravar. 15 kun ketma-ketga gift, 31 kunga raqam 1 kun bepul ijara. Coin'ni coin do'konida 1 kunlik ijaraga almashtirish mumkin. Mijozda ${d.coins} coin, seriya ${d.streak} kun.
-${on('later_on') ? `- «Keyin to'lash»: ${svc.setting('later_min_rentals', 2)} ta muvaffaqiyatli ijaradan keyin ochiladi, balans yetmasa ham olib, keyin to'lash mumkin.\n` : ''}${lc.on ? `- Garov evaziga qarz (Profil → «Garov evaziga qarz»): gift yoki username garovga qo'yiladi, ${som(lc.min)} dan ${som(lc.max)} gacha, admin ko'rib tasdiqlaydi. Muddatida qaytarilmasa garov qaytmasligi mumkin, shartlar o'sha oynada.\n` : ''}- Promokod bo'lsa Profilda kiritiladi. Haftalik va oylik mukofotlar Top bo'limida.
+${on('later_on') ? `- «Keyin to'lash»: ${svc.setting('later_min_rentals', 2)} ta muvaffaqiyatli ijaradan keyin ochiladi, balans yetmasa ham olib, keyin to'lash mumkin.\n` : ''}${lc.on ? `- Garov evaziga qarz (Profil → «Garov evaziga qarz»): gift yoki username garovga qo'yiladi, ${som(lc.min)} dan ${som(lc.max)} gacha, admin ko'rib tasdiqlaydi. Muddatida qaytarilmasa garov qaytmasligi mumkin, shartlar o'sha oynada.\n` : ''}${svc.setting('ua_cust', 1) === 1 && svc.textSetting('ua_user') ? `- Telefonda gaplashish: Telegram'da @${svc.textSetting('ua_user')} ga qo'ng'iroq qilish yoki unga «menga telefon qil» deb yozish mumkin.\n` : ''}- Promokod bo'lsa Profilda kiritiladi. Haftalik va oylik mukofotlar Top bo'limida.
 KO'P UCHRAYDIGAN MUAMMOLAR
 - «Fragment kod so'rayapti»: Fragment.com'ga Telegram raqami bilan kirish uchun Telegram o'zi so'raydi. Kodni faqat Fragment oynasiga yozish mumkin, hech kimga (bizga ham) yubormaslik kerak.
 - «Profilda ko'rinmayapti»: qadamlarni oxirigacha bajarish, Telegram'ni yopib qayta ochish. Bo'lmasa admin chaqirish.
@@ -209,7 +209,7 @@ HOZIRGI MUAMMOLAR: ${problems(svc).map(p => p.t).join('; ') || "yo'q, hammasi jo
 SIZNI CHAQIRGAN MIJOZLAR: ${calling.map(id => `${svc.user(id)?.first_name ?? ''} (ID ${id})`).join(', ') || "yo'q"}
 JAVOBSIZ XABARLAR:\n${last.map(m => `- ${m.first_name}${m.username ? ' @' + m.username : ''} (ID ${m.id}): ${String(m.body).slice(0, 150)}`).join('\n') || "- yo'q"}`;
 }
-const RULES = `Sen IjaragaOL botining sun'iy intellekt yordamchisisan. Odam emassan, so'rasa ochiq ayt.
+export const RULES = `Sen IjaragaOL botining sun'iy intellekt yordamchisisan. Odam emassan, so'rasa ochiq ayt.
 Mijoz qaysi tilda yozsa (o'zbek, rus, ingliz), shu tilda javob ber. Mijozlar xato va qisqartirib yozadi, ma'nosini tushun.
 Qoidalar:
 - Qisqa yoz: 1-4 gap, sodda til, hurmat bilan "siz". Markdown, yulduzcha va jadval ishlatma.
@@ -260,10 +260,10 @@ export function makeSupport(svc: Service, vl: Voicelab, io: SupportIO, clock = (
   const adminReplied = (uid: number) => { stopCall(uid); set(`ahuman_${uid}`, clock()); };
 
   /** Matn → WAV; ovoz tanlanmagan bo'lsa o'zi tanlaydi */
-  async function speech(text: string): Promise<Buffer | null> {
+  async function speech(text: string, voice?: string): Promise<Buffer | null> {
     if (!vl.enabled()) return null;
-    let v = svc.textSetting('ai_voice_id');
-    if (!v) { const all = await vl.voices('uz'); v = (all.find(x => /^Safiya/.test(x.name)) ?? all.find(x => x.name === 'Gulnoza') ?? all[0])?.id ?? ''; if (v) set('ai_voice_id', v); }
+    let v = voice || svc.textSetting('ai_voice_id');
+    if (!v) { const all = await vl.voices('uz'); v = (all.find(x => x.mine) ?? all.find(x => /^Safiya/.test(x.name)) ?? all.find(x => x.name === 'Gulnoza') ?? all[0])?.id ?? ''; if (v) set('ai_voice_id', v); }
     return v ? vl.speak(text.replace(/[^\p{L}\p{N}\p{P}\s+]/gu, ''), v) : null;
   }
   // ---------- javob ----------
@@ -312,6 +312,6 @@ export function makeSupport(svc: Service, vl: Voicelab, io: SupportIO, clock = (
   }
   const reply = (uid: number, text: string) => { add(uid, text, { admin: true, human: true }); adminReplied(uid); deliver(uid, text); };
   const llm = (m: { role: string; content: string }[], fast = false) => vl.chat(m, svc.textSetting('ai_model') || 'aisha-gemma-4', fast ? 400 : 700, fast);
-  return { enabled, test, vl, llm, speech, channel, viaAcc, humanNow, deliver, reply, calls, stopRing, add, answer, callAdmin, stopCall, adminReplied, tick, last };
+  return { enabled, test, vl, llm, speech, channel, viaAcc, humanNow, deliver, reply, calls, stopRing, add, answer, callAdmin, stopCall, adminReplied, tick, last, history };
 }
 export type Support = ReturnType<typeof makeSupport>;

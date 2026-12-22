@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import type { Service } from './service.ts';
 import type { Support } from './ai.ts';
+import type { Phone } from './phone.ts';
 import { knowledge, ownerFacts, som } from './ai.ts';
 import { config } from './config.ts';
 
@@ -78,6 +79,8 @@ export function sentences(t: string): string[] {
 /** Egasi «menga telefon qil» deyaptimi */
 export const wantsCall = (t: string) => { const s = t.toLowerCase().replace(/[‘’ʻʼ`']/g, ''); return s.split(/\s+/).length <= 10 && /(tel(e?fon)?|teelfon|q[o]?ng?iro\S*|zvon\S*|позвони|call)\s*(qil|qi|q\b|et|ber|me|мне)|позвони/.test(s); };
 
+/** «Aliga telefon qil»: egasining o'ziga emas, boshqa odamga */
+export const callsOther = (t: string) => /@|\d{5,}/.test(t) || t.toLowerCase().split(/[^\p{L}'’‘ʻ`]+/u).some(w => w.length > 3 && /(ga|ka|qa)$/.test(w) && !/^(menga|manga|akkga|akkimga|akimga|raqamimga|nomerimga|ozimga|o.zimga|bittaga)$/.test(w));
 export function makeOwner(svc: Service, s: Support, clock = () => Math.floor(Date.now() / 1000), deps: ActDeps = {}, log: (t: string) => void = () => {}) {
   let hist: { uid: number; t: number; role: string; content: string }[] = [];
   const acts = makeActs(svc, s, deps, log, clock);
@@ -106,14 +109,18 @@ export function makeOwner(svc: Service, s: Support, clock = () => Math.floor(Dat
 export type Owner = ReturnType<typeof makeOwner>;
 
 /** support/main.py uchun ichki yo'llar. Kalit ikkala konteynerga umumiy papkada turadi. */
-export function registerAccount(app: FastifyInstance, svc: Service, hub: Hub, s: Support, owner: Owner, alert: (t: string) => void) {
+export function registerAccount(app: FastifyInstance, svc: Service, hub: Hub, s: Support, owner: Owner, phone: Phone, alert: (t: string) => void) {
   const rate = new Map<number, number[]>();
-  const wav = async (t: string) => (await s.speech(t).catch(e => { console.error('ovoz', (e as Error).message); return null; }))?.toString('base64') ?? null;
+  const wav = async (t: string, voice?: string) => (await s.speech(t, voice).catch(e => { console.error('ovoz', (e as Error).message); return null; }))?.toString('base64') ?? null;
   const hear = async (b: any) => s.vl.transcribe(Buffer.from(String(b.audio), 'base64'), b.mime === 'audio/wav' ? 'ovoz.wav' : 'ovoz.ogg', b.mime === 'audio/wav' ? 'audio/wav' : 'audio/ogg');
   const isOwner = (id: number) => config.adminIds.includes(id);
   app.register(async ua => {
     ua.addHook('onRequest', async (req, reply) => { if (!hub.check(req.headers['x-ua-key'])) return reply.code(401).send({ error: "Ruxsat yo'q" }); });
-    ua.post('/next', async req => ({ jobs: await hub.next((req.body as any)?.me) }));
+    ua.post('/next', async req => {
+      const me = (req.body as any)?.me, un = String(me?.username ?? '').replace(/\W/g, '');
+      if (me?.id && un !== svc.textSetting('ua_user')) svc.run("INSERT INTO settings(key,value) VALUES('ua_user',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", un);
+      return { jobs: await hub.next(me) };
+    });
     ua.post('/done', async req => { const b = (req.body ?? {}) as any; hub.done(Number(b.id), b); return { ok: true }; });
     /** Akkauntga xabar keldi. Javob `send` ishi bo'lib qaytadi. */
     ua.post('/msg', { bodyLimit: 8 << 20 }, async req => {
@@ -129,13 +136,20 @@ export function registerAccount(app: FastifyInstance, svc: Service, hub: Hub, s:
         const send = async (t: string) => hub.push('send', { uid: id, text: t, wav: voice && svc.setting('ai_voice', 1) === 1 ? await wav(t) : null });
         if (!text) { if (voice) await send('Ovozni tushunolmadim. Iltimos, yozib yuboring.'); return; }
         if (isOwner(id)) {
-          if (wantsCall(text)) { await hub.push('send', { uid: id, text: '📞 Hozir telefon qilaman.' }); return void callOwner(hub, id).catch(e => hub.push('send', { uid: id, text: `Telefon qila olmadim: ${(e as Error).message}. Telegram → Maxfiylik → Qo'ng'iroqlar'da shu akkauntga ruxsat bering.` })); }
+          if (wantsCall(text) && !callsOther(text)) { await hub.push('send', { uid: id, text: '📞 Hozir telefon qilaman.' }); return void callOwner(hub, id).catch(e => hub.push('send', { uid: id, text: `Telefon qila olmadim: ${(e as Error).message}. Telegram → Maxfiylik → Qo'ng'iroqlar'da shu akkauntga ruxsat bering.` })); }
           if (!s.enabled()) return void await send("AI yoqilmagan: admin panel → Chat'da kalitni kiriting.");
           return void await send((await owner.ask(id, text, false, voice).catch(e => ({ text: 'Hozir javob bera olmadim: ' + (e as Error).message }))).text);
         }
         const u = svc.upsertUser({ id, first_name: String(b.from.first_name || 'Mijoz').slice(0, 60), username: b.from.username || undefined } as any);
         if (u.banned) return;
         s.channel(id, true); s.add(id, text);
+        if (wantsCall(text)) {
+          const say = (t: string) => { s.add(id, t, { admin: true }); return hub.push('send', { uid: id, text: t }); }, no = phone.deny(id);
+          if (no) return void await say(no);
+          svc.run('UPDATE messages SET read=1 WHERE user_id=? AND from_admin=0 AND read=0', id);
+          await say('📞 Hozir telefon qilaman.');
+          return void callCustomer(hub, svc, id).catch(e => say(`Telefon qila olmadim: ${(e as Error).message}. O'zingiz shu akkauntga telefon qiling yoki savolingizni yozing.`));
+        }
         if (await s.answer(id, 'acc', voice)) return;
         if (!s.humanNow(id)) alert(`💬 Support akkauntga ${u.first_name}${u.username ? ' @' + u.username : ''} yozdi: ${text.slice(0, 300)}`);
       })().catch(e => console.error('ua msg', (e as Error).message));
@@ -146,23 +160,32 @@ export function registerAccount(app: FastifyInstance, svc: Service, hub: Hub, s:
     // ---- telefon ----
     // Tezlik uchun: javob gaplarga bo'linadi, birinchi gap tayyor bo'lishi bilan aytiladi, qolgani izidan keladi
     const rest = new Map<string, { uid: number; at: number; parts: Promise<string | null>[] }>();
-    const talk = async (uid: number, text: string) => {
-      const parts = sentences(text).map(t => wav(t)), id = randomBytes(8).toString('hex'), first = parts.length ? await parts[0] : null;
+    const talk = async (uid: number, text: string, voice?: string) => {
+      const parts = sentences(text).map(t => wav(t, voice)), id = randomBytes(8).toString('hex'), first = parts.length ? await parts[0] : null;
       for (const [k, v] of rest) if (Date.now() - v.at > 180_000) rest.delete(k);
       if (parts.length > 1) rest.set(id, { uid, at: Date.now(), parts });
       return { wav: first, more: parts.length > 1 ? id : null, n: parts.length };
     };
-    const fill: { voice: string; wavs: string[] } = { voice: '', wavs: [] };
-    const filler = async () => { const v = svc.textSetting('ai_voice_id'); if (!fill.wavs.length || fill.voice !== v) { fill.wavs = (await Promise.all(["Xo'p, hozir qarayman.", 'Bir soniya.'].map(wav))).filter((x): x is string => !!x); fill.voice = svc.textSetting('ai_voice_id'); } return fill.wavs; };
-    ua.post('/call/start', async req => { const b = (req.body ?? {}) as any, uid = Number(b.uid); if (!isOwner(uid)) return { ok: false }; const text = owner.greeting(uid, Number(b.customer) || undefined), t = await talk(uid, text); return { ok: true, text, ...t, fill: await filler() }; });
+    const fills = new Map<string, string[]>();
+    const filler = async () => { const v = svc.textSetting('ai_voice_id'); let w = fills.get(v); if (!w) { w = (await Promise.all(["Xo'p, hozir qarayman.", 'Bir soniya.'].map(t => wav(t)))).filter((x): x is string => !!x); if (w.length) { fills.clear(); fills.set(svc.textSetting('ai_voice_id'), w); } } return w; };
+    ua.post('/call/start', async req => {
+      const b = (req.body ?? {}) as any, uid = Number(b.uid); if (!Number.isSafeInteger(uid) || uid <= 0) return { ok: false };
+      if (isOwner(uid)) { const text = owner.greeting(uid, Number(b.customer) || undefined); return { ok: true, text, ...await talk(uid, text), fill: await filler(), limit: 900 }; }
+      if (b.from) svc.upsertUser({ id: uid, first_name: String(b.from.first_name || 'Mijoz').slice(0, 60), username: b.from.username || undefined } as any);
+      if (!svc.user(uid)) return { ok: false };
+      const no = phone.deny(uid, Number(b.busy) || 0); if (no) return { ok: false, text: phone.notice(uid, no) };
+      s.channel(uid, true);
+      const text = phone.start(uid); return { ok: true, text, ...await talk(uid, text), fill: await filler(), limit: 360 };
+    });
+    ua.post('/call/end', async req => { phone.end(Number((req.body as any)?.uid)); return { ok: true }; });
     ua.post('/call/more', async req => { const b = (req.body ?? {}) as any, r = rest.get(String(b.id)); if (!r || r.uid !== Number(b.uid)) return { ok: false }; const i = Number(b.i); if (i >= r.parts.length - 1) rest.delete(String(b.id)); return { ok: true, wav: (await r.parts[i]) ?? null }; });
     ua.post('/call/answered', async req => { const c = Number((req.body as any)?.customer); if (c) s.stopRing(c); return { ok: true }; });
     ua.post('/call/say', { bodyLimit: 8 << 20 }, async req => {
-      const b = (req.body ?? {}) as any; if (!isOwner(Number(b.uid))) return { ok: false };
-      const uid = Number(b.uid), t0 = Date.now(), heard = await s.vl.transcribe(Buffer.from(String(b.audio), 'base64'), 'ovoz.wav', 'audio/wav', 'uz').catch(e => { console.error('telefon, eshitish', (e as Error).message); return ''; });
+      const b = (req.body ?? {}) as any, uid = Number(b.uid), own = isOwner(uid); if (!own && (!svc.user(uid) || svc.user(uid)!.banned || svc.setting('ua_cust', 1) !== 1)) return { ok: false };
+      const t0 = Date.now(), heard = await s.vl.transcribe(Buffer.from(String(b.audio), 'base64'), 'ovoz.wav', 'audio/wav', 'uz').catch(e => { console.error('telefon, eshitish', (e as Error).message); return ''; });
       if (!heard) return { ok: true, heard: '', text: '', wav: null, end: false };
-      const t1 = Date.now(), r = await owner.ask(uid, heard, true).catch(e => { console.error('telefon, AI', (e as Error).message); return { text: "Kechirasiz, hozir javob topa olmadim. Yana bir marta so'rang.", end: false }; });
-      const t2 = Date.now(), t = await talk(uid, r.text), sec = (n: number) => (n / 1000).toFixed(1);
+      const t1 = Date.now(), r = await (own ? owner.ask(uid, heard, true) : phone.say(uid, heard)).catch(e => { console.error('telefon, AI', (e as Error).message); return { text: "Kechirasiz, hozir javob topa olmadim. Yana bir marta so'rang.", end: false }; });
+      const t2 = Date.now(), t = await talk(uid, r.text, own ? undefined : phone.voiceOf(uid)), sec = (n: number) => (n / 1000).toFixed(1);
       const lat = `eshitish ${sec(t1 - t0)}s, o'ylash ${sec(t2 - t1)}s, ovoz ${sec(Date.now() - t2)}s`; console.log('telefon:', lat);
       svc.run("INSERT INTO settings(key,value) VALUES('ai_lat',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", lat);
       return { ok: true, heard, text: r.text, ...t, end: r.end };
@@ -171,4 +194,6 @@ export function registerAccount(app: FastifyInstance, svc: Service, hub: Hub, s:
 }
 /** Egaga Telegram qo'ng'irog'i. Go'shak ko'tarilgach natija keladi. */
 export const callOwner = (hub: Hub, uid: number, customer?: number) => hub.push('call', { uid, customer: customer ?? 0 }, 100_000);
+/** Mijozga qo'ng'iroq: faqat o'zi so'raganda yoki egasi tasdiqlab buyurganda */
+export const callCustomer = (hub: Hub, svc: Service, uid: number) => hub.push('call', { uid, customer: 0, username: svc.user(uid)?.username ?? '' }, 100_000);
 export { som };

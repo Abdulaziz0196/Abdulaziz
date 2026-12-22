@@ -4,7 +4,7 @@ import { config } from '../server/config.ts';
 import { openDb } from '../server/db.ts';
 import { makeService } from '../server/service.ts';
 import { knowledge, makeSupport, makeVoicelab, ownerFacts, problems, watch } from '../server/ai.ts';
-import { AccError, giftSender, makeHub, makeOwner, sentences, wantsCall } from '../server/account.ts';
+import { AccError, giftSender, makeHub, makeOwner, callsOther, sentences, wantsCall } from '../server/account.ts';
 import { buildApi } from '../server/api.ts';
 
 const wait = (ms = 20) => new Promise(r => setTimeout(r, ms));
@@ -60,6 +60,7 @@ test('ega: hisobot raqamlari, chaqirgan mijozga javob tasdiqdan keyin, «telefon
   assert.match(ownerFacts(svc), /yangi odam 3/);
   for (const x of ['menga telefon qil', 'Menga teelfon qil', 'tel qil', "qo'ng'iroq qil", 'позвони']) assert.equal(wantsCall(x), true, x);
   for (const x of ['bugun qancha sotuv boldi', 'telefon raqam ijarasi qancha']) assert.equal(wantsCall(x), false, x);
+  assert.ok(callsOther('aliga tel qil') && callsOther('@ali ga telefon qil')); assert.ok(!callsOther('menga telefon qil') && !callsOther('asosiy akkimga tel qil'));
 });
 
 test('akkaunt yo\'llari: mijozga AI, egaga hisobot va telefon, begona telefon qila olmaydi', async () => {
@@ -72,7 +73,7 @@ test('akkaunt yo\'llari: mijozga AI, egaga hisobot va telefon, begona telefon qi
   j = await turn({ from: { id: 1, first_name: 'Ega' }, text: 'bugun qancha sotuv' }); assert.equal(j.text, 'Bugun nol'); assert.equal(svc.all('SELECT * FROM messages WHERE user_id=1').length, 0);
   j = await turn({ from: { id: 1, first_name: 'Ega' }, text: 'menga telefon qil' }); assert.match(j.text, /telefon qilaman/);
   const [c] = await hub.next(me); assert.equal(c.type, 'call'); assert.equal(c.uid, 1); hub.done(c.id, { ok: true });
-  assert.equal((await post('/call/start', { uid: 8 })).json().ok, false); assert.equal((await post('/call/say', { uid: 8, audio: '' })).json().ok, false);
+  svc.run("INSERT INTO settings(key,value) VALUES('ua_cust','0')"); assert.equal((await post('/call/start', { uid: 8 })).json().ok, false); assert.equal((await post('/call/say', { uid: 8, audio: '' })).json().ok, false); svc.run("DELETE FROM settings WHERE key='ua_cust'");
   const st = (await post('/call/start', { uid: 1 })).json(); assert.ok(st.wav && /Assalomu/.test(st.text));
   assert.ok(st.more && st.n > 1 && st.fill.length === 2); assert.ok((await post('/call/more', { uid: 1, id: st.more, i: 1 })).json().wav); assert.equal((await post('/call/more', { uid: 8, id: st.more, i: 1 })).json().ok, false);
   const say = (await post('/call/say', { uid: 1, audio: 'AAAA' })).json(); assert.equal(say.heard, 'bugun qancha sotuv'); assert.equal(say.text, 'Bugun nol');
@@ -129,4 +130,34 @@ test('tezlik: sekin AI o\'rniga ikkinchisi javob beradi, telefonda avval tez AI;
   assert.equal(await vl.chat(m, undefined, 100, true), 'tez javob'); assert.deepEqual(hits, ['tez']);
   otherErr = true; hits.length = 0; const t0 = Date.now(); assert.equal(await vl.chat(m), 'tez javob'); assert.deepEqual(hits, ['asosiy', 'tez']); assert.ok(Date.now() - t0 < 1000);
   assert.deepEqual(sentences('Bugun beshta savdo bo\'ldi, zo\'r. Foyda 12.500 so\'m atrofida ekan. Xo\'p.'), ["Bugun beshta savdo bo'ldi, zo'r.", "Foyda 12.500 so'm atrofida ekan. Xo'p."]);
+});
+
+test('mijoz telefoni: yordam, ovoz almashtirish shu qo\'ng\'iroqqa, buyruq yo\'q, limit; ega buyurgan qo\'ng\'iroq', async () => {
+  let out = 'Balansingiz nol.', hear = 'balansim qancha'; const spoke: string[] = [];
+  config.adminIds = [1]; config.botToken = '111:TEST';
+  const svc = makeService(openDb(':memory:')); svc.upsertUser({ id: 1, first_name: 'Ega' }); svc.upsertUser({ id: 5, first_name: 'Ali', username: 'ali' });
+  const vl = makeVoicelab(() => 'vlk_test_test_test_1', (async (u: any, i: any) => {
+    if (String(u).includes('/voices')) return Response.json({ data: [{ id: 'men', display_name: 'Men', gender: 'male', can_manage: true }, { id: 'er', gender: 'male' }, { id: 'qiz', gender: 'female' }] });
+    if (String(u).endsWith('/tts')) { spoke.push(JSON.parse(i.body).voice_id); return new Response('RIFFwav'); }
+    if (String(u).endsWith('/stt')) return Response.json({ id: 'x', status: 'completed', transcript: hear });
+    return Response.json({ choices: [{ message: { content: out } }] });
+  }) as any);
+  const hub = makeHub(), rings: number[] = [], s = makeSupport(svc, vl, { text: () => {}, ring: u => rings.push(u) });
+  const app = (buildApi as any)(svc, '/nonexistent', ...new Array(10).fill(undefined), s, hub), post = async (url: string, payload: any) => (await app.inject({ method: 'POST', url: '/api/ua' + url, headers: { 'x-ua-key': hub.key() }, payload })).json();
+  const say = async (h: string) => { hear = h; spoke.length = 0; return post('/call/say', { uid: 5, audio: 'AAAA' }); };
+  let st = await post('/call/start', { uid: 5, from: { first_name: 'Ali' } }); assert.equal(st.ok, true); assert.match(st.text, /Ali! .*sun'iy yordamchi/); assert.ok(spoke.every(v => v === 'men'));
+  assert.equal((await say('balansim qancha')).text, 'Balansingiz nol.'); assert.equal(spoke[0], 'men');
+  await say("ovozingni qiz bolaga o'zgartir"); assert.equal(spoke[0], 'qiz'); await say('balansim qancha'); assert.equal(spoke[0], 'qiz');
+  out = '[[AMAL {"a":"balans","kim":"5","summa":100000}]] [[JAVOB 1: x]]'; const r = await say("menga pul qo'sh"); assert.doesNotMatch(r.text, /AMAL|Tasdiq/); await say('tasdiqlayman'); assert.equal(svc.user(5)!.balance, 0);
+  out = '[[OVOZ asl]]'; await say('oldingisi yaxshi edi'); assert.equal(spoke[0], 'men');
+  await say('ovozing yoqmadi'); assert.equal(spoke[0], 'er'); await post('/call/end', { uid: 5 });
+  spoke.length = 0; st = await post('/call/start', { uid: 5 }); assert.ok(spoke.every(v => v === 'men')); // yangi qo'ng'iroq: yana asosiy ovoz
+  out = 'Tushundim. [[ADMIN]]'; assert.match((await say('pulim yoqoldi')).text, /Adminni chaqirdim/); assert.deepEqual(rings, [5]);
+  for (let i = 0; i < 3; i++) assert.equal((await post('/call/start', { uid: 5 })).ok, true);
+  const no = await post('/call/start', { uid: 5 }); assert.equal(no.ok, false); assert.match(no.text, /tugadi/); assert.equal((await post('/call/start', { uid: 5 })).text, '');
+  assert.equal((await post('/call/start', { uid: 1, busy: 9 })).ok, true); assert.equal((await post('/call/start', { uid: 77, busy: 3, from: { first_name: 'B' } })).ok, false);
+  // ega buyrug'i: tasdiqdan keyin qo'ng'iroq
+  out = '[[AMAL {"a":"qongiroq","kim":"ali","matn":"Giftingiz tayyor"}]]'; let n = hub.next(me); await post('/msg', { from: { id: 1 }, text: 'aliga tel qilib ayt' }); let [j]: any = await n; assert.match(j.text, /TELEFON/); hub.done(j.id, { ok: true });
+  n = hub.next(me); await post('/msg', { from: { id: 1 }, text: 'ha' }); let jobs: any[] = await n; while (!jobs.some(x => x.type === 'call')) { jobs.forEach(x => hub.done(x.id, { ok: true })); jobs = await hub.next(me); }
+  assert.equal(jobs.find(x => x.type === 'call').uid, 5); assert.match((await post('/call/start', { uid: 5 })).text, /Giftingiz tayyor/); jobs.forEach(x => hub.done(x.id, { ok: true }));
 });

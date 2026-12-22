@@ -7,7 +7,8 @@ import { execFile } from 'node:child_process';
 import { unlinkSync } from 'node:fs';
 import { config } from './config.ts';
 import type { Support } from './ai.ts';
-import { callOwner, makeOwner, registerAccount, type AccError, type Hub } from './account.ts';
+import { makePhone } from './phone.ts';
+import { callCustomer, callOwner, makeOwner, registerAccount, type AccError, type Hub } from './account.ts';
 import { validateInitData, signToken, verifyToken, type TgUser } from './auth.ts';
 import { AppError, type Service } from './service.ts';
 import { Address } from '@ton/core';
@@ -142,8 +143,11 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
   }
   const threadMsgs = (uid: number) => svc.all('SELECT id,from_admin,ai,kind,body,media_url,created_at FROM messages WHERE user_id=? ORDER BY id DESC LIMIT 150', uid).reverse();
 
-  if (hub && support) registerAccount(app, svc, hub, support, makeOwner(svc, support, undefined,
-    { cast: t => cast(svc.audience('all'), t, true), resync: () => { mk?.sync.sync().catch(() => {}); } }, t => { console.log(t); config.adminIds.forEach(a => svc.notify(a, t)); }), t => alertAdmins?.(t));
+  const phone = support ? makePhone(svc, support) : null;
+  const tellAdmins = (t: string) => { console.log(t); config.adminIds.forEach(a => svc.notify(a, t)); };
+  if (hub && support && phone) registerAccount(app, svc, hub, support, makeOwner(svc, support, undefined,
+    { cast: t => cast(svc.audience('all'), t, true), resync: () => { mk?.sync.sync().catch(() => {}); },
+      call: (uid, t) => { if (!hub.online()) throw new AppError('support akkaunt ulanmagan'); phone.topic(uid, t); callCustomer(hub, svc, uid).catch(e => { phone.drop(uid); tellAdmins(`📞 Mijozga (ID ${uid}) telefon bo'lmadi: ${(e as Error).message}`); }); } }, tellAdmins), phone, t => alertAdmins?.(t));
   app.register(async api => {
     api.addHook('preHandler', userAuth);
 
@@ -643,7 +647,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.get('/ai', async () => {
       const [at0, ...err] = svc.textSetting('ai_err').split('|');
       const day = Math.floor((Date.now() / 1000 + 5 * 3600) / 86400), [d, c] = svc.textSetting('aiuse_all').split('|').map(Number);
-      return { hasKey: !!support?.vl.enabled(), tail: support?.vl.tail() ?? '', on: svc.setting('ai_on', 1), voice: svc.setting('ai_voice', 1), voiceId: svc.textSetting('ai_voice_id'), extra: svc.textSetting('ai_extra'), watch: svc.setting('ai_watch', 1), act: svc.setting('ai_act', 1), lat: svc.textSetting('ai_lat'), llmUrl: svc.textSetting('llm_url'), llmModel: svc.textSetting('llm_model'), llmTail: svc.textSetting('llm_key').slice(-4), acc: hub?.info() ?? { online: false }, accGift: svc.setting('ua_gift', 1), accRing: svc.setting('ua_ring', 1), canChat: !!support?.vl.canChat(), today: d === day ? c : 0, err: Number(at0) > Date.now() / 1000 - 86400 ? err.join('|') : '' };
+      return { hasKey: !!support?.vl.enabled(), tail: support?.vl.tail() ?? '', on: svc.setting('ai_on', 1), voice: svc.setting('ai_voice', 1), voiceId: svc.textSetting('ai_voice_id'), extra: svc.textSetting('ai_extra'), watch: svc.setting('ai_watch', 1), act: svc.setting('ai_act', 1), cust: svc.setting('ua_cust', 1), lat: svc.textSetting('ai_lat'), llmUrl: svc.textSetting('llm_url'), llmModel: svc.textSetting('llm_model'), llmTail: svc.textSetting('llm_key').slice(-4), acc: hub?.info() ?? { online: false }, accGift: svc.setting('ua_gift', 1), accRing: svc.setting('ua_ring', 1), canChat: !!support?.vl.canChat(), today: d === day ? c : 0, err: Number(at0) > Date.now() / 1000 - 86400 ? err.join('|') : '' };
     });
     adm.get('/ai/voices', async () => support ? support.vl.voices('uz').catch((e: Error) => { throw new AppError(e.message, 502); }) : []);
     adm.post('/ai', async req => {
@@ -663,6 +667,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       if (b.act !== undefined) put('ai_act', b.act ? '1' : '0');
       if (b.watch !== undefined) put('ai_watch', b.watch ? '1' : '0');
       if (b.accGift !== undefined) put('ua_gift', b.accGift ? '1' : '0');
+      if (b.cust !== undefined) put('ua_cust', b.cust ? '1' : '0');
       if (b.accRing !== undefined) put('ua_ring', b.accRing ? '1' : '0');
       if (b.on !== undefined) put('ai_on', b.on ? '1' : '0');
       if (b.voice !== undefined) put('ai_voice', b.voice ? '1' : '0');
