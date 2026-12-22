@@ -14,6 +14,8 @@ const D: Record<string, [string, string]> = {
   'Olganlarim': ['Я арендую', 'I rent'], 'Berganlarim': ['Я сдаю', 'I lend'], 'Narx': ['Цена', 'Price'], "Tez tugaydi": ['Скоро закончатся', 'Ending soon'],
   "Hali ijara yo'q": ['Аренд пока нет', 'No rentals yet'], 'Topshirdim': ['Передал', 'Handed over'], 'Qaytib oldim': ['Получил обратно', 'Got it back'], 'Bekor qilish': ['Отменить', 'Cancel'],
   "Ball qanday yig'iladi": ['Как получить баллы', 'How to earn points'], "Do'st chaqirish": ['Пригласить друга', 'Invite a friend'],
+  "Hali hech kim yo'q. Birinchi bo'ling!": ['Пока никого. Станьте первым!', 'Nobody yet. Be the first!'],
+  Qoidalar: ['Правила', 'Rules'],
   'Yangi yil konkursi': ['Новогодний конкурс', 'New Year contest'], 'Yangi yil': ['Новый год', 'New Year'], "Ijara qiling, ball yig'ing, sovrin oling": ['Арендуйте, копите баллы, получайте призы', 'Rent, earn points, win prizes'], 'Konkurs tugadi': ['Конкурс завершён', 'Contest ended'],
   "Narsangni ijaraga ber, pul ishla": ['Сдавай в аренду и зарабатывай', 'Rent out your items and earn'], 'Ijara pulining': ['Ваша доля аренды:', 'Your share of rent:'], 'sizniki': ['', ''], 'Hammasi': ['Все', 'All'], 'Bizniki': ['Наши', 'Ours'], 'Odamlarniki': ['От людей', 'From users'], 'Hamkorlar': ['Партнёры', 'Partners'],
   'Boshlandi:': ['Начало:', 'Started:'], 'Tugaydi:': ['Окончание:', 'Ends:'], "Mening e'lonlarim": ['Мои объявления', 'My listings'], "E'lon qo'shish": ['Добавить объявление', 'Add listing'],

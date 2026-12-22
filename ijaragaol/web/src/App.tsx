@@ -138,7 +138,7 @@ function Market({ onOpen, onService, avail, onDaily, dailyDone, onEarn, earnPct,
   return (<>
     {pop && createPortal(<div className="newtop" onClick={() => { setPop(null); setSort('new'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}><span className="nti"><Icon n="sparkles" size={20} sw={2} /></span><div><b>{t("Bozorga yangi narsalar qo'shildi!")}</b><small>{pop.txt}</small></div><span className="ntgo"><Icon n="chev" size={16} sw={2.4} /></span><button aria-label="x" onClick={e => { e.stopPropagation(); setPop(null); }}><Icon n="x" size={14} sw={2.4} /></button></div>, document.body)}
     <Carousel items={[{ title: 'Kunlik coin', subtitle: '', image_url: '/daily-banner.jpg', color: 'blue', link_kind: 'daily' } as BannerT, ...banners]} onPick={b => b.link_kind === 'daily' ? onDaily() : b.link_kind && setKind(b.link_kind)} />
-    {onNy && <button className="earn ny" onClick={onNy}><span className="ei">🎄</span><span className="et"><b>{t('Yangi yil konkursi')}</b><small>{t("Ijara qiling, ball yig'ing, sovrin oling")}</small></span><Icon n="chev" size={18} sw={2.4} /></button>}
+    {onNy && <button className="earn ny" onClick={onNy}><span className="ei"><Icon n="trophy" size={22} sw={1.8} /></span><span className="et"><b>{t('Yangi yil konkursi')}</b><small>{t("Ijara qiling, ball yig'ing, sovrin oling")}</small></span><Icon n="chev" size={18} sw={2.4} /></button>}
     {onEarn && <button className="earn" onClick={onEarn}><span className="ei"><Icon n="wallet" size={24} /></span><span className="et"><b>{t("Narsangni ijaraga ber, pul ishla")}</b><small>{t('Ijara pulining')} {earnPct}% {t('sizniki')}</small></span><Icon n="chev" size={18} sw={2.4} /></button>}
     <div className="cats">{Object.keys(KIND_LABEL).map(k => (<button key={k} className={'cat' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}><span><Icon n={KIND_ICON[k]} size={24} /></span>{k === 'other' ? (avail.stars || avail.premium || (avail as any).donat ? t('Xizmatlar') : t('Boshqa')) : t(KIND_LABEL[k])}</button>))}
     </div>
@@ -663,23 +663,46 @@ function NyTop() {
   useEffect(() => { api('/ny').then(setC).catch(fail); }, []);
   const share = async () => { try { const r = await api<any>('/referral'); const url = `https://t.me/share/url?url=${encodeURIComponent(r.link)}&text=${encodeURIComponent("🎄 IjaragaOl Yangi yil konkursi: sovrin " + som(c.cash[0]) + " gacha! NFT gift va username ijarasi")}`; tg?.openTelegramLink ? tg.openTelegramLink(url) : window.open(url); } catch (e) { fail(e); } };
   if (!c) return <p className="sub">{t('Yuklanmoqda…')}</p>;
-  const medal = ['🥇', '🥈', '🥉'];
-  return (<>
-    <div className="card nyc"><h2>🎄 {t('Yangi yil konkursi')}</h2><small>{c.ended ? t('Konkurs tugadi') : <>{t('TUGASHIGA')}: <b><Countdown secs={c.secondsLeft} /></b></>}</small>
-      <div className="nyp">{c.cash.map((x: number, i: number) => <div key={i}><span>{medal[i]}</span><b>{som(x)}</b><small>{i + 1}-o'rin</small><small>{pts(c.mins[i])} savdo</small></div>)}</div>
-      {c.gifts > 0 && <div className="nyg">🎁 4–{3 + c.gifts}-o'rin: gift 30 kunga · {pts(c.minGift)} ball</div>}</div>
-    <div className="card nyh"><b>{t("Ball qanday yig'iladi")}</b>
-      <div><span>🛍 Ijara, har 1 000 so'm</span><b>+1 000</b></div>
-      {c.starsPct > 0 && <div><span>⭐ Stars va Premium, har 1 000 so'm</span><b>+{pts(c.starsPct * 10)}</b></div>}
-      {c.join > 0 && <div><span>👤 Do'st qo'shilib, kanalga obuna bo'lsa</span><b>+{pts(c.join)}</b></div>}
-      {c.friend > 0 && <div><span>👥 O'sha do'st {pts(c.friendMin)} ballik xarid qilsa</span><b>+{pts(c.friend)}</b></div>}
-      <small>Pul sovrini uchun o'zingiz ko'rsatilgan savdoni qilishingiz kerak. Xaridsiz do'stlar {c.joinMax} tagacha sanaladi. Tekin va bekor qilingan xarid sanalmaydi, odamlar e'lonidan ball kamroq.</small></div>
-    {!c.ended && c.friend > 0 && <button className="btn full" style={{ marginBottom: 12 }} onClick={share}>👥 {t("Do'st chaqirish")}</button>}
-    <div className="card nyh" style={{ margin: '0 0 12px' }}><b>{t("SIZNING O'RNINGIZ")}: {c.me ? `${c.me.rank}-o'rin · ${pts(c.me.points)} ball` : '—'}</b>
-      {c.me && <small>Ijara {pts(c.me.rent)} · Stars {pts(c.me.shop)} · Do'stlar {c.me.friends + c.me.joined} ta</small>}</div>
-    {c.rows.length === 0 && <div className="empty"><b>{t("Reyting hozircha bo'sh")}</b></div>}
-    {c.rows.map((r: any) => <div className="row" key={r.id}><div className="rank">{medal[r.rank - 1] || r.rank}</div><div className="ava">{r.photo_url ? <img src={r.photo_url} /> : (r.first_name || '?')[0]}</div><div className="mid"><b className="nm"><span>{r.first_name}</span>{!!r.pro && <Verified />}</b><small>{r.prize > 0 ? '+' + som(r.prize) : r.gift ? '🎁 30 kunlik gift' : r.spent < c.minGift ? `Yana ${pts(c.minGift - r.spent)} ball kerak` : ''}</small></div><b>{pts(r.spent)}</b></div>)}
-  </>);
+  const me = c.me, own = me?.own ?? 0, points = me?.points ?? 0, total = c.cash.reduce((a: number, b: number) => a + b, 0);
+  const steps = [...(c.gifts > 0 ? [{ at: c.minGift, have: points, unit: 'ball', name: '30 kunlik gift' }] : []), ...[2, 1, 0].map(i => ({ at: c.mins[i], have: own, unit: "so'm savdo", name: som(c.cash[i]) }))];
+  const next = steps.find(x => x.have < x.at);
+  const won = (r: any) => r.prize > 0 ? som(r.prize) : r.gift ? '30 kunlik gift' : '';
+  const ways: [any, number, string, string, (() => void)?][] = [['tag', 1000, 'Ijara', "har 1 000 so'mga"], ['star', c.starsPct * 10, 'Stars, Premium', "har 1 000 so'mga"], ['user', c.join, "Do'st qo'shilsa", "kanalga obuna bo'lib", share], ['users', c.friend, "Do'st xarid qilsa", `${pts(c.friendMin)} balldan`, share]];
+  return (<div className="nx">
+    <section className="nx-hero">
+      <i className="nx-snow" /><i className="nx-snow b" />
+      <span className="nx-live">{c.ended ? t('Konkurs tugadi') : <><i />23–31 dekabr</>}</span>
+      <p>{t('Yangi yil konkursi')}</p>
+      <h2>{pts(total)}<small>so'm</small></h2>
+      {c.gifts > 0 && <p className="nx-plus">+ {c.gifts} ta NFT gift, 30 kunga</p>}
+      {!c.ended && <NyClock secs={c.secondsLeft} />}
+      <div className="nx-pod">{[1, 0, 2].map(i => <div key={i} className={'p' + (i + 1)}><b>{pts(c.cash[i])}</b><div><em>{i + 1}</em><small>{pts(c.mins[i])}<br />savdo</small></div></div>)}</div>
+    </section>
+    {c.gifts > 0 && <div className="nx-gift"><Icon n="gift" size={26} sw={1.8} /><div><b>4–{3 + c.gifts}-o'ringa gift</b><small>{pts(c.minGift)} balldan boshlab, bozordan o'zi tanlaydi</small></div></div>}
+    <section className="nx-me">
+      <div className="nx-r"><div><small>{t("SIZNING O'RNINGIZ")}</small><b>{me ? me.rank : '—'}</b></div><div><small>{t('BALL')}</small><b>{pts(points)}</b></div></div>
+      {next && !c.ended && <><div className="nx-bar"><i style={{ width: Math.max(3, Math.min(100, next.have / next.at * 100)) + '%' }} /></div><p>{next.name} uchun yana <b>{pts(next.at - next.have)}</b> {next.unit}</p></>}
+      {me && <p className="nx-sub">Ijara {pts(me.rent)} · Stars {pts(me.shop)} · Do'stlar {me.friends + me.joined} ta</p>}
+    </section>
+    {!c.ended && (c.friend > 0 || c.join > 0) && <button className="nx-cta" onClick={share}><Icon n="send" size={20} sw={2} />{t("Do'st chaqirish")}</button>}
+    <h3>{t("Ball qanday yig'iladi")}</h3>
+    <div className="nx-ways">{ways.filter(w => w[1] > 0).map(([ic, v, a, b, f]) => <button key={a} onClick={f} disabled={!f || c.ended}><Icon n={ic} size={22} sw={1.8} /><strong>+{pts(v)}</strong><b>{a}</b><small>{b}</small></button>)}</div>
+    <h3>{t('Reyting')}{c.participants > 0 && <small>{c.participants} ishtirokchi</small>}</h3>
+    {c.rows.length === 0 && <p className="nx-none">{t("Hali hech kim yo'q. Birinchi bo'ling!")}</p>}
+    <div className="nx-list">{c.rows.map((r: any) => <div key={r.id} className={me?.rank === r.rank ? 'me' : ''}><em className={'k' + r.rank}>{r.rank}</em><div className="ava">{r.photo_url ? <img src={r.photo_url} /> : (r.first_name || '?')[0]}</div><div className="mid"><b className="nm"><span>{r.first_name}</span>{!!r.pro && <Verified />}</b>{won(r) ? <small className="w">{won(r)}</small> : r.spent < c.minGift && <small>Giftga yana {pts(c.minGift - r.spent)} ball</small>}</div><strong>{pts(r.spent)}</strong></div>)}</div>
+    <details className="nx-rules"><summary>{t('Qoidalar')}<Icon n="chev" size={18} /></summary><ul>
+      <li>Pul sovrini uchun ko'rsatilgan savdoni o'zingiz qilishingiz kerak. Do'stlar bali savdoga qo'shilmaydi.</li>
+      <li>Savdo yetmasa, savdongiz yetgan keyingi sovrin beriladi.</li>
+      <li>Hali xarid qilmagan do'stlardan {c.joinMax} tasigacha sanaladi.</li>
+      <li>Tekin va bekor qilingan xarid, garov sanalmaydi. Odamlar e'lonidan ball kamroq.</li>
+      <li>Pul 1-yanvar kuni balansingizga tushadi.</li></ul></details>
+  </div>);
+}
+function NyClock({ secs }: { secs: number }) {
+  const [end] = useState(() => Date.now() + secs * 1000), [left, setLeft] = useState(secs);
+  useEffect(() => { const i = setInterval(() => setLeft(Math.max(0, Math.round((end - Date.now()) / 1000))), 1000); return () => clearInterval(i); }, [end]);
+  const v: [number, string][] = [[Math.floor(left / 86400), 'kun'], [Math.floor(left % 86400 / 3600), 'soat'], [Math.floor(left % 3600 / 60), 'daqiqa'], [left % 60, 'soniya']];
+  return <div className="nx-clock">{v.map(([n, l]) => <div key={l}><b>{String(n).padStart(2, '0')}</b><small>{l}</small></div>)}</div>;
 }
 function Top({ ny }: { ny: boolean }) {
   const [period, setPeriod] = useState<'week' | 'month'>('week'), [nyTab, setNyTab] = useState(ny);
@@ -692,7 +715,7 @@ function Top({ ny }: { ny: boolean }) {
   const pod = (r: any, first = false) => r ? <div className={'pod' + (first ? ' first' : '')}>{first && <div className="crown"><Icon n="crown" size={30} sw={1.8} /></div>}<Ava r={r} /><b className="nm"><span>{r.first_name}</span>{!!r.pro && <Verified />}</b><div className="am">{pts(r.spent) + ' ball'}</div>{r.prize > 0 && <small style={{ color: 'var(--green)' }}>+{som(r.prize)}</small>}</div> : <div className="pod" />;
   return (<>
     <h1>{t('Reyting')}</h1>
-    <div className="seg">{ny && <button className={nyTab ? 'on' : ''} onClick={() => setNyTab(true)}>🎄 {t('Yangi yil')}</button>}<button className={!nyTab && wk ? 'on' : ''} onClick={() => { setNyTab(false); setPeriod('week'); }}>{t('Haftalik')}</button><button className={!nyTab && !wk ? 'on' : ''} onClick={() => { setNyTab(false); setPeriod('month'); }}>{t('Oylik')}</button></div>
+    <div className="seg">{ny && <button className={nyTab ? 'on' : ''} onClick={() => setNyTab(true)}>{t('Yangi yil')}</button>}<button className={!nyTab && wk ? 'on' : ''} onClick={() => { setNyTab(false); setPeriod('week'); }}>{t('Haftalik')}</button><button className={!nyTab && !wk ? 'on' : ''} onClick={() => { setNyTab(false); setPeriod('month'); }}>{t('Oylik')}</button></div>
     {nyTab ? <NyTop /> : <>
     {c && <>
       <div className="card" style={{ background: 'linear-gradient(160deg,#241659,#0f1224)', marginBottom: 12 }}>
