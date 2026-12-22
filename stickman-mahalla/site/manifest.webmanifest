@@ -1,0 +1,18 @@
+{
+  "name": "Stickman Mahalla",
+  "short_name": "Mahalla",
+  "description": "3D mahalla: uy qur, yur, mashina min, do'stlar bilan gaplash",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#0e1018",
+  "theme_color": "#0e1018",
+  "lang": "uz",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
