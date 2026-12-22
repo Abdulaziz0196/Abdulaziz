@@ -53,6 +53,8 @@ function GiftAnim({ slug }: { slug: string }) {
   }, [slug]);
   return <div ref={ref} className="anim" />;
 }
+/** Haqiqiy chegirma foizi: eski narx hozirgidan baland bo'lsagina ko'rsatiladi */
+const offPct = (l: Listing) => { const m = l.meta as any, b = Number(m?.base); return m?.discount && b > l.price_per_day ? Math.round((1 - l.price_per_day / b) * 100) : 0; };
 function Art({ l, cheap = false, animate = false }: { l: Listing; cheap?: boolean; animate?: boolean }) {
   const [bad, setBad] = useState(false);
   const c = l.meta?.color || (l.kind === 'username' ? '#2b2f8f' : l.kind === 'number' ? '#0f4c9c' : '#5b3a8c');
@@ -87,17 +89,16 @@ function beep() {
     setTimeout(() => c.close?.(), 800);
   } catch { /* ignore */ }
 }
-const SRC_LABEL = { all: 'Hammasi', own: 'Bizniki', users: 'Odamlarniki', partner: 'Hamkorlar' } as const;
 function Market({ onOpen, onService, avail, onDaily, dailyDone, onEarn, earnPct, onNy }: { onNy?: () => void; onEarn?: () => void; earnPct: number; onDaily: () => void; dailyDone: boolean; onOpen: (l: Listing) => void; onService: (k: 'stars' | 'premium' | 'gifts' | 'donat') => void; avail: { stars: boolean; premium: boolean; gifts: boolean } }) {
   const [kind, setKind] = useState('all'), [search, setSearch] = useState(''), [sort, setSort] = useState('cheap');
-  const [sortOpen, setSortOpen] = useState(false), [src, setSrc] = useState<keyof typeof SRC_LABEL>('all');
+  const [sortOpen, setSortOpen] = useState(false);
   const [attr, setAttr] = useState({ model: '', backdrop: '', symbol: '' });
   const [items, setItems] = useState<Listing[] | null>(null), [banners, setBanners] = useState<BannerT[]>(fillBanners([]));
   type Fv = { name: string; n: number; img?: string | null };
   const [fac, setFac] = useState<{ models: Fv[]; backdrops: Fv[]; symbols: Fv[]; total: number }>({ models: [], backdrops: [], symbols: [], total: 0 });
   const [pick, setPick] = useState<null | 'model' | 'backdrop' | 'symbol'>(null);
   const shown = items || [], [more, setMore] = useState(true), [loadingMore, setLoadingMore] = useState(false);
-  const lq = () => new URLSearchParams({ sort, limit: '40', ...(kind !== 'all' && { kind }), ...(src !== 'all' && { src }), ...(search && { search }), ...(attr.model && { model: attr.model }), ...(attr.backdrop && { backdrop: attr.backdrop }), ...(attr.symbol && { symbol: attr.symbol }) });
+  const lq = () => new URLSearchParams({ sort, limit: '40', ...(kind !== 'all' && { kind }), ...(search && { search }), ...(attr.model && { model: attr.model }), ...(attr.backdrop && { backdrop: attr.backdrop }), ...(attr.symbol && { symbol: attr.symbol }) });
   useEffect(() => { api<typeof fac>('/listings/facets?kind=' + (kind === 'all' ? 'gift' : kind)).then(setFac).catch(() => {}); setAttr({ model: '', backdrop: '', symbol: '' }); }, [kind]);
   useEffect(() => { api<BannerT[]>('/banners').then(b => setBanners(fillBanners(b))).catch(() => {}); }, []);
   useEffect(() => {
@@ -105,7 +106,7 @@ function Market({ onOpen, onService, avail, onDaily, dailyDone, onEarn, earnPct,
       api<Listing[]>('/listings?' + lq()).then(r => { setItems(r); setMore(r.length >= 40); }).catch(fail);
     }, 250);
     return () => clearTimeout(t);
-  }, [kind, search, sort, attr, src]);
+  }, [kind, search, sort, attr]);
   // Bozor har 1 daqiqada o'zi yangilanadi; yangi narsa chiqsa — tovush + vibratsiya + bir marta xabar
   const [pop, setPop] = useState<{ n: number; txt: string } | null>(null);
   useEffect(() => { if (!pop) return; const h = setTimeout(() => setPop(null), 7000); return () => clearTimeout(h); }, [pop]);
@@ -160,7 +161,6 @@ function Market({ onOpen, onService, avail, onDaily, dailyDone, onEarn, earnPct,
         </button>))}
     </Sheet>}
     {pick && <FilterSheet title={pick === 'model' ? 'Model' : pick === 'backdrop' ? 'Fon' : 'Belgi'} list={pick === 'model' ? fac.models : pick === 'backdrop' ? fac.backdrops : fac.symbols} total={fac.total} value={attr[pick]} onPick={v => { setAttr(a => ({ ...a, [pick]: v })); setPick(null); }} onClose={() => setPick(null)} />}
-    <div className="chips">{(Object.keys(SRC_LABEL) as (keyof typeof SRC_LABEL)[]).map(k => <button key={k} className={'chip' + (src === k ? ' on' : '')} onClick={() => setSrc(k)}>{t(SRC_LABEL[k])}</button>)}</div>
     <div className="chips">
       {([['model', 'Model', fac.models], ['backdrop', 'Fon', fac.backdrops], ['symbol', 'Belgi', fac.symbols]] as const).map(([k, label, list]) => list.length > 0 && (
         <button key={k} className={'chip fchip' + (attr[k] ? ' on' : '')} onClick={() => setPick(k)}>{attr[k] || t(label)} <span style={{ display: "inline-flex", transform: "rotate(90deg)" }}><Icon n="chev" size={14} /></span></button>))}
@@ -169,9 +169,9 @@ function Market({ onOpen, onService, avail, onDaily, dailyDone, onEarn, earnPct,
     {items === null ? <p className="sub">{t('Yuklanmoqda…')}</p> : shown.length === 0 ? <div className="empty"><div className="ic"><Icon n="search" size={38} sw={1.6} /></div><b>{t('Hech narsa topilmadi')}</b></div> :
       <div className="grid">{shown.map((l, i) => (
         <div key={l.id} className={'card' + (l.status !== 'active' ? ' off' : '')} style={{ ['--i' as any]: i }}>
-          <Art l={l} cheap={cheapIds.has(l.id)} />{(l.meta as any).discount ? <span className="disc">-{(l.meta as any).discount}%</span> : null}{(l.meta as any).hot && l.status === 'active' ? <span className="firebadge">🔥</span> : null}<h4>{l.title}</h4><small>{l.subtitle}</small>
+          <Art l={l} cheap={cheapIds.has(l.id)} />{offPct(l) > 0 && <span className="disc">-{offPct(l)}%</span>}{(l.meta as any).hot && l.status === 'active' ? <span className="firebadge">🔥</span> : null}<h4>{l.title}</h4><small>{l.subtitle}</small>
           {l.status !== 'active' && l.free_at && <small className="muted">{t("Bo'shaydi:")} {fmtDate(l.free_at)}</small>}
-          <button className="buy" disabled={l.status !== 'active'} onClick={() => onOpen(l)}>{l.status === 'active' ? <>{(l.meta as any).discount ? <s className="old">{som((l.meta as any).base).replace(" so'm", '')}</s> : null}{som(l.price_per_day)}</> : t('Ijarada')}</button>
+          <button className="buy" disabled={l.status !== 'active'} onClick={() => onOpen(l)}>{l.status === 'active' ? <>{offPct(l) > 0 ? <s className="old">{som((l.meta as any).base).replace(" so'm", '')}</s> : null}{som(l.price_per_day)}</> : t('Ijarada')}</button>
           {(l as any).pro?.save > 0 && <small className="psave">💎 Pro: {(l as any).pro.days} kunda {som((l as any).pro.save)} tejaysiz</small>}
         </div>))}</div>}
     {items && more && items.length > 0 && <button className="btn full alt" style={{ margin: '14px 0' }} disabled={loadingMore} onClick={async () => { setLoadingMore(true); try { const r = await api<Listing[]>('/listings?' + lq() + '&offset=' + items.length); setItems(prev => [...(prev || []), ...r.filter(x => !(prev || []).some(p => p.id === x.id))]); setMore(r.length >= 40); } catch (e) { fail(e); } finally { setLoadingMore(false); } }}>{loadingMore ? t('Yuklanmoqda…') : t("Yana ko'rsatish")}</button>}
@@ -211,7 +211,7 @@ function ListingSheet({ l, me, onClose, onTopup, onDone, onPro }: { l: Listing; 
   const props = Object.entries({ Model: l.meta.model, Fon: l.meta.backdrop, Belgi: l.meta.symbol }).filter(([, v]) => v);
   return (<Sheet onClose={onClose}>
     <Art l={l} animate /><h2>{l.title}</h2><p className="sub">{l.subtitle}</p>
-    <div className="price">{(l.meta as any).discount && !short ? <s className="old">{som((l.meta as any).base).replace(" so'm", '')}</s> : null}{som(short && !tm0 ? Number(me.fees.shortPrice) : l.price_per_day).replace(" so'm", '')} <small>{tm ? "so'm / " + tm + ' daqiqa' : "so'm / kun"}</small></div>
+    <div className="price">{offPct(l) > 0 && !short ? <s className="old">{som((l.meta as any).base).replace(" so'm", '')}</s> : null}{som(short && !tm0 ? Number(me.fees.shortPrice) : l.price_per_day).replace(" so'm", '')} <small>{tm ? "so'm / " + tm + ' daqiqa' : "so'm / kun"}</small></div>
     {sm > 0 && !tm0 && <div className="chips"><button className={'chip' + (!short ? ' on' : '')} onClick={() => setShort(false)}>Kunlik</button><button className={'chip' + (short ? ' on' : '')} onClick={() => setShort(true)}>⚡ {sm} daqiqa · {som(me.fees.shortPrice || 0)}</button></div>}
     {!tm && <p className="sub">Muddat: {Math.min(minD, maxD)}–{maxD} kun{!me.perk && maxD < l.max_days && !lx.hard_cap && maxD < 31 && <> · <a onClick={() => toast(t("Obuna yoki birinchi buyurtma bilan 31 kungacha olasiz (Profil → Obuna)"))}>31 kun?</a></>}{me.perk === 'first' && maxD > 7 && <> · 🎁 {t('birinchi buyurtma')}</>}</p>}
     {props.length > 0 && <div className="props">{props.map(([k, v]) => <div key={k}><small>{k}</small><b>{v}</b></div>)}</div>}

@@ -884,6 +884,25 @@ test('GamesDrop: kod (voucher) mahsulotida ID so\'ralmaydi va kod mijozga yubori
   assert.ok(msgs.some(m => m[0] === 2 && m[1].includes('ABCD-1234')));
 });
 
+test("o'z username'imiz hamma saralashda birinchi, chegirma arzon narsada ham narxni tushiradi", () => {
+  const { db, svc } = setup(), old = [...config.adminIds];
+  config.adminIds.splice(0, 99, 9);
+  try {
+    svc.upsertUser({ id: 9, first_name: 'Admin' });
+    const own = svc.saveListing(9, { kind: 'username', title: '@vip_iiv', price_per_day: 190, min_days: 1, max_days: 7 });
+    svc.saveListing(9, { kind: 'username', title: '@a', price_per_day: 100, min_days: 1, max_days: 7, meta: '{"marketapp":{"x":1},"hot":1}' } as any);
+    svc.saveListing(9, { kind: 'username', title: '@qimmat', price_per_day: 9000, min_days: 1, max_days: 7, meta: '{"marketapp":{"x":2}}' } as any);
+    for (const sort of [undefined, 'new', 'cheap', 'expensive', 'short', 'short_exp']) for (const kind of [undefined, 'username']) assert.equal(svc.listListings({ sort, kind })[0].id, own.id, `${sort} ${kind}`);
+    assert.deepEqual(svc.setDiscount(own.id, 10), { price: 171, base: 190 });
+    assert.deepEqual(svc.setDiscount(own.id, 20), { price: 152, base: 190 }); // eski narxdan, ustma-ust emas
+    assert.deepEqual(svc.setDiscount(own.id, 0), { price: 190 });
+    // eski xato qolgan e'lon (190 → 200) keyingi ishga tushishda o'zi to'g'rilanadi
+    svc.run('UPDATE listings SET price_per_day=200, meta=? WHERE id=?', '{"discount":10,"base":190}', own.id);
+    makeService(db);
+    assert.equal(svc.get<any>('SELECT price_per_day p FROM listings WHERE id=?', own.id)!.p, 171);
+  } finally { config.adminIds.splice(0, 99, ...old); }
+});
+
 test("odamlar bozori: bot ulushi 20%, Pro egadan 10%, manba filtri", () => {
   const { svc, listing } = setup(), old = [...config.adminIds];
   config.adminIds.splice(0, 99, 9);

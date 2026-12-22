@@ -17,7 +17,7 @@ const D: Record<string, [string, string]> = {
   "Hali hech kim yo'q. Birinchi bo'ling!": ['Пока никого. Станьте первым!', 'Nobody yet. Be the first!'],
   Qoidalar: ['Правила', 'Rules'],
   'Yangi yil konkursi': ['Новогодний конкурс', 'New Year contest'], 'Yangi yil': ['Новый год', 'New Year'], "Ijara qiling, ball yig'ing, sovrin oling": ['Арендуйте, копите баллы, получайте призы', 'Rent, earn points, win prizes'], 'Konkurs tugadi': ['Конкурс завершён', 'Contest ended'],
-  "Narsangni ijaraga ber, pul ishla": ['Сдавай в аренду и зарабатывай', 'Rent out your items and earn'], 'Ijara pulining': ['Ваша доля аренды:', 'Your share of rent:'], 'sizniki': ['', ''], 'Hammasi': ['Все', 'All'], 'Bizniki': ['Наши', 'Ours'], 'Odamlarniki': ['От людей', 'From users'], 'Hamkorlar': ['Партнёры', 'Partners'],
+  "Narsangni ijaraga ber, pul ishla": ['Сдавай в аренду и зарабатывай', 'Rent out your items and earn'], 'Ijara pulining': ['Ваша доля аренды:', 'Your share of rent:'], 'sizniki': ['', ''], 'Hammasi': ['Все', 'All'],
   'Boshlandi:': ['Начало:', 'Started:'], 'Tugaydi:': ['Окончание:', 'Ends:'], "Mening e'lonlarim": ['Мои объявления', 'My listings'], "E'lon qo'shish": ['Добавить объявление', 'Add listing'],
   'Faol': ['Активные', 'Active'], 'Reyting': ['Рейтинг', 'Ranking'], 'Haftalik': ['Неделя', 'Weekly'], 'Oylik': ['Месяц', 'Monthly'],
   'Haftalik reyting': ['Недельный рейтинг', 'Weekly ranking'], "Ko'proq ijara qiling, hafta g'oliblari sovrin oladi!": ['Арендуйте больше — победители недели получат приз!', 'Rent more — weekly winners get a prize!'],

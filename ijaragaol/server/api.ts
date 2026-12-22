@@ -815,6 +815,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       if (!l) throw new AppError('Topilmadi', 404);
       if (b?.image_url !== undefined && !imgOk(b.image_url)) throw new AppError('Rasm havolasi noto\'g\'ri');
       const meta = applyMeta(safeJson(l.meta), b);
+      if (meta.discount && !meta.marketapp && Number(b?.price_per_day) >= 1 && Math.round(Number(b.price_per_day)) !== l.price_per_day) { delete meta.discount; delete meta.base; } // yangi narx yozildi: eski chegirma tugaydi
       svc.saveListing(l.owner_id, { ...b, min_days: b?.min_days ?? l.min_days, max_days: b?.max_days ?? l.max_days, image_url: b?.image_url === '' ? null : b?.image_url, status: undefined }, id);
       if (b?.image_url === '') svc.run('UPDATE listings SET image_url=NULL WHERE id=?', id);
       svc.run('UPDATE listings SET meta=? WHERE id=?', JSON.stringify(meta), id);
@@ -892,19 +893,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       svc.run('UPDATE listings SET meta=? WHERE id=?', JSON.stringify(m), id);
       return { hot: !!m.hot };
     });
-    adm.post('/listings/:id/discount', async req => {
-      const id = int((req.params as any).id), pct = Math.round(Number((req.body as any)?.pct));
-      if (!Number.isFinite(pct) || pct < 0 || pct > 90) throw new AppError('Chegirma 0–90% bo\'lsin');
-      const l = svc.get<{ meta: string; price_per_day: number; status: string }>('SELECT meta,price_per_day,status FROM listings WHERE id=?', id);
-      if (!l) throw new AppError('Topilmadi', 404);
-      if (l.status === 'rented') throw new AppError('Ijarada turgan narsaga hozir chegirma qo\'yib bo\'lmaydi');
-      const m = safeJson(l.meta), base = Number(m.base) || l.price_per_day;
-      if (pct === 0) { delete m.discount; delete m.base; svc.run('UPDATE listings SET price_per_day=?, meta=? WHERE id=?', base, JSON.stringify(m), id); return { price: base }; }
-      m.discount = pct; m.base = base;
-      const price = Math.max(100, Math.ceil(base * (1 - pct / 100) / 100) * 100);
-      svc.run('UPDATE listings SET price_per_day=?, meta=? WHERE id=?', price, JSON.stringify(m), id);
-      return { price, base };
-    });
+    adm.post('/listings/:id/discount', async req => svc.setDiscount(int((req.params as any).id), Math.round(Number((req.body as any)?.pct))));
     adm.post('/marketapp/token', async req => {
       const t = String((req.body as any)?.token ?? '').trim();
       if (t && !/^[\w.-]{16,200}$/.test(t)) throw new AppError("Token noto'g'ri ko'rinadi");

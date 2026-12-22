@@ -97,10 +97,28 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     if (q.maxPrice) { where.push('price_per_day<=?'); p.push(q.maxPrice); }
     const order = { cheap: "price_per_day ASC, COALESCE(json_extract(meta,'$.exact'),price_per_day) ASC, id DESC", expensive: 'price_per_day DESC', new: 'id DESC', short: 'LENGTH(title) ASC, price_per_day ASC', short_cheap: 'LENGTH(title) ASC, price_per_day ASC', short_exp: 'LENGTH(title) ASC, price_per_day DESC' }[q.sort || 'new'] || 'id DESC';
     p.push(Math.min(q.limit || 40, 100), q.offset || 0);
+    // bo'shlari oldin; ular ichida do'konning o'z narsalari har qanday saralash va bo'limda birinchi turadi
     // available listings first, rented ones after; rented ones carry the active rental's end time (free_at)
     return all<Listing & { free_at: number | null }>(
       `SELECT l.*, (SELECT ends_at FROM rentals r WHERE r.listing_id=l.id AND r.status='active' ORDER BY r.id DESC LIMIT 1) AS free_at
-       FROM listings l WHERE ${where.join(' AND ')} ORDER BY (l.status='active') DESC${!q.sort || q.sort === 'new' ? ", (l.meta LIKE '%\"hot\":1%') DESC, (l.meta LIKE '%\"marketapp\"%') ASC" : ''}, ${order} LIMIT ? OFFSET ?`, ...p);
+       FROM listings l WHERE ${where.join(' AND ')} ORDER BY (l.status='active') DESC, (NOT l.${MA} AND l.${ADM}) DESC${!q.sort || q.sort === 'new' ? ", (l.meta LIKE '%\"hot\":1%') DESC, (l.meta LIKE '%\"marketapp\"%') ASC" : ''}, ${order} LIMIT ? OFFSET ?`, ...p);
+  }
+
+  /** Chegirma: eski narx (base) dan foiz ayiriladi. O'z e'lonlarimizda 1 so'mgacha aniq, Marketapp'da 100 ga yaxlit (tannarxdan tushmasin). */
+  function setDiscount(id: number, pct: number): { price: number; base?: number } {
+    if (!Number.isFinite(pct) || pct < 0 || pct > 90) throw new AppError('Chegirma 0–90% bo\'lsin');
+    const l = get<Listing>('SELECT * FROM listings WHERE id=?', id);
+    if (!l) throw new AppError('Topilmadi', 404);
+    if (l.status === 'rented') throw new AppError('Ijarada turgan narsaga hozir chegirma qo\'yib bo\'lmaydi');
+    const m = JSON.parse(l.meta || '{}'), base = Number(m.base) || l.price_per_day;
+    if (pct === 0) { delete m.discount; delete m.base; } else { m.discount = pct; m.base = base; }
+    const price = pct === 0 ? base : m.marketapp ? Math.max(100, Math.ceil(base * (1 - pct / 100) / 100) * 100) : Math.max(1, Math.round(base * (1 - pct / 100)));
+    run('UPDATE listings SET price_per_day=?, meta=? WHERE id=?', price, JSON.stringify(m), id);
+    return pct === 0 ? { price } : { price, base };
+  }
+  // Eski yaxlitlash xatosi: arzon narsada chegirma narxni oshirib yuborgan bo'lsa (190 → 200), to'g'rilab qo'yamiz
+  for (const l of all<Listing>("SELECT * FROM listings WHERE status!='rented' AND meta LIKE '%\"discount\"%' AND meta NOT LIKE '%\"marketapp\"%'")) {
+    try { const m = JSON.parse(l.meta); if (m.discount > 0 && m.base > 0 && l.price_per_day >= m.base) setDiscount(l.id, m.discount); } catch { /* buzuq meta */ }
   }
 
   function saveListing(ownerId: number, d: Partial<Listing> & { price_per_day?: number }, id?: number): Listing {
@@ -1288,7 +1306,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     }
   }
 
-  return { nyJoined, nyGiftCap, nyCfg, nyContest, nyVisible, nyVoucher, nyGiftOk, claimNyGift, payNy, donatCostSom, donatPrice, donatAddAuto, donatCost, donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, proSave, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { setDiscount, nyJoined, nyGiftCap, nyCfg, nyContest, nyVisible, nyVoucher, nyGiftOk, claimNyGift, payNy, donatCostSom, donatPrice, donatAddAuto, donatCost, donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, proSave, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;
