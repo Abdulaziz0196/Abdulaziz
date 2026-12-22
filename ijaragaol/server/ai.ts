@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { Service } from './service.ts';
 
 /** VoiceLab (api.voicelab.uz): suhbat, ovozni matnga va matnni ovozga aylantirish. Kalit faqat serverda (admin panel yoki VOICELAB_API_KEY). */
-export function makeVoicelab(keySrc: () => string, fetcher: typeof fetch = fetch, base = process.env.VOICELAB_URL || 'https://api.voicelab.uz') {
+export interface Llm { url: string; key: string; model: string }
+export function makeVoicelab(keySrc: () => string, fetcher: typeof fetch = fetch, base = process.env.VOICELAB_URL || 'https://api.voicelab.uz', llmSrc: () => Llm | null = () => null) {
   const key = () => (keySrc() || process.env.VOICELAB_API_KEY || '').trim();
   const enabled = () => !!key();
   const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -12,7 +13,18 @@ export function makeVoicelab(keySrc: () => string, fetcher: typeof fetch = fetch
     if (!r.ok) { const t = await r.text().catch(() => ''); let c = ''; try { const e = JSON.parse(t).error; c = String(e?.code || e?.message || e || ''); } catch { /* matn */ } throw new Error(`VoiceLab ${r.status} ${c || t.slice(0, 100)}`.trim()); }
     return r;
   }
+  /** Boshqa joydan olingan AI (OpenAI formatidagi API): sozlangan bo'lsa birinchi shu ishlaydi */
+  async function other(l: Llm, messages: { role: string; content: string }[], maxTokens: number): Promise<string> {
+    const b = l.url.replace(/\/+$/, '').replace(/\/chat\/completions$/, ''), go = (u: string) => fetcher(u + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${l.key}` }, body: JSON.stringify({ model: l.model, messages, max_tokens: maxTokens }), signal: AbortSignal.timeout(60_000) });
+    let r = await go(b); if (r.status === 404 && !/\/v\d+$/.test(b)) r = await go(b + '/v1');
+    const t = await r.text(); let j: any; try { j = JSON.parse(t); } catch { throw new Error(`AI ${r.status}: javob JSON emas, manzil noto'g'ri bo'lishi mumkin`); }
+    const out = String(j?.choices?.[0]?.message?.content ?? '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+    if (!r.ok || !out) throw new Error(`AI ${r.status} ${String(j?.error?.message || j?.error || "bo'sh javob").slice(0, 120)}`);
+    return out;
+  }
   async function chat(messages: { role: string; content: string }[], model = 'aisha-gemma-4', maxTokens = 500): Promise<string> {
+    const l = llmSrc();
+    if (l) try { return await other(l, messages, Math.max(maxTokens, 1500)); } catch (e) { if (!enabled()) throw e; console.error('boshqa AI', (e as Error).message); }
     const r: any = await (await call('/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, messages, max_tokens: maxTokens, ...(model === 'aisha-gemma-4' ? { reasoning_effort: 'none' } : {}) }) })).json();
     const out = String(r?.choices?.[0]?.message?.content ?? '').trim();
     if (!out) throw new Error("AI bo'sh javob qaytardi");
@@ -36,11 +48,11 @@ export function makeVoicelab(keySrc: () => string, fetcher: typeof fetch = fetch
     if (r.status !== 200) throw new Error('Ovoz tayyor emas');
     return Buffer.from(await r.arrayBuffer());
   }
-  return { enabled, tail: () => key().slice(-4), chat, transcribe, voices, speak };
+  return { enabled, canChat: () => enabled() || !!llmSrc(), other, tail: () => key().slice(-4), chat, transcribe, voices, speak };
 }
 export type Voicelab = ReturnType<typeof makeVoicelab>;
 
-const som = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ' ') + " so'm";
+export const som = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ' ') + " so'm";
 /** Odam adminni so'rayaptimi (imlo xatolari bilan ham). AI ishlamasa ham ishlaydi. */
 export const wantsAdmin = (t: string) => {
   const s = t.toLowerCase().replace(/[‘’ʻʼ`']/g, '');
@@ -77,6 +89,23 @@ Ijaralari:\n${rents.join('\n') || "- yo'q"}
 To'ldirishlari:\n${tops.join('\n') || "- yo'q"}
 Buyurtmalari:\n${ords.join('\n') || "- yo'q"}`;
 }
+/** Egasi uchun hisobot raqamlari (jonli) */
+export function ownerFacts(svc: Service, calling: number[] = []): string {
+  const now = Math.floor(Date.now() / 1000), day0 = Math.floor((now + 5 * 3600) / 86400) * 86400 - 5 * 3600, vat = svc.fees().vatPct, one = (q: string, ...a: any[]) => svc.get<any>(q, ...a) ?? {};
+  const per = (name: string, a: number, b: number) => {
+    const r = one("SELECT COUNT(*) n, COALESCE(SUM(r.total),0) t, COALESCE(SUM(r.total-CAST(r.rent*?/100 AS INTEGER)-COALESCE(CAST(s.value AS REAL),0)),0) p FROM rentals r LEFT JOIN settings s ON s.key='ma_cost_'||r.id WHERE r.status!='cancelled' AND r.created_at>=? AND r.created_at<?", vat, a, b);
+    const o = one("SELECT COUNT(*) n, COALESCE(SUM(price),0) t FROM orders WHERE status='done' AND created_at>=? AND created_at<?", a, b), t = one("SELECT COUNT(*) n, COALESCE(SUM(amount),0) t FROM topups WHERE status='approved' AND created_at>=? AND created_at<?", a, b);
+    return `${name}: ijara ${r.n} ta, ${som(r.t)} (taxminiy foyda ${som(r.p)}); Stars/Premium/gift/donat ${o.n} ta, ${som(o.t)}; balansga tushgan pul ${t.n} ta, ${som(t.t)}; yangi odam ${one('SELECT COUNT(*) n FROM users WHERE created_at>=? AND created_at<?', a, b).n}`;
+  };
+  const st = svc.stats(), top = svc.sales(7).top.slice(0, 5).map((x: any) => `${x.title} (${x.n} ta)`).join(', ');
+  const last = svc.all<any>("SELECT u.id, u.first_name, u.username, m.body FROM messages m JOIN users u ON u.id=m.user_id WHERE m.id IN (SELECT MAX(id) FROM messages WHERE from_admin=0 AND read=0 GROUP BY user_id) ORDER BY m.id DESC LIMIT 6");
+  return `HISOBOT (Toshkent vaqti ${new Date((now + 5 * 3600) * 1000).toISOString().slice(0, 16).replace('T', ' ')})
+${per('Bugun', day0, now + 1)}\n${per('Kecha', day0 - 86400, day0)}\n${per('Oxirgi 7 kun', now - 7 * 86400, now + 1)}\n${per('Oxirgi 30 kun', now - 30 * 86400, now + 1)}
+7 kunda eng ko'p olingan: ${top || "yo'q"}
+Jami odam ${st.users}, ochiq ijara ${st.activeRentals}, topshirilmagan ijara ${st.pendingDelivery}, tasdiq kutayotgan to'ldirish ${st.pendingTopups}, buyurtma ${st.pendingOrders}, pul yechish ${st.pendingWithdrawals}. Mijozlar balansida jami ${som(st.balances)}.
+SIZNI CHAQIRGAN MIJOZLAR: ${calling.map(id => `${svc.user(id)?.first_name ?? ''} (ID ${id})`).join(', ') || "yo'q"}
+JAVOBSIZ XABARLAR:\n${last.map(m => `- ${m.first_name}${m.username ? ' @' + m.username : ''} (ID ${m.id}): ${String(m.body).slice(0, 150)}`).join('\n') || "- yo'q"}`;
+}
 const RULES = `Sen IjaragaOL botining sun'iy intellekt yordamchisisan. Odam emassan, so'rasa ochiq ayt.
 Mijoz qaysi tilda yozsa (o'zbek, rus, ingliz), shu tilda javob ber. Mijozlar xato va qisqartirib yozadi, ma'nosini tushun.
 Qoidalar:
@@ -89,15 +118,19 @@ Qoidalar:
 
 export interface SupportIO {
   /** Mijozga bot orqali matn */ text: (uid: number, text: string) => void;
+  /** Support akkaunt orqali; false = ketmadi */ acc?: (uid: number, text: string, wav: Buffer | null) => Promise<boolean>;
   /** Mijozga ovoz (WAV); true = ketdi */ voice?: (uid: number, wav: Buffer, caption: string) => Promise<boolean>;
-  /** Adminlarga jiringlaydigan chaqiruv, xabar tugma bilan boradi */ ring: (uid: number, text: string) => void;
+  /** Adminlarga jiringlaydigan chaqiruv, xabar tugma bilan boradi */ ring: (uid: number, text: string, n: number) => void;
 }
 
 /** AI yordamchi: ilova chati va bot chatiga keladi, javobi ikkala joyda ko'rinadi. Pul bilan hech narsa qila olmaydi. */
 export function makeSupport(svc: Service, vl: Voicelab, io: SupportIO, clock = () => Math.floor(Date.now() / 1000)) {
   const set = (k: string, v: string | number) => svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, String(v));
-  const enabled = () => vl.enabled() && svc.setting('ai_on', 1) === 1;
-  const add = (uid: number, body: string, o: { admin?: boolean; kind?: string } = {}) => svc.run('INSERT INTO messages(user_id,from_admin,kind,body,read,created_at,ai) VALUES(?,?,?,?,0,?,?)', uid, o.admin ? 1 : 0, o.kind ?? 'text', body.slice(0, 1500), clock(), o.admin ? 1 : 0);
+  const enabled = () => vl.canChat() && svc.setting('ai_on', 1) === 1;
+  const add = (uid: number, body: string, o: { admin?: boolean; kind?: string; human?: boolean } = {}) => svc.run('INSERT INTO messages(user_id,from_admin,kind,body,read,created_at,ai) VALUES(?,?,?,?,0,?,?)', uid, o.admin ? 1 : 0, o.kind ?? 'text', body.slice(0, 1500), clock(), o.admin && !o.human ? 1 : 0);
+  const channel = (uid: number, acc: boolean) => { if (acc) set(`achan_${uid}`, 'acc'); else svc.run('DELETE FROM settings WHERE key=?', `achan_${uid}`); };
+  const viaAcc = (uid: number) => svc.textSetting(`achan_${uid}`) === 'acc';
+  const humanNow = (uid: number) => clock() - svc.setting(`ahuman_${uid}`, 0) < 900;
   const busy = new Map<number, boolean>(); // true = javob yozilayotganda yangi xabar keldi
   const who = (uid: number) => { const u = svc.user(uid); return `${u?.first_name ?? uid}${u?.username ? ' @' + u.username : ''} (ID ${uid})`; };
 
@@ -112,15 +145,24 @@ export function makeSupport(svc: Service, vl: Voicelab, io: SupportIO, clock = (
     const day = Math.floor((clock() + 5 * 3600) / 86400), [d, c] = svc.textSetting(`acalls_${uid}`).split('|').map(Number), cnt = d === day ? c : 0;
     if (cnt >= 5) return 'limit';
     set(`acalls_${uid}`, `${day}|${cnt + 1}`); set(`acall_${uid}`, `1|${clock()}`);
-    io.ring(uid, ringText(uid, 1));
+    io.ring(uid, ringText(uid, 1), 1);
     return 'new';
   }
   const stopCall = (uid: number) => svc.run('DELETE FROM settings WHERE key=?', `acall_${uid}`);
+  /** Ega go'shakni ko'tardi: jiringlash to'xtaydi, lekin javob yozilguncha mijoz «chaqirgan» bo'lib turadi */
+  const stopRing = (uid: number) => { if (svc.textSetting(`acall_${uid}`)) set(`acall_${uid}`, `${RINGS}|${clock() + 600}`); };
   /** Har 60 sekundda chaqiriladi */
-  function tick() { for (const c of calls()) { if (c.n >= RINGS) { stopCall(c.uid); continue; } if (clock() - c.at < 55) continue; set(`acall_${c.uid}`, `${c.n + 1}|${clock()}`); io.ring(c.uid, ringText(c.uid, c.n + 1)); } }
+  function tick() { for (const c of calls()) { if (clock() - c.at < 55) continue; if (c.n >= RINGS) { stopCall(c.uid); continue; } set(`acall_${c.uid}`, `${c.n + 1}|${clock()}`); io.ring(c.uid, ringText(c.uid, c.n + 1), c.n + 1); } }
   /** Admin o'zi yozsa: chaqiruv to'xtaydi va AI 15 daqiqa aralashmaydi */
   const adminReplied = (uid: number) => { stopCall(uid); set(`ahuman_${uid}`, clock()); };
 
+  /** Matn → WAV; ovoz tanlanmagan bo'lsa o'zi tanlaydi */
+  async function speech(text: string): Promise<Buffer | null> {
+    if (!vl.enabled()) return null;
+    let v = svc.textSetting('ai_voice_id');
+    if (!v) { const all = await vl.voices('uz'); v = (all.find(x => /^Safiya/.test(x.name)) ?? all.find(x => x.name === 'Gulnoza') ?? all[0])?.id ?? ''; if (v) set('ai_voice_id', v); }
+    return v ? vl.speak(text.replace(/[^\p{L}\p{N}\p{P}\s+]/gu, ''), v) : null;
+  }
   // ---------- javob ----------
   function limited(uid: number) {
     const day = Math.floor((clock() + 5 * 3600) / 86400), bump = (k: string, max: number) => { const [d, c] = svc.textSetting(k).split('|').map(Number), n = d === day ? c : 0; if (n >= max) return true; set(k, `${day}|${n + 1}`); return false; };
@@ -130,9 +172,9 @@ export function makeSupport(svc: Service, vl: Voicelab, io: SupportIO, clock = (
     .map(m => ({ role: m.from_admin ? 'assistant' : 'user', content: (m.from_admin && !m.ai ? '(admin yozgan) ' : '') + (m.kind === 'image' ? '[mijoz rasm yubordi, sen uni ko\'ra olmaysan] ' : m.kind === 'video' ? '[video] ' : m.kind === 'voice' && !m.body ? '[ovozli xabar] ' : '') + m.body }));
   const clean = (s: string) => s.replace(/\[\[?\s*ADMIN\s*\]?\]/gi, '').replace(/\*\*|__|^#+\s*/gm, '').trim();
   /** Mijoz xabari bazaga yozilgandan keyin chaqiriladi. true = AI (yoki chaqiruv) shug'ullandi, false = eski tartibda adminga boring. */
-  async function answer(uid: number, viaBot = false, asVoice = false): Promise<boolean> {
+  async function answer(uid: number, via: '' | 'bot' | 'acc' = '', asVoice = false): Promise<boolean> {
     if (!enabled()) return false;
-    if (clock() - svc.setting(`ahuman_${uid}`, 0) < 900) return false; // hozir odam gaplashyapti
+    if (humanNow(uid)) return false; // hozir odam gaplashyapti
     if (busy.has(uid)) { busy.set(uid, true); return true; }
     busy.set(uid, false);
     try {
@@ -142,27 +184,31 @@ export function makeSupport(svc: Service, vl: Voicelab, io: SupportIO, clock = (
         if (limited(uid)) { return false; }
         const raw = await vl.chat([{ role: 'system', content: RULES + '\n\n' + knowledge(svc, uid) }, ...history(uid)], svc.textSetting('ai_model') || 'aisha-gemma-4');
         call = /\[\[?\s*ADMIN\s*\]?\]/i.test(raw); text = clean(raw);
-        if (clock() - svc.setting(`ahuman_${uid}`, 0) < 900) return true; // javob yozilguncha admin o'zi yozdi
+        if (humanNow(uid)) return true; // javob yozilguncha admin o'zi yozdi
       }
       if (call) {
         const r = callAdmin(uid);
         text = (text ? text + '\n\n' : '') + (r === 'limit' ? "Bugun admin ko'p chaqirildi. Xabaringiz saqlandi, admin ko'rib javob beradi." : r === 'active' ? "🔔 Admin chaqirilgan, birozdan keyin shu yerda javob beradi." : "🔔 Adminni chaqirdim. Tez orada shu yerda javob beradi, kutib turing.");
       } else svc.run('UPDATE messages SET read=1 WHERE user_id=? AND from_admin=0 AND read=0', uid);
       add(uid, text, { admin: true });
-      if (viaBot) {
-        let sent = false;
-        if (asVoice && io.voice && svc.setting('ai_voice', 1) === 1) try {
-          let v = svc.textSetting('ai_voice_id'); if (!v) { const all = await vl.voices('uz'); v = (all.find(x => /^Safiya/.test(x.name)) ?? all.find(x => x.name === 'Gulnoza') ?? all[0])?.id ?? ''; if (v) set('ai_voice_id', v); }
-          if (v) sent = await io.voice(uid, await vl.speak(text.replace(/[^\p{L}\p{N}\p{P}\s+]/gu, ''), v), text);
-        } catch (e) { console.error('ai ovoz', (e as Error).message); }
-        if (!sent) io.text(uid, text);
+      if (via) {
+        const wav = asVoice && svc.setting('ai_voice', 1) === 1 ? await speech(text).catch(e => { console.error('ai ovoz', (e as Error).message); return null; }) : null;
+        if (via === 'acc') { if (!(await io.acc?.(uid, text, wav))) io.text(uid, text); }
+        else if (!(wav && io.voice && await io.voice(uid, wav, text))) io.text(uid, text);
       }
       return true;
     } catch (e) { console.error('ai', (e as Error).message); set('ai_err', `${clock()}|${(e as Error).message.slice(0, 160)}`); return false; }
-    finally { const again = busy.get(uid); busy.delete(uid); if (again) void answer(uid, viaBot, asVoice).then(ok => { if (!ok) io.ring(uid, ringText(uid, 1)); }); }
+    finally { const again = busy.get(uid); busy.delete(uid); if (again) void answer(uid, via, asVoice).then(ok => { if (!ok && !humanNow(uid)) io.ring(uid, ringText(uid, 1), 0); }); }
   }
   /** Admin panelidagi sinov: hech qayerga yozilmaydi */
   const test = async (q: string) => clean(await vl.chat([{ role: 'system', content: RULES + '\n\n' + knowledge(svc, 0) }, { role: 'user', content: q }], svc.textSetting('ai_model') || 'aisha-gemma-4'));
-  return { enabled, test, vl, add, answer, callAdmin, stopCall, adminReplied, tick, last };
+  /** Ega (telefonda yoki admin panelda) mijozga javob berdi: mijoz qayerdan yozgan bo'lsa o'sha yerga boradi */
+  function deliver(uid: number, text: string) {
+    const bot = () => svc.notify(uid, `💬 Admin javob berdi: ${text.slice(0, 900)}\nIlovani oching → Chat`);
+    if (viaAcc(uid) && io.acc) void io.acc(uid, text, null).then(ok => { if (!ok) bot(); }); else bot();
+  }
+  const reply = (uid: number, text: string) => { add(uid, text, { admin: true, human: true }); adminReplied(uid); deliver(uid, text); };
+  const llm = (m: { role: string; content: string }[]) => vl.chat(m, svc.textSetting('ai_model') || 'aisha-gemma-4', 700);
+  return { enabled, test, vl, llm, speech, channel, viaAcc, humanNow, deliver, reply, calls, stopRing, add, answer, callAdmin, stopCall, adminReplied, tick, last };
 }
 export type Support = ReturnType<typeof makeSupport>;

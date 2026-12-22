@@ -1,0 +1,279 @@
+"""IjaragaOL support akkaunti. `python main.py login` — bir martalik kirish; `python main.py` — ishlash."""
+import asyncio, base64, io, json, os, random, sys, time, urllib.error, urllib.request
+from telethon import TelegramClient, events, functions, types, errors
+
+DIR = os.environ.get("UA_DIR", "/support")
+URL = os.environ.get("APP_URL", "http://app:3000").rstrip("/") + "/api/ua"
+CONF, SESSION = os.path.join(DIR, "acc.json"), os.path.join(DIR, "acc")
+SERVICE = {777000, 42777, 333000}  # Telegram'ning o'zi: kirish kodlari hech qayerga yuborilmaydi
+
+
+def log(*a):
+    print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
+def client():
+    c = json.load(open(CONF))
+    return TelegramClient(SESSION, int(c["api_id"]), c["api_hash"], device_model="IjaragaOL Support", system_version="Linux", app_version="1.0")
+
+
+async def login():
+    os.umask(0o077)
+    os.makedirs(DIR, exist_ok=True)
+    print("\n1) my.telegram.org saytiga SUPPORT akkaunt raqami bilan kiring -> API development tools.\n2) U yerdagi api_id va api_hash ni shu yerga yozing.\n")
+    api_id = input("api_id: ").strip()
+    if not api_id.isdigit():
+        sys.exit("api_id faqat raqam bo'ladi. Qaytadan urinib ko'ring.")
+    api_hash = input("api_hash: ").strip()
+    if len(api_hash) != 32:
+        sys.exit("api_hash 32 ta belgi bo'lishi kerak. Qaytadan urinib ko'ring.")
+    json.dump({"api_id": api_id, "api_hash": api_hash}, open(CONF, "w"))
+    c = client()
+    try:
+        await c.start(phone=lambda: input("Support akkaunt raqami (+998...): ").strip(), code_callback=lambda: input("Telegram'ga kelgan kod: ").strip(), password=lambda: __import__("getpass").getpass("Ikki bosqichli parol (yozganingiz ko'rinmaydi): "))
+        me = await c.get_me()
+        print(f"\nKIRDI: {me.first_name} (ID {me.id}, @{me.username or '-'})")
+    finally:
+        await c.disconnect()
+
+
+def post(path, body, timeout=60):
+    key = open(os.path.join(DIR, "ua.key")).read().strip()
+    r = urllib.request.Request(URL + path, json.dumps(body).encode(), {"content-type": "application/json", "x-ua-key": key})
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(r, timeout=timeout) as f:
+        return json.loads(f.read() or b"{}")
+
+
+async def api(path, body, timeout=60):
+    return await asyncio.to_thread(post, path, body, timeout)
+
+
+async def to_ogg(wav: bytes) -> bytes:
+    p = await asyncio.create_subprocess_exec("ffmpeg", "-loglevel", "error", "-i", "pipe:0", "-c:a", "libopus", "-b:a", "32k", "-f", "ogg", "pipe:1", stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE)
+    out, _ = await p.communicate(wav)
+    if p.returncode or not out:
+        raise RuntimeError("ovoz tayyorlanmadi")
+    return out
+
+
+class Support:
+    def __init__(self, tg, calls=None):
+        self.tg, self.calls, self.me, self.stars, self.mine = tg, calls, {}, 0, set()
+        self.talk, self.talk_uid, self.calling, self.tasks = None, 0, False, set()
+
+    def spawn(self, co):
+        t = asyncio.ensure_future(co); self.tasks.add(t); t.add_done_callback(self.tasks.discard)
+        return t
+
+    # ---------- xabarlar ----------
+    async def on_message(self, e):
+        try:
+            if not e.is_private or e.chat_id in SERVICE:
+                return
+            u = await e.get_chat()
+            if not isinstance(u, types.User) or u.bot or u.is_self or u.support:
+                return
+            if e.out:  # egasi telefondan o'zi yozdimi?
+                await asyncio.sleep(2)
+                if e.id not in self.mine:
+                    await api("/human", {"uid": u.id, "text": e.raw_text or ""})
+                return
+            body = {"from": {"id": u.id, "first_name": u.first_name or "Mijoz", "username": u.username}, "text": e.raw_text or ""}
+            if e.voice:
+                if (e.file.duration or 0) > 120:
+                    return await self.send({"uid": u.id, "text": "Ovozli xabar 2 daqiqadan oshmasin."})
+                body["audio"], body["mime"] = base64.b64encode(await e.download_media(bytes)).decode(), "audio/ogg"
+            elif not body["text"]:
+                return
+            await asyncio.sleep(random.uniform(0.6, 1.6))
+            await e.mark_read()
+            await self.tg(functions.messages.SetTypingRequest(await e.get_input_chat(), types.SendMessageRecordAudioAction() if e.voice else types.SendMessageTypingAction()))
+            await api("/msg", body)
+        except Exception as x:
+            log("xabar:", type(x).__name__, x)
+
+    async def peer(self, job):
+        """Faqat aynan shu ID egasi: username boshqa odamga o'tib ketgan bo'lsa yubormaymiz"""
+        uid = int(job["uid"])
+        try:
+            return await self.tg.get_input_entity(uid)
+        except ValueError:
+            if job.get("username"):
+                try:
+                    u = await self.tg.get_entity(job["username"])
+                    if getattr(u, "id", 0) == uid:
+                        return await self.tg.get_input_entity(u)
+                except (ValueError, errors.UsernameInvalidError, errors.UsernameNotOccupiedError):
+                    pass
+            raise ValueError("mijoz topilmadi (akkauntga yozmagan va username yo'q)")
+
+    async def send(self, job):
+        p = await self.peer(job)
+        if job.get("wav"):
+            try:
+                f = io.BytesIO(await to_ogg(base64.b64decode(job["wav"]))); f.name = "javob.ogg"
+                m = await self.tg.send_file(p, f, voice_note=True, caption=job["text"][:1000], parse_mode=None)
+                self.mine.add(m.id); return {}
+            except errors.RPCError as x:  # mijoz ovozli xabarni yopgan bo'lishi mumkin
+                log("ovoz ketmadi:", x)
+        m = await self.tg.send_message(p, job["text"][:4000], parse_mode=None, link_preview=False)
+        self.mine.add(m.id)
+        if len(self.mine) > 5000:
+            self.mine = set(sorted(self.mine)[-1000:])
+        return {}
+
+    # ---------- sovg'a ----------
+    async def gift(self, job):
+        inv = types.InputInvoiceStarGift(peer=await self.peer(job), gift_id=int(job["gift"]))
+        form = await self.tg(functions.payments.GetPaymentFormRequest(invoice=inv))
+        try:
+            r = await self.tg(functions.payments.SendStarsFormRequest(form_id=form.form_id, invoice=inv))
+        except (errors.ServerError, errors.TimedOutError) as x:
+            return {"unknown": True, "error": str(x)}
+        except errors.RPCError:
+            raise  # Telegram rad etdi: aniq ketmagan
+        except Exception as x:
+            return {"unknown": True, "error": f"{type(x).__name__} {x}"}
+        if not isinstance(r, types.payments.PaymentResult):
+            raise ValueError("Telegram qo'shimcha tasdiq so'radi")
+        self.spawn(self.refresh())
+        return {}
+
+    async def refresh(self):
+        m = await self.tg.get_me()
+        self.me = {"id": m.id, "name": m.first_name or "", "username": m.username or ""}
+        try:
+            self.stars = int((await self.tg(functions.payments.GetStarsStatusRequest(peer=types.InputPeerSelf()))).balance.amount)
+        except Exception as x:
+            log("stars:", x)
+
+    # ---------- telefon ----------
+    async def call(self, job, incoming=False):
+        from pytgcalls.types import Device, ExternalMedia, MediaStream, RecordStream, CallConfig
+        from pytgcalls.types.raw import AudioParameters
+        from voice import RATE, Talk
+        if not self.calls:
+            raise RuntimeError("telefon moduli ishlamayapti")
+        if self.calling:
+            raise RuntimeError("hozir boshqa suhbat ketyapti")
+        self.calling, uid, talk = True, int(job["uid"]), None
+        try:
+            if not incoming:
+                await self.peer(job)
+            s = await api("/call/start", {"uid": uid, "customer": job.get("customer") or 0}, 160)
+            if not s.get("ok"):
+                raise RuntimeError("ruxsat yo'q")
+
+            async def ask(wav):
+                r = await api("/call/say", {"uid": uid, "audio": base64.b64encode(wav).decode()}, 200)
+                if r.get("text") and not r.get("wav"):
+                    await self.send({"uid": uid, "text": r["text"]})
+                return {"wav": base64.b64decode(r["wav"]) if r.get("wav") else None, "end": r.get("end")}
+
+            talk = Talk(lambda f: self.calls.send_frame(uid, Device.MICROPHONE, f), ask)
+            self.talk, self.talk_uid = talk, uid
+            await self.calls.play(uid, MediaStream(ExternalMedia.AUDIO, AudioParameters(RATE, 1)), CallConfig(timeout=45))
+            await self.calls.record(uid, RecordStream(True, AudioParameters(RATE, 1)))
+        except BaseException:
+            self.calling, self.talk, self.talk_uid = False, None, 0
+            raise
+        self.spawn(self.converse(uid, job, s, talk))
+        return {}
+
+    async def converse(self, uid, job, s, talk):
+        try:
+            if job.get("customer"):
+                await api("/call/answered", {"customer": job["customer"]})
+            if not s.get("wav"):
+                await self.send({"uid": uid, "text": s["text"]})
+            await talk.run(base64.b64decode(s["wav"]) if s.get("wav") else None)
+        except Exception as x:
+            log("suhbat:", type(x).__name__, x)
+        finally:
+            talk.closed.set()
+            try:
+                await self.calls.leave_call(uid)
+            except Exception:
+                pass
+            self.calling, self.talk, self.talk_uid = False, None, 0
+
+    def attach_calls(self):
+        from pytgcalls.types import ChatUpdate, Direction, StreamFrames
+
+        @self.calls.on_update()
+        async def upd(_, u):
+            if isinstance(u, StreamFrames):
+                if self.talk and u.chat_id == self.talk_uid and u.direction == Direction.INCOMING:
+                    for f in u.frames:
+                        self.talk.heard(f.frame)
+            elif isinstance(u, ChatUpdate):
+                if u.status & ChatUpdate.Status.INCOMING_CALL:
+                    self.spawn(self.incoming(u.chat_id))
+                elif u.status & ChatUpdate.Status.LEFT_CALL and self.talk and u.chat_id == self.talk_uid:
+                    self.talk.closed.set()
+
+    async def incoming(self, uid):
+        """Egasi telefon qilsa ko'taradi (server egasi ekanini tekshiradi), boshqalarniki rad etiladi"""
+        try:
+            await self.call({"uid": uid}, incoming=True)
+        except Exception as x:
+            log("kiruvchi:", x)
+            try:
+                await self.calls.leave_call(uid)
+            except Exception:
+                pass
+
+    # ---------- serverdan ish olish ----------
+    async def do(self, job):
+        try:
+            r = await {"send": self.send, "gift": self.gift, "call": self.call}[job["type"]](job)
+        except Exception as x:
+            name = type(x).__name__
+            txt = "javob bermadi (go'shak ko'tarilmadi)" if name == "TimedOutAnswer" else "Telegram maxfiyligi qo'ng'iroqqa ruxsat bermadi" if "PRIVACY" in str(x).upper() and job["type"] == "call" else f"{name}: {x}"
+            log(job["type"], txt)
+            r = {"error": txt}
+        for _ in range(5):  # natija yo'qolmasin
+            try:
+                return await api("/done", {"id": job["id"], "ok": "error" not in r, **r})
+            except Exception:
+                await asyncio.sleep(2)
+
+    async def loop(self):
+        t = 0.0
+        while True:
+            try:
+                if time.monotonic() - t > 600 or not self.me:
+                    await self.refresh(); t = time.monotonic()
+                for job in (await api("/next", {"me": {**self.me, "stars": self.stars}}, 40)).get("jobs", []):
+                    self.spawn(self.do(job))
+            except (errors.AuthKeyUnregisteredError, errors.UserDeactivatedBanError, errors.SessionRevokedError):
+                raise
+            except Exception as x:
+                log("server:", type(x).__name__, x); await asyncio.sleep(5)
+
+
+async def main():
+    while not (os.path.exists(CONF) and os.path.exists(SESSION + ".session")):
+        await asyncio.sleep(20)  # hali kirilmagan
+    tg = client()
+    await tg.connect()
+    if not await tg.is_user_authorized():
+        log("Akkauntga kirilmagan yoki sessiya tugagan: bash deploy/akkaunt.sh ni ishga tushiring")
+        await tg.disconnect(); await asyncio.sleep(300); return
+    calls = None
+    try:
+        from pytgcalls import PyTgCalls
+        calls = PyTgCalls(tg)
+    except Exception as x:
+        log("telefon moduli:", x)
+    s = Support(tg, calls)
+    if calls:
+        s.attach_calls(); await calls.start()
+    tg.add_event_handler(s.on_message, events.NewMessage())
+    await s.refresh()
+    log("ISHLAYAPTI:", s.me, "stars", s.stars)
+    await s.loop()
+
+
+if __name__ == "__main__":
+    asyncio.run(login() if "login" in sys.argv else main())

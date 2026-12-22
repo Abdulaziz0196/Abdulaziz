@@ -76,8 +76,8 @@ export function makeBot(svc: Service, root: string, support: () => Support | nul
   const rate = new Map<number, number[]>();
   const ask = async (from: { id: number; first_name: string; last_name?: string; username?: string }, body: string, voice: boolean) => {
     const s = support(); if (!s) return;
-    s.add(from.id, body, { kind: 'text' });
-    if (await s.answer(from.id, true, voice)) return;
+    s.channel(from.id, false); s.add(from.id, body, { kind: 'text' });
+    if (await s.answer(from.id, 'bot', voice)) return;
     for (const a of config.adminIds) bot.api.sendMessage(a, `💬 ${from.first_name}${from.username ? ' @' + from.username : ''}: ${body.slice(0, 300)}\nAdmin panel → Chat`).catch(() => {});
   };
   bot.chatType('private').on(['message:text', 'message:voice'], async ctx => {

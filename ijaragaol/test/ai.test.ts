@@ -19,7 +19,7 @@ function rig(reply: () => string | null) {
 
 test('AI javob beradi, jonli ma\'lumot bilan; pul amali yo\'q', async () => {
   const { svc, s, sent, rings, prompts } = rig(() => '**Ijaralar** bo\'limini oching.');
-  s.add(5, 'gift qayerda'); assert.equal(await s.answer(5, true), true);
+  s.add(5, 'gift qayerda'); assert.equal(await s.answer(5, 'bot'), true);
   assert.deepEqual(sent, [[5, "Ijaralar bo'limini oching."]]); assert.equal(rings.length, 0);
   assert.match(prompts[0].messages[0].content, /Balans: 0 so'm/); assert.equal(prompts[0].messages.at(-1).content, 'gift qayerda');
   const m = svc.all<any>('SELECT * FROM messages ORDER BY id'); assert.equal(m[1].ai, 1); assert.equal(m[0].read, 1);
@@ -27,20 +27,20 @@ test('AI javob beradi, jonli ma\'lumot bilan; pul amali yo\'q', async () => {
 
 test('admin chaqirish: har daqiqada, admin javob bersa to\'xtaydi, kuniga 5 marta', async () => {
   const { svc, s, sent, rings, prompts, go } = rig(() => 'Tushunarsiz. [[ADMIN]]');
-  s.add(5, 'admin chaqir'); await s.answer(5, true);
+  s.add(5, 'admin chaqir'); await s.answer(5, 'bot');
   assert.equal(prompts.length, 0); assert.equal(rings.length, 1); assert.match(sent[0][1], /chaqirdim/);
   go(60); s.tick(); go(60); s.tick(); assert.equal(rings.length, 3);
   s.adminReplied(5); go(60); s.tick(); assert.equal(rings.length, 3);
-  s.add(5, 'rahmat'); assert.equal(await s.answer(5, true), false); // odam gaplashyapti: AI jim
-  go(1000); s.add(5, 'pulim ketdi'); await s.answer(5, true); assert.equal(rings.length, 4); assert.doesNotMatch(sent.at(-1)[1], /ADMIN/);
+  s.add(5, 'rahmat'); assert.equal(await s.answer(5, 'bot'), false); // odam gaplashyapti: AI jim
+  go(1000); s.add(5, 'pulim ketdi'); await s.answer(5, 'bot'); assert.equal(rings.length, 4); assert.doesNotMatch(sent.at(-1)[1], /ADMIN/);
   for (let i = 0; i < 20; i++) { go(60); s.tick(); } assert.equal(rings.length, 13); // ko'pi bilan 10 marta
-  for (let i = 0; i < 5; i++) { s.add(5, 'admin kerak'); await s.answer(5, true); s.stopCall(5); }
+  for (let i = 0; i < 5; i++) { s.add(5, 'admin kerak'); await s.answer(5, 'bot'); s.stopCall(5); }
   assert.match(sent.at(-1)[1], /Bugun admin/); assert.equal(svc.textSetting('acall_5'), '');
 });
 
 test('AI xato bersa yoki o\'chiq bo\'lsa adminga boradi', async () => {
   const { svc, s } = rig(() => null);
-  s.add(5, 'savol'); assert.equal(await s.answer(5, true), false); assert.match(svc.textSetting('ai_err'), /insufficient_credits/);
+  s.add(5, 'savol'); assert.equal(await s.answer(5, 'bot'), false); assert.match(svc.textSetting('ai_err'), /insufficient_credits/);
   svc.run("INSERT INTO settings(key,value) VALUES('ai_on','0')"); assert.equal(s.enabled(), false);
 });
 

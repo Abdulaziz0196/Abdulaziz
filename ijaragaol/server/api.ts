@@ -7,6 +7,7 @@ import { execFile } from 'node:child_process';
 import { unlinkSync } from 'node:fs';
 import { config } from './config.ts';
 import type { Support } from './ai.ts';
+import { callOwner, makeOwner, registerAccount, type AccError, type Hub } from './account.ts';
 import { validateInitData, signToken, verifyToken, type TgUser } from './auth.ts';
 import { AppError, type Service } from './service.ts';
 import { Address } from '@ton/core';
@@ -23,7 +24,7 @@ import { createHash } from 'node:crypto';
 
 declare module 'fastify' { interface FastifyRequest { uid: number } }
 
-export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>, ton?: Ton | null, sendMedia?: (userId: number, kind: string, file: string, caption: string) => Promise<void>, mk?: { pay: MarketPay; sync: MarketSync }, avt?: Avtotolov, sg?: StarGifts, alertAdmins?: (t: string) => void, gd?: GamesDrop, prepShare?: (userId: number, result: any) => Promise<string>, support?: Support) {
+export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>, ton?: Ton | null, sendMedia?: (userId: number, kind: string, file: string, caption: string) => Promise<void>, mk?: { pay: MarketPay; sync: MarketSync }, avt?: Avtotolov, sg?: StarGifts, alertAdmins?: (t: string) => void, gd?: GamesDrop, prepShare?: (userId: number, result: any) => Promise<string>, support?: Support, hub?: Hub) {
   const at = avt ?? makeAvtotolov(process.env, fetch, () => svc.textSetting('avtotolov_key'));
   const app = Fastify({ logger: false, bodyLimit: 64 * 1024, trustProxy: true });
 
@@ -133,6 +134,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     svc.run('INSERT INTO messages(user_id,from_admin,kind,body,media_url,read,created_at) VALUES(?,?,?,?,?,0,?)', uid, fromAdmin ? 1 : 0, p.kind, p.body, p.media, Math.floor(Date.now() / 1000));
   const threadMsgs = (uid: number) => svc.all('SELECT id,from_admin,ai,kind,body,media_url,created_at FROM messages WHERE user_id=? ORDER BY id DESC LIMIT 150', uid).reverse();
 
+  if (hub && support) registerAccount(app, svc, hub, support, makeOwner(svc, support), t => alertAdmins?.(t));
   app.register(async api => {
     api.addHook('preHandler', userAuth);
 
@@ -245,7 +247,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const recent = svc.get<{ n: number }>('SELECT COUNT(*) n FROM messages WHERE user_id=? AND from_admin=0 AND created_at>?', req.uid, Math.floor(Date.now() / 1000) - 60)!.n;
       if (recent >= 20) throw new AppError('Juda tez yozyapsiz, biroz kuting', 429);
       const p = await chatPayload(req.body);
-      addMsg(req.uid, false, p);
+      addMsg(req.uid, false, p); support?.channel(req.uid, false);
       const toAdmins = () => {
         const u = svc.user(req.uid)!, who = `${u.first_name}${u.username ? ' @' + u.username : ''}`;
         for (const a of config.adminIds) {
@@ -367,6 +369,14 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       return { ok: true };
     });
     api.get('/stargifts', async req => { if (!sg) return []; const sub = svc.perkOf(req.uid) === 'sub'; return (await sg.list()).map(g => ({ id: g.id, stars: g.stars, emoji: g.emoji, remaining: g.remaining, price: sg.price(g.stars, sub), img: !!g.thumb })); });
+    const GIFT_UNK = "Sovg'a yo'lda bo'lishi mumkin, admin tekshiryapti. Kelmasa pul qaytariladi.";
+    /** Akkaunt javob bermay qoldi: sovg'a ketgan bo'lishi mumkin. Qayta yuborish ham, pul qaytarish ham admin tekshirguncha yopiq. */
+    const giftUnknown = (id: number, e: unknown) => {
+      if (!(e as AccError)?.unknown) return false;
+      svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `sgunk_${id}`, '1');
+      alertAdmins?.(`⚠️ Sovg'a (buyurtma #${id}): support akkauntdan aniq javob kelmadi, KETGAN bo'lishi mumkin. Akkauntdagi yozishmani tekshiring, keyin admin panelda «Berdim» yoki «Qaytarish» bosing.`);
+      return true;
+    };
     api.post('/stargift/buy', async req => {
       if (!sg) throw new AppError('Sovg\'alar hozir mavjud emas', 503);
       await needSub(req.uid);
@@ -379,18 +389,19 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       catch (e) {
         // Pulni darhol qaytarmaymiz: buyurtma «kutilmoqda» qoladi, mijoz sozlamani tuzatib qayta urinadi yoki o'zi qaytarib oladi
         const msg = String((e as Error).message || e);
+        if (giftUnknown(o.id, e)) return { ok: false, pending: true, id: o.id, reason: GIFT_UNK };
         alertAdmins?.(`⚠️ Sovg'a yuborilmadi (buyurtma #${o.id}, ID ${req.uid}): ${msg.slice(0, 200)}\nBuyurtma kutilmoqda: mijoz qayta urinadi yoki pulni qaytarib oladi. Qo'lda yuborsangiz «Berdim» bosing.`);
         const privacy = /DISALLOWED_STARGIFTS|PEER_ID_INVALID|chat not found|bot was blocked/i.test(msg);
         return { ok: false, pending: true, id: o.id, reason: privacy ? "Telegram sovg'ani qabul qilmadi. Telegram → Sozlamalar → Maxfiylik → Sovg'alar bo'limida sovg'alarni qabul qilishni yoqing, botga /start bosing va «Qayta yuborish» ni bosing." : "Hozir sovg'ani yubora olmadik. Birozdan keyin «Qayta yuborish» ni bosing." };
       }
     });
-    const myGiftOrder = (uid: number, id: unknown) => { const o = svc.get<any>("SELECT * FROM orders WHERE id=? AND user_id=? AND status='pending' AND title LIKE 'Telegram sovg%'", Number(id), uid); if (!o) throw new AppError('Buyurtma topilmadi yoki allaqachon hal qilingan', 404); return o; };
+    const myGiftOrder = (uid: number, id: unknown) => { const o = svc.get<any>("SELECT * FROM orders WHERE id=? AND user_id=? AND status='pending' AND title LIKE 'Telegram sovg%'", Number(id), uid); if (!o) throw new AppError('Buyurtma topilmadi yoki allaqachon hal qilingan', 404); if (svc.textSetting(`sgunk_${o.id}`)) throw new AppError(GIFT_UNK, 409); return o; };
     api.post('/stargift/retry', async req => {
       if (!sg) throw new AppError('Sovg\'alar hozir mavjud emas', 503);
       const o = myGiftOrder(req.uid, (req.body as any)?.id);
       const gid = svc.textSetting(`sgid_${o.id}`); if (!gid) throw new AppError('Sovg\'a topilmadi', 404);
       try { await sg.send(req.uid, gid); svc.decideOrder(o.id, true); return { ok: true, id: o.id }; }
-      catch (e) { return { ok: false, pending: true, id: o.id, reason: /DISALLOWED_STARGIFTS/i.test(String((e as Error).message)) ? "Sovg'alar hali ham yopiq. Telegram → Sozlamalar → Maxfiylik → Sovg'alar da yoqing." : "Yuborib bo'lmadi, birozdan keyin yana urinib ko'ring." }; }
+      catch (e) { if (giftUnknown(o.id, e)) return { ok: false, pending: true, id: o.id, reason: GIFT_UNK }; return { ok: false, pending: true, id: o.id, reason: /DISALLOWED_STARGIFTS/i.test(String((e as Error).message)) ? "Sovg'alar hali ham yopiq. Telegram → Sozlamalar → Maxfiylik → Sovg'alar da yoqing." : "Yuborib bo'lmadi, birozdan keyin yana urinib ko'ring." }; }
     });
     api.post('/stargift/cancel', async req => { const o = myGiftOrder(req.uid, (req.body as any)?.id); svc.decideOrder(o.id, false); return { ok: true }; });
     // ---------- Stars / Premium: Marketapp Fragment API orqali avtomatik ----------
@@ -597,7 +608,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       addMsg(uid, true, p);
       support?.adminReplied(uid);
       if (p.media && sendMedia && uploadsDir) sendMedia(uid, p.kind, join(uploadsDir, p.media.slice('/uploads/'.length)), `💬 Admin${p.body ? ': ' + p.body : ''}\nJavob: ilova → Chat`).catch(() => {});
-      else svc.notify(uid, `💬 Admin javob berdi: ${preview(p)}\nIlovani oching → Chat`);
+      else if (support) support.deliver(uid, p.body); else svc.notify(uid, `💬 Admin javob berdi: ${preview(p)}\nIlovani oching → Chat`);
       return { messages: threadMsgs(uid), adminOnline: true };
     });
     adm.get('/stats', async () => ({ ...svc.stats(), unreadChat: svc.get<{ n: number }>('SELECT COUNT(DISTINCT user_id) n FROM messages WHERE from_admin=0 AND read=0')!.n }));
@@ -623,20 +634,34 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.get('/ai', async () => {
       const [at0, ...err] = svc.textSetting('ai_err').split('|');
       const day = Math.floor((Date.now() / 1000 + 5 * 3600) / 86400), [d, c] = svc.textSetting('aiuse_all').split('|').map(Number);
-      return { hasKey: !!support?.vl.enabled(), tail: support?.vl.tail() ?? '', on: svc.setting('ai_on', 1), voice: svc.setting('ai_voice', 1), voiceId: svc.textSetting('ai_voice_id'), extra: svc.textSetting('ai_extra'), today: d === day ? c : 0, err: Number(at0) > Date.now() / 1000 - 86400 ? err.join('|') : '' };
+      return { hasKey: !!support?.vl.enabled(), tail: support?.vl.tail() ?? '', on: svc.setting('ai_on', 1), voice: svc.setting('ai_voice', 1), voiceId: svc.textSetting('ai_voice_id'), extra: svc.textSetting('ai_extra'), llmUrl: svc.textSetting('llm_url'), llmModel: svc.textSetting('llm_model'), llmTail: svc.textSetting('llm_key').slice(-4), acc: hub?.info() ?? { online: false }, accGift: svc.setting('ua_gift', 1), accRing: svc.setting('ua_ring', 1), canChat: !!support?.vl.canChat(), today: d === day ? c : 0, err: Number(at0) > Date.now() / 1000 - 86400 ? err.join('|') : '' };
     });
     adm.get('/ai/voices', async () => support ? support.vl.voices('uz').catch((e: Error) => { throw new AppError(e.message, 502); }) : []);
     adm.post('/ai', async req => {
       const b = (req.body ?? {}) as any, put = (k: string, v: string) => svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, v);
       if (b.key !== undefined) { const k = String(b.key).trim(); if (k && !/^[\w.-]{16,200}$/.test(k)) throw new AppError("Kalit noto'g'ri ko'rinadi"); put('vl_key', k); put('ai_err', ''); }
+      if (b.llmUrl !== undefined) {
+        const u = String(b.llmUrl).trim(), k = String(b.llmKey ?? '').trim(), m = String(b.llmModel ?? '').trim();
+        if (u) {
+          if (!/^https:\/\/[^\s]+$/.test(u) || !m) throw new AppError('Manzil https:// bilan boshlansin va model nomi yozilsin');
+          const key = k || svc.textSetting('llm_key'); if (!key) throw new AppError('API kalitni kiriting');
+          // Saqlashdan oldin haqiqatan ishlashini tekshiramiz
+          try { await support!.vl.other({ url: u, key, model: m }, [{ role: 'user', content: 'Salom' }], 1500); } catch (e) { throw new AppError('Bu AI ishlamadi: ' + (e as Error).message, 502); }
+          put('llm_key', key);
+        } else put('llm_key', '');
+        put('llm_url', u); put('llm_model', m);
+      }
+      if (b.accGift !== undefined) put('ua_gift', b.accGift ? '1' : '0');
+      if (b.accRing !== undefined) put('ua_ring', b.accRing ? '1' : '0');
       if (b.on !== undefined) put('ai_on', b.on ? '1' : '0');
       if (b.voice !== undefined) put('ai_voice', b.voice ? '1' : '0');
       if (b.voiceId !== undefined) put('ai_voice_id', String(b.voiceId).replace(/[^\w-]/g, '').slice(0, 80));
       if (b.extra !== undefined) put('ai_extra', String(b.extra).slice(0, 4000));
       return { ok: true };
     });
+    adm.post('/ai/call', async () => { if (!hub?.online()) throw new AppError('Support akkaunt ulanmagan'); try { await callOwner(hub, config.adminIds[0]); return { ok: true }; } catch (e) { throw new AppError("Qo'ng'iroq bo'lmadi: " + (e as Error).message, 502); } });
     adm.post('/ai/test', async req => {
-      if (!support?.vl.enabled()) throw new AppError('Avval API kalitni saqlang');
+      if (!support?.vl.canChat()) throw new AppError('Avval API kalitni saqlang');
       try { return { text: await support.test(String((req.body as any)?.q || 'Salom, gift qanday olaman?').slice(0, 500)) }; } catch (e) { throw new AppError((e as Error).message, 502); }
     });
     adm.get('/sms-info', async () => ({ path: `/api/sms/${smsKey()}` }));

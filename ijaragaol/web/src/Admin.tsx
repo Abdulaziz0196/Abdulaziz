@@ -674,24 +674,41 @@ function TonTab({ t, reload }: { t: Row; reload: () => void }) {
 
 /* ---------- AI yordamchi ---------- */
 function AiBox({ toast }: { toast: (t: string) => void }) {
-  const [s, setS] = useState<any>(null), [key, setKey] = useState(''), [open, setOpen] = useState(false), [extra, setExtra] = useState(''), [voices, setVoices] = useState<{ id: string; name: string }[]>([]), [q, setQ] = useState(''), [a, setA] = useState(''), [busy, setBusy] = useState(false);
-  const load = useCallback(() => ad<any>('/ai').then(r => { setS(r); setExtra(r.extra); if (!r.hasKey) setOpen(true); }).catch(() => {}), []);
+  const [s, setS] = useState<any>(null), [key, setKey] = useState(''), [open, setOpen] = useState(false), [extra, setExtra] = useState(''), [voices, setVoices] = useState<{ id: string; name: string }[]>([]), [q, setQ] = useState(''), [a, setA] = useState(''), [busy, setBusy] = useState(false), [llm, setLlm] = useState({ llmUrl: '', llmModel: '', llmKey: '' });
+  const load = useCallback(() => ad<any>('/ai').then(r => { setS(r); setExtra(r.extra); setLlm({ llmUrl: r.llmUrl, llmModel: r.llmModel, llmKey: '' }); if (!r.canChat) setOpen(true); }).catch(() => {}), []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (open && s?.hasKey) ad<any[]>('/ai/voices').then(setVoices).catch(() => {}); }, [open, s?.hasKey]);
   const save = async (b: any, t = 'Saqlandi') => { try { await ad('/ai', b); toast(t); load(); } catch (e: any) { toast(e.message); } };
   const test = async () => { setBusy(true); setA(''); try { setA((await ad<any>('/ai/test', { q })).text); } catch (e: any) { setA('❌ ' + e.message); } finally { setBusy(false); } };
+  const call = async () => { setBusy(true); toast('Telefon qilinyapti…'); try { await ad('/ai/call', {}); } catch (e: any) { toast(e.message); } finally { setBusy(false); } };
   if (!s) return null;
   return (<div className="card-a" style={{ marginBottom: 14 }}>
-    <h3 style={{ cursor: 'pointer' }} onClick={() => setOpen(!open)}>🤖 AI yordamchi: {!s.hasKey ? 'kalit kerak' : s.on ? 'ishlayapti ✅' : "o'chiq"} {open ? '▴' : '▾'}</h3>
+    <h3 style={{ cursor: 'pointer' }} onClick={() => setOpen(!open)}>🤖 AI yordamchi: {!s.canChat ? 'kalit kerak' : s.on ? 'ishlayapti ✅' : "o'chiq"} {open ? '▴' : '▾'}</h3>
     <p className="muted">Bugun {s.today} ta javob{s.err && <> · <span style={{ color: 'var(--red)' }}>oxirgi xato: {s.err}</span></>}</p>
     {open && <>
       <Field label={'VoiceLab API kaliti' + (s.hasKey ? ` (ulangan …${s.tail})` : ' (vlk_… bilan boshlanadi)')}><div style={{ display: 'flex', gap: 8 }}><input style={{ flex: 1 }} type="password" autoComplete="off" value={key} onChange={e => setKey(e.target.value.trim())} placeholder="vlk_…" /><button className="b" disabled={key.length < 16} onClick={() => { save({ key }, 'Kalit saqlandi'); setKey(''); }}>Saqlash</button></div></Field>
       <label className="chk"><input type="checkbox" checked={!!s.on} onChange={e => save({ on: e.target.checked })} /> AI mijozlarga javob bersin</label>
       <label className="chk"><input type="checkbox" checked={!!s.voice} onChange={e => save({ voice: e.target.checked })} /> Botga ovozli xabar kelsa, ovoz bilan javob bersin</label>
       {voices.length > 0 && <Field label="Ovozi"><select value={s.voiceId} onChange={e => save({ voiceId: e.target.value })}><option value="">Avtomatik</option>{voices.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}</select></Field>}
+      <div className="note" style={{ margin: '12px 0' }}>
+        <b>👤 Support akkaunt: {s.acc.online ? `${s.acc.name}${s.acc.username ? ' @' + s.acc.username : ''} ✅` : 'ulanmagan'}</b>
+        {s.acc.online ? <>
+          <div className="muted">Akkauntda {s.acc.stars} ⭐</div>
+          <label className="chk"><input type="checkbox" checked={!!s.accGift} onChange={e => save({ accGift: e.target.checked })} /> Sovg'alar shu akkauntdan ketsin (Stars tugasa botdan ketadi)</label>
+          <label className="chk"><input type="checkbox" checked={!!s.accRing} onChange={e => save({ accRing: e.target.checked })} /> Mijoz admin chaqirsa, menga telefon qilsin</label>
+          <button className="b" disabled={busy} onClick={call}>📞 Menga telefon qil (sinov)</button>
+        </> : <div className="muted">Serverda bir marta: bash /opt/ijaragaol-src/ijaragaol/deploy/akkaunt.sh</div>}
+      </div>
+      <details style={{ margin: '12px 0' }}><summary>Boshqa AI ulash {s.llmUrl ? `(ulangan: ${s.llmModel})` : '(ixtiyoriy)'}</summary>
+        <p className="muted">Sotib olgan AI'ngizda API bo'lsa (manzil, kalit, model nomi) shu yerga yozing. Ovoz baribir VoiceLab'dan. O'chirish: manzilni bo'shatib saqlang.</p>
+        <Field label="Manzil (base URL)"><input value={llm.llmUrl} onChange={e => setLlm({ ...llm, llmUrl: e.target.value.trim() })} placeholder="https://…/v1" /></Field>
+        <Field label="Model nomi"><input value={llm.llmModel} onChange={e => setLlm({ ...llm, llmModel: e.target.value.trim() })} /></Field>
+        <Field label={'API kalit' + (s.llmTail ? ` (…${s.llmTail})` : '')}><input type="password" autoComplete="off" value={llm.llmKey} onChange={e => setLlm({ ...llm, llmKey: e.target.value.trim() })} /></Field>
+        <button className="b" onClick={() => save(llm, llm.llmUrl ? 'Tekshirildi va ulandi' : "O'chirildi")}>Tekshirib saqlash</button>
+      </details>
       <Field label="AI bilishi kerak bo'lgan qo'shimcha ma'lumot (parol va kalit yozmang)"><textarea rows={4} maxLength={4000} value={extra} onChange={e => setExtra(e.target.value)} placeholder="Masalan: admin ish vaqti 9:00–23:00" /></Field>
       <button className="b" onClick={() => save({ extra })}>Ma'lumotni saqlash</button>
-      <Field label="Sinab ko'rish"><div style={{ display: 'flex', gap: 8 }}><input style={{ flex: 1 }} value={q} onChange={e => setQ(e.target.value)} placeholder="Gift qanday olaman?" /><button className="b" disabled={busy || !s.hasKey} onClick={test}>{busy ? '…' : "So'rash"}</button></div></Field>
+      <Field label="Sinab ko'rish"><div style={{ display: 'flex', gap: 8 }}><input style={{ flex: 1 }} value={q} onChange={e => setQ(e.target.value)} placeholder="Gift qanday olaman?" /><button className="b" disabled={busy || !s.canChat} onClick={test}>{busy ? '…' : "So'rash"}</button></div></Field>
       {a && <div className="note">{a}</div>}
     </>}
   </div>);

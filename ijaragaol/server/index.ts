@@ -10,6 +10,7 @@ import { makeAvtotolov } from './avtotolov.ts';
 import { makeStarGifts } from './stargifts.ts';
 import { makeGamesDrop, gdPoll, gdRefresh } from './gamesdrop.ts';
 import { makeBot, makeNotifier, makeMediaSender, makeTopupAlert, makeOrderAlert, makeRing, makeVoiceSender } from './bot.ts';
+import { callOwner, giftSender, makeHub } from './account.ts';
 import { makeSupport, makeVoicelab, type Support } from './ai.ts';
 import { makeTon } from './ton.ts';
 import { makeMarketapp } from './marketapp.ts';
@@ -28,9 +29,12 @@ if (!config.devMode && (!config.adminPassword || config.sessionSecret === 'dev-s
 let notify: (u: number, t: string) => void = () => {};
 const svc = makeService(db, (u, t) => notify(u, t));
 let support: Support | null = null;
+const hub = makeHub();
 const realBot = config.botToken ? makeBot(svc, root, () => support) : null;
 notify = makeNotifier(realBot);
-support = makeSupport(svc, makeVoicelab(() => svc.textSetting('vl_key')), { text: (u, t) => notify(u, t), voice: makeVoiceSender(realBot), ring: makeRing(realBot) });
+const botRing = makeRing(realBot);
+support = makeSupport(svc, makeVoicelab(() => svc.textSetting('vl_key'), fetch, undefined, () => { const url = svc.textSetting('llm_url'); return url ? { url, key: svc.textSetting('llm_key'), model: svc.textSetting('llm_model') } : null; }), { text: (u, t) => notify(u, t), voice: makeVoiceSender(realBot), acc: (uid, text, wav) => hub.push('send', { uid, text, wav: wav?.toString('base64') ?? null }).then(() => true, e => { console.error('akkaunt', (e as Error).message); return false; }),
+  ring: (uid, text, n) => { botRing(uid, text); if (hub.online() && svc.setting('ua_ring', 1) === 1 && [1, 4, 8].includes(n) && config.adminIds[0]) callOwner(hub, config.adminIds[0], uid).catch(e => console.error('telefon', (e as Error).message)); } });
 setInterval(() => { try { support!.tick(); } catch (e) { console.error('chaqiruv', e); } }, 60_000).unref();
 svc.hooks.topup = makeTopupAlert(realBot, svc);
 svc.hooks.order = makeOrderAlert(realBot, svc);
@@ -49,9 +53,10 @@ const mk = { sync: makeMarketSync(svc, ma, (u, t) => notify(u, t)), pay: makeMar
 mk.pay.onRateShift(() => { mk.sync.sync().catch(() => {}); }); // kurs keskin o'zgarsa narxlar darhol yangilanadi
 const at = makeAvtotolov(process.env, fetch, () => svc.textSetting('avtotolov_key'));
 const gd = makeGamesDrop(() => svc.textSetting('gd_token'));
+const stars = makeStarGifts(realBot, config.botToken, svc);
 const app = buildApi(svc, join(root, 'web', 'dist'), join(dirname(config.dbFile), 'uploads'),
-  realBot ? async (uid, chat) => { const m = await realBot.api.getChatMember(chat, uid); return !['left', 'kicked'].includes(m.status) && !(m.status === 'restricted' && (m as any).is_member === false); } : undefined, ton, makeMediaSender(realBot), mk, at, makeStarGifts(realBot, config.botToken, svc), t => config.adminIds.forEach(a => notify(a, t)), gd,
-  realBot ? async (uid, result) => (await realBot.api.savePreparedInlineMessage(uid, result, { allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true })).id : undefined, support);
+  realBot ? async (uid, chat) => { const m = await realBot.api.getChatMember(chat, uid); return !['left', 'kicked'].includes(m.status) && !(m.status === 'restricted' && (m as any).is_member === false); } : undefined, ton, makeMediaSender(realBot), mk, at, { ...stars, send: giftSender(svc, hub, stars.send, t => config.adminIds.forEach(a => notify(a, t))) }, t => config.adminIds.forEach(a => notify(a, t)), gd,
+  realBot ? async (uid, result) => (await realBot.api.savePreparedInlineMessage(uid, result, { allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true })).id : undefined, support, hub);
 const gdAlert = (t: string) => config.adminIds.forEach(a => notify(a, t));
 setInterval(() => { gdPoll(svc, gd, gdAlert).catch(() => {}); }, 20_000).unref();
 setInterval(() => { gdRefresh(svc, gd).catch(() => {}); }, 15 * 60_000).unref();
