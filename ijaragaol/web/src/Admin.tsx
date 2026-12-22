@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon, IconName } from './Icon';
 import { BannerCard, BannerT, DEFAULT_BANNERS, GRAD } from './Banner';
@@ -242,11 +242,13 @@ function SmsBox() {
     <p className="muted">iPhone: Shortcuts → Automation → Message (yuboruvchi: HUMO / karta xabarlari) → «Run Immediately» → «Get Contents of URL»: POST, JSON, kalit <b>text</b> = «Shortcut Input» (xabar matni).</p>
   </div>);
 }
+// Komponent tashqarida e'lon qilingan: Settings ichida bo'lsa har harfda input qayta yaratilib, klaviatura yopilib qolardi
+const SetCtx = createContext<{ v: Row; setV: (v: Row) => void }>(null!);
+const F = ({ k, label, hint }: { k: string; label: string; hint: string }) => { const { v, setV } = useContext(SetCtx); return <Field label={label} hint={hint}><input inputMode="numeric" value={Number(v[k]) < 0 ? '' : v[k] ?? ''} onChange={e => setV({ ...v, [k]: e.target.value.replace(/\D/g, '') })} /></Field>; };
 function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
   const [v, setV] = useState<Row>(s);
   useEffect(() => setV(s), [s]);
-  const F = ({ k, label, hint }: { k: string; label: string; hint: string }) => <Field label={label} hint={hint}><input inputMode="numeric" value={Number(v[k]) < 0 ? '' : v[k] ?? ''} onChange={e => setV({ ...v, [k]: e.target.value.replace(/\D/g, '') })} /></Field>;
-  return (<div className="card-a" style={{ maxWidth: 460 }}>
+  return (<SetCtx.Provider value={{ v, setV }}><div className="card-a" style={{ maxWidth: 460 }}>
     <F k="serviceFee" label="Xizmat haqi (so'm)" hint="Har bir ijaradan ijarachidan olinadi" />
     <F k="commissionPct" label="Bot ulushi (%)" hint="Sof foydadan bot oladi (40 = egasiga 60, botga 40)" />
     <F k="vatPct" label="QQS (%)" hint="Ijara narxidan avval ayiriladi, qolgan sof foyda taqsimlanadi. 0 = QQS yo'q" />
@@ -274,7 +276,7 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <F k="fragMarkupPremium" label="Faqat Premium uchun (%)" hint="Bo'sh = umumiy foiz" />
  <F k="starSom" label="1 Stars tannarxi (so'm)" hint="Oddiy Telegram sovg'alari narxi shundan hisoblanadi. Masalan 200" />
     <F k="giftMarkup" label="Oddiy Telegram sovg'alari ustamasi (%)" hint="Telegram sovg'alari (Stars bilan olinadiganlar) ustiga. Masalan 25" />
-    <F k="marketappFee" label="Marketapp xizmat haqi (so'm, har ijaraga bir marta)" hint="Masalan 500. Ustama foiz shu summa ustiga ham qo'yiladi. 0 = qo'shilmaydi" />
+    <F k="marketappFee" label="Marketapp xizmat haqi (so'm, har ijaraga bir marta)" hint="Odatda 0 qoldiring: xizmat haqi yuqorida alohida olinadi. Bu yerga yozilsa, ustiga foiz ham qo'shiladi" />
     <F k="marketappGasMton" label="Gaz xarajati (1/1000 TON)" hint="Har Marketapp ijarasiga ketadigan gaz. 100 = 0.1 TON. Narxga avtomatik (kurs bilan) va ustama foiz bilan qo'shiladi. 0 = qo'shilmaydi" />
     <F k="subGiftUsernameId" label="Obuna sovg'asi: username e'lon ID si" hint="Obunachilarga oyiga bir marta 5 kunga bepul. O'z (Marketapp emas) e'loningiz ID sini yozing. 0 = o'chiq" />
     <F k="subGiftGiftId" label="Obuna sovg'asi: gift e'lon ID si" hint="Xuddi shunday, gift uchun. E'lonlar bo'limidagi # raqam. 0 = o'chiq" />
@@ -312,7 +314,7 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <Field label="Admin rasmi" hint="Chat tepasida katta dumaloq rasm bo'lib chiqadi"><ImageField value={v.admin_avatar || null} onChange={x => setV({ ...v, admin_avatar: x || '' })} maxW={400} /></Field>
     <label className="chk" style={{ margin: '10px 0' }}><input type="checkbox" checked={v.user_listings !== '0'} onChange={e => setV({ ...v, user_listings: e.target.checked ? '1' : '0' })} /> Foydalanuvchilar o'z narsasini ijaraga qo'ya olsin (NFT ni bot hamyoniga yuboradi)</label>
     <button className="b" onClick={() => onSave(v)}>Saqlash</button><p className="muted" style={{ marginTop: 12 }}>Marketapp foizi saqlanganda bozordagi barcha e'lonlar narxi darhol yangilanadi. Boshlangan ijaralar narxi o'zgarmaydi. Xizmat haqi va QQS — yangi ijaralarga.</p>
-    <ResetBox /></div>);
+    <ResetBox /></div></SetCtx.Provider>);
 }
 
 function DebugBox() {
@@ -698,7 +700,7 @@ export default function Admin() {
   }, [tab, search, usort]);
   useEffect(() => { if (authed) load(); }, [authed, load]);
   const [fresh, setFresh] = useState(''), seenNew = useRef<number | null>(null), loadRef = useRef(load);
-  loadRef.current = load;
+  loadRef.current = tab === 'settings' ? async () => {} : load; // sozlamalarda yozilayotgan qiymatlar ustidan qayta yuklamaymiz
   useEffect(() => {
     if (!authed) return;
     const t = setInterval(async () => {
