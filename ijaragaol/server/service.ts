@@ -148,17 +148,23 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     const maFee = !useShort && !tm && /"marketapp"/.test(String(l.meta)) ? Math.max(0, setting('marketapp_fee', 0)) + Math.max(0, setting('marketapp_gas_som', 0)) : 0; // + gaz (TON → so'm, avtomatik)
     const maKind = (String(l.meta).match(/"kind":"(\w+)"/) || [])[1], maKindPct = maKind ? setting(`marketapp_markup_${maKind}`, -1) : -1;
     const maNormal = Math.max(0, maKindPct >= 0 ? maKindPct : setting('marketapp_markup', 25));
-    const maPct = proMarkup(userId, maNormal); // Pro: past ustama, lekin haqiqiy tannarx hech qachon kamaymaydi
-    const extra = maFee > 0 ? Math.ceil(maFee * (1 + maPct / 100)) : 0;
-    // Marketapp e'lonining kunlik narxi oddiy foiz bilan saqlangan: Pro uchun o'sha foizni Pro foiziga almashtiramiz
-    const base = l.price_per_day * days;
-    const daysSom = /"marketapp"/.test(String(l.meta)) && maPct < maNormal ? Math.ceil(base * (100 + maPct) / (100 + maNormal)) : base;
-    const rent = useShort ? f.shortPrice : daysSom + extra;
-    const fee = isSub(userId) ? Math.round(f.serviceFee / 2) : f.serviceFee; // obunali: xizmat haqiga 50% chegirma
+    const isMa = /"marketapp"/.test(String(l.meta));
+    const exact = (() => { try { return Number(JSON.parse(l.meta).exact) || 0; } catch { return 0; } })();
+    // Pro: past foiz (gaz/tannarx o'zgarmaydi), aniq kunlik narx va xizmat haqiga 50% chegirma
+    const price = (pro: boolean) => {
+      const pct = pro ? Math.min(maNormal, subMarkupPct()) : maNormal;
+      const base = l.price_per_day * days;
+      const daysSom = isMa && pro ? Math.ceil((exact > 0 ? Math.min(base, exact * days) : base) * (100 + pct) / (100 + maNormal)) : base;
+      const extra = maFee > 0 ? Math.ceil(maFee * (1 + pct / 100)) : 0;
+      return { extra, rent: useShort ? f.shortPrice : daysSom + extra, fee: pro ? Math.round(f.serviceFee / 2) : f.serviceFee };
+    };
+    const sub = isSub(userId), { extra, rent, fee } = price(sub);
     const deposit = listingDeposit(l.meta);
     const total = rent + fee + deposit;
+    const asPro = price(true), proTotal = asPro.rent + asPro.fee + deposit;
+    const pro_total = !sub && setting('hide_pro', 0) !== 1 && proTotal < total ? proTotal : 0; // «Pro bilan» ko'rsatish uchun
     const balance = user(userId)?.balance ?? 0;
-    return { listing_id: l.id, minutes: tm, short: useShort, days, price_per_day: l.price_per_day, extra, rent, fee, fee_full: f.serviceFee, deposit, total, balance, shortfall: Math.max(0, total - balance), available: l.status === 'active' };
+    return { listing_id: l.id, minutes: tm, short: useShort, days, price_per_day: l.price_per_day, extra, rent, fee, fee_full: f.serviceFee, deposit, total, pro_total, balance, shortfall: Math.max(0, total - balance), available: l.status === 'active' };
   }
 
   // ---------- rentals ----------

@@ -175,7 +175,7 @@ function Market({ onOpen, onService, avail, onDaily, dailyDone }: { onDaily: () 
 }
 
 /* ---------------- Listing sheet ---------------- */
-function ListingSheet({ l, me, onClose, onTopup, onDone }: { l: Listing; me: Me; onClose: () => void; onTopup: (amount: number) => void; onDone: () => void }) {
+function ListingSheet({ l, me, onClose, onTopup, onDone, onPro }: { l: Listing; me: Me; onClose: () => void; onTopup: (amount: number) => void; onDone: () => void; onPro: () => void }) {
   const [days, setDays] = useState(String(Math.max(l.min_days, 3 > l.max_days ? l.max_days : 3)));
   const [q, setQ] = useState<any>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [short, setShort] = useState(false);
   const [pc, setPc] = useState(''), [bump, setBump] = useState(0), [pbusy, setPbusy] = useState(false);
@@ -224,6 +224,7 @@ function ListingSheet({ l, me, onClose, onTopup, onDone }: { l: Listing; me: Me;
       <div>Balansingiz<b>{som(q.balance)}</b></div>
       {q.shortfall > 0 && <div className="bad">Yetmaydi<b>{som(q.shortfall)}</b></div>}
     </div>}
+    {q?.pro_total > 0 && <button className="btn full alt" style={{ marginBottom: 12 }} onClick={onPro}>💎 Pro bilan: {som(q.pro_total)} ({som(q.total - q.pro_total)} tejaysiz)</button>}
     <div style={{ display: 'flex', gap: 8, margin: '0 0 12px' }}><input className="field" style={{ margin: 0, flex: 1 }} placeholder="Promokod" value={pc} autoCapitalize="characters" onChange={e => setPc(e.target.value.toUpperCase())} /><button className="btn sm alt" disabled={pbusy || pc.trim().length < 3} onClick={applyPromo}>{pbusy ? '…' : "Qo'llash"}</button></div>
     <div className="note" style={{ marginBottom: 14 }}>{(l.meta as any)?.marketapp ? <>⚡ To'lovdan keyin gift <b>avtomatik</b> beriladi. Keyin «Profilga qo'yish» tugmasi chiqadi. Muammo bo'lsa — chatda yozing.</> : <>🔒 Pul <b>xavfsiz saqlanadi</b>: egasi narsani bermasa, to'liq qaytariladi.</>}</div>
     <button className="btn full" disabled={!q || busy || mine || l.status !== 'active'} onClick={go}>
@@ -708,7 +709,7 @@ function SubSheet({ me, onClose, onRefresh, onTopup }: { me: Me; onClose: () => 
   const waitGift = async (kind: string) => { try { await api('/sub/gift/wait', { body: { kind } }); toast(t('Bo\'shaganda xabar beramiz')); onRefresh(); } catch (e) { fail(e); } };
   return (<Sheet onClose={onClose}><h2><Icon n="gem" size={22} /> {t('Obuna')}</h2>
     <ul className="perks">
-      {([['clock', "Hamma narsa 31 kungacha ijaraga (obunasiz: arzonlari 7, o'rtachalari 14 kun)"], ['wallet', 'Xizmat haqiga 50% chegirma'], ['sparkles', 'Kunlik coin ×2 (seriya bonuslari ham)'], ['gift', 'Har oy 1 ta username va 1 ta gift — 5 kunga bepul'], ['users', "Do'st taklif qilsangiz bonus ×2 (5% → 10%)"], ['star', 'Stars/Premium arzonroq (ustama 5% kam)']] as [IconName, string][]).map(([ic, tx]) => <li key={ic}><i className="pi"><Icon n={ic} size={18} /></i><span>{t(tx)}</span></li>)}
+      {([['clock', "Hamma narsa 31 kungacha ijaraga (obunasiz: arzonlari 7, o'rtachalari 14 kun)"], ['market', 'Gift, username va raqam ijarasi arzonroq narxda'], ['wallet', 'Xizmat haqiga 50% chegirma'], ['sparkles', 'Kunlik coin ×2 (seriya bonuslari ham)'], ['gift', 'Har oy 1 ta username va 1 ta gift — 5 kunga bepul'], ['users', "Do'st taklif qilsangiz bonus ×2 (5% → 10%)"], ['star', 'Stars/Premium arzonroq (ustama 5% kam)']] as [IconName, string][]).map(([ic, tx]) => <li key={ic}><i className="pi"><Icon n={ic} size={18} /></i><span>{t(tx)}</span></li>)}
       <li><i className="pi"><Verified /></i><span>{t('Ismingiz yonida ko\'k tasdiq belgisi (profil va Top)')}</span></li>
     </ul>
     {sub?.active && !!sub.gifts?.length && <><h3 className="stt">{t('Obuna sovg\'angiz')}</h3>{sub.gifts.map(g => <div key={g.kind} className="row" style={{ marginBottom: 8 }}><div className="mid"><b>{g.title}</b><small>{g.days} {t('kunga bepul')} · {g.kind === 'gift' ? 'gift' : 'username'}</small></div>
@@ -812,6 +813,7 @@ const Ic = ({ k }: { k: string }) => <Icon n={NAVI[k]} size={22} sw={1.8} />;
 export default function App() {
   const [tab, setTab] = useState<Tab>('market'), [me, setMe] = useState<Me | null>(null), [sheet, setSheet] = useState<Listing | null>(null);
   const [topup, setTopup] = useState<number | null>(null), [splash, setSplash] = useState(true), [fail401, setFail401] = useState('');
+  const [proOpen, setProOpen] = useState(false);
   const [rev, setRev] = useState(0), [gate, setGate] = useState<{ ok: boolean; channels: { name: string; url: string }[] } | null>(null), [gateBusy, setGateBusy] = useState(false);
   const [prods, setProds] = useState<any[]>([]), [svc, setSvc] = useState<null | 'stars' | 'premium' | 'gifts' | 'donat'>(null), [sgN, setSgN] = useState(0), [dn, setDn] = useState<any[]>([]), [cat, setCat] = useState<any>(null), [dailyOpen, setDailyOpen] = useState(false);
   useEffect(() => { api<any[]>('/products').then(setProds).catch(() => {}); api<any[]>('/stargifts').then(r => setSgN(r.length)).catch(() => {}); api<any[]>('/donat').then(setDn).catch(() => {}); api<any>('/fragment/catalog').then(setCat).catch(() => {}); }, []);
@@ -850,7 +852,8 @@ export default function App() {
     {svc === 'gifts' && <StarGiftsSheet me={me} onClose={() => setSvc(null)} onTopup={a => { setSvc(null); setTopup(a); }} onDone={() => { setSvc(null); loadMe(); }} />}
     {(svc === 'stars' || svc === 'premium') && <ServicesSheet title={svc === 'stars' ? 'Stars' : 'Premium'} products={prods.filter(p => p.kind === svc)} cat={cat} me={me} onClose={() => setSvc(null)} onTopup={a => { setSvc(null); setTopup(a); }} onDone={() => { setSvc(null); loadMe(); }} />}
     {dailyOpen && <DailySheet me={me} onClose={() => setDailyOpen(false)} onRefresh={loadMe} onRented={() => { setDailyOpen(false); loadMe(); setTab('rentals'); setRev(v => v + 1); }} />}
-    {sheet && <ListingSheet l={sheet} me={me} onClose={() => setSheet(null)} onTopup={a => { setSheet(null); setTopup(a); }} onDone={() => { setSheet(null); loadMe(); setTab('rentals'); setRev(v => v + 1); }} />}
+    {sheet && <ListingSheet l={sheet} me={me} onClose={() => setSheet(null)} onTopup={a => { setSheet(null); setTopup(a); }} onDone={() => { setSheet(null); loadMe(); setTab('rentals'); setRev(v => v + 1); }} onPro={() => { setSheet(null); setProOpen(true); }} />}
+    {proOpen && <SubSheet me={me} onClose={() => setProOpen(false)} onRefresh={loadMe} onTopup={a => { setProOpen(false); setTopup(a); }} />}
     {topup !== null && <TopupSheet preset={topup} onClose={() => { setTopup(null); loadMe(); }} />}
   </>);
 }

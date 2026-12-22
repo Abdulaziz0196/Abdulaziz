@@ -403,6 +403,19 @@ test('Pro obunachi: marketapp ustamasi past (lekin haqiqiy gaz/tannarx o\'zgarma
   assert.equal(svc.quote(2, l.id, 1).extra, 650);
 });
 
+test("Pro: aniq kunlik narx (meta.exact), oddiy mijozga pro_total ko'rsatiladi", () => {
+  const { svc } = setup();
+  const l = svc.saveListing(1, { kind: 'gift', title: 'Plush', price_per_day: 100, min_days: 1, max_days: 30, meta: JSON.stringify({ exact: 30, marketapp: { nft_address: 'x', kind: 'gifts', nano_per_day: '1' } }) } as any);
+  svc.run("INSERT INTO settings(key,value) VALUES('service_fee','999'),('marketapp_markup','15'),('sub_markup_pct','5'),('marketapp_gas_som','900')");
+  const normal = svc.quote(2, l.id, 30);
+  assert.equal(normal.total, 100 * 30 + 1035 + 999);
+  svc.adjustBalance(2, 500000, 'test'); svc.buySub(2);
+  const pro = svc.quote(2, l.id, 30);
+  assert.equal(pro.total, Math.ceil(30 * 30 * 105 / 115) + 945 + 500);
+  assert.equal(normal.pro_total, pro.total);
+  assert.equal(pro.pro_total, 0);
+});
+
 test('obuna aksiyasi: vaqtinchalik past narx, muddat tugagach avtomatik oddiy narxga qaytadi', () => {
   const { svc } = setup();
   svc.adjustBalance(2, 20000, 'test');
