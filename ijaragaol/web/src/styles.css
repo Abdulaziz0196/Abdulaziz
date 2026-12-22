@@ -472,3 +472,4 @@ s.old{opacity:.5;font-size:.75em;margin-right:6px;font-weight:500}
 .nyc{background:linear-gradient(150deg,#0f6b4f,#14306f)}.nyc h2{margin:0 0 4px;font-size:22px}.nyc>small{color:#d4e6ff}
 .nyp{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 10px}.nyp div{background:#ffffff1c;border-radius:16px;padding:10px 4px;text-align:center}.nyp span{display:block;font-size:26px}.nyp b{display:block;font-size:14px;white-space:nowrap}.nyp small{color:#d4e6ff}
 .nyg{background:#ffd97a;color:#2b1c00;font-weight:700;border-radius:14px;padding:10px 12px;font-size:14px;text-align:center}
+.nyh{margin:12px 0;display:block}.nyh>div{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}.nyh>div b{color:#ffd97a;white-space:nowrap}.nyh>b{display:block;font-size:17px}.nyh>small{display:block;white-space:normal;margin-top:8px}

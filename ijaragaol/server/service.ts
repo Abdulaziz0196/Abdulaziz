@@ -588,16 +588,28 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   // ---------- Yangi yil konkursi: 23-31 dekabr (Toshkent). 1-3 o'rin balansga pul, keyingilari 30 kunlik bepul gift ----------
   const NY_START = Date.UTC(2026, 11, 22, 19) / 1000, NY_END = Date.UTC(2026, 11, 31, 19) / 1000;
   const setKey = (k: string, v: string) => run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, v);
-  const nyCfg = () => ({ on: setting('ny_on', 0) === 1, cash: [setting('ny_p1', 75000), setting('ny_p2', 50000), setting('ny_p3', 25000)], gifts: Math.min(20, setting('ny_gifts', 7)), min: setting('ny_min', 70000), minGift: setting('ny_min_gift', 20000), giftMax: setting('ny_gift_max', 500) });
+  const nyCfg = () => ({ on: setting('ny_on', 0) === 1, cash: [setting('ny_p1', 100000), setting('ny_p2', 60000), setting('ny_p3', 40000)], gifts: Math.min(20, setting('ny_gifts', 7)), min: setting('ny_min', 70000), minGift: setting('ny_min_gift', 20000), giftMax: setting('ny_gift_max', 400), starsPct: Math.min(100, setting('ny_stars_pct', 30)), friend: setting('ny_friend', 5000), friendMin: setting('ny_friend_min', 5000) });
   let nyClaiming = 0;
   const nyVoucher = (userId: number) => nyClaiming === userId || setting(`ny_gift_${userId}`, 0) === 1;
   const nyVisible = (t = now()) => nyCfg().on && t < NY_END + 7 * DAY;
+  /** Ball = ijara (weekScores qoidasi) + Stars/Premium/sovg'a xaridining foizi + chaqirgan do'stlar.
+   *  Do'st faqat konkurs paytida kelgan va O'ZI friendMin ball to'plagan bo'lsa sanaladi: bo'sh soxta akkaunt foyda bermaydi. Adminlar qatnashmaydi. */
+  function nyScores(final: boolean) {
+    const c = nyCfg(), adm = config.adminIds.map(Number).join(',') || '0', rent = new Map(weekScores(NY_START, NY_END, final).map(r => [r.id, r.spent]));
+    const shop = new Map(all<{ id: number; s: number }>(`SELECT user_id AS id, CAST(SUM(price)*${c.starsPct}/100 AS INTEGER) AS s FROM orders WHERE status ${final ? "='done'" : "IN ('done','pending')"} AND created_at>=? AND created_at<? GROUP BY user_id`, NY_START, NY_END).map(r => [r.id, r.s]));
+    const own = (id: number) => (rent.get(id) ?? 0) + (shop.get(id) ?? 0), friends = new Map<number, number>();
+    for (const f of all<{ id: number; ref: number }>('SELECT id, referrer_id AS ref FROM users WHERE referrer_id IS NOT NULL AND banned=0 AND created_at>=? AND created_at<?', NY_START, NY_END)) if (own(f.id) >= Math.max(1, c.friendMin)) friends.set(f.ref, (friends.get(f.ref) ?? 0) + 1);
+    const ids = [...new Set([...rent.keys(), ...shop.keys(), ...friends.keys()])];
+    if (!ids.length) return [];
+    return all<{ id: number; first_name: string; username: string | null; photo_url: string | null; pro: number }>(`SELECT id,first_name,username,photo_url,(sub_until>${now()}) AS pro FROM users WHERE banned=0 AND id IN (${ids.map(Number).join(',')}) AND id NOT IN (${adm})`)
+      .map(u => ({ ...u, rent: rent.get(u.id) ?? 0, shop: shop.get(u.id) ?? 0, friends: friends.get(u.id) ?? 0, spent: own(u.id) + (friends.get(u.id) ?? 0) * c.friend })).filter(u => u.spent > 0).sort((a, b) => b.spent - a.spent || a.id - b.id);
+  }
   function nyContest(userId?: number, t = now()) {
-    const c = nyCfg(), rows0 = weekScores(NY_START, NY_END, t >= NY_END), n = 3 + c.gifts;
+    const c = nyCfg(), rows0 = nyScores(t >= NY_END), n = 3 + c.gifts;
     const prizeOf = (i: number, spent: number) => i < 3 && spent >= c.min ? { prize: c.cash[i], gift: false } : { prize: 0, gift: i < n && spent >= c.minGift };
     const idx = userId ? rows0.findIndex(r => r.id === userId) : -1;
-    return { on: nyVisible(t), ended: t >= NY_END, secondsLeft: Math.max(0, NY_END - t), cash: c.cash, gifts: c.gifts, min: c.min, minGift: c.minGift, participants: rows0.length,
-      rows: rows0.slice(0, n).map((r, i) => ({ rank: i + 1, ...r, ...prizeOf(i, r.spent) })), me: idx >= 0 ? { rank: idx + 1, points: rows0[idx].spent, ...prizeOf(idx, rows0[idx].spent) } : null };
+    return { on: nyVisible(t), ended: t >= NY_END, secondsLeft: Math.max(0, NY_END - t), cash: c.cash, gifts: c.gifts, min: c.min, minGift: c.minGift, starsPct: c.starsPct, friend: c.friend, friendMin: c.friendMin, participants: rows0.length,
+      rows: rows0.slice(0, n).map((r, i) => ({ rank: i + 1, ...r, ...prizeOf(i, r.spent) })), me: idx >= 0 ? { rank: idx + 1, points: rows0[idx].spent, rent: rows0[idx].rent, shop: rows0[idx].shop, friends: rows0[idx].friends, ...prizeOf(idx, rows0[idx].spent) } : null };
   }
   /** Konkurs tugagach bir marta mukofot beradi. Tugaganidan 3 kun keyin yoqilsa hech narsa bermaydi. */
   function payNy(t = now()) {

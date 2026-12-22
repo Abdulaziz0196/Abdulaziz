@@ -661,14 +661,21 @@ const pts = (n: number) => new Intl.NumberFormat('fr-FR').format(n).replace(/\s/
 function NyTop() {
   const [c, setC] = useState<any>(null);
   useEffect(() => { api('/ny').then(setC).catch(fail); }, []);
+  const share = async () => { try { const r = await api<any>('/referral'); const url = `https://t.me/share/url?url=${encodeURIComponent(r.link)}&text=${encodeURIComponent("🎄 IjaragaOl Yangi yil konkursi: sovrin " + som(c.cash[0]) + " gacha! NFT gift va username ijarasi")}`; tg?.openTelegramLink ? tg.openTelegramLink(url) : window.open(url); } catch (e) { fail(e); } };
   if (!c) return <p className="sub">{t('Yuklanmoqda…')}</p>;
   const medal = ['🥇', '🥈', '🥉'];
   return (<>
     <div className="card nyc"><h2>🎄 {t('Yangi yil konkursi')}</h2><small>{c.ended ? t('Konkurs tugadi') : <>{t('TUGASHIGA')}: <b><Countdown secs={c.secondsLeft} /></b></>}</small>
       <div className="nyp">{c.cash.map((x: number, i: number) => <div key={i}><span>{medal[i]}</span><b>{som(x)}</b><small>{i + 1}-o'rin</small></div>)}</div>
       {c.gifts > 0 && <div className="nyg">🎁 4–{3 + c.gifts}-o'rin: NFT gift 30 kunga bepul</div>}</div>
-    <div className="note" style={{ margin: '12px 0' }}>23–31 dekabr kunlari ijara qiling: 1 so'm = 1 ball. Pul mukofoti uchun kamida {pts(c.min)}, gift uchun {pts(c.minGift)} ball kerak. Tekin va bekor qilingan ijaralar, garov hisoblanmaydi. Odamlar e'lonidan ball kamroq.</div>
-    <div className="card" style={{ marginBottom: 12 }}><small className="sub">{t("SIZNING O'RNINGIZ")}</small><div style={{ fontSize: 22, fontWeight: 800 }}>{c.me ? `${c.me.rank}-o'rin · ${pts(c.me.points)} ball` : '—'}</div></div>
+    <div className="card nyh"><b>{t("Ball qanday yig'iladi")}</b>
+      <div><span>🛍 Ijara, har 1 000 so'm</span><b>+1 000</b></div>
+      {c.starsPct > 0 && <div><span>⭐ Stars va Premium, har 1 000 so'm</span><b>+{pts(c.starsPct * 10)}</b></div>}
+      {c.friend > 0 && <div><span>👥 Yangi do'st (o'zi {pts(c.friendMin)} ball yig'sa)</span><b>+{pts(c.friend)}</b></div>}
+      <small>Pul uchun kamida {pts(c.min)}, gift uchun {pts(c.minGift)} ball. Tekin va bekor qilingan xarid sanalmaydi, odamlar e'lonidan ball kamroq.</small></div>
+    {!c.ended && c.friend > 0 && <button className="btn full" style={{ marginBottom: 12 }} onClick={share}>👥 {t("Do'st chaqirish")}</button>}
+    <div className="card nyh" style={{ margin: '0 0 12px' }}><b>{t("SIZNING O'RNINGIZ")}: {c.me ? `${c.me.rank}-o'rin · ${pts(c.me.points)} ball` : '—'}</b>
+      {c.me && <small>Ijara {pts(c.me.rent)} · Stars {pts(c.me.shop)} · Do'stlar {c.me.friends} ta</small>}</div>
     {c.rows.length === 0 && <div className="empty"><b>{t("Reyting hozircha bo'sh")}</b></div>}
     {c.rows.map((r: any) => <div className="row" key={r.id}><div className="rank">{medal[r.rank - 1] || r.rank}</div><div className="ava">{r.photo_url ? <img src={r.photo_url} /> : (r.first_name || '?')[0]}</div><div className="mid"><b className="nm"><span>{r.first_name}</span>{!!r.pro && <Verified />}</b><small>{r.prize > 0 ? '+' + som(r.prize) : r.gift ? '🎁 30 kunlik gift' : `Yana ${pts((c.gifts > 0 ? c.minGift : c.min) - r.spent)} ball kerak`}</small></div><b>{pts(r.spent)}</b></div>)}
   </>);
