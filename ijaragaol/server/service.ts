@@ -588,7 +588,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   // ---------- Yangi yil konkursi: 23-31 dekabr (Toshkent). 1-3 o'rin balansga pul, keyingilari 30 kunlik bepul gift ----------
   const NY_START = Date.UTC(2026, 11, 22, 19) / 1000, NY_END = Date.UTC(2026, 11, 31, 19) / 1000;
   const setKey = (k: string, v: string) => run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, v);
-  const nyCfg = () => ({ on: setting('ny_on', 0) === 1, cash: [setting('ny_p1', 100000), setting('ny_p2', 60000), setting('ny_p3', 40000)], gifts: Math.min(20, setting('ny_gifts', 7)), min: setting('ny_min', 70000), minGift: setting('ny_min_gift', 20000), giftMax: setting('ny_gift_max', 400), starsPct: Math.min(100, setting('ny_stars_pct', 30)), friend: setting('ny_friend', 5000), friendMin: setting('ny_friend_min', 5000) });
+  const nyCfg = () => ({ on: setting('ny_on', 0) === 1, cash: [setting('ny_p1', 130000), setting('ny_p2', 70000), setting('ny_p3', 40000)], gifts: Math.min(20, setting('ny_gifts', 10)), min: setting('ny_min', 100000), minGift: setting('ny_min_gift', 20000), giftMax: setting('ny_gift_max', 400), starsPct: Math.min(100, setting('ny_stars_pct', 100)), friend: setting('ny_friend', 5000), friendMin: setting('ny_friend_min', 5000) });
   let nyClaiming = 0;
   const nyVoucher = (userId: number) => nyClaiming === userId || setting(`ny_gift_${userId}`, 0) === 1;
   const nyVisible = (t = now()) => nyCfg().on && t < NY_END + 7 * DAY;
@@ -625,7 +625,10 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       return w.length;
     });
   }
-  const nyGiftOk = (l: Listing) => l.kind === 'gift' && l.status === 'active' && botStock(l) && l.price_per_day <= nyCfg().giftMax && l.max_days >= 30 && l.min_days <= 30 && listingDeposit(l.meta) === 0;
+  /** Sovg'aga faqat eng arzon 20 ta gift narxidagilar beriladi (giftMax dan oshmaydi) */
+  const nyFit = (l: Listing) => l.kind === 'gift' && l.status === 'active' && botStock(l) && l.price_per_day <= nyCfg().giftMax && l.max_days >= 30 && l.min_days <= 30 && listingDeposit(l.meta) === 0;
+  const nyGiftCap = () => all<Listing>("SELECT * FROM listings WHERE kind='gift' AND status='active' AND price_per_day<=? ORDER BY price_per_day, id", nyCfg().giftMax).filter(nyFit)[19]?.price_per_day ?? nyCfg().giftMax;
+  const nyGiftOk = (l: Listing, cap = nyGiftCap()) => nyFit(l) && l.price_per_day <= cap;
   /** G'olib tanlagan giftini 30 kunga tekin oladi */
   function claimNyGift(userId: number, listingId: number) {
     if (!nyVoucher(userId)) throw new AppError("Sizda konkurs sovg'asi yo'q", 400);
@@ -1271,7 +1274,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     }
   }
 
-  return { nyCfg, nyContest, nyVisible, nyVoucher, nyGiftOk, claimNyGift, payNy, donatCostSom, donatPrice, donatAddAuto, donatCost, donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, proSave, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { nyGiftCap, nyCfg, nyContest, nyVisible, nyVoucher, nyGiftOk, claimNyGift, payNy, donatCostSom, donatPrice, donatAddAuto, donatCost, donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, proSave, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;

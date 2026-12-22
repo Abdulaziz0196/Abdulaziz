@@ -267,10 +267,10 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <F k="nyGifts" label="Gift oladiganlar soni" hint="4-o'rindan boshlab. 7 = 4–10 o'rinlar, 10 = 4–13 o'rinlar" />
     <F k="nyFriend" label="1 ta do'st uchun ball" hint="Konkurs paytida kelgan va o'zi xarid qilgan har bir do'st uchun" />
     <F k="nyFriendMin" label="Do'st o'zi kamida necha ball yig'sin" hint="Shuncha yig'maguncha chaqirgan odamga ball tushmaydi. Soxta akkauntdan himoya" />
-    <F k="nyStarsPct" label="Stars va Premium xarididan ball (%)" hint="30 = 10 000 so'mlik xarid 3 000 ball. Stars foydasi kichik, 100 qilmang" />
+    <F k="nyStarsPct" label="Stars va Premium xarididan ball (%)" hint="100 = 10 000 so'mlik xarid 10 000 ball, 30 = 3 000 ball" />
     <F k="nyMin" label="Pul mukofoti uchun minimal ball" hint="1 so'm ijara = 1 ball. Kam to'plagan g'olib pul olmaydi" />
     <F k="nyMinGift" label="Gift uchun minimal ball" hint="Kam to'plaganlarga gift berilmaydi" />
-    <F k="nyGiftMax" label="Sovg'a gift: eng ko'p kunlik narx (so'm)" hint="G'olib shu narxgacha giftni 30 kunga tekin tanlaydi. Pulini siz to'laysiz" />
+    <F k="nyGiftMax" label="Sovg'a gift: eng ko'p kunlik narx (so'm)" hint="G'olib bozordagi eng arzon 20 ta giftdan birini 30 kunga tekin tanlaydi, narxi bundan oshmaydi. Pulini siz to'laysiz" />
     <h3 style={{ margin: '18px 0 8px' }}>Reyting mukofoti (haftalik va oylik)</h3>
     <F k="prizePool" label="HAFTALIK mukofot jamg'armasi (so'm)" hint="Har hafta (dushanba 00:00) g'oliblar o'rtasida bo'linadi, balansga tushadi. 0 = mukofotsiz" />
     <F k="prizeWinners" label="Haftalik g'oliblar soni (1–10)" hint="1-o'rin eng ko'p oladi. Masalan 5 ta: ulush 5:4:3:2:1 nisbatida (100 000 → 33 333 / 26 666 / 20 000 / 13 333 / 6 666)" />
