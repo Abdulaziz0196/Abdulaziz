@@ -588,7 +588,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   // ---------- Yangi yil konkursi: 23-31 dekabr (Toshkent). 1-3 o'rin balansga pul, keyingilari 30 kunlik bepul gift ----------
   const NY_START = Date.UTC(2026, 11, 22, 19) / 1000, NY_END = Date.UTC(2026, 11, 31, 19) / 1000;
   const setKey = (k: string, v: string) => run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, v);
-  const nyCfg = () => ({ on: setting('ny_on', 0) === 1, cash: [setting('ny_p1', 130000), setting('ny_p2', 70000), setting('ny_p3', 40000)], gifts: Math.min(20, setting('ny_gifts', 10)), min: setting('ny_min', 100000), minGift: setting('ny_min_gift', 20000), giftMax: setting('ny_gift_max', 400), starsPct: Math.min(100, setting('ny_stars_pct', 100)), friend: setting('ny_friend', 5000), friendMin: setting('ny_friend_min', 5000) });
+  const nyCfg = () => ({ on: setting('ny_on', 0) === 1, cash: [setting('ny_p1', 130000), setting('ny_p2', 70000), setting('ny_p3', 50000)], gifts: Math.min(20, setting('ny_gifts', 10)), mins: [setting('ny_min1', 130000), setting('ny_min2', 100000), setting('ny_min3', 90000)], join: setting('ny_join', 500), joinMax: setting('ny_join_max', 20), minGift: setting('ny_min_gift', 20000), giftMax: setting('ny_gift_max', 400), starsPct: Math.min(100, setting('ny_stars_pct', 100)), friend: setting('ny_friend', 5000), friendMin: setting('ny_friend_min', 5000) });
   let nyClaiming = 0;
   const nyVoucher = (userId: number) => nyClaiming === userId || setting(`ny_gift_${userId}`, 0) === 1;
   const nyVisible = (t = now()) => nyCfg().on && t < NY_END + 7 * DAY;
@@ -597,26 +597,40 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   function nyScores(final: boolean) {
     const c = nyCfg(), adm = config.adminIds.map(Number).join(',') || '0', rent = new Map(weekScores(NY_START, NY_END, final).map(r => [r.id, r.spent]));
     const shop = new Map(all<{ id: number; s: number }>(`SELECT user_id AS id, CAST(SUM(price)*${c.starsPct}/100 AS INTEGER) AS s FROM orders WHERE status ${final ? "='done'" : "IN ('done','pending')"} AND created_at>=? AND created_at<? GROUP BY user_id`, NY_START, NY_END).map(r => [r.id, r.s]));
-    const own = (id: number) => (rent.get(id) ?? 0) + (shop.get(id) ?? 0), friends = new Map<number, number>();
+    const own = (id: number) => (rent.get(id) ?? 0) + (shop.get(id) ?? 0), friends = new Map<number, number>(), joined = new Map<number, number>();
     for (const f of all<{ id: number; ref: number }>('SELECT id, referrer_id AS ref FROM users WHERE referrer_id IS NOT NULL AND banned=0 AND created_at>=? AND created_at<?', NY_START, NY_END)) if (own(f.id) >= Math.max(1, c.friendMin)) friends.set(f.ref, (friends.get(f.ref) ?? 0) + 1);
-    const ids = [...new Set([...rent.keys(), ...shop.keys(), ...friends.keys()])];
+      else if (setting(`ny_sub_${f.id}`, 0) === 1) joined.set(f.ref, Math.min(c.joinMax, (joined.get(f.ref) ?? 0) + 1));
+    const ids = [...new Set([...rent.keys(), ...shop.keys(), ...friends.keys(), ...joined.keys()])];
     if (!ids.length) return [];
     return all<{ id: number; first_name: string; username: string | null; photo_url: string | null; pro: number }>(`SELECT id,first_name,username,photo_url,(sub_until>${now()}) AS pro FROM users WHERE banned=0 AND id IN (${ids.map(Number).join(',')}) AND id NOT IN (${adm})`)
-      .map(u => ({ ...u, rent: rent.get(u.id) ?? 0, shop: shop.get(u.id) ?? 0, friends: friends.get(u.id) ?? 0, spent: own(u.id) + (friends.get(u.id) ?? 0) * c.friend })).filter(u => u.spent > 0).sort((a, b) => b.spent - a.spent || a.id - b.id);
+      .map(u => ({ ...u, rent: rent.get(u.id) ?? 0, shop: shop.get(u.id) ?? 0, friends: friends.get(u.id) ?? 0, joined: joined.get(u.id) ?? 0, own: own(u.id), spent: own(u.id) + (friends.get(u.id) ?? 0) * c.friend + (joined.get(u.id) ?? 0) * c.join })).filter(u => u.spent > 0).sort((a, b) => b.spent - a.spent || a.id - b.id);
+  }
+  /** Taklif bilan kelgan yangi odam kanalga obuna bo'lib ilovani ochdi (api /gate) */
+  function nyJoined(userId: number) {
+    const u = user(userId);
+    if (u?.referrer_id && u.created_at >= NY_START && now() < NY_END && setting(`ny_sub_${userId}`, 0) !== 1) setKey(`ny_sub_${userId}`, '1');
+  }
+  /** Pul: reyting tartibida, har kim O'Z savdosi yetgan eng katta bo'sh sovrinni oladi (do'st bali pulga yetkazmaydi). Qolgan birinchi N kishiga gift. */
+  function nyAwarded(final: boolean) {
+    const c = nyCfg(), left = [0, 1, 2]; let gifts = c.gifts;
+    return nyScores(final).map((r, i) => {
+      const k = left.findIndex(p => r.own >= c.mins[p] && c.cash[p] > 0), prize = k >= 0 ? c.cash[left.splice(k, 1)[0]] : 0;
+      const gift = !prize && r.spent >= c.minGift && gifts > 0; if (gift) gifts--;
+      return { rank: i + 1, ...r, prize, gift };
+    });
   }
   function nyContest(userId?: number, t = now()) {
-    const c = nyCfg(), rows0 = nyScores(t >= NY_END), n = 3 + c.gifts;
-    const prizeOf = (i: number, spent: number) => i < 3 && spent >= c.min ? { prize: c.cash[i], gift: false } : { prize: 0, gift: i < n && spent >= c.minGift };
+    const c = nyCfg(), rows0 = nyAwarded(t >= NY_END), n = 3 + c.gifts;
     const idx = userId ? rows0.findIndex(r => r.id === userId) : -1;
-    return { on: nyVisible(t), ended: t >= NY_END, secondsLeft: Math.max(0, NY_END - t), cash: c.cash, gifts: c.gifts, min: c.min, minGift: c.minGift, starsPct: c.starsPct, friend: c.friend, friendMin: c.friendMin, participants: rows0.length,
-      rows: rows0.slice(0, n).map((r, i) => ({ rank: i + 1, ...r, ...prizeOf(i, r.spent) })), me: idx >= 0 ? { rank: idx + 1, points: rows0[idx].spent, rent: rows0[idx].rent, shop: rows0[idx].shop, friends: rows0[idx].friends, ...prizeOf(idx, rows0[idx].spent) } : null };
+    return { on: nyVisible(t), ended: t >= NY_END, secondsLeft: Math.max(0, NY_END - t), cash: c.cash, gifts: c.gifts, mins: c.mins, join: c.join, joinMax: c.joinMax, minGift: c.minGift, starsPct: c.starsPct, friend: c.friend, friendMin: c.friendMin, participants: rows0.length,
+      rows: rows0.slice(0, n), me: idx >= 0 ? { ...rows0[idx], points: rows0[idx].spent } : null };
   }
   /** Konkurs tugagach bir marta mukofot beradi. Tugaganidan 3 kun keyin yoqilsa hech narsa bermaydi. */
   function payNy(t = now()) {
     if (!nyCfg().on || t < NY_END || t > NY_END + 3 * DAY || setting('ny_paid', 0) === 1) return 0;
     return tx(db, () => {
       setKey('ny_paid', '1');
-      const w = nyContest(undefined, t).rows.filter(r => r.prize > 0 || r.gift);
+      const w = nyAwarded(true).filter(r => r.prize > 0 || r.gift);
       for (const r of w) {
         if (r.prize > 0) { ledger(r.id, r.prize, 'prize', 2027, `Yangi yil konkursi: ${r.rank}-o'rin`); notify(r.id, `🎄 Tabriklaymiz! Yangi yil konkursida ${r.rank}-o'rin. Balansingizga ${r.prize} so'm qo'shildi.`); }
         else { setKey(`ny_gift_${r.id}`, '1'); notify(r.id, `🎄 Tabriklaymiz! Yangi yil konkursida ${r.rank}-o'rin. Sovg'a: 1 ta NFT gift 30 kunga bepul. Bozordan giftni oching va «Sovg'amni olish» tugmasini bosing.`); }
@@ -1274,7 +1288,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     }
   }
 
-  return { nyGiftCap, nyCfg, nyContest, nyVisible, nyVoucher, nyGiftOk, claimNyGift, payNy, donatCostSom, donatPrice, donatAddAuto, donatCost, donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, proSave, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { nyJoined, nyGiftCap, nyCfg, nyContest, nyVisible, nyVoucher, nyGiftOk, claimNyGift, payNy, donatCostSom, donatPrice, donatAddAuto, donatCost, donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, proSave, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;

@@ -666,18 +666,19 @@ function NyTop() {
   const medal = ['🥇', '🥈', '🥉'];
   return (<>
     <div className="card nyc"><h2>🎄 {t('Yangi yil konkursi')}</h2><small>{c.ended ? t('Konkurs tugadi') : <>{t('TUGASHIGA')}: <b><Countdown secs={c.secondsLeft} /></b></>}</small>
-      <div className="nyp">{c.cash.map((x: number, i: number) => <div key={i}><span>{medal[i]}</span><b>{som(x)}</b><small>{i + 1}-o'rin</small></div>)}</div>
-      {c.gifts > 0 && <div className="nyg">🎁 4–{3 + c.gifts}-o'rin: NFT gift 30 kunga bepul</div>}</div>
+      <div className="nyp">{c.cash.map((x: number, i: number) => <div key={i}><span>{medal[i]}</span><b>{som(x)}</b><small>{i + 1}-o'rin</small><small>{pts(c.mins[i])} savdo</small></div>)}</div>
+      {c.gifts > 0 && <div className="nyg">🎁 4–{3 + c.gifts}-o'rin: gift 30 kunga · {pts(c.minGift)} ball</div>}</div>
     <div className="card nyh"><b>{t("Ball qanday yig'iladi")}</b>
       <div><span>🛍 Ijara, har 1 000 so'm</span><b>+1 000</b></div>
       {c.starsPct > 0 && <div><span>⭐ Stars va Premium, har 1 000 so'm</span><b>+{pts(c.starsPct * 10)}</b></div>}
-      {c.friend > 0 && <div><span>👥 Yangi do'st (o'zi {pts(c.friendMin)} ball yig'sa)</span><b>+{pts(c.friend)}</b></div>}
-      <small>Pul uchun kamida {pts(c.min)}, gift uchun {pts(c.minGift)} ball. Tekin va bekor qilingan xarid sanalmaydi, odamlar e'lonidan ball kamroq.</small></div>
+      {c.join > 0 && <div><span>👤 Do'st qo'shilib, kanalga obuna bo'lsa</span><b>+{pts(c.join)}</b></div>}
+      {c.friend > 0 && <div><span>👥 O'sha do'st {pts(c.friendMin)} ballik xarid qilsa</span><b>+{pts(c.friend)}</b></div>}
+      <small>Pul sovrini uchun o'zingiz ko'rsatilgan savdoni qilishingiz kerak. Xaridsiz do'stlar {c.joinMax} tagacha sanaladi. Tekin va bekor qilingan xarid sanalmaydi, odamlar e'lonidan ball kamroq.</small></div>
     {!c.ended && c.friend > 0 && <button className="btn full" style={{ marginBottom: 12 }} onClick={share}>👥 {t("Do'st chaqirish")}</button>}
     <div className="card nyh" style={{ margin: '0 0 12px' }}><b>{t("SIZNING O'RNINGIZ")}: {c.me ? `${c.me.rank}-o'rin · ${pts(c.me.points)} ball` : '—'}</b>
-      {c.me && <small>Ijara {pts(c.me.rent)} · Stars {pts(c.me.shop)} · Do'stlar {c.me.friends} ta</small>}</div>
+      {c.me && <small>Ijara {pts(c.me.rent)} · Stars {pts(c.me.shop)} · Do'stlar {c.me.friends + c.me.joined} ta</small>}</div>
     {c.rows.length === 0 && <div className="empty"><b>{t("Reyting hozircha bo'sh")}</b></div>}
-    {c.rows.map((r: any) => <div className="row" key={r.id}><div className="rank">{medal[r.rank - 1] || r.rank}</div><div className="ava">{r.photo_url ? <img src={r.photo_url} /> : (r.first_name || '?')[0]}</div><div className="mid"><b className="nm"><span>{r.first_name}</span>{!!r.pro && <Verified />}</b><small>{r.prize > 0 ? '+' + som(r.prize) : r.gift ? '🎁 30 kunlik gift' : `Yana ${pts((c.gifts > 0 ? c.minGift : c.min) - r.spent)} ball kerak`}</small></div><b>{pts(r.spent)}</b></div>)}
+    {c.rows.map((r: any) => <div className="row" key={r.id}><div className="rank">{medal[r.rank - 1] || r.rank}</div><div className="ava">{r.photo_url ? <img src={r.photo_url} /> : (r.first_name || '?')[0]}</div><div className="mid"><b className="nm"><span>{r.first_name}</span>{!!r.pro && <Verified />}</b><small>{r.prize > 0 ? '+' + som(r.prize) : r.gift ? '🎁 30 kunlik gift' : r.spent < c.minGift ? `Yana ${pts(c.minGift - r.spent)} ball kerak` : ''}</small></div><b>{pts(r.spent)}</b></div>)}
   </>);
 }
 function Top({ ny }: { ny: boolean }) {

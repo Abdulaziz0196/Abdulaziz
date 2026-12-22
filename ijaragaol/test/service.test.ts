@@ -906,7 +906,7 @@ test("Yangi yil konkursi: pul va gift mukofoti bir marta; do'st e'loni, bekor va
     const { svc, listing } = setup(), END = Date.UTC(2026, 11, 31, 19) / 1000, IN = END - 3 * 86400;
     svc.upsertUser({ id: 9, first_name: 'Admin' }); svc.upsertUser({ id: 3, first_name: 'Uch' }); svc.upsertUser({ id: 4, first_name: "To'rt" }); svc.upsertUser({ id: 5, first_name: 'Besh' }); svc.upsertUser({ id: 6, first_name: 'Olti' });
     const put = (k: string, v: number) => svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, String(v));
-    put('ny_min', 5000); put('ny_min_gift', 2000);
+    for (const i of [1, 2, 3]) put('ny_min' + i, 5000); put('ny_min_gift', 2000);
     const buy = (u: number, price: number, deliver = true, lid?: number) => {
       const id = lid ?? svc.saveListing(9, { kind: 'other', title: `n${u}-${price}`, price_per_day: price, min_days: 1, max_days: 7 }).id;
       svc.adjustBalance(u, 900000, 't'); const r = svc.rent(u, id, 1); if (deliver) svc.confirmDelivered(r.id, 'admin');
@@ -917,12 +917,13 @@ test("Yangi yil konkursi: pul va gift mukofoti bir marta; do'st e'loni, bekor va
     assert.equal(svc.nyContest(5, IN + 9).me!.points, 11800 + 10000 + 1800);
     assert.equal(svc.nyContest(6, IN + 9).me!.rank, 1); assert.equal(svc.nyContest(6, END + 1).me, null);
     assert.ok(fr.id);
-    put('ny_min', 35000); assert.deepEqual(svc.nyContest(3, IN + 9).rows.slice(0, 4).map(r => [r.prize, r.gift]), [[130000, false], [70000, false], [0, true], [0, true]]); put('ny_min', 5000); // 3-o'rin puliga yetmasa gift oladi
+const aw = () => svc.nyContest(3, END + 1).rows.map(r => [r.id, r.prize, r.gift]);
+    put('ny_min1', 90000); assert.deepEqual(aw(), [[2, 70000, false], [3, 50000, false], [5, 0, true], [4, 0, true]], '1-o\'rin savdosi yetmasa keyingi sovrin'); put('ny_min1', 5000);
     assert.equal(svc.payNy(END + 5), 0); // o'chiq
     put('ny_on', 1); assert.equal(svc.payNy(END - 5), 0);
     const b = [2, 3, 5, 4].map(u => svc.user(u)!.balance);
     assert.equal(svc.payNy(END + 5), 4); assert.equal(svc.payNy(END + 65), 0);
-    assert.deepEqual([2, 3, 5, 4].map((u, i) => svc.user(u)!.balance - b[i]), [130000, 70000, 40000, 0]);
+    assert.deepEqual([2, 3, 5, 4].map((u, i) => svc.user(u)!.balance - b[i]), [130000, 70000, 50000, 0]);
     assert.ok(svc.nyVoucher(4)); assert.ok(!svc.nyVoucher(2));
     const g = svc.saveListing(9, { kind: 'gift', title: 'Gift #1', price_per_day: 300, min_days: 1, max_days: 31 });
     const dear = svc.saveListing(9, { kind: 'gift', title: 'Gift #2', price_per_day: 9000, min_days: 1, max_days: 31 });
@@ -950,6 +951,9 @@ test("Yangi yil konkursi: Stars 30% ball, do'st faqat yangi va o'zi xarid qilsa 
     svc.run("DELETE FROM settings WHERE key='ny_stars_pct'"); assert.equal(me()!.shop, 10000, 'standart: Stars 100% ball'); svc.run("INSERT INTO settings(key,value) VALUES('ny_stars_pct','30')");
     const gs = Array.from({ length: 22 }, (_, i) => svc.saveListing(9, { kind: 'gift', title: 'G' + i, price_per_day: 100 + i, min_days: 1, max_days: 31 }));
     assert.equal(svc.nyGiftCap(), 119); assert.ok(svc.nyGiftOk(gs[19])); assert.ok(!svc.nyGiftOk(gs[20]), 'faqat eng arzon 20 tasi');
+    svc.nyJoined(23); assert.equal(me()!.joined, 0, 'konkursdan oldin kelgan');
+    svc.nyJoined(22); svc.nyJoined(22); assert.deepEqual([me()!.points, me()!.joined], [8500, 1]);
+    assert.equal(me()!.own, 3000, "do'st bali savdoga qo'shilmaydi"); svc.run("INSERT INTO settings(key,value) VALUES('ny_join_max','0')"); assert.equal(me()!.points, 8000);
     svc.decideOrder(a, true); svc.decideOrder(b, true); svc.decideOrder(c, false);
     assert.equal(me(END + 1)!.points, 8000); assert.ok(!svc.nyContest(2, END + 1).rows.some(r => r.id === 23));
   } finally { config.adminIds.splice(0, 99, ...old); }

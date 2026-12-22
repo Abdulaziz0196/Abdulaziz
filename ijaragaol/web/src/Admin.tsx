@@ -265,10 +265,14 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
     <F k="nyP2" label="2-o'rin (so'm)" hint="Balansga" />
     <F k="nyP3" label="3-o'rin (so'm)" hint="Balansga" />
     <F k="nyGifts" label="Gift oladiganlar soni" hint="4-o'rindan boshlab. 7 = 4–10 o'rinlar, 10 = 4–13 o'rinlar" />
-    <F k="nyFriend" label="1 ta do'st uchun ball" hint="Konkurs paytida kelgan va o'zi xarid qilgan har bir do'st uchun" />
+    <F k="nyJoin" label="Odam qo'shsa ball" hint="Yangi odam kanalga obuna bo'lib ilovani ochsa, hali xarid qilmasa ham" />
+    <F k="nyJoinMax" label="Xaridsiz do'stlar: ko'pi bilan nechta" hint="Soxta akkaunt bilan ball yig'ishdan himoya" />
+    <F k="nyFriend" label="Xarid qilgan do'st uchun ball" hint="Konkurs paytida kelgan va o'zi xarid qilgan har bir do'st uchun" />
     <F k="nyFriendMin" label="Do'st o'zi kamida necha ball yig'sin" hint="Shuncha yig'maguncha chaqirgan odamga ball tushmaydi. Soxta akkauntdan himoya" />
     <F k="nyStarsPct" label="Stars va Premium xarididan ball (%)" hint="100 = 10 000 so'mlik xarid 10 000 ball, 30 = 3 000 ball" />
-    <F k="nyMin" label="Pul mukofoti uchun minimal ball" hint="1 so'm ijara = 1 ball. Kam to'plagan g'olib pul olmaydi" />
+    <F k="nyMin1" label="1-o'rin uchun kamida savdo (so'm)" hint="O'zi shuncha xarid qilmagan odam 1-o'rin pulini olmaydi" />
+    <F k="nyMin2" label="2-o'rin uchun kamida savdo (so'm)" hint="Do'stlar bali bunga qo'shilmaydi" />
+    <F k="nyMin3" label="3-o'rin uchun kamida savdo (so'm)" hint="Do'stlar bali bunga qo'shilmaydi" />
     <F k="nyMinGift" label="Gift uchun minimal ball" hint="Kam to'plaganlarga gift berilmaydi" />
     <F k="nyGiftMax" label="Sovg'a gift: eng ko'p kunlik narx (so'm)" hint="G'olib bozordagi eng arzon 20 ta giftdan birini 30 kunga tekin tanlaydi, narxi bundan oshmaydi. Pulini siz to'laysiz" />
     <h3 style={{ margin: '18px 0 8px' }}>Reyting mukofoti (haftalik va oylik)</h3>
