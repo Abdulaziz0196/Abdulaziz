@@ -250,7 +250,9 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
   useEffect(() => setV(s), [s]);
   return (<SetCtx.Provider value={{ v, setV }}><div className="card-a" style={{ maxWidth: 460 }}>
     <F k="serviceFee" label="Xizmat haqi (so'm)" hint="Har bir ijaradan ijarachidan olinadi" />
-    <F k="commissionPct" label="Bot ulushi (%)" hint="Sof foydadan bot oladi (40 = egasiga 60, botga 40)" />
+    <F k="p2pPct" label="Odamlar e'lonidan bot ulushi (%)" hint="Foydalanuvchi o'z narsasini ijaraga bersa, ijara pulidan bot oladi. 20 = egasiga 80, botga 20" />
+    <F k="p2pPctPro" label="Pro egadan bot ulushi (%)" hint="Egasi Pro obunachi bo'lsa shu past ulush. Standart 10" />
+    <F k="commissionPct" label="O'z narsalaringiz ulushi (%)" hint="Faqat hisobotdagi daromad hisobi uchun: admin qo'ygan e'lonlar" />
     <F k="vatPct" label="QQS (%)" hint="Ijara narxidan avval ayiriladi, qolgan sof foyda taqsimlanadi. 0 = QQS yo'q" />
     <F k="referralPct" label="Referal bonusi (%)" hint="Do'stning BIRINCHI ijarasi summasidan, ijara boshlanganda. Har yangi do'st alohida bonus beradi. Standart 5" />
     <F k="referralMax" label="Referal bonusi chegarasi (so'm)" hint="Bitta do'st uchun eng ko'pi bilan. Standart 5000" />

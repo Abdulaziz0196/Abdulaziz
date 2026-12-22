@@ -47,7 +47,7 @@ test('full cycle: deliver -> return pays owner minus commission, service fee sta
   assert.throws(() => svc.confirmDelivered(r.id, 2), /Ruxsat/); // renter cannot confirm
   assert.equal(svc.confirmDelivered(r.id, 1).status, 'active');
   assert.equal(svc.confirmReturned(r.id, 1).status, 'returned');
-  assert.equal(svc.user(1)!.balance, 1419 - Math.floor(1419 * 0.4)); // 60/40 split of the net profit
+  assert.equal(svc.user(1)!.balance, 1419 - Math.floor(1419 * 0.2)); // odamlar e'loni: egasiga 80%
   assert.equal(svc.get<any>('SELECT status FROM listings WHERE id=?', listing.id).status, 'active');
   assert.throws(() => svc.confirmReturned(r.id, 1), /holati/);
 });
@@ -103,7 +103,7 @@ test('sweep auto-closes and relists Fragment-connected (auto) username rentals w
   assert.deepEqual(res.endedIds, [r.id]);
   assert.equal(svc.get<any>('SELECT status FROM rentals WHERE id=?', r.id).status, 'returned');
   assert.equal(svc.get<any>('SELECT status FROM listings WHERE id=?', auto.id).status, 'active');
-  assert.equal(svc.user(owner.id)!.balance, beforeOwner + Math.floor(200 * 0.6));
+  assert.equal(svc.user(owner.id)!.balance, beforeOwner + Math.floor(200 * 0.8));
   const r2 = svc.rent(renter.id, auto.id, 1);
   assert.equal(r2.status, 'pending');
 });
@@ -200,7 +200,7 @@ test('analytics: periods, income, forecast, tops and audiences', () => {
   assert.equal(a.periods.d7.rentals, 1);
   assert.equal(a.periods.today.rentals, 1);
   assert.equal(a.periods.d7.turnover, 946 + 1800);
-  assert.equal(a.periods.d7.income, 1800 + Math.floor(946 * 40 / 100));
+  assert.equal(a.periods.d7.income, 1800 + Math.floor(946 * 20 / 100));
   assert.equal(a.series.length, 30);
   assert.equal(a.series.at(-1)!.rentals, 1);
   assert.equal(a.topListings[0].id, listing.id);
@@ -235,7 +235,7 @@ test('test rental (listing test_minutes) works repeatedly by anyone; fee charged
     assert.equal(svc.get<any>('SELECT status FROM listings WHERE id=?', listing.id).status, 'active');
   }
   assert.equal(svc.user(2)!.balance, 20000 - 3 * 2800);
-  assert.equal(svc.user(1)!.balance, 3 * 600);
+  assert.equal(svc.user(1)!.balance, 3 * 800);
   // regular days quote unaffected
   assert.equal(svc.quote(2, base.id, 3).rent, 1419);
   assert.ok(msgs.length > 0);
@@ -254,7 +254,7 @@ test('VAT (QQS) is paid off the top, then the net profit is split 60/40; price h
   svc.adjustBalance(2, 50000, 't');
   const r = svc.rent(2, listing.id, 3);
   svc.confirmDelivered(r.id, 1); svc.confirmReturned(r.id, 1);
-  assert.equal(svc.user(1)!.balance, svc.split(1419).owner);
+  assert.equal(svc.user(1)!.balance, svc.split(1419, 1).owner);
   const h = svc.priceHint('other');
   assert.equal(h.suggested, 500); assert.equal(h.ownerPct, 60); assert.equal(h.vatPct, 12);
   assert.deepEqual(svc.priceHint('gift').options, [2100, 3000, 4500]);
@@ -272,7 +272,7 @@ test('deposit (garov): held on top of rent+fee, refunded on return, kept by owne
   svc.confirmDelivered(r.id, owner.id);
   const beforeOwner = svc.user(owner.id)!.balance, beforeRenter = svc.user(renter.id)!.balance;
   svc.confirmReturned(r.id, owner.id);
-  assert.equal(svc.user(owner.id)!.balance, beforeOwner + Math.floor(300 * 0.6));
+  assert.equal(svc.user(owner.id)!.balance, beforeOwner + Math.floor(300 * 0.8));
   assert.equal(svc.user(renter.id)!.balance, beforeRenter + 20000);
 
   // not returned: admin forfeits the deposit to the owner; renter gets nothing back
@@ -281,7 +281,7 @@ test('deposit (garov): held on top of rent+fee, refunded on return, kept by owne
   const beforeOwner2 = svc.user(owner.id)!.balance, beforeRenter2 = svc.user(renter.id)!.balance;
   const closed = svc.forfeitDeposit(r2.id, 'admin');
   assert.equal(closed.status, 'returned');
-  assert.equal(svc.user(owner.id)!.balance, beforeOwner2 + Math.floor(300 * 0.6) + 20000);
+  assert.equal(svc.user(owner.id)!.balance, beforeOwner2 + Math.floor(300 * 0.8) + 20000);
   assert.equal(svc.user(renter.id)!.balance, beforeRenter2); // no refund
   assert.throws(() => svc.forfeitDeposit(r2.id, 'admin'), /holati/);
 });
@@ -296,7 +296,7 @@ test('deposit: forfeit requires an active/ended rental with a deposit, and is ad
   const beforeOwner = svc.user(owner.id)!.balance;
   const closed = svc.forfeitDeposit(r.id, 'admin');
   assert.equal(closed.status, 'returned');
-  assert.equal(svc.user(owner.id)!.balance, beforeOwner + Math.floor(200 * 0.6) + 5000);
+  assert.equal(svc.user(owner.id)!.balance, beforeOwner + Math.floor(200 * 0.8) + 5000);
   assert.equal(svc.user(renter.id)!.balance, 50000 - (200 + 1800 + 5000)); // no deposit refund
   assert.throws(() => svc.forfeitDeposit(r.id, 'admin'), /holati/);
   // a listing with no deposit cannot be forfeited
@@ -882,4 +882,20 @@ test('GamesDrop: kod (voucher) mahsulotida ID so\'ralmaydi va kod mijozga yubori
   assert.match(o.target, /Kod/);
   gdDeliverKey(svc, o.id, 'ABCD-1234');
   assert.ok(msgs.some(m => m[0] === 2 && m[1].includes('ABCD-1234')));
+});
+
+test("odamlar bozori: bot ulushi 20%, Pro egadan 10%, manba filtri", () => {
+  const { svc, listing } = setup(), old = [...config.adminIds];
+  config.adminIds.splice(0, 99, 9);
+  try {
+    svc.upsertUser({ id: 9, first_name: 'Admin' });
+    const own = svc.saveListing(9, { kind: 'other', title: '@bizniki', price_per_day: 500, min_days: 1, max_days: 7 });
+    const ma = svc.saveListing(9, { kind: 'other', title: '@hamkor', price_per_day: 500, min_days: 1, max_days: 7, meta: '{"marketapp":{"x":1}}' } as any);
+    const ids = (src: string) => svc.listListings({ src }).map(l => l.id);
+    assert.deepEqual([ids('own'), ids('users'), ids('partner'), ids('').length], [[own.id], [listing.id], [ma.id], 3]);
+    assert.deepEqual([svc.split(1000, 1).owner, svc.split(1000, 9).owner], [800, 600]);
+    svc.run('UPDATE users SET sub_until=? WHERE id=1', Math.floor(Date.now() / 1000) + 9999);
+    assert.equal(svc.split(1000, 1).owner, 900);
+    assert.equal(svc.priceHint('other', 1).ownerPct, 90);
+  } finally { config.adminIds.splice(0, 99, ...old); }
 });

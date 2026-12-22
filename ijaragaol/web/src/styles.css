@@ -462,3 +462,8 @@ s.old{opacity:.5;font-size:.75em;margin-right:6px;font-weight:500}
 @keyframes svcfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
 
 .card small.psave{display:block;margin-top:6px;color:var(--gold);font-weight:700;font-size:12px;text-align:center;white-space:normal}
+
+.earn{display:flex;align-items:center;gap:12px;width:100%;margin:14px 0;padding:14px 16px;border:0;border-radius:20px;text-align:left;color:#2b1c00;background:linear-gradient(120deg,#ffe29a,#f0b64f)}
+.earn .ei{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:14px;background:#2b1c00;color:#ffd97a}
+.earn .et{flex:1;min-width:0}.earn b{display:block;font-size:16px}.earn small{display:block;margin-top:2px;font-size:13px;color:#4a3300}
+.steps3{margin:10px 0;padding-left:22px;line-height:1.6}

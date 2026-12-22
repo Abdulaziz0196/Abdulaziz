@@ -8,7 +8,7 @@ import { t, getLang, setLang, LANGS, type Lang } from './i18n';
 
 type Kind = 'gift' | 'username' | 'number' | 'other';
 interface Listing { id: number; owner_id: number; kind: Kind; title: string; subtitle: string; image_url: string | null; price_per_day: number; min_days: number; max_days: number; status: string; meta: Record<string, any>; created_at: number; free_at: number | null }
-interface Me { hide?: { sp: boolean; pro: boolean }; user: { id: number; first_name: string; username: string | null; photo_url: string | null; balance: number }; fees: { serviceFee: number; commissionPct: number; referralPct: number; referralMax: number; shortMinutes?: number; shortPrice?: number }; activeRentals: number; chatUnread: number; stats: { listings: number; spent: number }; canWithdraw: boolean; perk?: 'sub' | 'first' | null; credit?: { limit: number; debt: number; pct: number; on: boolean; trust: number; overdue: boolean }; sub?: { until: number; active: boolean; auto: boolean; price: number; gifts?: { kind: 'username' | 'gift'; listing_id: number; title: string; days: number; state: 'ready' | 'busy' | 'used'; waiting: boolean }[] }; daily?: { streak: number; coins: number; checked: boolean; voucher?: boolean; numberVoucher?: boolean; giftCoins?: number; giftLink?: string; coinSom: number; nextBonus: number | null }; isAdmin: boolean; canList: boolean }
+interface Me { hide?: { sp: boolean; pro: boolean }; user: { id: number; first_name: string; username: string | null; photo_url: string | null; balance: number }; fees: { serviceFee: number; commissionPct: number; p2pPct: number; p2pPctPro: number; referralPct: number; referralMax: number; shortMinutes?: number; shortPrice?: number }; activeRentals: number; chatUnread: number; stats: { listings: number; spent: number }; canWithdraw: boolean; perk?: 'sub' | 'first' | null; credit?: { limit: number; debt: number; pct: number; on: boolean; trust: number; overdue: boolean }; sub?: { until: number; active: boolean; auto: boolean; price: number; gifts?: { kind: 'username' | 'gift'; listing_id: number; title: string; days: number; state: 'ready' | 'busy' | 'used'; waiting: boolean }[] }; daily?: { streak: number; coins: number; checked: boolean; voucher?: boolean; numberVoucher?: boolean; giftCoins?: number; giftLink?: string; coinSom: number; nextBonus: number | null }; isAdmin: boolean; canList: boolean }
 type Tab = 'market' | 'rentals' | 'top' | 'profile' | 'chat';
 
 const KIND_ICON: Record<string, IconName> = { all: 'grid', username: 'at', number: 'hash', gift: 'gift', other: 'star' };
@@ -87,16 +87,17 @@ function beep() {
     setTimeout(() => c.close?.(), 800);
   } catch { /* ignore */ }
 }
-function Market({ onOpen, onService, avail, onDaily, dailyDone }: { onDaily: () => void; dailyDone: boolean; onOpen: (l: Listing) => void; onService: (k: 'stars' | 'premium' | 'gifts' | 'donat') => void; avail: { stars: boolean; premium: boolean; gifts: boolean } }) {
+const SRC_LABEL = { all: 'Hammasi', own: 'Bizniki', users: 'Odamlarniki', partner: 'Hamkorlar' } as const;
+function Market({ onOpen, onService, avail, onDaily, dailyDone, onEarn, earnPct }: { onEarn?: () => void; earnPct: number; onDaily: () => void; dailyDone: boolean; onOpen: (l: Listing) => void; onService: (k: 'stars' | 'premium' | 'gifts' | 'donat') => void; avail: { stars: boolean; premium: boolean; gifts: boolean } }) {
   const [kind, setKind] = useState('all'), [search, setSearch] = useState(''), [sort, setSort] = useState('cheap');
-  const [sortOpen, setSortOpen] = useState(false);
+  const [sortOpen, setSortOpen] = useState(false), [src, setSrc] = useState<keyof typeof SRC_LABEL>('all');
   const [attr, setAttr] = useState({ model: '', backdrop: '', symbol: '' });
   const [items, setItems] = useState<Listing[] | null>(null), [banners, setBanners] = useState<BannerT[]>(fillBanners([]));
   type Fv = { name: string; n: number; img?: string | null };
   const [fac, setFac] = useState<{ models: Fv[]; backdrops: Fv[]; symbols: Fv[]; total: number }>({ models: [], backdrops: [], symbols: [], total: 0 });
   const [pick, setPick] = useState<null | 'model' | 'backdrop' | 'symbol'>(null);
   const shown = items || [], [more, setMore] = useState(true), [loadingMore, setLoadingMore] = useState(false);
-  const lq = () => new URLSearchParams({ sort, limit: '40', ...(kind !== 'all' && { kind }), ...(search && { search }), ...(attr.model && { model: attr.model }), ...(attr.backdrop && { backdrop: attr.backdrop }), ...(attr.symbol && { symbol: attr.symbol }) });
+  const lq = () => new URLSearchParams({ sort, limit: '40', ...(kind !== 'all' && { kind }), ...(src !== 'all' && { src }), ...(search && { search }), ...(attr.model && { model: attr.model }), ...(attr.backdrop && { backdrop: attr.backdrop }), ...(attr.symbol && { symbol: attr.symbol }) });
   useEffect(() => { api<typeof fac>('/listings/facets?kind=' + (kind === 'all' ? 'gift' : kind)).then(setFac).catch(() => {}); setAttr({ model: '', backdrop: '', symbol: '' }); }, [kind]);
   useEffect(() => { api<BannerT[]>('/banners').then(b => setBanners(fillBanners(b))).catch(() => {}); }, []);
   useEffect(() => {
@@ -104,7 +105,7 @@ function Market({ onOpen, onService, avail, onDaily, dailyDone }: { onDaily: () 
       api<Listing[]>('/listings?' + lq()).then(r => { setItems(r); setMore(r.length >= 40); }).catch(fail);
     }, 250);
     return () => clearTimeout(t);
-  }, [kind, search, sort, attr]);
+  }, [kind, search, sort, attr, src]);
   // Bozor har 1 daqiqada o'zi yangilanadi; yangi narsa chiqsa — tovush + vibratsiya + bir marta xabar
   const [pop, setPop] = useState<{ n: number; txt: string } | null>(null);
   useEffect(() => { if (!pop) return; const h = setTimeout(() => setPop(null), 7000); return () => clearTimeout(h); }, [pop]);
@@ -137,6 +138,7 @@ function Market({ onOpen, onService, avail, onDaily, dailyDone }: { onDaily: () 
   return (<>
     {pop && createPortal(<div className="newtop" onClick={() => { setPop(null); setSort('new'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}><span className="nti"><Icon n="sparkles" size={20} sw={2} /></span><div><b>{t("Bozorga yangi narsalar qo'shildi!")}</b><small>{pop.txt}</small></div><span className="ntgo"><Icon n="chev" size={16} sw={2.4} /></span><button aria-label="x" onClick={e => { e.stopPropagation(); setPop(null); }}><Icon n="x" size={14} sw={2.4} /></button></div>, document.body)}
     <Carousel items={[{ title: 'Kunlik coin', subtitle: '', image_url: '/daily-banner.jpg', color: 'blue', link_kind: 'daily' } as BannerT, ...banners]} onPick={b => b.link_kind === 'daily' ? onDaily() : b.link_kind && setKind(b.link_kind)} />
+    {onEarn && <button className="earn" onClick={onEarn}><span className="ei"><Icon n="wallet" size={24} /></span><span className="et"><b>{t("Narsangni ijaraga ber, pul ishla")}</b><small>{t('Ijara pulining')} {earnPct}% {t('sizniki')}</small></span><Icon n="chev" size={18} sw={2.4} /></button>}
     <div className="cats">{Object.keys(KIND_LABEL).map(k => (<button key={k} className={'cat' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}><span><Icon n={KIND_ICON[k]} size={24} /></span>{k === 'other' ? (avail.stars || avail.premium || (avail as any).donat ? t('Xizmatlar') : t('Boshqa')) : t(KIND_LABEL[k])}</button>))}
     </div>
     {kind === 'other' && (avail.stars || avail.premium || avail.gifts || (avail as any).donat) && <div className="svcgrid">
@@ -157,6 +159,7 @@ function Market({ onOpen, onService, avail, onDaily, dailyDone }: { onDaily: () 
         </button>))}
     </Sheet>}
     {pick && <FilterSheet title={pick === 'model' ? 'Model' : pick === 'backdrop' ? 'Fon' : 'Belgi'} list={pick === 'model' ? fac.models : pick === 'backdrop' ? fac.backdrops : fac.symbols} total={fac.total} value={attr[pick]} onPick={v => { setAttr(a => ({ ...a, [pick]: v })); setPick(null); }} onClose={() => setPick(null)} />}
+    <div className="chips">{(Object.keys(SRC_LABEL) as (keyof typeof SRC_LABEL)[]).map(k => <button key={k} className={'chip' + (src === k ? ' on' : '')} onClick={() => setSrc(k)}>{t(SRC_LABEL[k])}</button>)}</div>
     <div className="chips">
       {([['model', 'Model', fac.models], ['backdrop', 'Fon', fac.backdrops], ['symbol', 'Belgi', fac.symbols]] as const).map(([k, label, list]) => list.length > 0 && (
         <button key={k} className={'chip fchip' + (attr[k] ? ' on' : '')} onClick={() => setPick(k)}>{attr[k] || t(label)} <span style={{ display: "inline-flex", transform: "rotate(90deg)" }}><Icon n="chev" size={14} /></span></button>))}
@@ -627,8 +630,9 @@ function AddListing({ onClose, onDone, me }: { onClose: () => void; onDone: () =
     try { await api('/my/listings/nft', { body: { nft: f.nft.trim(), kind: f.kind, title: f.title.trim(), price_per_day: price, deposit: Number(f.garov) || undefined } }); toast("E'lon bozorga qo'yildi!"); onDone(); } catch (e) { fail(e); } finally { setBusy(false); }
   };
   return (<Sheet onClose={onClose}>
-    <h2>Narsangizni ijaraga qo'ying</h2>
-    <p className="sub" style={{ marginTop: 6 }}>1) Narsani pastdagi manzilga yuboring. 2) NFT manzilini kiriting. Bot egaligini tekshirib, e'lonni o'zi joylaydi. Xohlasangiz, ijarada bo'lmaganda uni qaytarib olasiz.</p>
+    <h2>Ijaraga berish</h2>
+    <ol className="steps3"><li><b>Yuboring.</b> NFT'ni pastdagi bot hamyoniga o'tkazing</li><li><b>Narx qo'ying.</b> NFT manzili va kunlik narxni yozing</li><li><b>Pul ishlang.</b> Ijara tugagach ulushingiz balansga tushadi, kartaga yechasiz</li></ol>
+    <p className="sub">Ijarada bo'lmagan payt narsangizni istalgan vaqtda qaytarib olasiz.{me.perk !== 'sub' && !me.hide?.pro && me.fees.p2pPctPro < me.fees.p2pPct ? ` 💎 Pro bilan bot ulushi ${me.fees.p2pPct}% emas, ${me.fees.p2pPctPro}%.` : ''}</p>
     <div className="chips">{(['username', 'number', 'gift', 'other'] as const).map(k => <button key={k} className={'chip' + (f.kind === k ? ' on' : '')} onClick={() => { set('kind', k); set('price', ''); }}>{KIND_LABEL[k]}</button>)}</div>
     <div className="note"><small>Bot hamyoni manzili:</small><div style={{ wordBreak: 'break-all', fontWeight: 700, margin: '4px 0 8px' }}>{dep || '…'}</div>
       <button className="chip" onClick={async () => { setCopied(await copyText(dep)); }}>{copied ? 'Nusxalandi ✓' : 'Manzilni nusxalash'}</button></div>
@@ -639,7 +643,7 @@ function AddListing({ onClose, onDone, me }: { onClose: () => void; onDone: () =
       <p className="sub">{hint.count ? `Shu turdagi ${hint.count} ta e'lon asosida tavsiya: ${som(hint.suggested)}/kun.` : `Tavsiya: ${som(hint.suggested)}/kun.`}</p>
       {price > 0 && <div className="sum"><div>Kunlik narx<b>{som(price)}</b></div>{vat > 0 && <div>QQS ({hint.vatPct}%)<b>−{som(vat)}</b></div>}<div>Sof foyda taqsimi<b>{hint.ownerPct}% sizga · {hint.platformPct}% bot</b></div><div className="tot">Sizga har kuniga<b>{som(mine)}</b></div></div>}</>}
     {f.kind !== 'username' && <><input className="field" inputMode="numeric" placeholder="Garov, so'm (ixtiyoriy)" value={f.garov} onChange={e => set('garov', e.target.value.replace(/\D/g, ''))} />
-      <p className="sub" style={{ marginTop: -8 }}>Narsani qo'lda topshirasiz, shuning uchun garov tavsiya etiladi: ijarachi bu summani ham to'laydi, narsa o'z vaqtida qaytsa unga qaytariladi, qaytmasa — sizga beriladi.</p></>}
+      <p className="sub" style={{ marginTop: -8 }}>Gift va raqamni ijarachiga admin qo'lda topshiradi, shuning uchun garov tavsiya etiladi: ijarachi bu summani ham to'laydi, narsa o'z vaqtida qaytsa unga qaytariladi, qaytmasa — sizga beriladi.</p></>}
     <button className="btn full" disabled={busy || !f.nft || price < 1} onClick={submit}>{busy ? 'Tekshirilmoqda…' : 'Tekshirish va e\'lonni joylash'}</button>
   </Sheet>);
 }
@@ -815,6 +819,7 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('market'), [me, setMe] = useState<Me | null>(null), [sheet, setSheet] = useState<Listing | null>(null);
   const [topup, setTopup] = useState<number | null>(null), [splash, setSplash] = useState(true), [fail401, setFail401] = useState('');
   const [proOpen, setProOpen] = useState(false);
+  const [earn, setEarn] = useState(false);
   const [rev, setRev] = useState(0), [gate, setGate] = useState<{ ok: boolean; channels: { name: string; url: string }[] } | null>(null), [gateBusy, setGateBusy] = useState(false);
   const [prods, setProds] = useState<any[]>([]), [svc, setSvc] = useState<null | 'stars' | 'premium' | 'gifts' | 'donat'>(null), [sgN, setSgN] = useState(0), [dn, setDn] = useState<any[]>([]), [cat, setCat] = useState<any>(null), [dailyOpen, setDailyOpen] = useState(false);
   useEffect(() => { api<any[]>('/products').then(setProds).catch(() => {}); api<any[]>('/stargifts').then(r => setSgN(r.length)).catch(() => {}); api<any[]>('/donat').then(setDn).catch(() => {}); api<any>('/fragment/catalog').then(setCat).catch(() => {}); }, []);
@@ -838,7 +843,7 @@ export default function App() {
         <button className="cbtn" onClick={() => { setTab('chat'); setTimeout(loadMe, 2500); }} title={t("Admin bilan chat")}><Icon n="chat" size={20} />{me.chatUnread > 0 && <i className="cnt">{me.chatUnread}</i>}</button>
         <div className="bal" onClick={() => setTopup(0)}>{new Intl.NumberFormat('fr-FR').format(u.balance).replace(/\s/g, ' ')}<i><Icon n="plus" size={18} sw={2.4} /></i></div>
       </div>
-      {tab === 'market' && <Market onDaily={() => setDailyOpen(true)} dailyDone={!!me.daily?.checked} onOpen={setSheet} onService={setSvc} avail={{ stars: !me.hide?.sp && (!!cat?.stars?.length || prods.some(p => p.kind === 'stars')), premium: !me.hide?.sp && (!!cat?.premium?.length || prods.some(p => p.kind === 'premium')), gifts: sgN > 0, donat: dn.some(g => g.packs.length > 0) } as any} />}
+      {tab === 'market' && <Market earnPct={100 - (me.perk === 'sub' ? Math.min(me.fees.p2pPct, me.fees.p2pPctPro) : me.fees.p2pPct)} onEarn={me.canList ? () => setEarn(true) : undefined} onDaily={() => setDailyOpen(true)} dailyDone={!!me.daily?.checked} onOpen={setSheet} onService={setSvc} avail={{ stars: !me.hide?.sp && (!!cat?.stars?.length || prods.some(p => p.kind === 'stars')), premium: !me.hide?.sp && (!!cat?.premium?.length || prods.some(p => p.kind === 'premium')), gifts: sgN > 0, donat: dn.some(g => g.packs.length > 0) } as any} />}
       {tab === 'rentals' && <Rentals goMarket={() => setTab('market')} canList={me.canList} me={me} onOpen={setSheet} />}
       {tab === 'top' && <Top />}
       {tab === 'chat' && <ChatTab onBack={() => setTab('market')} />}
@@ -855,6 +860,7 @@ export default function App() {
     {dailyOpen && <DailySheet me={me} onClose={() => setDailyOpen(false)} onRefresh={loadMe} onRented={() => { setDailyOpen(false); loadMe(); setTab('rentals'); setRev(v => v + 1); }} />}
     {sheet && <ListingSheet l={sheet} me={me} onClose={() => setSheet(null)} onTopup={a => { setSheet(null); setTopup(a); }} onDone={() => { setSheet(null); loadMe(); setTab('rentals'); setRev(v => v + 1); }} onPro={() => { setSheet(null); setProOpen(true); }} />}
     {proOpen && <SubSheet me={me} onClose={() => setProOpen(false)} onRefresh={loadMe} onTopup={a => { setProOpen(false); setTopup(a); }} />}
+    {earn && <AddListing me={me} onClose={() => setEarn(false)} onDone={() => { setEarn(false); loadMe(); setRev(v => v + 1); }} />}
     {topup !== null && <TopupSheet preset={topup} onClose={() => { setTopup(null); loadMe(); }} />}
   </>);
 }

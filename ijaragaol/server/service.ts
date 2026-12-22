@@ -34,14 +34,16 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     return r ? Number(r.value) : fallback;
   };
   const textSetting = (key: string, fallback = ''): string => get<{ value: string }>('SELECT value FROM settings WHERE key=?', key)?.value ?? fallback;
-  const fees = () => ({ serviceFee: setting('service_fee', config.serviceFee), commissionPct: setting('owner_commission_pct', config.ownerCommissionPct), referralPct: setting('referral_pct', 5), referralMax: setting('referral_max', 5000), vatPct: setting('vat_pct', config.vatPct), shortMinutes: setting('short_minutes', 10), shortPrice: setting('short_price', 1000) });
+  const fees = () => ({ serviceFee: setting('service_fee', config.serviceFee), commissionPct: setting('owner_commission_pct', config.ownerCommissionPct), p2pPct: setting('p2p_pct', 20), p2pPctPro: setting('p2p_pct_pro', 10), referralPct: setting('referral_pct', 5), referralMax: setting('referral_max', 5000), vatPct: setting('vat_pct', config.vatPct), shortMinutes: setting('short_minutes', 10), shortPrice: setting('short_price', 1000) });
 
   /** Splits a rent: VAT comes off the top, the rest is shared between the platform (commissionPct) and the owner. */
-  function split(rent: number) {
+  /** Foydalanuvchi qo'ygan e'londan bot ulushi: Pro egaga pastroq. Botning o'z narsalarida eski commissionPct. */
+  const ownerPctOf = (ownerId = 0) => { const f = fees(); return !ownerId || config.adminIds.includes(ownerId) ? f.commissionPct : isSub(ownerId) ? Math.min(f.p2pPct, f.p2pPctPro) : f.p2pPct; };
+  function split(rent: number, ownerId = 0) {
     const f = fees();
     const vat = Math.floor(rent * f.vatPct / 100);
     const net = rent - vat;
-    const platform = Math.floor(net * f.commissionPct / 100);
+    const platform = Math.floor(net * ownerPctOf(ownerId) / 100);
     return { vat, net, platform, owner: net - platform };
   }
 
@@ -75,7 +77,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     const total = get<{ n: number }>(`SELECT COUNT(*) n FROM listings WHERE ${w.join(' AND ')}`, ...p)?.n || 0;
     return { models: col('model'), backdrops: col('backdrop'), symbols: col('symbol'), total };
   }
-  function listListings(q: { kind?: string; search?: string; model?: string; backdrop?: string; symbol?: string; sort?: string; minPrice?: number; maxPrice?: number; limit?: number; offset?: number }) {
+  function listListings(q: { kind?: string; src?: string; search?: string; model?: string; backdrop?: string; symbol?: string; sort?: string; minPrice?: number; maxPrice?: number; limit?: number; offset?: number }) {
     const where = ["status != 'hidden'"], p: any[] = [];
     if (q.kind && KINDS.includes(q.kind as Kind)) { where.push('kind=?'); p.push(q.kind); }
     // Qidiruv: har bir so'z nom, model, fon yoki belgidan topiladi ("pepe qora" -> Pepe + black). O'zbekcha ranglar tarjima qilinadi.
@@ -86,6 +88,11 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       vs.forEach(v => p.push(`%${v}%`));
     }
     for (const k of ['model', 'backdrop', 'symbol'] as const) if (q[k]) { where.push(`json_extract(meta,'$.${k}')=?`); p.push(q[k]); }
+    // Kimniki: own = botning o'zi, users = foydalanuvchilar, partner = Marketapp
+    const MA = `meta LIKE '%"marketapp"%'`, ADM = `owner_id IN (${config.adminIds.map(Number).join(',') || 0})`;
+    if (q.src === 'partner') where.push(MA);
+    if (q.src === 'own') where.push(`NOT ${MA} AND ${ADM}`);
+    if (q.src === 'users') where.push(`NOT ${MA} AND NOT ${ADM}`);
     if (q.minPrice) { where.push('price_per_day>=?'); p.push(q.minPrice); }
     if (q.maxPrice) { where.push('price_per_day<=?'); p.push(q.maxPrice); }
     const order = { cheap: "price_per_day ASC, COALESCE(json_extract(meta,'$.exact'),price_per_day) ASC, id DESC", expensive: 'price_per_day DESC', new: 'id DESC', short: 'LENGTH(title) ASC, price_per_day ASC', short_cheap: 'LENGTH(title) ASC, price_per_day ASC', short_exp: 'LENGTH(title) ASC, price_per_day DESC' }[q.sort || 'new'] || 'id DESC';
@@ -233,7 +240,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       const r = loadRental(rentalId);
       if (actorId !== 'admin' && r.owner_id !== actorId) throw new AppError('Ruxsat yo\'q', 403);
       if (r.status !== 'active' && r.status !== 'ended') throw new AppError('Ijara holati mos emas');
-const payout = split(r.rent).owner;
+      const payout = split(r.rent, r.owner_id).owner;
       ledger(r.owner_id, payout, 'rent_payout', r.id, `Ijara #${r.id} daromadi`);
       if (r.deposit > 0) ledger(r.renter_id, r.deposit, 'deposit_refund', r.id, `Ijara #${r.id}: garov qaytarildi`);
       run("UPDATE rentals SET status='returned', closed_at=? WHERE id=?", now(), r.id);
@@ -250,7 +257,7 @@ const payout = split(r.rent).owner;
       const r = loadRental(rentalId);
       if (r.status !== 'active' && r.status !== 'ended') throw new AppError('Ijara holati mos emas');
       if (r.deposit <= 0) throw new AppError('Bu ijarada garov yo\'q');
-      const payout = split(r.rent).owner + r.deposit;
+      const payout = split(r.rent, r.owner_id).owner + r.deposit;
       ledger(r.owner_id, payout, 'rent_payout', r.id, `Ijara #${r.id}: narsa qaytarilmadi, garov egasiga berildi`);
       run("UPDATE rentals SET status='returned', closed_at=? WHERE id=?", now(), r.id);
       run("UPDATE listings SET status='active' WHERE id=? AND status='rented'", r.listing_id);
@@ -897,10 +904,10 @@ const payout = split(r.rent).owner;
     const TZ = 5 * 3600; // Uzbekistan (UTC+5): days start at local midnight
     const today0 = Math.floor((t + TZ) / DAY) * DAY - TZ;
     const from = today0 - 59 * DAY;
-    const rows = all<{ id: number; listing_id: number; renter_id: number; created_at: number; rent: number; fee: number; total: number; days: number; kind: string; title: string }>(
-      `SELECT r.id, r.listing_id, r.renter_id, r.created_at, r.rent, r.fee, r.total, r.days, l.kind, l.title FROM rentals r JOIN listings l ON l.id=r.listing_id
+    const rows = all<{ id: number; listing_id: number; renter_id: number; created_at: number; rent: number; fee: number; total: number; days: number; owner_id: number; kind: string; title: string }>(
+      `SELECT r.id, r.listing_id, r.renter_id, r.created_at, r.rent, r.fee, r.total, r.days, r.owner_id, l.kind, l.title FROM rentals r JOIN listings l ON l.id=r.listing_id
        WHERE r.status!='cancelled' AND r.created_at>=? ORDER BY r.created_at`, from);
-    const income = (r: { rent: number; fee: number }) => r.fee + split(r.rent).platform;
+    const income = (r: { rent: number; fee: number; owner_id: number }) => r.fee + split(r.rent, r.owner_id).platform;
     const users = all<{ created_at: number }>('SELECT created_at FROM users WHERE created_at>=?', from);
     const idx = (ts: number) => Math.floor((ts - from) / DAY);
     const series = Array.from({ length: 60 }, (_, i) => ({ d: from + i * DAY, rentals: 0, turnover: 0, income: 0, users: 0 }));
@@ -993,13 +1000,13 @@ const payout = split(r.rent).owner;
       const p: Record<string, { users: number; active: number; buyers: number; income: number }> = {};
       for (const [k, from] of periods) p[k] = { users: us.filter(u => u.created_at >= from).length, active: us.filter(u => u.created_at >= from && u.last_seen >= t - 7 * DAY).length, buyers: 0, income: 0 };
       for (const u of us) {
-        const rs = all<any>("SELECT id, rent, fee, created_at FROM rentals WHERE renter_id=? AND status!='cancelled'", u.id);
+        const rs = all<any>("SELECT id, rent, fee, owner_id, created_at FROM rentals WHERE renter_id=? AND status!='cancelled'", u.id);
         const subs = all<any>("SELECT amount, created_at FROM ledger WHERE user_id=? AND kind='subscription'", u.id);
         const top = get<{ c: number }>("SELECT COUNT(*) c FROM topups WHERE user_id=? AND status='approved'", u.id)!.c;
         for (const [k, from] of periods) {
           if (u.created_at < from) continue;
           if (rs.length || top) p[k].buyers++;
-          for (const r of rs) if (r.created_at >= from) p[k].income += r.fee + split(r.rent).platform - setting(`ma_cost_${r.id}`, 0);
+          for (const r of rs) if (r.created_at >= from) p[k].income += r.fee + split(r.rent, r.owner_id).platform - setting(`ma_cost_${r.id}`, 0);
           for (const x of subs) if (x.created_at >= from) p[k].income += Math.max(0, -x.amount);
         }
       }
@@ -1091,13 +1098,13 @@ const payout = split(r.rent).owner;
   }
 
   /** Price hint for new listings: median of the active listings of the same kind (fallback defaults). */
-  function priceHint(kind: string) {
+  function priceHint(kind: string, ownerId = 0) {
     const rows = all<{ p: number }>("SELECT price_per_day p FROM listings WHERE kind=? AND status!='hidden' ORDER BY price_per_day", kind);
     const def: Record<string, number> = { username: 5000, gift: 3000, number: 4000, other: 2000 };
     const median = rows.length ? rows[Math.floor(rows.length / 2)].p : (def[kind] ?? 3000);
     const round = (n: number) => Math.max(100, Math.round(n / 100) * 100);
-    const f = fees();
-    return { kind, count: rows.length, min: rows[0]?.p ?? null, max: rows.at(-1)?.p ?? null, suggested: round(median), options: [round(median * 0.7), round(median), round(median * 1.5)], ownerPct: 100 - f.commissionPct, platformPct: f.commissionPct, vatPct: f.vatPct };
+    const f = fees(), pct = ownerPctOf(ownerId);
+    return { kind, count: rows.length, min: rows[0]?.p ?? null, max: rows.at(-1)?.p ?? null, suggested: round(median), options: [round(median * 0.7), round(median), round(median * 1.5)], ownerPct: 100 - pct, platformPct: pct, vatPct: f.vatPct };
   }
 
   // ---------- Garov evaziga qarz: gift/username/NFT garovga, eng arzon (floor) narxdan LTV%; admin garovni qo'lda tekshirib tasdiqlaydi ----------

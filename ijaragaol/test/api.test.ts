@@ -163,7 +163,7 @@ test('users list items by sending the NFT to the bot wallet; owner can take it b
   assert.equal((await post('/my/listings', 2, { kind: 'username', title: '@x', price_per_day: 500 })).statusCode, 403); // no manual listing for users
   assert.equal((await app.inject({ url: '/api/my/deposit', headers: as(2) })).json().address, 'UQBot');
   const hint = (await app.inject({ url: '/api/my/price-hint?kind=username', headers: as(2) })).json();
-  assert.equal(hint.ownerPct, 60);
+  assert.equal(hint.ownerPct, 80); // odamlar e'loni: bot 20%
   const addr = Address.parse(NFT).toString();
   const body = { nft: addr, kind: 'username', price_per_day: hint.suggested };
   assert.equal((await post('/my/listings/nft', 2, body)).statusCode, 409); // still owned by somebody else
