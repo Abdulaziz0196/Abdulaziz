@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { config } from '../server/config.ts';
 import { openDb } from '../server/db.ts';
 import { makeService } from '../server/service.ts';
-import { makeSupport, makeVoicelab, ownerFacts } from '../server/ai.ts';
+import { knowledge, makeSupport, makeVoicelab, ownerFacts, problems, watch } from '../server/ai.ts';
 import { AccError, giftSender, makeHub, makeOwner, wantsCall } from '../server/account.ts';
 import { buildApi } from '../server/api.ts';
 
@@ -72,4 +72,26 @@ test('akkaunt yo\'llari: mijozga AI, egaga hisobot va telefon, begona telefon qi
   const st = (await post('/call/start', { uid: 1 })).json(); assert.ok(st.wav && /Assalomu/.test(st.text));
   const say = (await post('/call/say', { uid: 1, audio: 'AAAA' })).json(); assert.equal(say.heard, 'bugun qancha sotuv'); assert.equal(say.text, 'Bugun nol');
   await post('/human', { uid: 8, text: 'ozim yozdim' }); assert.equal(s.humanNow(8), true); assert.equal(await s.answer(8, 'acc'), false);
+});
+
+test('boshqa AI: chat ishlamasa responses (oqim), kalit xatosida qayta urinmaydi, modellar', async () => {
+  const urls: string[] = []; let status = 200;
+  const f = (async (u: any, i: any) => { urls.push(String(u)); if (status !== 200) return new Response('{"error":{"message":"bad key"}}', { status });
+    if (String(u).endsWith('/models')) return Response.json({ data: [{ id: 'gpt-x' }] });
+    if (String(u).endsWith('/chat/completions')) return new Response('{"error":{"message":"use responses"}}', { status: 400 });
+    assert.equal(JSON.parse(i.body).instructions, 'S'); return new Response('event: a\ndata: {"type":"response.output_text.delta","delta":"Sa"}\n\ndata: {"type":"response.output_text.delta","delta":"lom"}\n\ndata: {"type":"response.completed","response":{"output":[{"type":"message","content":[{"text":"Salom"}]}]}}\n'); }) as any;
+  const vl = makeVoicelab(() => '', f, undefined, () => ({ url: 'https://ai.test', key: 'sk-1', model: 'gpt-x' })), m = [{ role: 'system', content: 'S' }, { role: 'user', content: 'x' }];
+  assert.equal(await vl.chat(m), 'Salom'); assert.deepEqual(urls.map(x => x.replace('https://ai.test', '')), ['/v1/chat/completions', '/v1/responses']);
+  await vl.chat(m); assert.equal(urls.length, 3); // ishlagan yo'l eslab qolinadi
+  assert.deepEqual(await vl.models('https://ai.test/v1/', 'sk-1'), ['gpt-x']);
+  status = 401; const n = urls.length; await assert.rejects(vl.chat(m), /bad key/); assert.equal(urls.length, n + 1);
+});
+
+test('kuzatuvchi: muammoni bir marta aytadi, hech narsani o\'zgartirmaydi; bilimda xizmatlar bor', () => {
+  const { svc } = rig(() => 'x'), told: string[] = [], old = Math.floor(Date.now() / 1000) - 7200;
+  assert.deepEqual(problems(svc), []); assert.match(ownerFacts(svc), /hammasi joyida/);
+  svc.run("INSERT INTO topups(user_id,amount,created_at) VALUES(5,20000,?)", old);
+  watch(svc, t => told.push(t)); watch(svc, t => told.push(t)); assert.equal(told.length, 1); assert.match(told[0], /1 ta to'ldirish/);
+  assert.equal(svc.get<any>('SELECT status s FROM topups').s, 'pending'); assert.equal(svc.user(5)!.balance, 0);
+  const k = knowledge(svc, 5); assert.match(k, /Kunlik coin/); assert.match(k, /Garov evaziga qarz/); assert.doesNotMatch(k, /undefined|NaN/);
 });

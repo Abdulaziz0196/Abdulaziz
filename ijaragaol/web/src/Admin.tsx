@@ -674,7 +674,7 @@ function TonTab({ t, reload }: { t: Row; reload: () => void }) {
 
 /* ---------- AI yordamchi ---------- */
 function AiBox({ toast }: { toast: (t: string) => void }) {
-  const [s, setS] = useState<any>(null), [key, setKey] = useState(''), [open, setOpen] = useState(false), [extra, setExtra] = useState(''), [voices, setVoices] = useState<{ id: string; name: string }[]>([]), [q, setQ] = useState(''), [a, setA] = useState(''), [busy, setBusy] = useState(false), [llm, setLlm] = useState({ llmUrl: '', llmModel: '', llmKey: '' });
+  const [s, setS] = useState<any>(null), [key, setKey] = useState(''), [open, setOpen] = useState(false), [extra, setExtra] = useState(''), [voices, setVoices] = useState<{ id: string; name: string }[]>([]), [q, setQ] = useState(''), [a, setA] = useState(''), [busy, setBusy] = useState(false), [models, setModels] = useState<string[]>([]), [llm, setLlm] = useState({ llmUrl: '', llmModel: '', llmKey: '' });
   const load = useCallback(() => ad<any>('/ai').then(r => { setS(r); setExtra(r.extra); setLlm({ llmUrl: r.llmUrl, llmModel: r.llmModel, llmKey: '' }); if (!r.canChat) setOpen(true); }).catch(() => {}), []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (open && s?.hasKey) ad<any[]>('/ai/voices').then(setVoices).catch(() => {}); }, [open, s?.hasKey]);
@@ -699,11 +699,13 @@ function AiBox({ toast }: { toast: (t: string) => void }) {
           <button className="b" disabled={busy} onClick={call}>📞 Menga telefon qil (sinov)</button>
         </> : <div className="muted">Serverda bir marta: bash /opt/ijaragaol-src/ijaragaol/deploy/akkaunt.sh</div>}
       </div>
-      <details style={{ margin: '12px 0' }}><summary>Boshqa AI ulash {s.llmUrl ? `(ulangan: ${s.llmModel})` : '(ixtiyoriy)'}</summary>
+      <label className="chk"><input type="checkbox" checked={!!s.watch} onChange={e => save({ watch: e.target.checked })} /> Muammo chiqsa (kutayotgan to'lov, buyurtma, zarar) menga yozsin</label>
+      <details open={!s.canChat} style={{ margin: '12px 0' }}><summary>Boshqa AI ulash {s.llmUrl ? `(ulangan: ${s.llmModel})` : '(ixtiyoriy)'}</summary>
         <p className="muted">Sotib olgan AI'ngizda API bo'lsa (manzil, kalit, model nomi) shu yerga yozing. Ovoz baribir VoiceLab'dan. O'chirish: manzilni bo'shatib saqlang.</p>
         <Field label="Manzil (base URL)"><input value={llm.llmUrl} onChange={e => setLlm({ ...llm, llmUrl: e.target.value.trim() })} placeholder="https://…/v1" /></Field>
-        <Field label="Model nomi"><input value={llm.llmModel} onChange={e => setLlm({ ...llm, llmModel: e.target.value.trim() })} /></Field>
         <Field label={'API kalit' + (s.llmTail ? ` (…${s.llmTail})` : '')}><input type="password" autoComplete="off" value={llm.llmKey} onChange={e => setLlm({ ...llm, llmKey: e.target.value.trim() })} /></Field>
+        <Field label="Model">{models.length ? <select value={llm.llmModel} onChange={e => setLlm({ ...llm, llmModel: e.target.value })}><option value="">Tanlang…</option>{models.map(m => <option key={m}>{m}</option>)}</select> : <input value={llm.llmModel} onChange={e => setLlm({ ...llm, llmModel: e.target.value.trim() })} />}</Field>
+        <button className="b g" style={{ marginRight: 8 }} onClick={async () => { try { const m = (await ad<any>('/ai/models', llm)).models; setModels(m); toast(m.length ? `${m.length} ta model topildi` : "Ro'yxat bo'sh, nomini qo'lda yozing"); } catch (e: any) { toast(e.message); } }}>Modellarni ko'rsat</button>
         <button className="b" onClick={() => save(llm, llm.llmUrl ? 'Tekshirildi va ulandi' : "O'chirildi")}>Tekshirib saqlash</button>
       </details>
       <Field label="AI bilishi kerak bo'lgan qo'shimcha ma'lumot (parol va kalit yozmang)"><textarea rows={4} maxLength={4000} value={extra} onChange={e => setExtra(e.target.value)} placeholder="Masalan: admin ish vaqti 9:00–23:00" /></Field>

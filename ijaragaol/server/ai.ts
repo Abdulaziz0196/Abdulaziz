@@ -2,6 +2,19 @@ import { randomUUID } from 'node:crypto';
 import type { Service } from './service.ts';
 
 /** VoiceLab (api.voicelab.uz): suhbat, ovozni matnga va matnni ovozga aylantirish. Kalit faqat serverda (admin panel yoki VOICELAB_API_KEY). */
+/** Javob matni: oddiy JSON ham, oqim (SSE) ham, chat ham, responses ham */
+export function readLlm(raw: string): { text: string; err: string } {
+  const parts: any[] = []; let text = '', done = '', err = '';
+  try { parts.push(JSON.parse(raw)); } catch { for (const l of raw.split('\n')) if (l.startsWith('data:')) try { parts.push(JSON.parse(l.slice(5))); } catch { /* [DONE] */ } }
+  if (!parts.length) err = "javob tushunarsiz, manzil noto'g'ri bo'lishi mumkin";
+  for (const p of parts) {
+    const e = p?.error ?? p?.response?.error; if (e) err = String(e.message || e.code || e);
+    if (p?.type === 'response.output_text.delta') text += p.delta ?? '';
+    const c = p?.choices?.[0]; if (c) text += c.message?.content ?? c.delta?.content ?? '';
+    const out = (p?.response ?? p)?.output; if (Array.isArray(out)) done = out.flatMap((o: any) => o?.type === 'message' ? (o.content ?? []).map((x: any) => x?.text ?? '') : []).join('') || done;
+  }
+  return { text: (text || done).replace(/<think>[\s\S]*?<\/think>/gi, '').trim(), err };
+}
 export interface Llm { url: string; key: string; model: string }
 export function makeVoicelab(keySrc: () => string, fetcher: typeof fetch = fetch, base = process.env.VOICELAB_URL || 'https://api.voicelab.uz', llmSrc: () => Llm | null = () => null) {
   const key = () => (keySrc() || process.env.VOICELAB_API_KEY || '').trim();
@@ -13,18 +26,37 @@ export function makeVoicelab(keySrc: () => string, fetcher: typeof fetch = fetch
     if (!r.ok) { const t = await r.text().catch(() => ''); let c = ''; try { const e = JSON.parse(t).error; c = String(e?.code || e?.message || e || ''); } catch { /* matn */ } throw new Error(`VoiceLab ${r.status} ${c || t.slice(0, 100)}`.trim()); }
     return r;
   }
-  /** Boshqa joydan olingan AI (OpenAI formatidagi API): sozlangan bo'lsa birinchi shu ishlaydi */
-  async function other(l: Llm, messages: { role: string; content: string }[], maxTokens: number): Promise<string> {
-    const b = l.url.replace(/\/+$/, '').replace(/\/chat\/completions$/, ''), go = (u: string) => fetcher(u + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${l.key}` }, body: JSON.stringify({ model: l.model, messages, max_tokens: maxTokens }), signal: AbortSignal.timeout(60_000) });
-    let r = await go(b); if (r.status === 404 && !/\/v\d+$/.test(b)) r = await go(b + '/v1');
-    const t = await r.text(); let j: any; try { j = JSON.parse(t); } catch { throw new Error(`AI ${r.status}: javob JSON emas, manzil noto'g'ri bo'lishi mumkin`); }
-    const out = String(j?.choices?.[0]?.message?.content ?? '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
-    if (!r.ok || !out) throw new Error(`AI ${r.status} ${String(j?.error?.message || j?.error || "bo'sh javob").slice(0, 120)}`);
-    return out;
+  /** Boshqa joydan olingan AI (OpenAI formati). Avval chat/completions, bo'lmasa responses (GPT/Codex paketlari faqat shuni qabul qilishi mumkin). */
+  const llmBase = (u: string) => { const b = u.replace(/\/+$/, '').replace(/\/(chat\/completions|responses|models)$/, ''); return /\/v\d+$/.test(b) ? b : b + '/v1'; };
+  const mode = new Map<string, 'chat' | 'responses'>();
+  async function other(l: Llm, messages: { role: string; content: string }[]): Promise<string> {
+    const b = llmBase(l.url), k = b + '|' + l.model;
+    const go = async (m: 'chat' | 'responses') => {
+      const body = m === 'chat' ? { model: l.model, messages, stream: false }
+        : { model: l.model, instructions: messages.filter(x => x.role === 'system').map(x => x.content).join('\n\n') || 'Yordam ber.', input: messages.filter(x => x.role !== 'system').map(x => ({ role: x.role, content: [{ type: x.role === 'assistant' ? 'output_text' : 'input_text', text: x.content }] })), stream: true, store: false };
+      const r = await fetcher(b + (m === 'chat' ? '/chat/completions' : '/responses'), { method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${l.key}` }, body: JSON.stringify(body), signal: AbortSignal.timeout(60_000) });
+      const { text, err } = readLlm(await r.text());
+      if (!r.ok || !text) throw Object.assign(new Error(`AI ${r.status} ${(err || "bo'sh javob").slice(0, 160)}`), { status: r.status });
+      return text;
+    };
+    const first = mode.get(k) ?? 'chat';
+    try { const t = await go(first); mode.set(k, first); return t; }
+    catch (e: any) {
+      if ([401, 402, 403, 429].includes(e.status) || e.name === 'TimeoutError') throw e; // kalit/limit xatosi: boshqa yo'l foyda bermaydi
+      const alt = first === 'chat' ? 'responses' as const : 'chat' as const;
+      try { const t = await go(alt); mode.set(k, alt); return t; } catch { throw e; }
+    }
+  }
+  /** Kalit qaysi modellarga ruxsat berishi */
+  async function models(url: string, k: string): Promise<string[]> {
+    const r = await fetcher(llmBase(url) + '/models', { headers: { Authorization: `Bearer ${k}` }, signal: AbortSignal.timeout(20_000) }), t = await r.text();
+    let j: any = null; try { j = JSON.parse(t); } catch { /* html */ }
+    if (!r.ok || !j) throw new Error(`AI ${r.status} ${String(j?.error?.message || j?.error || "ro'yxat kelmadi").slice(0, 120)}`);
+    return (j.data ?? j.models ?? []).map((m: any) => String(m.id ?? m.name ?? m)).slice(0, 100);
   }
   async function chat(messages: { role: string; content: string }[], model = 'aisha-gemma-4', maxTokens = 500): Promise<string> {
     const l = llmSrc();
-    if (l) try { return await other(l, messages, Math.max(maxTokens, 1500)); } catch (e) { if (!enabled()) throw e; console.error('boshqa AI', (e as Error).message); }
+    if (l) try { return await other(l, messages); } catch (e) { if (!enabled()) throw e; console.error('boshqa AI', (e as Error).message); }
     const r: any = await (await call('/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, messages, max_tokens: maxTokens, ...(model === 'aisha-gemma-4' ? { reasoning_effort: 'none' } : {}) }) })).json();
     const out = String(r?.choices?.[0]?.message?.content ?? '').trim();
     if (!out) throw new Error("AI bo'sh javob qaytardi");
@@ -48,7 +80,7 @@ export function makeVoicelab(keySrc: () => string, fetcher: typeof fetch = fetch
     if (r.status !== 200) throw new Error('Ovoz tayyor emas');
     return Buffer.from(await r.arrayBuffer());
   }
-  return { enabled, canChat: () => enabled() || !!llmSrc(), other, tail: () => key().slice(-4), chat, transcribe, voices, speak };
+  return { enabled, canChat: () => enabled() || !!llmSrc(), other, models, tail: () => key().slice(-4), chat, transcribe, voices, speak };
 }
 export type Voicelab = ReturnType<typeof makeVoicelab>;
 
@@ -60,6 +92,21 @@ export const wantsAdmin = (t: string) => {
     || /(tirik |jonli |haqiqiy )(odam|inson)|живой человек|real (person|human)/.test(s);
 };
 
+/** Xizmatlar: faqat hozir yoqilganlari, narxi bilan */
+function services(svc: Service, uid: number): string {
+  const d = svc.daily(uid), lc = svc.loanCfg(), on = (k: string) => svc.setting(k, 1) === 1;
+  const games = svc.donatCatalog(false, uid).filter((g: any) => g.packs.length).map((g: any) => `  ${g.name ?? g.title ?? g.slug}: ${g.packs.slice(0, 8).map((p: any) => `${p.title} ${som(p.price)}`).join('; ')}`);
+  return `- Bosh sahifada Stars, Premium va oddiy Telegram gift sotiladi: xizmatni tanlash, username yoki paketni tanlash, balansdan to'lash. Aniq narx shu oynada ko'rinadi.
+- Gift bormasa: Telegram → Sozlamalar → Maxfiylik → Sovg'alar'ni yoqish, keyin «Qayta yuborish». Bot nomidan kelgan oddiy giftni Stars'ga aylantirib bo'lmaydi, bu Telegram qoidasi; support akkauntdan kelganini odatda bo'ladi.
+${games.length ? `- O'yin donati (Donat): o'yin va paketni tanlab, o'yindagi ID yoziladi. ID xato bo'lsa pul qaytmasligi mumkin, tekshirib yozish kerak. Narxlar:\n${games.join('\n')}\n` : ''}- Kunlik coin (Profilda): har kuni kirib olinadi, ketma-ket kunlarga bonus, Pro'ga 2 baravar. 15 kun ketma-ketga gift, 31 kunga raqam 1 kun bepul ijara. Coin'ni coin do'konida 1 kunlik ijaraga almashtirish mumkin. Mijozda ${d.coins} coin, seriya ${d.streak} kun.
+${on('later_on') ? `- «Keyin to'lash»: ${svc.setting('later_min_rentals', 2)} ta muvaffaqiyatli ijaradan keyin ochiladi, balans yetmasa ham olib, keyin to'lash mumkin.\n` : ''}${lc.on ? `- Garov evaziga qarz (Profil → «Garov evaziga qarz»): gift yoki username garovga qo'yiladi, ${som(lc.min)} dan ${som(lc.max)} gacha, admin ko'rib tasdiqlaydi. Muddatida qaytarilmasa garov qaytmasligi mumkin, shartlar o'sha oynada.\n` : ''}- Promokod bo'lsa Profilda kiritiladi. Haftalik va oylik mukofotlar Top bo'limida.
+KO'P UCHRAYDIGAN MUAMMOLAR
+- «Fragment kod so'rayapti»: Fragment.com'ga Telegram raqami bilan kirish uchun Telegram o'zi so'raydi. Kodni faqat Fragment oynasiga yozish mumkin, hech kimga (bizga ham) yubormaslik kerak.
+- «Profilda ko'rinmayapti»: qadamlarni oxirigacha bajarish, Telegram'ni yopib qayta ochish. Bo'lmasa admin chaqirish.
+- «Ijara bekor bo'ldi»: pul to'liq balansga qaytgan bo'ladi, balansni tekshirish.
+- «Karta raqamini bering»: raqamni o'zing yozma, faqat + tugmasidagi oynada ko'rinadi.
+`;
+}
 /** Bot haqidagi bilim: raqamlar sozlamalardan jonli olinadi, shuning uchun narx o'zgarsa AI ham yangisini aytadi. */
 export function knowledge(svc: Service, uid: number): string {
   const f = svc.fees(), u = svc.user(uid), sub = svc.subInfo(uid), ny = svc.nyCfg(), when = (t: number) => new Date((t + 5 * 3600) * 1000).toISOString().slice(0, 16).replace('T', ' ');
@@ -79,8 +126,7 @@ export function knowledge(svc: Service, uid: number): string {
 - Pro obuna: ${som(sub.price)}, Profil bo'limida.
 - O'z narsasini ijaraga berish: bosh sahifadagi «Narsangni ijaraga ber, pul ishla». Bot ulushi ${f.p2pPct}%, Pro egaga ${f.p2pPctPro}%.
 - Do'st taklif qilish: do'stning birinchi ijarasidan ${f.referralPct}% bonus. Havola Profilda.
-- Oddiy Telegram gift, Stars va Premium ham sotiladi. Bot yuborgan oddiy giftni Stars'ga aylantirib bo'lmaydi, bu Telegram qoidasi.
-${svc.nyVisible() ? `- Yangi yil konkursi (23-31 dekabr, Top bo'limida): 1-o'rin ${som(ny.cash[0])}, 2-o'rin ${som(ny.cash[1])}, 3-o'rin ${som(ny.cash[2])}; o'zi kamida ${som(ny.mins[0])} / ${som(ny.mins[1])} / ${som(ny.mins[2])} savdo qilishi kerak. Yana ${ny.gifts} kishiga 30 kunlik NFT gift, kamida ${ny.minGift} ball. 1 so'm ijara 1 ball; yangi do'st kanalga obuna bo'lsa ${ny.join}, xarid qilsa ${ny.friend} ball.` : ''}
+${services(svc, uid)}${svc.nyVisible() ? `- Yangi yil konkursi (23-31 dekabr, Top bo'limida): 1-o'rin ${som(ny.cash[0])}, 2-o'rin ${som(ny.cash[1])}, 3-o'rin ${som(ny.cash[2])}; o'zi kamida ${som(ny.mins[0])} / ${som(ny.mins[1])} / ${som(ny.mins[2])} savdo qilishi kerak. Yana ${ny.gifts} kishiga 30 kunlik NFT gift, kamida ${ny.minGift} ball. 1 so'm ijara 1 ball; yangi do'st kanalga obuna bo'lsa ${ny.join}, xarid qilsa ${ny.friend} ball.` : ''}
 ${svc.textSetting('ai_extra').slice(0, 4000)}
 
 SHU MIJOZ (faqat uning o'ziga ayting)
@@ -88,6 +134,30 @@ Ismi: ${String(u?.first_name ?? '').slice(0, 40)}. Balans: ${som(u?.balance ?? 0
 Ijaralari:\n${rents.join('\n') || "- yo'q"}
 To'ldirishlari:\n${tops.join('\n') || "- yo'q"}
 Buyurtmalari:\n${ords.join('\n') || "- yo'q"}`;
+}
+/** Hozirgi muammolar (faqat o'qiydi, hech narsani o'zgartirmaydi) */
+export function problems(svc: Service): { k: string; t: string }[] {
+  const now = Math.floor(Date.now() / 1000), out: { k: string; t: string }[] = [];
+  const add = (k: string, sql: string, t: (n: number, r: any) => string, ...a: any[]) => { const r = svc.get<any>(sql, ...a); if (r?.n > 0) out.push({ k, t: t(r.n, r) }); };
+  const old = (r: any) => { const m = Math.round((now - r.o) / 60); return m < 120 ? `${m} daqiqa` : m < 2880 ? `${Math.round(m / 60)} soat` : `${Math.round(m / 1440)} kun`; };
+  add('topup', "SELECT COUNT(*) n, MIN(created_at) o FROM topups WHERE status='pending' AND created_at<? AND created_at>?", (n, r) => `${n} ta to'ldirish tasdiq kutyapti (eng eskisi ${old(r)}) → To'ldirishlar`, now - 900, now - 3 * 86400);
+  add('rent', "SELECT COUNT(*) n, MIN(created_at) o FROM rentals WHERE status='pending' AND created_at<?", (n, r) => `${n} ta ijara topshirilmagan (eng eskisi ${old(r)}) → Ijaralar`, now - 1800);
+  add('ended', "SELECT COUNT(*) n, MIN(ends_at) o FROM rentals WHERE status='ended' AND ends_at<?", (n, r) => `${n} ta ijara muddati tugagan, lekin yopilmagan (${old(r)}) → Ijaralar`, now - 86400);
+  add('order', "SELECT COUNT(*) n, MIN(created_at) o FROM orders WHERE status='pending' AND created_at<?", (n, r) => `${n} ta buyurtma (Stars/gift/donat) bajarilmagan (${old(r)}) → Xizmatlar`, now - 900);
+  add('wd', "SELECT COUNT(*) n, MIN(created_at) o FROM withdrawals WHERE status='pending' AND created_at<?", (n, r) => `${n} ta pul yechish so'rovi kutyapti (${old(r)}) → Yechish`, now - 6 * 3600);
+  add('chat', "SELECT COUNT(DISTINCT user_id) n, MIN(created_at) o FROM messages WHERE from_admin=0 AND read=0 AND created_at<?", (n, r) => `${n} ta mijoz javob kutyapti (${old(r)}) → Chat`, now - 1800);
+  add('loss', "SELECT COUNT(*) n FROM rentals r JOIN settings s ON s.key='ma_cost_'||r.id WHERE r.status!='cancelled' AND r.created_at>? AND CAST(s.value AS REAL)>r.total", n => `oxirgi 24 soatda ${n} ta ijara ZARARGA ketgan → Sotuvlar`, now - 86400);
+  add('cancel', "SELECT COUNT(*) n FROM rentals WHERE status='cancelled' AND closed_at>? HAVING COUNT(*)>=3", n => `oxirgi 6 soatda ${n} ta ijara bekor bo'lgan: Marketapp yoki hamyonni tekshiring`, now - 6 * 3600);
+  const [at, ...e] = svc.textSetting('ai_err').split('|'); if (Number(at) > now - 3600) out.push({ k: 'ai', t: `AI javob bera olmadi: ${e.join('|')}` });
+  return out;
+}
+/** Yangi muammo chiqsa egaga aytadi; bitta turi 12 soatda bir martadan ko'p emas */
+export function watch(svc: Service, tell: (t: string) => void) {
+  if (svc.setting('ai_watch', 1) !== 1) return;
+  const now = Math.floor(Date.now() / 1000), fresh = problems(svc).filter(p => now - svc.setting(`pw_${p.k}`, 0) > 12 * 3600);
+  if (!fresh.length) return;
+  for (const p of fresh) svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `pw_${p.k}`, String(now));
+  tell('🔎 AI kuzatuvchi: e\'tibor kerak\n\n' + fresh.map(p => '• ' + p.t).join('\n'));
 }
 /** Egasi uchun hisobot raqamlari (jonli) */
 export function ownerFacts(svc: Service, calling: number[] = []): string {
@@ -103,6 +173,7 @@ export function ownerFacts(svc: Service, calling: number[] = []): string {
 ${per('Bugun', day0, now + 1)}\n${per('Kecha', day0 - 86400, day0)}\n${per('Oxirgi 7 kun', now - 7 * 86400, now + 1)}\n${per('Oxirgi 30 kun', now - 30 * 86400, now + 1)}
 7 kunda eng ko'p olingan: ${top || "yo'q"}
 Jami odam ${st.users}, ochiq ijara ${st.activeRentals}, topshirilmagan ijara ${st.pendingDelivery}, tasdiq kutayotgan to'ldirish ${st.pendingTopups}, buyurtma ${st.pendingOrders}, pul yechish ${st.pendingWithdrawals}. Mijozlar balansida jami ${som(st.balances)}.
+HOZIRGI MUAMMOLAR: ${problems(svc).map(p => p.t).join('; ') || "yo'q, hammasi joyida"}
 SIZNI CHAQIRGAN MIJOZLAR: ${calling.map(id => `${svc.user(id)?.first_name ?? ''} (ID ${id})`).join(', ') || "yo'q"}
 JAVOBSIZ XABARLAR:\n${last.map(m => `- ${m.first_name}${m.username ? ' @' + m.username : ''} (ID ${m.id}): ${String(m.body).slice(0, 150)}`).join('\n') || "- yo'q"}`;
 }

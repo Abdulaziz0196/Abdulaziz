@@ -2,7 +2,7 @@
 # Support akkauntga bir marta kirish:  bash /opt/ijaragaol-src/ijaragaol/deploy/akkaunt.sh
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-DC="docker compose -f deploy/docker-compose.nginx.yml"
+DC="docker compose --profile support -f deploy/docker-compose.nginx.yml"
 [ "$(id -u)" = 0 ] || { echo "root sifatida ishga tushiring"; exit 1; }
 echo "Tayyorlanmoqda..."
 $DC build -q support

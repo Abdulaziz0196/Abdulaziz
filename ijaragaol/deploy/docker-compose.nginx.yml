@@ -16,6 +16,7 @@ services:
       - "127.0.0.1:3010:3000"
   # Support akkaunti (oddiy Telegram akkaunt). Kirish: bash deploy/akkaunt.sh. Baza va hamyonga kira olmaydi.
   support:
+    profiles: [support]
     build: ../support
     restart: unless-stopped
     environment:

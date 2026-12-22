@@ -634,7 +634,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.get('/ai', async () => {
       const [at0, ...err] = svc.textSetting('ai_err').split('|');
       const day = Math.floor((Date.now() / 1000 + 5 * 3600) / 86400), [d, c] = svc.textSetting('aiuse_all').split('|').map(Number);
-      return { hasKey: !!support?.vl.enabled(), tail: support?.vl.tail() ?? '', on: svc.setting('ai_on', 1), voice: svc.setting('ai_voice', 1), voiceId: svc.textSetting('ai_voice_id'), extra: svc.textSetting('ai_extra'), llmUrl: svc.textSetting('llm_url'), llmModel: svc.textSetting('llm_model'), llmTail: svc.textSetting('llm_key').slice(-4), acc: hub?.info() ?? { online: false }, accGift: svc.setting('ua_gift', 1), accRing: svc.setting('ua_ring', 1), canChat: !!support?.vl.canChat(), today: d === day ? c : 0, err: Number(at0) > Date.now() / 1000 - 86400 ? err.join('|') : '' };
+      return { hasKey: !!support?.vl.enabled(), tail: support?.vl.tail() ?? '', on: svc.setting('ai_on', 1), voice: svc.setting('ai_voice', 1), voiceId: svc.textSetting('ai_voice_id'), extra: svc.textSetting('ai_extra'), watch: svc.setting('ai_watch', 1), llmUrl: svc.textSetting('llm_url'), llmModel: svc.textSetting('llm_model'), llmTail: svc.textSetting('llm_key').slice(-4), acc: hub?.info() ?? { online: false }, accGift: svc.setting('ua_gift', 1), accRing: svc.setting('ua_ring', 1), canChat: !!support?.vl.canChat(), today: d === day ? c : 0, err: Number(at0) > Date.now() / 1000 - 86400 ? err.join('|') : '' };
     });
     adm.get('/ai/voices', async () => support ? support.vl.voices('uz').catch((e: Error) => { throw new AppError(e.message, 502); }) : []);
     adm.post('/ai', async req => {
@@ -644,13 +644,14 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
         const u = String(b.llmUrl).trim(), k = String(b.llmKey ?? '').trim(), m = String(b.llmModel ?? '').trim();
         if (u) {
           if (!/^https:\/\/[^\s]+$/.test(u) || !m) throw new AppError('Manzil https:// bilan boshlansin va model nomi yozilsin');
-          const key = k || svc.textSetting('llm_key'); if (!key) throw new AppError('API kalitni kiriting');
+          const key = k || (u === svc.textSetting('llm_url') ? svc.textSetting('llm_key') : ''); if (!key) throw new AppError('API kalitni kiriting');
           // Saqlashdan oldin haqiqatan ishlashini tekshiramiz
-          try { await support!.vl.other({ url: u, key, model: m }, [{ role: 'user', content: 'Salom' }], 1500); } catch (e) { throw new AppError('Bu AI ishlamadi: ' + (e as Error).message, 502); }
+          try { await support!.vl.other({ url: u, key, model: m }, [{ role: 'system', content: 'Qisqa javob ber.' }, { role: 'user', content: 'Salom' }]); } catch (e) { throw new AppError('Bu AI ishlamadi: ' + (e as Error).message, 502); }
           put('llm_key', key);
         } else put('llm_key', '');
         put('llm_url', u); put('llm_model', m);
       }
+      if (b.watch !== undefined) put('ai_watch', b.watch ? '1' : '0');
       if (b.accGift !== undefined) put('ua_gift', b.accGift ? '1' : '0');
       if (b.accRing !== undefined) put('ua_ring', b.accRing ? '1' : '0');
       if (b.on !== undefined) put('ai_on', b.on ? '1' : '0');
@@ -658,6 +659,13 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       if (b.voiceId !== undefined) put('ai_voice_id', String(b.voiceId).replace(/[^\w-]/g, '').slice(0, 80));
       if (b.extra !== undefined) put('ai_extra', String(b.extra).slice(0, 4000));
       return { ok: true };
+    });
+    adm.post('/ai/models', async req => {
+      const b = (req.body ?? {}) as any, u = String(b.llmUrl ?? '').trim(), typed = String(b.llmKey ?? '').trim();
+      // Saqlangan kalit faqat o'zi saqlangan manzilga yuboriladi
+      const k = typed || (u === svc.textSetting('llm_url') ? svc.textSetting('llm_key') : '');
+      if (!/^https:\/\/[^\s]+$/.test(u) || !k) throw new AppError('Avval manzil va kalitni yozing');
+      try { return { models: await support!.vl.models(u, k) }; } catch (e) { throw new AppError((e as Error).message, 502); }
     });
     adm.post('/ai/call', async () => { if (!hub?.online()) throw new AppError('Support akkaunt ulanmagan'); try { await callOwner(hub, config.adminIds[0]); return { ok: true }; } catch (e) { throw new AppError("Qo'ng'iroq bo'lmadi: " + (e as Error).message, 502); } });
     adm.post('/ai/test', async req => {
