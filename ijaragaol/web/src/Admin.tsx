@@ -699,6 +699,7 @@ function AiBox({ toast }: { toast: (t: string) => void }) {
           <button className="b" disabled={busy} onClick={call}>📞 Menga telefon qil (sinov)</button>
         </> : <div className="muted">Serverda bir marta: bash /opt/ijaragaol-src/ijaragaol/deploy/akkaunt.sh</div>}
       </div>
+      <label className="chk"><input type="checkbox" checked={!!s.act} onChange={e => save({ act: e.target.checked })} /> Mening buyruqlarimni bajarsin (faqat admin, har safar tasdiq so'rab)</label>
       <label className="chk"><input type="checkbox" checked={!!s.watch} onChange={e => save({ watch: e.target.checked })} /> Muammo chiqsa (kutayotgan to'lov, buyurtma, zarar) menga yozsin</label>
       <details open={!s.canChat} style={{ margin: '12px 0' }}><summary>Boshqa AI ulash {s.llmUrl ? `(ulangan: ${s.llmModel})` : '(ixtiyoriy)'}</summary>
         <p className="muted">Sotib olgan AI'ngizda API bo'lsa (manzil, kalit, model nomi) shu yerga yozing. Ovoz baribir VoiceLab'dan. O'chirish: manzilni bo'shatib saqlang.</p>

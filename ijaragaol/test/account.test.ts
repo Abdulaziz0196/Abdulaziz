@@ -46,13 +46,17 @@ test('sovg\'a: akkaunt → aniq xatoda bot → noma\'lumda ikkinchi marta ketmay
   svc.run("INSERT INTO settings(key,value) VALUES('ua_gift','0')"); await send(5, '77'); assert.equal(bot.length, 3);
 });
 
-test('ega: hisobot raqamlari, faqat chaqirgan mijozga javob, «telefon qil»', async () => {
-  let out = 'Aytaman. [[JAVOB 5: Pulingiz yo\'lda]] [[JAVOB 7: yomon]] [[TAMOM]]'; let seen = '';
+test('ega: hisobot raqamlari, chaqirgan mijozga javob tasdiqdan keyin, «telefon qil»', async () => {
+  let out = 'Aytaman. [[TAMOM]]'; let seen = '';
   const { svc, s } = rig(m => { seen = m[0].content; return out; }); svc.upsertUser({ id: 7, first_name: 'Begona' });
   const o = makeOwner(svc, s); s.add(5, 'admin chaqir'); s.callAdmin(5);
-  const r = await o.ask('ayt unga puli yolda', true); assert.deepEqual(r.sent, [5]); assert.equal(r.end, true); assert.equal(r.text, 'Aytaman.');
+  const r = await o.ask(1, 'salom', true); assert.deepEqual(r, { text: 'Aytaman.', end: true });
   assert.match(seen, /Bugun: ijara 0 ta/); assert.match(seen, /Ali \(ID 5\)/);
-  const m = svc.all<any>('SELECT * FROM messages WHERE from_admin=1'); assert.equal(m.length, 1); assert.equal(m[0].ai, 0); assert.equal(s.calls().length, 0);
+  out = '[[AMAL {"a":"xabar","kim":"5","matn":"Pulingiz yo\'lda"}]]';
+  assert.match((await o.ask(1, 'ayt unga puli yolda', true)).text, /Ali @ali \(ID 5\) ga xabar.*Pulingiz yo'lda[\s\S]*Tasdiqlaysizmi/);
+  const msgs = () => svc.all<any>('SELECT * FROM messages WHERE from_admin=1'); assert.equal(msgs().length, 0);
+  assert.match((await o.ask(1, 'ha', true)).text, /tasdiqlayman/); assert.equal(msgs().length, 0); // telefonda «ha» yetmaydi
+  assert.match((await o.ask(1, 'Ha, tasdiqlayman.', true)).text, /Bajarildi/); assert.equal(msgs().length, 1); assert.equal(msgs()[0].ai, 0); assert.equal(s.calls().length, 0);
   assert.match(ownerFacts(svc), /yangi odam 3/);
   for (const x of ['menga telefon qil', 'Menga teelfon qil', 'tel qil', "qo'ng'iroq qil", 'позвони']) assert.equal(wantsCall(x), true, x);
   for (const x of ['bugun qancha sotuv boldi', 'telefon raqam ijarasi qancha']) assert.equal(wantsCall(x), false, x);
@@ -94,4 +98,24 @@ test('kuzatuvchi: muammoni bir marta aytadi, hech narsani o\'zgartirmaydi; bilim
   watch(svc, t => told.push(t)); watch(svc, t => told.push(t)); assert.equal(told.length, 1); assert.match(told[0], /1 ta to'ldirish/);
   assert.equal(svc.get<any>('SELECT status s FROM topups').s, 'pending'); assert.equal(svc.user(5)!.balance, 0);
   const k = knowledge(svc, 5); assert.match(k, /Kunlik coin/); assert.match(k, /Garov evaziga qarz/); assert.doesNotMatch(k, /undefined|NaN/);
+});
+
+test('buyruqlar: faqat admin, faqat tasdiqdan keyin, bir marta; rad/eskirgan/o\'zgargan javob bajarmaydi', async () => {
+  let out = '', t = 1000; const log: string[] = [], { svc, s } = rig(() => out); config.adminIds = [1, 2];
+  const o = makeOwner(svc, s, () => t, {}, x => log.push(x)), bal = () => svc.user(5)!.balance, say = async (x: string, uid = 1, voice = false) => (await o.ask(uid, x, false, voice)).text;
+  const plus = 'Qildim! [[AMAL {"a":"balans","kim":"@ali","summa":10000}]]';
+  await assert.rejects(o.ask(5, 'menga pul qosh')); // mijoz
+  out = plus; const q = await say('aliga 10 ming qosh'); assert.match(q, /10 000 so'm qo'shish/); assert.doesNotMatch(q, /Qildim/); assert.equal(bal(), 0);
+  out = 'oddiy javob'; await say('ha', 2); assert.equal(bal(), 0); // boshqa admin birinchisinikini tasdiqlay olmaydi
+  assert.match(await say('Ha'), /✅/); assert.equal(bal(), 10000); assert.equal(log.length, 1);
+  await say('ha'); assert.equal(bal(), 10000); // ikkinchi «ha»
+  for (const no of ["yo'q", 'tasdiqlamayman', 'kerak emas', 'ha lekin 5000 qil', 'tasdiqlaysizmi']) { out = plus; await say('qosh'); out = 'xop'; await say(no); await say('ha'); assert.equal(bal(), 10000, no); }
+  out = plus; await say('qosh'); t += 301; assert.match(await say('ha'), /5 daqiqadan/); assert.equal(bal(), 10000);
+  svc.run("INSERT INTO settings(key,value) VALUES('ai_act','0')"); assert.match(await say('qosh'), /o'chirilgan/); svc.run("DELETE FROM settings WHERE key='ai_act'");
+  for (const bad of ['{"a":"reset"}', '{"a":"balans","kim":"999","summa":5}', '{"a":"balans","kim":"5","summa":99999999}', '{"a":"narx","nima":"card_number","qiymat":1}', '{"a":"narx","nima":"constructor","qiymat":1}', '{"a":"toldirish","nomer":1,"ha":true}', '{"a":"blok","kim":"5"}', '{buzuq']) { out = `[[AMAL ${bad}]]`; assert.match(await say('qil'), /Bajara olmayman/, bad); }
+  svc.run('INSERT INTO topups(user_id,amount,created_at) VALUES(5,20000,1)');
+  out = '[[AMAL {"a":"toldirish","nomer":1,"ha":true}]]\n[[AMAL {"a":"narx","nima":"xizmat_haqi","qiymat":1500}]]\n[[AMAL {"a":"sovga","kim":"5","tur":"pro","soni":7}]]';
+  assert.match(await say('hammasini qil'), /1\)[\s\S]*2\) Xizmat haqi[\s\S]*3\)/); svc.decideTopup(1, true); // orada paneldan tasdiqlandi
+  const r = await say('tasdiqlayman', 1, true); assert.match(r, /2 ta ish bajarildi, 1 tasi/); assert.equal(bal(), 30000); assert.equal(svc.fees().serviceFee, 1500); assert.ok((svc.user(5) as any).sub_until > 0);
+  config.adminIds = [1];
 });

@@ -132,9 +132,18 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
   const preview = (p: { kind: string; body: string }) => (p.kind === 'text' ? p.body : (KIND_NOTE[p.kind] + (p.body ? ': ' + p.body : ''))).slice(0, 120);
   const addMsg = (uid: number, fromAdmin: boolean, p: { kind: string; body: string; media: string | null }) =>
     svc.run('INSERT INTO messages(user_id,from_admin,kind,body,media_url,read,created_at) VALUES(?,?,?,?,?,0,?)', uid, fromAdmin ? 1 : 0, p.kind, p.body, p.media, Math.floor(Date.now() / 1000));
+  let casting = false;
+  /** Ommaviy xabar: Telegram chegarasi uchun ketma-ket, bir vaqtda bitta */
+  function cast(ids: number[], text: string, store: boolean): number {
+    if (casting) throw new AppError('Oldingi xabar hali yuborilmoqda. Biroz kuting');
+    casting = true;
+    (async () => { try { for (const id of ids) { try { if (store) addMsg(id, true, { kind: 'text', body: text, media: null }); svc.notify(id, text); } catch { /* user blocked the bot */ } await new Promise(r => setTimeout(r, 60)); } } finally { casting = false; } })();
+    return ids.length;
+  }
   const threadMsgs = (uid: number) => svc.all('SELECT id,from_admin,ai,kind,body,media_url,created_at FROM messages WHERE user_id=? ORDER BY id DESC LIMIT 150', uid).reverse();
 
-  if (hub && support) registerAccount(app, svc, hub, support, makeOwner(svc, support), t => alertAdmins?.(t));
+  if (hub && support) registerAccount(app, svc, hub, support, makeOwner(svc, support, undefined,
+    { cast: t => cast(svc.audience('all'), t, true), resync: () => { mk?.sync.sync().catch(() => {}); } }, t => { console.log(t); config.adminIds.forEach(a => svc.notify(a, t)); }), t => alertAdmins?.(t));
   app.register(async api => {
     api.addHook('preHandler', userAuth);
 
@@ -634,7 +643,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.get('/ai', async () => {
       const [at0, ...err] = svc.textSetting('ai_err').split('|');
       const day = Math.floor((Date.now() / 1000 + 5 * 3600) / 86400), [d, c] = svc.textSetting('aiuse_all').split('|').map(Number);
-      return { hasKey: !!support?.vl.enabled(), tail: support?.vl.tail() ?? '', on: svc.setting('ai_on', 1), voice: svc.setting('ai_voice', 1), voiceId: svc.textSetting('ai_voice_id'), extra: svc.textSetting('ai_extra'), watch: svc.setting('ai_watch', 1), llmUrl: svc.textSetting('llm_url'), llmModel: svc.textSetting('llm_model'), llmTail: svc.textSetting('llm_key').slice(-4), acc: hub?.info() ?? { online: false }, accGift: svc.setting('ua_gift', 1), accRing: svc.setting('ua_ring', 1), canChat: !!support?.vl.canChat(), today: d === day ? c : 0, err: Number(at0) > Date.now() / 1000 - 86400 ? err.join('|') : '' };
+      return { hasKey: !!support?.vl.enabled(), tail: support?.vl.tail() ?? '', on: svc.setting('ai_on', 1), voice: svc.setting('ai_voice', 1), voiceId: svc.textSetting('ai_voice_id'), extra: svc.textSetting('ai_extra'), watch: svc.setting('ai_watch', 1), act: svc.setting('ai_act', 1), llmUrl: svc.textSetting('llm_url'), llmModel: svc.textSetting('llm_model'), llmTail: svc.textSetting('llm_key').slice(-4), acc: hub?.info() ?? { online: false }, accGift: svc.setting('ua_gift', 1), accRing: svc.setting('ua_ring', 1), canChat: !!support?.vl.canChat(), today: d === day ? c : 0, err: Number(at0) > Date.now() / 1000 - 86400 ? err.join('|') : '' };
     });
     adm.get('/ai/voices', async () => support ? support.vl.voices('uz').catch((e: Error) => { throw new AppError(e.message, 502); }) : []);
     adm.post('/ai', async req => {
@@ -651,6 +660,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
         } else put('llm_key', '');
         put('llm_url', u); put('llm_model', m);
       }
+      if (b.act !== undefined) put('ai_act', b.act ? '1' : '0');
       if (b.watch !== undefined) put('ai_watch', b.watch ? '1' : '0');
       if (b.accGift !== undefined) put('ua_gift', b.accGift ? '1' : '0');
       if (b.accRing !== undefined) put('ua_ring', b.accRing ? '1' : '0');
@@ -694,16 +704,13 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     });
 
     // Broadcast through the bot: sequential (Telegram rate limits), one at a time; "test" sends to the admins only.
-    let casting = false;
     adm.post('/broadcast', async req => {
       const b = req.body as { text?: string; audience?: string; test?: boolean };
       const text = String(b?.text ?? '').trim();
       if (text.length < 2 || text.length > 3500) throw new AppError("Matn 2–3500 belgi bo'lishi kerak");
-      if (casting) throw new AppError('Oldingi xabar hali yuborilmoqda. Biroz kuting');
       const aud = b?.audience === 'renters' || b?.audience === 'owners' ? b.audience : 'all';
       const ids = b?.test ? [...config.adminIds] : svc.audience(aud);
-      casting = true;
-      (async () => { try { for (const id of ids) { try { if (!b?.test) addMsg(id, true, { kind: 'text', body: text, media: null }); svc.notify(id, text); } catch { /* user blocked the bot */ } await new Promise(r => setTimeout(r, 60)); } } finally { casting = false; } })();
+      cast(ids, text, !b?.test);
       return { queued: ids.length };
     });
     adm.post('/users/:id/balance', async req => {
