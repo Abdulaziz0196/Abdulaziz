@@ -387,3 +387,19 @@ test('marketapp client: sends raw token header, parses list, errors without toke
   assert.equal(p.items[0].nft_name, 'Gift #1');
   await assert.rejects(makeMarketapp('', f).list('gifts'), /MARKETAPP_TOKEN/);
 });
+
+test("konkurs ulashish: rasm+matn+shaxsiy havola tayyorlanadi, xato bo'lsa oddiy matn qaytadi", async () => {
+  const oldUrl = config.baseUrl; config.baseUrl = 'https://x.uz';
+  try {
+    let got: any, boom = false;
+    const svc = makeService(openDb(':memory:'));
+    const app = buildApi(svc, '/nonexistent', undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, async (uid, r) => { if (boom) throw new Error('x'); got = { uid, r }; return 'pid'; });
+    const go = async () => (await app.inject({ method: 'POST', url: '/api/ny/share', payload: {}, headers: { 'x-init-data': signInitData({ id: 7, first_name: 'A' }, config.botToken) } })).json();
+    const a = await go();
+    assert.equal(a.id, 'pid'); assert.equal(got.uid, 7); assert.equal(got.r.photo_url, 'https://x.uz/ny-share.jpg');
+    assert.match(got.r.caption, /250 000 so'm/); assert.match(got.r.reply_markup.inline_keyboard[0][0].url, /ref_7$/); assert.doesNotMatch(a.text, /</);
+    svc.run("INSERT INTO settings(key,value) VALUES('ny_p1','200000')"); await go();
+    assert.equal(got.r.type, 'article', "sovrin o'zgarsa eski raqamli rasm ketmaydi"); assert.match(got.r.input_message_content.message_text, /320 000/);
+    boom = true; const b = await go(); assert.equal(b.id, ''); assert.match(b.link, /ref_7$/);
+  } finally { config.baseUrl = oldUrl; }
+});

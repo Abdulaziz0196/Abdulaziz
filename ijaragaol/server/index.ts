@@ -46,7 +46,8 @@ mk.pay.onRateShift(() => { mk.sync.sync().catch(() => {}); }); // kurs keskin o'
 const at = makeAvtotolov(process.env, fetch, () => svc.textSetting('avtotolov_key'));
 const gd = makeGamesDrop(() => svc.textSetting('gd_token'));
 const app = buildApi(svc, join(root, 'web', 'dist'), join(dirname(config.dbFile), 'uploads'),
-  realBot ? async (uid, chat) => { const m = await realBot.api.getChatMember(chat, uid); return !['left', 'kicked'].includes(m.status) && !(m.status === 'restricted' && (m as any).is_member === false); } : undefined, ton, makeMediaSender(realBot), mk, at, makeStarGifts(realBot, config.botToken, svc), t => config.adminIds.forEach(a => notify(a, t)), gd);
+  realBot ? async (uid, chat) => { const m = await realBot.api.getChatMember(chat, uid); return !['left', 'kicked'].includes(m.status) && !(m.status === 'restricted' && (m as any).is_member === false); } : undefined, ton, makeMediaSender(realBot), mk, at, makeStarGifts(realBot, config.botToken, svc), t => config.adminIds.forEach(a => notify(a, t)), gd,
+  realBot ? async (uid, result) => (await realBot.api.savePreparedInlineMessage(uid, result, { allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true })).id : undefined);
 const gdAlert = (t: string) => config.adminIds.forEach(a => notify(a, t));
 setInterval(() => { gdPoll(svc, gd, gdAlert).catch(() => {}); }, 20_000).unref();
 setInterval(() => { gdRefresh(svc, gd).catch(() => {}); }, 15 * 60_000).unref();

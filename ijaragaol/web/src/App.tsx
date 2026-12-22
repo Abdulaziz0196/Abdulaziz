@@ -661,7 +661,16 @@ const pts = (n: number) => new Intl.NumberFormat('fr-FR').format(n).replace(/\s/
 function NyTop() {
   const [c, setC] = useState<any>(null);
   useEffect(() => { api('/ny').then(setC).catch(fail); }, []);
-  const share = async () => { try { const r = await api<any>('/referral'); const url = `https://t.me/share/url?url=${encodeURIComponent(r.link)}&text=${encodeURIComponent("🎄 IjaragaOl Yangi yil konkursi: sovrin " + som(c.cash[0]) + " gacha! NFT gift va username ijarasi")}`; tg?.openTelegramLink ? tg.openTelegramLink(url) : window.open(url); } catch (e) { fail(e); } };
+  const [sharing, setSharing] = useState(false);
+  const share = async () => {
+    if (sharing) return; setSharing(true);
+    try {
+      const r = await api<any>('/ny/share', { body: {} });
+      if (r.id && tg?.shareMessage && tg.isVersionAtLeast?.('8.0')) return void tg.shareMessage(r.id);
+      const url = `https://t.me/share/url?url=${encodeURIComponent(r.link)}&text=${encodeURIComponent(r.text)}`;
+      tg?.openTelegramLink ? tg.openTelegramLink(url) : window.open(url);
+    } catch (e) { fail(e); } finally { setSharing(false); }
+  };
   if (!c) return <p className="sub">{t('Yuklanmoqda…')}</p>;
   const me = c.me, own = me?.own ?? 0, points = me?.points ?? 0, total = c.cash.reduce((a: number, b: number) => a + b, 0);
   const steps = [...(c.gifts > 0 ? [{ at: c.minGift, have: points, unit: 'ball', name: '30 kunlik gift' }] : []), ...[2, 1, 0].map(i => ({ at: c.mins[i], have: own, unit: "so'm savdo", name: som(c.cash[i]) }))];
@@ -684,7 +693,7 @@ function NyTop() {
       {next && !c.ended && <><div className="nx-bar"><i style={{ width: Math.max(3, Math.min(100, next.have / next.at * 100)) + '%' }} /></div><p>{next.name} uchun yana <b>{pts(next.at - next.have)}</b> {next.unit}</p></>}
       {me && <p className="nx-sub">Ijara {pts(me.rent)} · Stars {pts(me.shop)} · Do'stlar {me.friends + me.joined} ta</p>}
     </section>
-    {!c.ended && (c.friend > 0 || c.join > 0) && <button className="nx-cta" onClick={share}><Icon n="send" size={20} sw={2} />{t("Do'st chaqirish")}</button>}
+    {!c.ended && (c.friend > 0 || c.join > 0) && <button className="nx-cta" disabled={sharing} onClick={share}><Icon n="send" size={20} sw={2} />{t("Do'st chaqirish")}</button>}
     <h3>{t("Ball qanday yig'iladi")}</h3>
     <div className="nx-ways">{ways.filter(w => w[1] > 0).map(([ic, v, a, b, f]) => <button key={a} onClick={f} disabled={!f || c.ended}><Icon n={ic} size={22} sw={1.8} /><strong>+{pts(v)}</strong><b>{a}</b><small>{b}</small></button>)}</div>
     <h3>{t('Reyting')}{c.participants > 0 && <small>{c.participants} ishtirokchi</small>}</h3>

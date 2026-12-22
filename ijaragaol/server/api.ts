@@ -22,7 +22,7 @@ import { createHash } from 'node:crypto';
 
 declare module 'fastify' { interface FastifyRequest { uid: number } }
 
-export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>, ton?: Ton | null, sendMedia?: (userId: number, kind: string, file: string, caption: string) => Promise<void>, mk?: { pay: MarketPay; sync: MarketSync }, avt?: Avtotolov, sg?: StarGifts, alertAdmins?: (t: string) => void, gd?: GamesDrop) {
+export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>, ton?: Ton | null, sendMedia?: (userId: number, kind: string, file: string, caption: string) => Promise<void>, mk?: { pay: MarketPay; sync: MarketSync }, avt?: Avtotolov, sg?: StarGifts, alertAdmins?: (t: string) => void, gd?: GamesDrop, prepShare?: (userId: number, result: any) => Promise<string>) {
   const at = avt ?? makeAvtotolov(process.env, fetch, () => svc.textSetting('avtotolov_key'));
   const app = Fastify({ logger: false, bodyLimit: 64 * 1024, trustProxy: true });
 
@@ -209,6 +209,20 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       if (mk) void mk.pay.fulfil(rental.id);
     }
     api.get('/ny', async req => svc.nyContest(req.uid));
+    // Do'stga tayyor xabar: rasm + matn + tugma (Telegram shareMessage). Bo'lmasa ilova oddiy havola bilan ulashadi.
+    api.post('/ny/share', async req => {
+      const c = svc.nyCfg(), f = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, ' ');
+      const text = `🎄 <b>Yangi yilga ${f(c.cash.reduce((a, b) => a + b, 0))} so'm sovrin!</b>\n\nIjaragaOL'da konkurs boshlandi:\n\n🥇 <b>${f(c.cash[0])}</b> so'm\n🥈 <b>${f(c.cash[1])}</b> so'm\n🥉 <b>${f(c.cash[2])}</b> so'm${c.gifts > 0 ? `\n🎁 yana ${c.gifts} kishiga <b>NFT gift</b>, 30 kunga` : ''}\n\nIjara qiling, do'st chaqiring, ball yig'ing.\n⏳ 31-dekabrgacha ulguring!`;
+      // Rasmdagi raqamlar qotirilgan: admin sovrinni o'zgartirgan bo'lsa noto'g'ri rasm yuborilmaydi
+      const pic = [...c.cash, c.gifts].join() === '130000,70000,50000,10' && /^https:/.test(config.baseUrl);
+      const link = svc.referralInfo(req.uid).link, base = { id: `ny${req.uid}`, reply_markup: { inline_keyboard: [[{ text: "🎁 Konkursga qo'shilish", url: link }]] } };
+      let id = '';
+      if (prepShare) try {
+        id = await prepShare(req.uid, pic ? { ...base, type: 'photo', photo_url: config.baseUrl + '/ny-share.jpg', thumbnail_url: config.baseUrl + '/ny-share.jpg', photo_width: 1200, photo_height: 1200, caption: text, parse_mode: 'HTML' }
+          : { ...base, type: 'article', title: 'Yangi yil konkursi', input_message_content: { message_text: text, parse_mode: 'HTML' } });
+      } catch (e) { console.error('ny share', (e as Error)?.message); }
+      return { id, link, text: text.replace(/<[^>]+>/g, '') };
+    });
     api.post('/ny/claim', async req => {
       await needSub(req.uid);
       const id = int((req.body as any)?.listing), l = svc.get<{ meta: string }>('SELECT meta FROM listings WHERE id=?', id), rental = svc.claimNyGift(req.uid, id);
