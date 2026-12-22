@@ -1,11 +1,12 @@
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { unlinkSync } from 'node:fs';
 import { config } from './config.ts';
+import type { Support } from './ai.ts';
 import { validateInitData, signToken, verifyToken, type TgUser } from './auth.ts';
 import { AppError, type Service } from './service.ts';
 import { Address } from '@ton/core';
@@ -22,7 +23,7 @@ import { createHash } from 'node:crypto';
 
 declare module 'fastify' { interface FastifyRequest { uid: number } }
 
-export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>, ton?: Ton | null, sendMedia?: (userId: number, kind: string, file: string, caption: string) => Promise<void>, mk?: { pay: MarketPay; sync: MarketSync }, avt?: Avtotolov, sg?: StarGifts, alertAdmins?: (t: string) => void, gd?: GamesDrop, prepShare?: (userId: number, result: any) => Promise<string>) {
+export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>, ton?: Ton | null, sendMedia?: (userId: number, kind: string, file: string, caption: string) => Promise<void>, mk?: { pay: MarketPay; sync: MarketSync }, avt?: Avtotolov, sg?: StarGifts, alertAdmins?: (t: string) => void, gd?: GamesDrop, prepShare?: (userId: number, result: any) => Promise<string>, support?: Support) {
   const at = avt ?? makeAvtotolov(process.env, fetch, () => svc.textSetting('avtotolov_key'));
   const app = Fastify({ logger: false, bodyLimit: 64 * 1024, trustProxy: true });
 
@@ -130,7 +131,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
   const preview = (p: { kind: string; body: string }) => (p.kind === 'text' ? p.body : (KIND_NOTE[p.kind] + (p.body ? ': ' + p.body : ''))).slice(0, 120);
   const addMsg = (uid: number, fromAdmin: boolean, p: { kind: string; body: string; media: string | null }) =>
     svc.run('INSERT INTO messages(user_id,from_admin,kind,body,media_url,read,created_at) VALUES(?,?,?,?,?,0,?)', uid, fromAdmin ? 1 : 0, p.kind, p.body, p.media, Math.floor(Date.now() / 1000));
-  const threadMsgs = (uid: number) => svc.all('SELECT id,from_admin,kind,body,media_url,created_at FROM messages WHERE user_id=? ORDER BY id DESC LIMIT 150', uid).reverse();
+  const threadMsgs = (uid: number) => svc.all('SELECT id,from_admin,ai,kind,body,media_url,created_at FROM messages WHERE user_id=? ORDER BY id DESC LIMIT 150', uid).reverse();
 
   app.register(async api => {
     api.addHook('preHandler', userAuth);
@@ -238,19 +239,32 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     api.get('/chat', async req => {
       const messages = threadMsgs(req.uid);
       svc.run('UPDATE messages SET read=1 WHERE user_id=? AND from_admin=1 AND read=0', req.uid);
-      return { messages, adminOnline: adminOnline(), admin: adminInfo() };
+      return { messages, adminOnline: adminOnline(), admin: adminInfo(), ai: !!support?.enabled() };
     });
     api.post('/chat', { bodyLimit: 18 * 1024 * 1024 }, async req => {
       const recent = svc.get<{ n: number }>('SELECT COUNT(*) n FROM messages WHERE user_id=? AND from_admin=0 AND created_at>?', req.uid, Math.floor(Date.now() / 1000) - 60)!.n;
       if (recent >= 20) throw new AppError('Juda tez yozyapsiz, biroz kuting', 429);
       const p = await chatPayload(req.body);
       addMsg(req.uid, false, p);
-      const u = svc.user(req.uid)!, who = `${u.first_name}${u.username ? ' @' + u.username : ''}`;
-      for (const a of config.adminIds) {
-        if (p.media && sendMedia && uploadsDir) sendMedia(a, p.kind, join(uploadsDir, p.media.slice('/uploads/'.length)), `💬 ${who}${p.body ? ': ' + p.body : ''}\nJavob: Admin panel → Chat`).catch(() => {});
-        else svc.notify(a, `💬 ${who}: ${preview(p)}\nAdmin panel → Chat`);
-      }
-      return { messages: threadMsgs(req.uid), adminOnline: adminOnline(), admin: adminInfo() };
+      const toAdmins = () => {
+        const u = svc.user(req.uid)!, who = `${u.first_name}${u.username ? ' @' + u.username : ''}`;
+        for (const a of config.adminIds) {
+          if (p.media && sendMedia && uploadsDir) sendMedia(a, p.kind, join(uploadsDir, p.media.slice('/uploads/'.length)), `💬 ${who}${p.body ? ': ' + p.body : ''}\nJavob: Admin panel → Chat`).catch(() => {});
+          else svc.notify(a, `💬 ${who}: ${preview(p)}\nAdmin panel → Chat`);
+        }
+      };
+      const file = p.kind === 'voice' && p.media && uploadsDir ? join(uploadsDir, p.media.slice('/uploads/'.length)) : '';
+      if (!support?.enabled() || p.kind === 'video' || (p.kind === 'image' && !p.body)) toAdmins();
+      else void (async () => { // javob fonda yoziladi, chat oynasi uni o'zi oladi
+        if (file) {
+          const id = svc.get<{ id: number }>('SELECT MAX(id) id FROM messages WHERE user_id=? AND from_admin=0', req.uid)!.id;
+          const t = await support.vl.transcribe(readFileSync(file), file.split('/').pop()!, file.endsWith('.webm') ? 'audio/webm' : file.endsWith('.ogg') ? 'audio/ogg' : file.endsWith('.mp3') ? 'audio/mpeg' : 'audio/mp4').catch(() => '');
+          if (!t) return toAdmins();
+          svc.run('UPDATE messages SET body=? WHERE id=?', t.slice(0, 1000), id);
+        }
+        if (!(await support.answer(req.uid))) toAdmins();
+      })();
+      return { messages: threadMsgs(req.uid), adminOnline: adminOnline(), admin: adminInfo(), ai: !!support?.enabled() };
     });
 
     api.get('/rentals', async req => {
@@ -567,7 +581,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     });
     const q = (req: FastifyRequest) => req.query as Record<string, string>;
 
-    adm.get('/chat', async () => svc.all(`SELECT u.id, u.first_name, u.username, u.photo_url, m.kind, m.body, m.from_admin, m.created_at,
+    adm.get('/chat', async () => svc.all(`SELECT u.id, u.first_name, u.username, u.photo_url, m.kind, m.body, m.from_admin, m.ai, m.created_at, EXISTS(SELECT 1 FROM settings s WHERE s.key='acall_'||u.id) AS calling,
         (SELECT COUNT(*) FROM messages x WHERE x.user_id=u.id AND x.from_admin=0 AND x.read=0) AS unread
       FROM users u JOIN messages m ON m.id=(SELECT MAX(id) FROM messages WHERE user_id=u.id) ORDER BY m.id DESC LIMIT 100`));
     adm.get('/chat/:uid', async req => {
@@ -581,6 +595,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       if (!svc.user(uid)) throw new AppError('Foydalanuvchi topilmadi', 404);
       const p = await chatPayload(req.body);
       addMsg(uid, true, p);
+      support?.adminReplied(uid);
       if (p.media && sendMedia && uploadsDir) sendMedia(uid, p.kind, join(uploadsDir, p.media.slice('/uploads/'.length)), `💬 Admin${p.body ? ': ' + p.body : ''}\nJavob: ilova → Chat`).catch(() => {});
       else svc.notify(uid, `💬 Admin javob berdi: ${preview(p)}\nIlovani oching → Chat`);
       return { messages: threadMsgs(uid), adminOnline: true };
@@ -603,6 +618,26 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       if (k && !/^[\w.-]{16,128}$/.test(k)) throw new AppError('Kalit noto\'g\'ri ko\'rinadi (16–128 belgi, probel yo\'q)');
       svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'avtotolov_key', k);
       return { ok: true };
+    });
+    // ---- AI yordamchi ----
+    adm.get('/ai', async () => {
+      const [at0, ...err] = svc.textSetting('ai_err').split('|');
+      const day = Math.floor((Date.now() / 1000 + 5 * 3600) / 86400), [d, c] = svc.textSetting('aiuse_all').split('|').map(Number);
+      return { hasKey: !!support?.vl.enabled(), tail: support?.vl.tail() ?? '', on: svc.setting('ai_on', 1), voice: svc.setting('ai_voice', 1), voiceId: svc.textSetting('ai_voice_id'), extra: svc.textSetting('ai_extra'), today: d === day ? c : 0, err: Number(at0) > Date.now() / 1000 - 86400 ? err.join('|') : '' };
+    });
+    adm.get('/ai/voices', async () => support ? support.vl.voices('uz').catch((e: Error) => { throw new AppError(e.message, 502); }) : []);
+    adm.post('/ai', async req => {
+      const b = (req.body ?? {}) as any, put = (k: string, v: string) => svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, v);
+      if (b.key !== undefined) { const k = String(b.key).trim(); if (k && !/^[\w.-]{16,200}$/.test(k)) throw new AppError("Kalit noto'g'ri ko'rinadi"); put('vl_key', k); put('ai_err', ''); }
+      if (b.on !== undefined) put('ai_on', b.on ? '1' : '0');
+      if (b.voice !== undefined) put('ai_voice', b.voice ? '1' : '0');
+      if (b.voiceId !== undefined) put('ai_voice_id', String(b.voiceId).replace(/[^\w-]/g, '').slice(0, 80));
+      if (b.extra !== undefined) put('ai_extra', String(b.extra).slice(0, 4000));
+      return { ok: true };
+    });
+    adm.post('/ai/test', async req => {
+      if (!support?.vl.enabled()) throw new AppError('Avval API kalitni saqlang');
+      try { return { text: await support.test(String((req.body as any)?.q || 'Salom, gift qanday olaman?').slice(0, 500)) }; } catch (e) { throw new AppError((e as Error).message, 502); }
     });
     adm.get('/sms-info', async () => ({ path: `/api/sms/${smsKey()}` }));
     adm.get('/analytics', async () => svc.analytics());

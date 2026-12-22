@@ -672,6 +672,31 @@ function TonTab({ t, reload }: { t: Row; reload: () => void }) {
   </div>);
 }
 
+/* ---------- AI yordamchi ---------- */
+function AiBox({ toast }: { toast: (t: string) => void }) {
+  const [s, setS] = useState<any>(null), [key, setKey] = useState(''), [open, setOpen] = useState(false), [extra, setExtra] = useState(''), [voices, setVoices] = useState<{ id: string; name: string }[]>([]), [q, setQ] = useState(''), [a, setA] = useState(''), [busy, setBusy] = useState(false);
+  const load = useCallback(() => ad<any>('/ai').then(r => { setS(r); setExtra(r.extra); if (!r.hasKey) setOpen(true); }).catch(() => {}), []);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (open && s?.hasKey) ad<any[]>('/ai/voices').then(setVoices).catch(() => {}); }, [open, s?.hasKey]);
+  const save = async (b: any, t = 'Saqlandi') => { try { await ad('/ai', b); toast(t); load(); } catch (e: any) { toast(e.message); } };
+  const test = async () => { setBusy(true); setA(''); try { setA((await ad<any>('/ai/test', { q })).text); } catch (e: any) { setA('❌ ' + e.message); } finally { setBusy(false); } };
+  if (!s) return null;
+  return (<div className="card-a" style={{ marginBottom: 14 }}>
+    <h3 style={{ cursor: 'pointer' }} onClick={() => setOpen(!open)}>🤖 AI yordamchi: {!s.hasKey ? 'kalit kerak' : s.on ? 'ishlayapti ✅' : "o'chiq"} {open ? '▴' : '▾'}</h3>
+    <p className="muted">Bugun {s.today} ta javob{s.err && <> · <span style={{ color: 'var(--red)' }}>oxirgi xato: {s.err}</span></>}</p>
+    {open && <>
+      <Field label={'VoiceLab API kaliti' + (s.hasKey ? ` (ulangan …${s.tail})` : ' (vlk_… bilan boshlanadi)')}><div style={{ display: 'flex', gap: 8 }}><input style={{ flex: 1 }} type="password" autoComplete="off" value={key} onChange={e => setKey(e.target.value.trim())} placeholder="vlk_…" /><button className="b" disabled={key.length < 16} onClick={() => { save({ key }, 'Kalit saqlandi'); setKey(''); }}>Saqlash</button></div></Field>
+      <label className="chk"><input type="checkbox" checked={!!s.on} onChange={e => save({ on: e.target.checked })} /> AI mijozlarga javob bersin</label>
+      <label className="chk"><input type="checkbox" checked={!!s.voice} onChange={e => save({ voice: e.target.checked })} /> Botga ovozli xabar kelsa, ovoz bilan javob bersin</label>
+      {voices.length > 0 && <Field label="Ovozi"><select value={s.voiceId} onChange={e => save({ voiceId: e.target.value })}><option value="">Avtomatik</option>{voices.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}</select></Field>}
+      <Field label="AI bilishi kerak bo'lgan qo'shimcha ma'lumot (parol va kalit yozmang)"><textarea rows={4} maxLength={4000} value={extra} onChange={e => setExtra(e.target.value)} placeholder="Masalan: admin ish vaqti 9:00–23:00" /></Field>
+      <button className="b" onClick={() => save({ extra })}>Ma'lumotni saqlash</button>
+      <Field label="Sinab ko'rish"><div style={{ display: 'flex', gap: 8 }}><input style={{ flex: 1 }} value={q} onChange={e => setQ(e.target.value)} placeholder="Gift qanday olaman?" /><button className="b" disabled={busy || !s.hasKey} onClick={test}>{busy ? '…' : "So'rash"}</button></div></Field>
+      {a && <div className="note">{a}</div>}
+    </>}
+  </div>);
+}
+
 /* ---------- Chat with users ---------- */
 function ChatAdmin({ threads, reload, toast }: { threads: Row[]; reload: () => void; toast: (t: string) => void }) {
   const [sel, setSel] = useState<Row | null>(null);
@@ -681,14 +706,14 @@ function ChatAdmin({ threads, reload, toast }: { threads: Row[]; reload: () => v
   if (sel) return (<><button className="btn sm alt" onClick={() => { setSel(null); reload(); }}>← Orqaga</button>
     <ChatView key={sel.id} load={load} send={send} mine={(m: Msg) => !!m.from_admin} toast={toast} online title={`${sel.first_name}${sel.username ? ' @' + sel.username : ''}`} /></>);
   const note = (r: Row) => r.kind === 'text' ? r.body : ({ image: '📷 Rasm', voice: '🎤 Ovozli xabar', video: '🎥 Video' } as Row)[r.kind];
-  if (!threads.length) return <div className="empty-a"><Icon n="chat" size={28} sw={1.5} /><span>Hozircha xabarlar yo'q</span></div>;
-  return (<div className="tlist">{threads.map(r => (
+  if (!threads.length) return <><AiBox toast={toast} /><div className="empty-a"><Icon n="chat" size={28} sw={1.5} /><span>Hozircha xabarlar yo'q</span></div></>;
+  return (<><AiBox toast={toast} /><div className="tlist">{threads.map(r => (
     <button key={r.id} className="trow" onClick={() => setSel(r)}>
       <div className="cava sm">{r.photo_url ? <img src={r.photo_url} alt="" /> : <span>{String(r.first_name || '?')[0]}</span>}</div>
       <div className="tmid"><b>{r.first_name} {r.username && <span className="muted">@{r.username}</span>}</b>
-        <small>{r.from_admin ? 'Siz: ' : ''}{String(note(r) || '').slice(0, 70)}</small></div>
+        <small>{r.calling ? '🔔 Sizni chaqiryapti · ' : ''}{r.from_admin ? (r.ai ? '🤖 ' : 'Siz: ') : ''}{String(note(r) || '').slice(0, 70)}</small></div>
       <div className="tright"><small>{dt(r.created_at)}</small>{r.unread > 0 && <i className="cnt2">{r.unread}</i>}</div>
-    </button>))}</div>);
+    </button>))}</div></>);
 }
 
 /* ---------- Shell ---------- */

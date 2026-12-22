@@ -3,10 +3,12 @@ import { join } from 'node:path';
 import { existsSync } from 'node:fs';
 import { config } from './config.ts';
 import type { Service } from './service.ts';
+import type { Support } from './ai.ts';
+import { execFile } from 'node:child_process';
 
 const esc = (s: string) => s.replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]!));
 
-export function makeBot(svc: Service, root: string) {
+export function makeBot(svc: Service, root: string, support: () => Support | null = () => null) {
   const bot = new Bot(config.botToken);
   const logo = join(root, 'web', 'public', 'logo.png');
   const appKb = (text: string) => new InlineKeyboard().webApp(text, config.baseUrl);
@@ -63,6 +65,43 @@ export function makeBot(svc: Service, root: string) {
 
   bot.command('help', ctx => ctx.reply('Ilovani ochish uchun /start bosing.', { reply_markup: appKb('Ochish') }));
 
+  bot.callbackQuery(/^ac:(\d+)$/, async ctx => {
+    if (!config.adminIds.includes(ctx.from.id)) return ctx.answerCallbackQuery({ text: "Ruxsat yo'q", show_alert: true });
+    support()?.stopCall(Number(ctx.match[1]));
+    await ctx.answerCallbackQuery({ text: "To'xtatildi. Mijozga admin panel → Chat'da javob yozing" });
+    await ctx.editMessageReplyMarkup().catch(() => {});
+  });
+
+  // Bot chatiga yozilgan savol: AI javob beradi (ovoz kelsa tushunadi, ovoz bilan javob qiladi). Hammasi ilovadagi chatda ham ko'rinadi.
+  const rate = new Map<number, number[]>();
+  const ask = async (from: { id: number; first_name: string; last_name?: string; username?: string }, body: string, voice: boolean) => {
+    const s = support(); if (!s) return;
+    s.add(from.id, body, { kind: 'text' });
+    if (await s.answer(from.id, true, voice)) return;
+    for (const a of config.adminIds) bot.api.sendMessage(a, `💬 ${from.first_name}${from.username ? ' @' + from.username : ''}: ${body.slice(0, 300)}\nAdmin panel → Chat`).catch(() => {});
+  };
+  bot.chatType('private').on(['message:text', 'message:voice'], async ctx => {
+    const s = support(), text = ctx.message.text ?? '', v = ctx.message.voice;
+    if (!s?.enabled() || text.startsWith('/')) return;
+    if (svc.upsertUser(ctx.from).banned) return;
+    const now = Date.now(), hits = (rate.get(ctx.from.id) ?? []).filter(t => now - t < 60_000);
+    if (hits.length >= 12) return;
+    rate.set(ctx.from.id, [...hits, now]); if (rate.size > 5000) rate.clear();
+    if (v && v.duration > 120) return void await ctx.reply('Ovozli xabar 2 daqiqadan oshmasin.').catch(() => {});
+    // Kutmasdan qaytamiz: bitta uzoq javob boshqa mijozlarni to'xtatib qo'ymasin
+    void (async () => {
+      ctx.replyWithChatAction(v ? 'record_voice' : 'typing').catch(() => {});
+      let body = text;
+      if (v) try {
+        const f = await ctx.getFile(), r = await fetch(`https://api.telegram.org/file/bot${config.botToken}/${f.file_path}`);
+        if (!r.ok) throw new Error('fayl ' + r.status);
+        body = await s.vl.transcribe(Buffer.from(await r.arrayBuffer()), 'ovoz.ogg', 'audio/ogg');
+      } catch (e) { console.error('ovoz', (e as Error).message); }
+      if (!body.trim()) return void await ctx.reply("Ovozni tushunolmadim. Iltimos, yozib yuboring.");
+      await ask(ctx.from, body, !!v);
+    })().catch(e => console.error('ai chat', (e as Error).message));
+  });
+
   bot.catch(e => console.error('bot error', e.message));
   return bot;
 }
@@ -83,6 +122,26 @@ export function makeMediaSender(bot: Bot | null) {
       else if (kind === 'video' && ['mp4', 'mov'].includes(ext)) await bot.api.sendVideo(userId, new InputFile(file), o);
       else await bot.api.sendDocument(userId, new InputFile(file), o);
     } catch { await bot.api.sendDocument(userId, new InputFile(file), o).catch(() => {}); }
+  };
+}
+
+/** Mijoz adminni chaqirdi: tugmali xabar, oldingisi o'chiriladi (chat to'lib ketmasin, lekin har safar ovoz chiqsin). */
+export function makeRing(bot: Bot | null) {
+  const prev = new Map<string, number>();
+  return (uid: number, text: string) => {
+    if (!bot) return;
+    for (const a of config.adminIds) bot.api.sendMessage(a, text, { reply_markup: new InlineKeyboard().text("✅ Ko'rdim, to'xtat", `ac:${uid}`) }).then(m => {
+      const k = `${a}_${uid}`, old = prev.get(k); prev.set(k, m.message_id); if (old) bot.api.deleteMessage(a, old).catch(() => {});
+    }).catch(() => {});
+  };
+}
+/** WAV → Telegram ovozli xabari (ffmpeg bo'lmasa false: matn ketadi) */
+export function makeVoiceSender(bot: Bot | null) {
+  return async (uid: number, wav: Buffer, caption: string): Promise<boolean> => {
+    if (!bot) return false;
+    const ogg = await new Promise<Buffer | null>(res => { const p = execFile('ffmpeg', ['-loglevel', 'error', '-i', 'pipe:0', '-c:a', 'libopus', '-b:a', '32k', '-f', 'ogg', 'pipe:1'], { encoding: 'buffer', maxBuffer: 20 << 20, timeout: 30_000 }, (e, out) => res(e ? null : out as unknown as Buffer)); p.stdin?.on('error', () => {}); p.stdin?.end(wav); });
+    if (!ogg?.length) return false;
+    try { await bot.api.sendVoice(uid, new InputFile(ogg, 'javob.ogg'), { caption: caption.slice(0, 1000) }); return true; } catch { return false; }
   };
 }
 
