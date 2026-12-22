@@ -395,6 +395,8 @@ test('Pro obunachi: marketapp ustamasi past (lekin haqiqiy gaz/tannarx o\'zgarma
   assert.equal(normal.extra, 650); // 500 * 1.30
   svc.adjustBalance(2, 500000, 'test'); svc.buySub(2);
   const pro = svc.quote(2, l.id, 1);
+  assert.equal(pro.rent, 1050 + 525); // kunlik narx ham Pro foizida: 1300 / 1.30 * 1.05
+  assert.deepEqual([normal.fee, pro.fee], [1800, 900]); // xizmat haqi: foizsiz, Pro 50%
   assert.equal(pro.extra, 525); // 500 * 1.05 — haqiqiy 500 so'mlik tannarx o'zgarmadi, faqat ustama 30% -> 5%
   // sub_markup_pct normaldan yuqori bo'lsa ham Pro hech qachon oddiy narxdan qimmat to'lamaydi
   svc.run("UPDATE settings SET value='50' WHERE key='sub_markup_pct'");

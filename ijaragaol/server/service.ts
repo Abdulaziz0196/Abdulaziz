@@ -147,9 +147,13 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     // Marketapp'ning o'z xizmat haqi (har ijaraga bir marta): u ham tannarx hisoblanadi, ustama foiz uning ustiga ham qo'yiladi
     const maFee = !useShort && !tm && /"marketapp"/.test(String(l.meta)) ? Math.max(0, setting('marketapp_fee', 0)) + Math.max(0, setting('marketapp_gas_som', 0)) : 0; // + gaz (TON → so'm, avtomatik)
     const maKind = (String(l.meta).match(/"kind":"(\w+)"/) || [])[1], maKindPct = maKind ? setting(`marketapp_markup_${maKind}`, -1) : -1;
-    const maPct = proMarkup(userId, maKindPct >= 0 ? maKindPct : setting('marketapp_markup', 25)); // Pro: past ustama, lekin haqiqiy tannarx (maFee) hech qachon kamaymaydi
+    const maNormal = Math.max(0, maKindPct >= 0 ? maKindPct : setting('marketapp_markup', 25));
+    const maPct = proMarkup(userId, maNormal); // Pro: past ustama, lekin haqiqiy tannarx hech qachon kamaymaydi
     const extra = maFee > 0 ? Math.ceil(maFee * (1 + maPct / 100)) : 0;
-    const rent = useShort ? f.shortPrice : l.price_per_day * days + extra;
+    // Marketapp e'lonining kunlik narxi oddiy foiz bilan saqlangan: Pro uchun o'sha foizni Pro foiziga almashtiramiz
+    const base = l.price_per_day * days;
+    const daysSom = /"marketapp"/.test(String(l.meta)) && maPct < maNormal ? Math.ceil(base * (100 + maPct) / (100 + maNormal)) : base;
+    const rent = useShort ? f.shortPrice : daysSom + extra;
     const fee = isSub(userId) ? Math.round(f.serviceFee / 2) : f.serviceFee; // obunali: xizmat haqiga 50% chegirma
     const deposit = listingDeposit(l.meta);
     const total = rent + fee + deposit;
