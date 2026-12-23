@@ -5,14 +5,16 @@ import { knowledge, RULES, BANTER, wantsAdmin, type Support } from './ai.ts';
  * Mijoz bilan telefon suhbati. Bu yerda buyruq bajarish YO'Q: AI faqat gapiradi, adminni chaqiradi va ovozini almashtiradi.
  * Egasining buyruqlari (actions.ts) bu yo'lga umuman ulanmagan, mijoz nima desa ham narsa o'zgarmaydi.
  */
+/** AI ovozini almashtira olishini bilsin */
+export const SWAP = `
+- OVOZING ALMASHADI. Suhbatdosh ovozingni almashtirishni yoki birovning ovozida gapirishni so'rasa, javob o'rniga FAQAT bitta belgi yoz: [[OVOZ Mirzaev]] (ro'yxatdagi ism; eshitishda buzilgan bo'lsa eng yaqinini tanla), [[OVOZ ayol]], [[OVOZ erkak]], [[OVOZ boshqa]] yoki oldingisiga qaytish uchun [[OVOZ asl]]. "Boshqa ovozim yo'q" yoki belgisiz "almashtirdim" dema.`;
 /** Ovozda yozma matndek emas, og'zaki gapdek chiqishi uchun */
 export const LIVELY = `
 - Jonli odamdek, og'zaki gapir: kitobiy emas, kundalik so'zlashuv tilida ("ha, bo'ldi", "mayli", "qarang", "hozir aytaman"). Gaplar qisqa va har xil uzunlikda bo'lsin.
 - Avval suhbatdoshning gapiga qisqa munosabat bildir ("Ha, tushundim.", "Voy, shunaqami?", "Zo'r-ku!"), keyin javob ber. Har safar boshqacha boshla, bir xil iborani takrorlama.
 - Pauza va ohang tinish belgisidan chiqadi: vergul, uch nuqta, savol va undov belgilarini o'rnida qo'y. Kayfiyatiga moslash: xafa bo'lsa yumshoq, quvnoq bo'lsa quvnoq gapir.
 - Rasmiy va shablon iboralar aytma ("sizga qanday yordam bera olaman", "murojaatingiz uchun rahmat"). "[kuladi]" kabi izoh yozma, u ovoz chiqarib o'qiladi.
-- OVOZING ALMASHADI. Suhbatdosh ovozingni almashtirishni yoki birovning ovozida gapirishni so'rasa, javob o'rniga FAQAT bitta belgi yoz: [[OVOZ Mirzaev]] (ro'yxatdagi ism; eshitishda buzilgan bo'lsa eng yaqinini tanla), [[OVOZ ayol]], [[OVOZ erkak]], [[OVOZ boshqa]] yoki oldingisiga qaytish uchun [[OVOZ asl]]. "Boshqa ovozim yo'q" yoki belgisiz "almashtirdim" dema.
-- Jonli gapirsang ham, odammisan yoki botmisan deb so'rasa, sun'iy yordamchi ekaningni ochiq ayt.`;
+- Jonli gapirsang ham, odammisan yoki botmisan deb so'rasa, sun'iy yordamchi ekaningni ochiq ayt.` + SWAP;
 const PHONE = `
 BU TELEFON SUHBATI:
 - 1-2 ta qisqa gap bilan gapir, birinchi gap juda qisqa bo'lsin. Emoji, ro'yxat, havola aytma. Raqamlarni SO'Z bilan yoz.
@@ -74,38 +76,46 @@ export function makePhone(svc: Service, s: Support, clock = () => Math.floor(Dat
   let cache: { at: number; l: Awaited<ReturnType<Support['vl']['voices']>> } | undefined;
   const allVoices = async () => { if (!cache?.l.length || Date.now() - cache.at > 600_000) cache = { at: Date.now(), l: await s.vl.voices('uz').catch(() => []) }; return cache.l; };
   /** Ovoz haqidagi gap bo'lsa almashtirib, aytiladigan javobni qaytaradi; boshqa gap bo'lsa null */
-  async function voice(uid: number, heard: string, own = false): Promise<string | null> {
+  /** main: ega chatda buyurdi, asosiy ovoz hamma uchun almashadi (telefonda esa faqat shu qo'ng'iroqda) */
+  async function voice(uid: number, heard: string, own = false, main = false): Promise<string | null> {
     const t = plain(heard), n = t.split(/\s+/).length, l = live.get(uid), soon = !!l?.changed && Date.now() - l.changed < 120_000;
-    const about = /ovoz/.test(t), other = /(narx|pul|som\b|balans|user|nom|matn|reklam|ijara|gurux|guruh|post|tel|zvon|qongir|yoz|xabar|sovg|gift|stars|blok|yubor|tashla)/.test(t), swap = /(almash|zgart|zgar\b)/.test(t) && n <= 6 && !other;
+    const other = /(narx|pul|som\b|balans|user|nom|matn|reklam|ijara|gurux|guruh|post|tel|zvon|qongir|yoz|xabar|sovg|gift|stars|blok|yubor|tashla)/.test(t), swap = /(almash|zgart|zgar\b)/.test(t) && n <= 6 && !other;
+    const about = /ovoz(?!li)/.test(t) && !(main && other);
     if (n > 14 || !(about || swap || (soon && !other && n <= 4))) return null;
     if (about && /(qanaqa|qanday|qaysi|nechta)/.test(t) && /\b(bor|borku|bormi)\b/.test(t)) { const v = (await allVoices()).filter(v => !v.mine).map(v => short(v.name)); return v.length ? `${v.slice(0, 8).join(', ')} va boshqalar bor. Qaysi birini qo'yay?` : null; }
     const verb = /(zgar|almash|yoqma|boshqa|qayt|gapir|bolsin|bol\b|qil|qoy|\bot\b|\botgin|\boting|otkaz)/.test(t);
     if (about || swap || n <= 2 || verb) {
-      const v = byName(t, (await allVoices()).filter(v => own || !v.mine)); if (v) return change(uid, v.id);
-      if (own && /(\b(mening|meni|men|ozimni\S*|oz) ovoz|ovozim(ni|ga|da|cha)?\b|\bozimga\b)/.test(t)) { const m = (await allVoices()).find(v => v.mine); if (m) return change(uid, m.id); }
+      const v = byName(t, (await allVoices()).filter(v => own || !v.mine)); if (v) return change(uid, v.id, main);
+      if (own && /(\b(mening|meni|men|ozimni\S*|oz) ovoz|ovozim(ni|ga|da|cha)?\b|\bozimga\b)/.test(t)) { const m = (await allVoices()).find(v => v.mine); if (m) return change(uid, m.id, main); }
     }
-    const w = wantsVoice(heard) ?? (swap || soon ? wantsVoice('ovoz ' + heard) ?? (soon && /^(yana|keyingi|boshqa)/.test(t) && n <= 3 ? 'boshqa' : null) : null);
-    return w ? change(uid, w) : null;
+    const guess = swap || soon ? wantsVoice('ovoz ' + heard) : null;
+    const w = (about ? wantsVoice(heard) : null) ?? (swap || guess === 'ayol' || guess === 'erkak' ? guess : null) ?? (soon && /^(yana |endi )?(bitta )?(keyingi|boshqa)(si\S*|ga)?$/.test(t) ? 'boshqa' : null);
+    return w ? change(uid, w, main) : null;
   }
   /** AI'ga beriladigan ovozlar ro'yxati */
   const names = async () => '\nOVOZLAR: ' + (await allVoices()).filter(v => !v.mine).map(v => short(v.name)).join(', ');
   /** AI [[OVOZ ...]] yozsa: almashtirib, aytiladigan javobni qaytaradi */
-  async function mark(uid: number, raw: string, own = false): Promise<string | null> {
+  async function mark(uid: number, raw: string, own = false, main = false): Promise<string | null> {
     const m = raw.match(/\[\[\s*OVOZ\s+([^\]]{1,40}?)\s*\]\]/i); if (!m) return null;
-    const w = m[1].toLowerCase(); if (/^(ayol|erkak|asl|boshqa)$/.test(w)) return change(uid, w);
-    const v = byName(m[1], (await allVoices()).filter(v => own || !v.mine)); return v ? change(uid, v.id) : `Bunaqa ovoz topilmadi. Masalan, ${(await allVoices()).filter(v => !v.mine).slice(0, 5).map(v => short(v.name)).join(', ')} bor. Qaysi birini qo'yay?`;
+    const w = m[1].toLowerCase(); if (/^(ayol|erkak|asl|boshqa)$/.test(w)) return change(uid, w, main);
+    const v = byName(m[1], (await allVoices()).filter(v => own || !v.mine)); return v ? change(uid, v.id, main) : `Bunaqa ovoz topilmadi. Masalan, ${(await allVoices()).filter(v => !v.mine).slice(0, 5).map(v => short(v.name)).join(', ')} bor. Qaysi birini qo'yay?`;
   }
-  async function change(uid: number, want: string): Promise<string> {
+  async function change(uid: number, want: string, base = false): Promise<string> {
     const l = live.get(uid) ?? { voice: '' }; live.set(uid, l); l.changed = Date.now();
+    const put = (v: { id: string; name: string }) => {
+      if (!base) { l.voice = v.id; return `Mayli, endi ${short(v.name)} ovozida gapiryapman. Qalay, yoqdimi?`; }
+      const old = svc.textSetting('ai_voice_id'); if (old !== v.id) { set('ai_voice_prev', old); set('ai_voice_id', v.id); }
+      return `Bo'ldi, endi asosiy ovozim ${short(v.name)}. Ovozli xabarda ham, telefonda ham, hammaga shu ovozda gapiraman.`;
+    };
+    if (want === 'asl' && base) { const id = svc.textSetting('ai_voice_prev'), v = (await allVoices()).find(v => v.id === id); return v ? put(v) : "Oldingi ovoz saqlanmagan ekan. Qaysi ovozni qo'yay?"; }
     if (want === 'asl') { l.voice = ''; return "Mayli, avvalgi ovozimga qaytdim. Davom etamiz, eshitaman."; }
     const every = await allVoices(), main = svc.textSetting('ai_voice_id'), cur = l.voice || main, g = want === 'ayol' ? 'female' : want === 'erkak' ? 'male' : '';
     const named = every.find(v => v.id === want);
-    if (named) { l.voice = named.id; return `Mayli, endi ${short(named.name)} ovozida gapiryapman. Qalay, yoqdimi?`; }
+    if (named) return put(named);
     // Egasining boshqa shaxsiy ovozlari taklif qilinmaydi, faqat umumiy ovozlar
     const all = every.filter(v => !v.mine && (!g || genderOf(v) === g)), i = all.findIndex(v => v.id === cur), next = all[(i + 1) % (all.length || 1)];
     if (!next || next.id === cur) return "Kechirasiz, hozir boshqa ovoz topolmadim. Shu ovozda davom etamiz, eshitaman.";
-    l.voice = next.id;
-    return `Mayli, endi ${short(next.name)} ovozida gapiryapman. Qalay, yoqdimi?`;
+    return put(next);
   }
   async function say(uid: number, heard: string): Promise<{ text: string; end: boolean }> {
     if (!live.has(uid)) live.set(uid, { voice: '' });

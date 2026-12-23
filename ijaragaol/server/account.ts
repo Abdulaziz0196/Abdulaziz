@@ -7,7 +7,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Service } from './service.ts';
 import type { Support } from './ai.ts';
 import type { Phone } from './phone.ts';
-import { LIVELY } from './phone.ts';
+import { LIVELY, SWAP } from './phone.ts';
 import { people, knowledge, ownerFacts, som } from './ai.ts';
 import { config } from './config.ts';
 
@@ -114,16 +114,17 @@ export function makeOwner(svc: Service, s: Support, clock = () => Math.floor(Dat
     const fin = (t: string, end = false) => { say(uid, 'assistant', t); return { text: t, end }; };
     const done = foreign ? null : acts.decide(uid, text, voice); if (done) return fin(done);
     if (!call && !foreign && deps.groups && wantsAdLinks(text)) return fin(await deps.groups.links().catch(e => `Havolalarni ololmadim: ${(e as Error).message}`));
+    const sw = !call && !foreign && !att ? await deps.phone?.voice(uid, text, true, true) : null; if (sw) return fin(sw);
     const seen = hist(uid, call ? 16 : 30);
     const heard = seen.filter(m => m.role === 'user').slice(-12).map(m => m.content), links = !!deps.groups && heard.some(t => /t\.me\//.test(t));
     if (deps.groups && !call && /gur?uh|gruh|grup|reklam|t\.me\//i.test(heard.slice(-2).join(' '))) await deps.groups.fresh();
-    const msgs = [{ role: 'system', content: OWNER + (call ? OWNER_CALL + await (deps.phone?.names() ?? '') : '') + (acts.on() ? '\n\n' + ACTIONS_HELP : '') + '\n\n' + ownerFacts(svc, s.calls().map(c => c.uid)) + '\n' + queue(svc) + '\n' + (deps.groups ? deps.groups.facts(heard) + '\n' : '') + people(svc, uid, seen.filter(m => m.role === 'user').slice(-4).map(m => m.content)) + '\n' + knowledge(svc, uid, true) + memory() }, ...seen];
+    const msgs = [{ role: 'system', content: OWNER + (call ? OWNER_CALL : deps.phone ? SWAP : '') + (await deps.phone?.names() ?? '') + (acts.on() ? '\n\n' + ACTIONS_HELP : '') + '\n\n' + ownerFacts(svc, s.calls().map(c => c.uid)) + '\n' + queue(svc) + '\n' + (deps.groups ? deps.groups.facts(heard) + '\n' : '') + people(svc, uid, seen.filter(m => m.role === 'user').slice(-4).map(m => m.content)) + '\n' + knowledge(svc, uid, true) + memory() }, ...seen];
     let raw = await s.llm(msgs, call);
     // Havola gapda turibdi-yu, uni qaytadan so'rayapti: egani ovora qilmay o'zi topadi
     if (!call && !/\[\[\s*AMAL/i.test(raw) && links && /(havola|link)\S*[^.!?]*(yuboring|yuborsangiz|tashlang|tashlasangiz|yozing|bering|ayting|aytsangiz)/i.test(raw)) raw = await s.llm([...msgs, { role: 'assistant', content: raw }, { role: 'user', content: "(dastur) Havola yuqorida, GAPDAGI HAVOLALAR qatorida bor. Qayta so'rama: ega aytgan ishni shu havola bilan bajar yoki aniq javob ber." }]);
     // Buzuq buyruq: egani ovora qilmay, bir marta o'zi tuzatadi
     if (!call && [...raw.matchAll(/\[\[\s*AMAL\b\s*([\s\S]*?)\]\]/gi)].some(m => { try { JSON.parse(m[1]); return false; } catch { return true; } })) raw = await s.llm([...msgs, { role: 'assistant', content: raw }, { role: 'user', content: "(dastur) JSON xato. Faqat to'g'ri [[AMAL {...}]] qatorlarini qayta yoz." }]);
-    const vo = call ? await deps.phone?.mark(uid, raw, true) : null; if (vo) return fin(vo);
+    const vo = foreign ? null : await deps.phone?.mark(uid, raw, true, !call); if (vo) return fin(vo);
     const offer = acts.propose(uid, raw, voice, foreign ? '' : text, media, recent(uid)); if (offer) return fin(offer);
     const end = /\[\[\s*TAMOM\s*\]\]/i.test(raw);
     return fin(raw.replace(/\[\[[^\]]*\]\]/g, '').replace(/\bGAPDAGI HAVOLALAR\b( bo'limi\S*| qatori\S*)?/g, 'suhbat').replace(/\*\*|__/g, '').trim() || (end ? 'Xayr, omad!' : 'Tushunmadim, qaytaring.'), end);

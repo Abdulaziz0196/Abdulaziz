@@ -353,5 +353,11 @@ test("telefonda ovozni nomi bilan almashtirish; boshqa gaplar ovozga tegmaydi", 
   for (const [t, id] of [['Mirziyoyevga o\'t', 'm'], ['Sofiya ovozi kerak', 's'], ['Men ovozimga o\'t', 'me']] as const) { assert.ok(await p.voice(1, t, true), t); assert.equal(now(), id, t); }
   assert.match((await p.mark(1, '[[OVOZ Mirzaev]]', true))!, /Mirzaev/); assert.equal(now(), 'm'); assert.match((await p.mark(1, '[[OVOZ Pikachu]]', true))!, /topilmadi/); assert.equal(await p.mark(1, 'salom'), null); assert.match(await p.names(), /Safiya/); assert.doesNotMatch(await p.names(), /Abdulaziz/);
   assert.match((await p.voice(1, 'qanaqa ovozlar bor', true))!, /Xurshid, Mirzaev, Safiya/);
+  // chatda ega buyursa asosiy ovoz almashadi
+  const vid = () => svc.textSetting('ai_voice_id'); config.adminIds = [1]; svc.run("INSERT INTO settings(key,value) VALUES('ai_voice_id','me') ON CONFLICT(key) DO UPDATE SET value='me'"); let raw = 'Xo\'p', n = 0;
+  const o = makeOwner(svc, { llm: async () => { n++; return raw; }, calls: () => [], last: () => undefined } as any, () => 1000, { phone: p });
+  assert.match((await o.ask(1, 'Mirzaevga almashtir')).text, /asosiy ovozim Mirzaev/); assert.equal(vid(), 'm'); assert.equal(n, 0);
+  for (const t of ['boshqa gap yo\'q', 'Kamolga ovozli xabar yubor', 'Kamolga pul qo\'sh', 'rahmat']) { await o.ask(1, t); assert.equal(vid(), 'm', t); }
+  raw = '[[OVOZ Safiya]]'; assert.match((await o.ask(1, 'anu qizniki bilan gaplash')).text, /Safiya/); assert.equal(vid(), 's'); assert.match((await o.ask(1, 'oldingi ovozingga qayt')).text, /Mirzaev/); assert.equal(vid(), 'm');
   await p.voice(5, 'Abdulazizning ovoziga almashtir'); assert.notEqual(p.voiceOf(5), 'me', 'mijoz egasining shaxsiy ovozini ololmaydi');
 });
