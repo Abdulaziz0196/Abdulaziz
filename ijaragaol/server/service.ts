@@ -175,6 +175,11 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     const perk = perkOf(userId) || (l.kind === 'gift' && nyVoucher(userId));
     return ownUsername(l) ? Math.min(l.max_days, 7) : perk && botStock(l) ? Math.min(l.max_days, 31) : botStock(l) ? Math.min(l.max_days, tierCap(l.price_per_day)) : l.max_days;
   }
+  /** Rus tilidagi mijozga narx biroz balandroq (ru_pct %, standart 10; VPN, Pro obuna va xizmat haqiga tegmaydi). Narx xariddan oldin ham shunday ko'rinadi */
+  const regionalPct = (userId: number) => userId > 0 && get<{ lang: string }>('SELECT lang FROM users WHERE id=?', userId)?.lang === 'ru' ? Math.min(100, Math.max(0, setting('ru_pct', 10))) : 0;
+  const regional = (userId: number, price: number, step = 100) => { const p = regionalPct(userId); return p > 0 && price > 0 ? Math.ceil(price * (100 + p) / 100 / step - 1e-9) * step : price; };
+  /** Bozor kartochkasidagi narx. Boshqa odamning e'loniga tegilmaydi: narxni egasi qo'ygan */
+  const regionalListing = (userId: number, l: any) => botStock(l) && regionalPct(userId) > 0 ? { price_per_day: regional(userId, l.price_per_day, 1), meta: l.meta?.base ? { ...l.meta, base: regional(userId, l.meta.base, 1) } : l.meta } : {};
   function quote(userId: number, listingId: number, days: number, short = false) {
     const l = get<Listing>('SELECT * FROM listings WHERE id=?', listingId);
     if (!l || l.status === 'hidden') throw new AppError('E\'lon topilmadi', 404);
@@ -197,7 +202,8 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       const base = l.price_per_day * days;
       const daysSom = isMa && pro ? Math.ceil((exact > 0 ? Math.min(base, exact * days) : base) * (100 + pct) / (100 + maNormal)) : base;
       const extra = maFee > 0 ? Math.ceil(maFee * (1 + pct / 100)) : 0;
-      return { extra, rent: useShort ? f.shortPrice : daysSom + extra, fee: pro ? Math.round(f.serviceFee / 2) : f.serviceFee };
+      const up = (n: number) => botStock(l) ? regional(userId, n, 1) : n; // kunlik narx × kun aniq chiqsin
+      return { extra, rent: useShort ? f.shortPrice : (extra === 0 && daysSom === base ? up(l.price_per_day) * days : up(daysSom + extra)), fee: pro ? Math.round(f.serviceFee / 2) : f.serviceFee };
     };
     const sub = isSub(userId), { extra, rent, fee } = price(sub);
     const deposit = listingDeposit(l.meta);
@@ -205,7 +211,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     const asPro = price(true), proTotal = asPro.rent + asPro.fee + deposit;
     const pro_total = !sub && setting('hide_pro', 0) !== 1 && proTotal < total ? proTotal : 0; // «Pro bilan» ko'rsatish uchun
     const balance = user(userId)?.balance ?? 0;
-    return { listing_id: l.id, minutes: tm, short: useShort, days, price_per_day: l.price_per_day, extra, rent, fee, fee_full: f.serviceFee, deposit, total, pro_total, balance, shortfall: Math.max(0, total - balance), available: l.status === 'active' };
+    return { listing_id: l.id, minutes: tm, short: useShort, days, price_per_day: botStock(l) ? regional(userId, l.price_per_day, 1) : l.price_per_day, extra, rent, fee, fee_full: f.serviceFee, deposit, total, pro_total, balance, shortfall: Math.max(0, total - balance), available: l.status === 'active' };
   }
 
   /** Bozor kartochkasi uchun: Pro bilan shu narsani 30 kunga (yoki ruxsat etilgan eng ko'p muddatga) olganda necha so'm tejaladi */
@@ -772,17 +778,17 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   /** Tannarx (so'm): provayder narxi × kurs */
   const donatCostSom = (cost: number, cur: string) => Math.ceil(cost * donatRate(cur));
   /** Sotuv narxi: avto paketda tannarx + ustama %, 100 so'mgacha yuqoriga; qo'lda paketda — o'zi qo'ygan narx */
-  const donatPrice = (p: any, userId = 0) => (p.offer_id ? Math.max(100, Math.ceil(donatCostSom(p.cost, p.cur) * (1 + proMarkup(userId, setting('donat_markup', 8)) / 100) / 100) * 100) : isSub(userId) && p.price_pro > 0 ? Math.min(p.price, p.price_pro) : p.price);
+  const donatPrice = (p: any, userId = 0) => regional(userId, p.offer_id ? Math.max(100, Math.ceil(donatCostSom(p.cost, p.cur) * (1 + proMarkup(userId, setting('donat_markup', 8)) / 100) / 100) * 100) : isSub(userId) && p.price_pro > 0 ? Math.min(p.price, p.price_pro) : p.price);
   /** Hammaga oddiy narx va Pro narxi (ilovada solishtirib ko'rsatiladi) */
-  const donatBoth = (p: any) => {
-    if (!p.offer_id) return { full: p.price, pro: p.price_pro > 0 ? Math.min(p.price, p.price_pro) : p.price };
-    const at = (pct: number) => Math.max(100, Math.ceil(donatCostSom(p.cost, p.cur) * (1 + Math.max(0, pct) / 100) / 100) * 100), n = setting('donat_markup', 8);
+  const donatBoth = (p: any, uid = 0) => {
+    if (!p.offer_id) return { full: regional(uid, p.price), pro: regional(uid, p.price_pro > 0 ? Math.min(p.price, p.price_pro) : p.price) };
+    const at = (pct: number) => regional(uid, Math.max(100, Math.ceil(donatCostSom(p.cost, p.cur) * (1 + Math.max(0, pct) / 100) / 100) * 100)), n = setting('donat_markup', 8);
     return { full: at(n), pro: at(Math.min(n, subMarkupPct())) };
   };
   /** Birinchi donatga chegirma: har mijoz va har o'yin ID'siga bir marta. Chegirma eng ko'pi bilan donat_first_max so'm (katta paketda minus bo'lmasin) */
   const donatNew = (userId: number) => userId > 0 && setting('donat_first_pct', 10) > 0 && !get("SELECT 1 x FROM orders WHERE user_id=? AND meta<>'' AND status<>'refunded'", userId);
   const donatIdUsed = (game: string, uid: string) => !!get("SELECT 1 x FROM orders WHERE status<>'refunded' AND CASE WHEN meta<>'' THEN json_extract(meta,'$.game')=? AND json_extract(meta,'$.uid')=? ELSE 0 END", game, uid);
-  const donatFirstPrice = (p: any) => p.offer_id ? 0 : Math.ceil((p.price - Math.min(p.price * Math.min(50, setting('donat_first_pct', 10)) / 100, Math.max(0, setting('donat_first_max', 3000)))) / 100) * 100;
+  const donatFirstPrice = (p: any, uid = 0) => p.offer_id ? 0 : regional(uid, Math.ceil((p.price - Math.min(p.price * Math.min(50, setting('donat_first_pct', 10)) / 100, Math.max(0, setting('donat_first_max', 3000)))) / 100) * 100);
   /** «Yana olish»: oxirgi donatlar (o'sha paket hali sotuvda bo'lsa) */
   function donatAgain(userId: number) {
     const seen = new Set<string>();
@@ -792,7 +798,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     const fresh = !all_ && donatNew(userId);
     const packs = all<any>(`SELECT * FROM donat_packs ${all_ ? '' : 'WHERE active=1 AND (offer_id IS NULL OR (stock=1 AND cost>0 AND cur<>\'\'))'} ORDER BY game, sort, id`).map(p => all_
       ? { ...p, price: donatPrice(p), cost_som: p.cost > 0 && p.cur ? donatCostSom(p.cost, p.cur) : 0, auto: !!p.offer_id }
-      : { id: p.id, game: p.game, title: p.title, ...(() => { const own = donatPrice(p, userId), f = fresh ? donatFirstPrice(p) : 0; return f > 0 && f < own ? { price: f, first: own - f } : { price: own }; })(), ...donatBoth(p), auto: !!p.offer_id, needs_server: p.needs_server, needs_user: p.needs_user } // tannarx mijozga yuborilmaydi
+      : { id: p.id, game: p.game, title: p.title, ...(() => { const own = donatPrice(p, userId), f = fresh ? donatFirstPrice(p, userId) : 0; return f > 0 && f < own ? { price: f, first: own - f } : { price: own }; })(), ...donatBoth(p, userId), auto: !!p.offer_id, needs_server: p.needs_server, needs_user: p.needs_user } // tannarx mijozga yuborilmaydi
     ).sort((x, y) => x.price - y.price);
     return DONAT_GAMES.map(g => ({ ...g, packs: packs.filter(p => p.game === g.slug) }));
   }
@@ -842,7 +848,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     if (p.offer_id && (!p.stock || !(p.cost > 0))) throw new AppError("Bu paket hozir mavjud emas", 409);
     const g = DONAT_GAMES.find(x => x.slug === p.game)!, zones = p.offer_id ? undefined : g.zones, needSrv = !!g.server || !!p.needs_server || !!zones;
     let price = donatPrice(p, userId);
-    const first = donatNew(userId) ? donatFirstPrice(p) : 0, off = first > 0 && first < price, used = off && donatIdUsed(p.game, String(uid ?? '').trim());
+    const first = donatNew(userId) ? donatFirstPrice(p, userId) : 0, off = first > 0 && first < price, used = off && donatIdUsed(p.game, String(uid ?? '').trim());
     if (off && !used) price = first;
     else if (used && seen === first) return { reprice: price }; // bu ID chegirmani olgan: mijoz oddiy narxga rozi bo'lsagina olinadi
     if (seen > 0 && price > seen) throw new AppError("Narx o'zgardi. Oynani yopib, qayta oching", 409);
@@ -853,7 +859,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     if (zones ? !zones.includes(server) : needSrv && !/^[A-Za-z0-9_-]{1,32}$/.test(server)) throw new AppError('Server (Zone) ID kiriting');
     const o = createDirectOrder(userId, `${g.name} — ${p.title}`, price, noId ? 'Kod botga yuboriladi' : `ID: ${uid}${needSrv ? ` (Zone: ${server})` : ''}`);
     run('UPDATE orders SET meta=? WHERE id=?', JSON.stringify({ game: p.game, pack: p.id, uid, zone: needSrv ? server : '' }), o.id);
-    proMiss(`o${o.id}`, userId, price - donatBoth(p).pro);
+    proMiss(`o${o.id}`, userId, price - donatBoth(p, userId).pro);
     if (notifyAdmin) { try { hooks.order?.(o); } catch { /* ignore */ } }
     return o;
   }
@@ -1397,7 +1403,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     }
   }
 
-  return { setDiscount, nyJoined, nyGiftCap, nyCfg, nyContest, nyVisible, nyVoucher, nyGiftOk, claimNyGift, payNy, donatCostSom, donatPrice, donatSeed, donatAgain, rubRate, proMiss, reviewListing, donatAddAuto, donatCost, donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, proSave, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { regional, regionalListing, setDiscount, nyJoined, nyGiftCap, nyCfg, nyContest, nyVisible, nyVoucher, nyGiftOk, claimNyGift, payNy, donatCostSom, donatPrice, donatSeed, donatAgain, rubRate, proMiss, reviewListing, donatAddAuto, donatCost, donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, proSave, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;

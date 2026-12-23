@@ -77,12 +77,12 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
   const poor = (cost: number) => bal !== null && bal < cost;
   /** Navbatdagi buyurtmani admin panelda qo'lda yopgan bo'lsa, holatini moslaydi */
   const settle = () => svc.run("UPDATE sms_num SET state=(SELECT status FROM orders o WHERE o.id=order_id) WHERE state IN ('manual','queue') AND EXISTS(SELECT 1 FROM orders o WHERE o.id=order_id AND o.status IN ('done','refunded'))");
-  const from = (uid: number, sid: number) => { const m = Math.min(...cat(sid).map(c => costOf(sid, c)).filter(x => x > 0)); return Number.isFinite(m) && svc.donatCostSom(1, 'USD') > 0 ? price(m, isPro(uid)) : 0; };
+  const from = (uid: number, sid: number) => { const m = Math.min(...cat(sid).map(c => costOf(sid, c)).filter(x => x > 0)); return Number.isFinite(m) && svc.donatCostSom(1, 'USD') > 0 ? svc.regional(uid, price(m, isPro(uid))) : 0; };
   const list = (uid: number, sid: number) => {
     const pro = isPro(uid), rate = svc.donatCostSom(1, 'USD'); if (!(rate > 0)) return [];
     const stat = new Map(svc.all<any>("SELECT cid, SUM(state='done') d, COUNT(*) n FROM sms_num WHERE sp<>'' AND svc=? AND state IN ('done','refunded') GROUP BY cid", sid).map(r => [r.cid, r]));
     return cat(sid).map(c => ({ c, cost: costOf(sid, c) })).filter(x => x.cost > 0)
-      .map(({ c, cost }) => { const s = stat.get(c.cid), p = price(cost, pro); return { cid: c.cid, flag: flag(c.cc), cc: c.cc, name: c.name, price: p, queue: poor(cost), pro: pro ? 0 : price(cost, true), full: pro ? price(cost, false) : 0, top: !c.name.includes('(virtual)') && TOP.includes(c.cc), rank: TOP.indexOf(c.cc), rate: s && s.n >= 5 ? Math.round(s.d / s.n * 100) : null }; })
+      .map(({ c, cost }) => { const s = stat.get(c.cid), rp = (x: boolean) => svc.regional(uid, price(cost, x)), p = rp(pro); return { cid: c.cid, flag: flag(c.cc), cc: c.cc, name: c.name, price: p, queue: poor(cost), pro: pro ? 0 : rp(true), full: pro ? rp(false) : 0, top: !c.name.includes('(virtual)') && TOP.includes(c.cc), rank: TOP.indexOf(c.cc), rate: s && s.n >= 5 ? Math.round(s.d / s.n * 100) : null }; })
       .sort((a, b) => a.price - b.price || a.name.localeCompare(b.name));
   };
   const on = () => enabled() && svc.setting('sp_on', 1) === 1;
@@ -186,7 +186,7 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
     if (u.d >= lim) throw new AppError(`Bir kunda ${lim} ta raqam olish mumkin. Ertaga urinib ko'ring`, 429);
     if (u.n >= lim * 5 + 5) throw new AppError("Bugun juda ko'p urinish bo'ldi. Ertaga urinib ko'ring", 429);
     const cost = costOf(sid, c), o = svc.createDirectOrder(uid, `Raqam: ${appOf(sid).name}, ${c.name}`, it.price, 'raqam olinmoqda');
-    svc.proMiss(`o${o.id}`, uid, it.price - price(cost, true));
+    svc.proMiss(`o${o.id}`, uid, it.price - svc.regional(uid, price(cost, true)));
     // Biroz qimmat pulga ham ruxsat, lekin hech qachon sotuv narxidan oshmaydi
     const max = Math.max(cost, Math.floor(Math.min(cost * 1.1, it.price / svc.donatCostSom(1, 'USD')) * 100 + 1e-6) / 100);
     svc.run('INSERT INTO sms_num(order_id,user_id,cid,cc,name,cost,max,idem,created_at,exp,svc) VALUES(?,?,?,?,?,?,?,?,?,?,?)', o.id, uid, cid, c.cc, c.name, cost, max, `ij-${o.id}-${randomBytes(8).toString('hex')}`, clock(), clock() + 1200, sid);

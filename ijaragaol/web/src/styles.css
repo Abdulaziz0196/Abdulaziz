@@ -532,3 +532,8 @@ s.old{opacity:.5;font-size:.75em;margin-right:6px;font-weight:500}
 .dn-first{display:flex;align-items:center;gap:12px;margin:0 0 16px;padding:12px 14px;border-radius:18px;background:#0f2b27;color:#7ff0cd}.dn-first svg{flex:none}.dn-first p{margin:0;font-size:13px;line-height:1.35;color:#b9d9d1}.dn-first b{display:block;font-size:15px;color:#7ff0cd}
 .dn-again{display:flex;align-items:center;gap:12px;width:100%;margin:0 0 10px;padding:10px 12px;border:0;border-radius:20px;background:var(--card2);color:inherit;text-align:left}.dn-again .dn-ic{width:48px;flex:none}.dn-again p{flex:1;min-width:0;margin:0;font-size:13px;line-height:1.35;color:var(--mute);overflow-wrap:anywhere}.dn-again b{display:block;font-size:15px;color:var(--tx)}.dn-again i{flex:none;padding:10px 14px;border-radius:14px;background:#3b429b;color:#fff;font-style:normal;font-size:13.5px;font-weight:600}.dn-again+.dn-grid{margin-top:18px}
 .nm-best+small{margin-left:6px}
+
+/* uzun tarjimalar sig'sin: davlat nomi qisqaradi, narx ekranda qoladi; pastki tugmalar dumaloq turadi */
+.nm-list{grid-template-columns:minmax(0,1fr)}.nm-list strong{flex:none}
+.nav .round{flex:none}.nav .dock{min-width:0}.dock button{padding:8px clamp(6px,3.2vw,18px);white-space:nowrap}
+@media(max-width:359px){.sheet h2{font-size:21px}.stat .sv{font-size:15px;gap:5px}.nav{gap:6px;padding:0 8px}.nav .round{width:48px;height:48px}.dock button{font-size:11px}}

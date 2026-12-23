@@ -1,4 +1,4 @@
-/** JSX ko'prigi: ruscha rejimda HTML elementlar ichidagi matn, placeholder va title avtomatik tarjima qilinadi. O'zbekchada hech narsa o'zgarmaydi. */
+/** JSX ko'prigi: ruscha va inglizcha rejimda HTML elementlar ichidagi matn, placeholder va title avtomatik tarjima qilinadi. O'zbekchada hech narsa o'zgarmaydi. */
 import * as R from 'react/jsx-runtime';
 import { getLang, tr } from './i18n';
 
@@ -19,7 +19,7 @@ function kids(c: any): any {
   return o;
 }
 function fix(type: any, p: any): any {
-  if ((typeof type !== 'string' && type !== R.Fragment) || !p || p['data-raw'] || getLang() !== 'ru') return p;
+  if ((typeof type !== 'string' && type !== R.Fragment) || !p || p['data-raw'] || getLang() === 'uz') return p;
   const o = { ...p };
   if (o.children !== undefined) o.children = kids(o.children);
   for (const k of ['placeholder', 'title', 'aria-label', 'alt']) if (typeof o[k] === 'string') o[k] = tr(o[k]);

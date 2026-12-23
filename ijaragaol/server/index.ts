@@ -23,7 +23,7 @@ import { makeSmspool } from './smspool.ts';
 import { makeTonpay } from './tonpay.ts';
 import { makeJournal, type Journal } from './journal.ts';
 import { InputFile } from 'grammy';
-import { ruBot } from './ru.ts';
+import { inLang } from './ru.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const db = openDb(config.dbFile);
@@ -40,7 +40,7 @@ let support: Support | null = null;
 const hub = makeHub();
 const realBot = config.botToken ? makeBot(svc, root, () => support) : null;
 let journal: Journal | null = null; // maxfiy kanal
-{ const send = makeNotifier(realBot); notify = (u, t) => { send(u, svc.user(u)?.lang === 'ru' ? ruBot(t, svc.rubRate()) : t); if (u === config.adminIds[0] && !t.startsWith('🔐')) journal?.note(t); }; }
+{ const send = makeNotifier(realBot); notify = (u, t) => { send(u, inLang(svc.user(u)?.lang, t, svc.rubRate())); if (u === config.adminIds[0] && !t.startsWith('🔐')) journal?.note(t); }; }
 const botRing = makeRing(realBot);
 support = makeSupport(svc, makeVoicelab(() => svc.textSetting('vl_key'), fetch, undefined, () => { const url = svc.textSetting('llm_url'); return url ? { url, key: svc.textSetting('llm_key'), model: svc.textSetting('llm_model') } : null; }), { text: (u, t) => notify(u, t), voice: makeVoiceSender(realBot), fun: (uid, x) => { hub.push('fun', { uid, username: svc.user(uid)?.username ?? '', ...x }).catch(e => console.error('stiker', (e as Error).message)); }, acc: (uid, text, wav) => hub.push('send', { uid, text, wav: wav?.toString('base64') ?? null }).then(() => true, e => { console.error('akkaunt', (e as Error).message); return false; }),
   ring: (uid, text, n) => { botRing(uid, text); if (hub.online() && svc.setting('ua_ring', 1) === 1 && [1, 4, 8].includes(n) && config.adminIds[0]) callOwner(hub, config.adminIds[0], uid).catch(e => console.error('telefon', (e as Error).message)); } });
@@ -67,7 +67,7 @@ const ma = makeMarketapp(tokenOf);
 if (!svc.get('SELECT 1 FROM settings WHERE key=?', 'prize_v2')) {
   for (const [k, v] of Object.entries({ prize_pool: 50000, prize_winners: 3, prize_min: 70000, prize_pool_month: 100000, prize_winners_month: 3, prize_min_month: 150000, prize_v2: 1 })) svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, String(v));
 }
-const mk = { sync: makeMarketSync(svc, ma, (u, t) => notify(u, t)), pay: makeMarketPay(svc, ma, (u, t) => notify(u, t), config.adminIds, process.env, fetch, tokenOf, realBot ? (u, t, url) => realBot!.api.sendMessage(u, svc.user(u)?.lang === 'ru' ? ruBot(t, svc.rubRate()) : t, { reply_markup: { inline_keyboard: [[{ text: svc.user(u)?.lang === 'ru' ? '✅ Подтвердить' : '✅ Tasdiqlash', url }]] } }) : undefined) };
+const mk = { sync: makeMarketSync(svc, ma, (u, t) => notify(u, t)), pay: makeMarketPay(svc, ma, (u, t) => notify(u, t), config.adminIds, process.env, fetch, tokenOf, realBot ? (u, t, url) => realBot!.api.sendMessage(u, inLang(svc.user(u)?.lang, t, svc.rubRate()), { reply_markup: { inline_keyboard: [[{ text: svc.user(u)?.lang === 'ru' ? '✅ Подтвердить' : '✅ Tasdiqlash', url }]] } }) : undefined) };
 mk.pay.onRateShift(() => { mk.sync.sync().catch(() => {}); }); // kurs keskin o'zgarsa narxlar darhol yangilanadi
 const tonpay = makeTonpay(svc, () => mk.pay.address(), t => config.adminIds.forEach(a => notify(a, t)));
 setInterval(() => { tonpay.tick().catch(e => console.error('ton to\'lov', (e as Error).message)); }, 15_000).unref();

@@ -1,9 +1,10 @@
 import { money, rubText, ruText } from '../../server/ru';
+import { enText } from '../../server/en';
 export type Lang = 'uz' | 'ru' | 'en';
 export const LANGS: [Lang, string][] = [['uz', "O'zbekcha"], ['en', 'English'], ['ru', 'Русский']];
 let cur: Lang = (() => { try { const v = localStorage.getItem('lang'); return v === 'ru' || v === 'en' ? v : 'uz'; } catch { return 'uz'; } })();
 export const getLang = () => cur;
-export const setLang = (l: Lang) => { cur = l; try { localStorage.setItem('lang', l); } catch { /* ignore */ } };
+export const setLang = (l: Lang) => { cur = l; memo.clear(); try { localStorage.setItem('lang', l); } catch { /* ignore */ } };
 
 /** Uzbek text is the key; value = [Russian, English]. Anything missing falls back to Uzbek. */
 const D: Record<string, [string, string]> = {
@@ -37,7 +38,7 @@ const D: Record<string, [string, string]> = {
   'Bajarildi': ['Готово', 'Done'], 'Xatolik': ['Ошибка', 'Error'], 'Tushunarli': ['Понятно', 'Got it'],
   'Aniq summa': ['Точная сумма', 'Exact amount'], 'Karta': ['Карта', 'Card'], 'Egasi': ['Владелец', 'Owner'], 'Ijarachi': ['Арендатор', 'Renter'],
 };
-export const t = (s: string): string => { if (cur === 'uz') return s; const v = D[s]; return v ? v[cur === 'ru' ? 0 : 1] : s; };
+export const t = (s: string): string => { if (cur === 'uz') return s; const v = D[s]; return v ? v[cur === 'ru' ? 0 : 1] : tr(s); };
 
 // ---- rus tili: ekranga chiqadigan har matn (server xabarlari ham) shu yerdan o'tadi ----
 let rate = 155, rub = (() => { try { return localStorage.getItem('cur') !== 'uzs'; } catch { return true; } })();
@@ -45,13 +46,15 @@ export const setRate = (v: unknown) => { const n = Number(v); if (n > 0 && n !==
 export const isRub = () => cur === 'ru' && rub;
 export const setRub = (on: boolean) => { rub = on; memo.clear(); try { localStorage.setItem('cur', on ? 'rub' : 'uzs'); } catch { /* ignore */ } };
 export const rubToSom = (v: number) => Math.ceil(v * rate / 100) * 100;
+/** Rublda yaxlitlangan qatorlar yig'indisi jamiga teng chiqsin: a − b − c … (har biri ekrandagi yaxlit qiymatida) */
+export const rubRest = (a: number, ...b: number[]) => { const v = (n: number) => { const x = n / rate; return Math.abs(x) < 100 ? Math.round(x * 10) / 10 : Math.round(x); }; return String(Math.round((v(a) - b.reduce((s, n) => s + v(n), 0)) * 10) / 10).replace('.', ',') + ' ₽'; };
 export const inRub = (som: number) => rubText(som, rate);
 const memo = new Map<string, string>(), admin = location.pathname.startsWith('/admin');
-const own = (k: string) => (D[k]?.[0] || undefined);
+const own = (k: string) => (D[k]?.[cur === 'ru' ? 0 : 1] || undefined);
 export function tr(s: string): string {
-  if (cur !== 'ru' || admin || !/[A-Za-z]/.test(s)) return s;
+  if (cur === 'uz' || admin || !/[A-Za-z]/.test(s)) return s;
   let r = memo.get(s);
-  if (r === undefined) { r = money(ruText(s, own) ?? s, (n, raw) => rub ? rubText(n, rate) : raw + ' сум'); if (memo.size > 4000) memo.clear(); memo.set(s, r); }
+  if (r === undefined) { r = cur === 'en' ? enText(s, own) ?? s : money(ruText(s, own) ?? s, (n, raw) => rub ? rubText(n, rate) : raw + ' сум'); if (memo.size > 4000) memo.clear(); memo.set(s, r); }
   return r;
 }
 /** O'zbekcha qoldiqmi: butun gap topilganmi (bo'laklab tarjima qilishdan oldin) */

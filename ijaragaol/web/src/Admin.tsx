@@ -297,7 +297,8 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
  <F k="fragMarkup" label="Stars/Premium umumiy ustama (%)" hint="Marketapp narxiga (TON kursi bilan) qo'shiladi. Quyidagi alohida foiz bo'sh bo'lsa shu ishlaydi. Masalan 15" />
     <F k="fragMarkupStars" label="Faqat Stars uchun (%)" hint="Bo'sh = umumiy foiz" />
     <F k="fragMarkupPremium" label="Faqat Premium uchun (%)" hint="Bo'sh = umumiy foiz" />
- <F k="stars50Pro" label="Pro uchun 50 Stars narxi (so'm)" hint="Aksiya narxi. 0 = o'chiq. Tannarx bundan 1 500 so'mdan ortiq qimmat bo'lsa, o'zi oddiy Pro narxga o'tadi" />
+ <F k="ruPct" label="Rus tilidagilarga qimmatroq (%)" hint="Ijara, Stars, Premium, gift, donat va raqamlarga qo'shiladi. VPN, Pro obuna, xizmat haqi va boshqa odamlarning e'lonlariga tegmaydi. 0 = o'chiq. Standart 10" />
+    <F k="stars50Pro" label="Pro uchun 50 Stars narxi (so'm)" hint="Aksiya narxi. 0 = o'chiq. Tannarx bundan 1 500 so'mdan ortiq qimmat bo'lsa, o'zi oddiy Pro narxga o'tadi" />
     <F k="stars50Week" label="Bitta Pro shu narxda haftasiga necha marta" hint="Standart 1. Keyingilari oddiy Pro narxda" />
     <F k="giftHelp" label="Pro'ga oddiy giftga qo'shimcha (%)" hint="50 Stars aksiyasidagi farqni qoplash uchun. Pro bo'lmaganlar narxidan oshmaydi. Standart 5" />
     <F k="starSom" label="1 Stars tannarxi (so'm)" hint="Oddiy Telegram sovg'alari narxi shundan hisoblanadi. Masalan 200" />

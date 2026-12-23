@@ -38,11 +38,11 @@ export function Carousel({ items, onPick }: { items: BannerT[]; onPick: (b: Bann
 }
 
 export function BannerCard({ b, onClick }: { b: BannerT; onClick?: () => void }) {
-  const ru = b.link_kind === 'daily' && getLang() === 'ru'; // rasmdagi o'zbekcha yozuv ustiga ruschasi
-  const bg = ru ? `linear-gradient(90deg,#031a4d 0 57%,transparent 68%), url("${b.image_url}") center/cover no-repeat` : b.image_url ? `url("${b.image_url}") center/cover no-repeat` : GRAD[b.color] || GRAD.blue;
+  const own = b.link_kind === 'daily' && getLang() !== 'uz' && (getLang() === 'ru' ? ['Монеты каждый день', 'Заходите и копите на бесплатный гифт'] : ['Daily coins', 'Come every day and save up for a free gift']); // rasmdagi o'zbekcha yozuv ustiga tarjimasi
+  const bg = own ? `linear-gradient(90deg,#031a4d 0 57%,transparent 68%), url("${b.image_url}") center/cover no-repeat` : b.image_url ? `url("${b.image_url}") center/cover no-repeat` : GRAD[b.color] || GRAD.blue;
   return (
     <div className={'banner' + (onClick && b.link_kind ? ' tap' : '')} style={{ background: bg }} onClick={b.link_kind ? onClick : undefined}>
-      {ru && <div style={{ maxWidth: '58%' }}><h2 style={{ fontSize: 20, lineHeight: 1.15, maxWidth: 'none' }}>Монеты каждый день</h2><p style={{ maxWidth: 'none', fontSize: 13 }}>Заходите и копите на бесплатный гифт</p></div>}
+      {own && <div style={{ maxWidth: '58%' }}><h2 style={{ fontSize: 20, lineHeight: 1.15, maxWidth: 'none' }}>{own[0]}</h2><p style={{ maxWidth: 'none', fontSize: 13 }}>{own[1]}</p></div>}
       {!b.image_url && b.title && <h2>{b.title}</h2>}{!b.image_url && b.subtitle && <p>{b.subtitle}</p>}
       {!b.image_url && <span className="big"><Icon n={KIND_ICO[b.link_kind] || 'sparkles'} size={96} sw={1.2} /></span>}
     </div>
