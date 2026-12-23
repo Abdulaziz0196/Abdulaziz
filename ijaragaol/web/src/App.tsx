@@ -187,6 +187,8 @@ function ListingSheet({ l, me, onClose, onTopup, onDone, onPro }: { l: Listing; 
   const [pc, setPc] = useState(''), [bump, setBump] = useState(0), [pbusy, setPbusy] = useState(false);
   const applyPromo = async () => { setPbusy(true); try { const r = await api<{ amount: number }>('/promo', { body: { code: pc } }); toast('+' + som(r.amount)); setPc(''); setBump(x => x + 1); } catch (e) { fail(e); } finally { setPbusy(false); } };
   const lx = l as any, maxD = lx.hard_cap ? Math.min(l.max_days, lx.hard_cap) : !lx.tier_cap ? l.max_days : me.perk ? Math.min(l.max_days, 31) : Math.min(l.max_days, lx.tier_cap), sm = 0, minD = Math.min(l.min_days, maxD);
+  // Pro ochadigan muddat: obunasizga ham ko'rinadi, lekin qulflangan
+  const proD = !HIDE_PRO && (me.sub?.price ?? 0) > 0 && lx.tier_cap && !lx.hard_cap && !me.perk ? Math.min(l.max_days, 31) : maxD, locked = [7, 14, 30].filter(d => d > maxD && d <= proD && d >= l.min_days);
   useEffect(() => { const d = Number(days); if (!Number.isInteger(d) || d < minD || d > maxD) setDays(String(Math.min(maxD, Math.max(minD, d || minD)))); }, [minD, maxD]);
   useEffect(() => {
     const d = Number(days);
@@ -194,7 +196,7 @@ function ListingSheet({ l, me, onClose, onTopup, onDone, onPro }: { l: Listing; 
     setErr('');
     const t = setTimeout(() => api(`/quote?listing=${l.id}&days=${d}${short ? '&short=1' : ''}`).then(setQ).catch(e => { setQ(null); setErr(e.message); }), 150);
     return () => clearTimeout(t);
-  }, [days, l, short, bump]);
+  }, [days, l, short, bump, me.perk]);
   const mine = l.owner_id === me.user.id && !me.isAdmin;
   const tm0 = Number((l.meta as any).test_minutes) || 0, tm = tm0 || (short ? sm : 0);
   const go = async () => {
@@ -214,13 +216,14 @@ function ListingSheet({ l, me, onClose, onTopup, onDone, onPro }: { l: Listing; 
     <Art l={l} animate /><h2>{l.title}</h2><p className="sub">{l.subtitle}</p>
     <div className="price">{offPct(l) > 0 && !short ? <s className="old">{som((l.meta as any).base).replace(" so'm", '')}</s> : null}{som(short && !tm0 ? Number(me.fees.shortPrice) : l.price_per_day).replace(" so'm", '')} <small>{tm ? "so'm / " + tm + ' daqiqa' : "so'm / kun"}</small></div>
     {sm > 0 && !tm0 && <div className="chips"><button className={'chip' + (!short ? ' on' : '')} onClick={() => setShort(false)}>Kunlik</button><button className={'chip' + (short ? ' on' : '')} onClick={() => setShort(true)}>⚡ {sm} daqiqa · {som(me.fees.shortPrice || 0)}</button></div>}
-    {!tm && <p className="sub">Muddat: {Math.min(minD, maxD)}–{maxD} kun{!me.perk && maxD < l.max_days && !lx.hard_cap && maxD < 31 && <> · <a onClick={() => toast(t("Obuna yoki birinchi buyurtma bilan 31 kungacha olasiz (Profil → Obuna)"))}>31 kun?</a></>}{me.perk === 'first' && maxD > 7 && <> · 🎁 {t('birinchi buyurtma')}</>}</p>}
+    {!tm && <p className="sub">Muddat: {Math.min(minD, maxD)}–{maxD} kun{proD > maxD && <> · {t('Pro bilan')} <b className="pro-d">{proD} {t('kungacha')}</b></>}{me.perk === 'first' && maxD > 7 && <> · 🎁 {t('birinchi buyurtma')}</>}</p>}
     {props.length > 0 && <div className="props">{props.map(([k, v]) => <div key={k}><small>{k}</small><b>{v}</b></div>)}</div>}
     {l.meta.nft_url && <a className="btn full alt" href={l.meta.nft_url} target="_blank" rel="noreferrer" style={{ margin: '0 0 12px', textDecoration: 'none' }}><Icon n="link" size={16} /> NFT ni ko'rish</a>}
     {tm > 0 && <p className="sub"><b>{tm0 ? 'Test ijara' : 'Qisqa ijara'}: {tm} daqiqa</b>, narx {som(short ? Number(me.fees.shortPrice) : l.price_per_day)}</p>}
     {!tm && <label className="sub">Necha kunga? ({minD}–{maxD})</label>}
     {!tm && <div className="stepper"><button disabled={Number(days) <= minD} onClick={() => setDays(String(Math.max(minD, Number(days) - 1)))}><Icon n="minus" size={20} sw={2.4} /></button><div><b>{days || '–'}</b><small>kun</small></div><button disabled={Number(days) >= maxD} onClick={() => setDays(String(Math.min(maxD, Number(days) + 1)))}><Icon n="plus" size={20} sw={2.4} /></button></div>}
-    {!tm && <div className="chips">{[1, 3, 7, 14, 30].filter(d => d >= minD && d <= maxD).map(d => <button key={d} className={'chip' + (Number(days) === d ? ' on' : '')} onClick={() => setDays(String(d))}>{d} kun</button>)}</div>}
+    {!tm && <div className="chips dd">{[1, 3, 7, 14, 30].filter(d => d >= minD && d <= maxD).map(d => <button key={d} className={'chip' + (Number(days) === d ? ' on' : '')} onClick={() => setDays(String(d))}>{d} kun</button>)}{!mine && locked.map(d => <button key={d} className="chip lock" aria-label={`${d} kun, Pro bilan ochiladi`} onClick={onPro}><Icon n="crown" size={14} /><s>{d} kun</s></button>)}</div>}
+    {!tm && !mine && proD > maxD && <button className="nm-up" onClick={onPro}><Icon n="crown" size={22} /><p><b>{proD} kungacha Pro'da ochiladi</b>{q?.pro_total > 0 ? <>Shu ijara ham {som(q.total - q.pro_total)} arzon: <s>{som(q.total).replace(" so'm", '')}</s> {som(q.pro_total)}</> : <>Xizmat haqi ham 50% arzon</>}</p><i>Pro olish</i></button>}
     {err && <p className="sub" style={{ color: 'var(--red)' }}>{err}</p>}
     {q && <div className="sum">
       <div>{tm ? `Ijara: ${tm} daqiqa` : q.extra > 0 ? `Ijara: ${q.days} kun` : `Ijara: ${som(q.price_per_day).replace(" so'm", '')} × ${q.days} kun`}<b>{som(q.rent)}</b></div>
@@ -231,7 +234,7 @@ function ListingSheet({ l, me, onClose, onTopup, onDone, onPro }: { l: Listing; 
       {q.shortfall > 0 && <div className="bad">Yetmaydi<b>{som(q.shortfall)}</b></div>}
     </div>}
     {lx.ny_ok && me.ny?.gift && <button className="btn full" style={{ marginBottom: 12 }} disabled={busy} onClick={async () => { if (!confirm(`${l.title}: 30 kunga bepul olasizmi? Sovg'a bitta giftga yetadi.`)) return; setBusy(true); try { await api('/ny/claim', { body: { listing: l.id } }); toast("Sovg'angiz rasmiylashtirildi!"); onDone(); } catch (e) { fail(e); } finally { setBusy(false); } }}>🎄 Sovg'amni olish: 30 kun bepul</button>}
-    {q?.pro_total > 0 && <button className="btn full alt" style={{ marginBottom: 12 }} onClick={onPro}>💎 Pro bilan: {som(q.pro_total)} ({som(q.total - q.pro_total)} tejaysiz)</button>}
+    {q?.pro_total > 0 && proD <= maxD && <button className="btn full alt" style={{ marginBottom: 12 }} onClick={onPro}>💎 Pro bilan: {som(q.pro_total)} ({som(q.total - q.pro_total)} tejaysiz)</button>}
     <div style={{ display: 'flex', gap: 8, margin: '0 0 12px' }}><input className="field" style={{ margin: 0, flex: 1 }} placeholder="Promokod" value={pc} autoCapitalize="characters" onChange={e => setPc(e.target.value.toUpperCase())} /><button className="btn sm alt" disabled={pbusy || pc.trim().length < 3} onClick={applyPromo}>{pbusy ? '…' : "Qo'llash"}</button></div>
     <div className="note" style={{ marginBottom: 14 }}>{(l.meta as any)?.marketapp ? <>⚡ To'lovdan keyin gift <b>avtomatik</b> beriladi. Keyin «Profilga qo'yish» tugmasi chiqadi. Muammo bo'lsa — chatda yozing.</> : <>🔒 Pul <b>xavfsiz saqlanadi</b>: egasi narsani bermasa, to'liq qaytariladi.</>}</div>
     <button className="btn full" disabled={!q || busy || mine || l.status !== 'active'} onClick={go}>
@@ -900,7 +903,7 @@ function SubSheet({ me, onClose, onRefresh, onTopup }: { me: Me; onClose: () => 
   const auto = async () => { try { await api('/sub/auto', { body: { on: !sub?.auto } }); onRefresh(); } catch (e) { fail(e); } };
   const claimGift = async (kind: string) => { setBusy(true); try { await api('/sub/gift', { body: { kind } }); toast(t('Sovg\'a olindi — Ijaralar bo\'limida')); onRefresh(); } catch (e) { fail(e); } finally { setBusy(false); } };
   const waitGift = async (kind: string) => { try { await api('/sub/gift/wait', { body: { kind } }); toast(t('Bo\'shaganda xabar beramiz')); onRefresh(); } catch (e) { fail(e); } };
-  return (<Sheet onClose={onClose}><h2><Icon n="gem" size={22} /> {t('Obuna')}</h2>
+  return (<Sheet onClose={onClose}><h2><Icon n="gem" size={22} /> Pro {t('Obuna').toLowerCase()}</h2>
     <ul className="perks">
       {([['clock', "Hamma narsa 31 kungacha ijaraga (obunasiz: arzonlari 7, o'rtachalari 14 kun)"], ['market', 'Gift, username va raqam ijarasi arzonroq narxda'], ['wallet', 'Xizmat haqiga 50% chegirma'], ['sparkles', 'Kunlik coin ×2 (seriya bonuslari ham)'], ['gift', 'Har oy 1 ta username va 1 ta gift — 5 kunga bepul'], ['users', "Do'st taklif qilsangiz bonus ×2 (5% → 10%)"], ['star', 'Stars/Premium arzonroq (ustama 5% kam)']] as [IconName, string][]).map(([ic, tx]) => <li key={ic}><i className="pi"><Icon n={ic} size={18} /></i><span>{t(tx)}</span></li>)}
       <li><i className="pi"><Verified /></i><span>{t('Ismingiz yonida ko\'k tasdiq belgisi (profil va Top)')}</span></li>
@@ -909,7 +912,7 @@ function SubSheet({ me, onClose, onRefresh, onTopup }: { me: Me; onClose: () => 
       {g.state === 'ready' ? <button className="b sm" disabled={busy} onClick={() => claimGift(g.kind)}>{t('Olish')}</button> : g.state === 'used' ? <small className="muted">{t('Bu oy olingan')}</small> : g.waiting ? <small className="muted">{t('Xabar beramiz')}</small> : <button className="b sm g" onClick={() => waitGift(g.kind)}>{t('Band — xabar bering')}</button>}</div>)}</>}
     <div className="sum"><div>{t('Narxi')}<b>{som(price)} / {t('25 kun')}</b></div>{sub?.active && <div>{t('Tugaydi')}<b>{fmtDate(sub.until)}</b></div>}</div>
     {me.perk === 'first' && <p className="sub">🎁 {t("Birinchi buyurtmangizda obunasiz ham 31 kungacha olasiz.")}</p>}
-    <button className="btn full" disabled={busy || price <= 0} onClick={buy}>{short > 0 ? `${t("Balansni to'ldirish")}: ${som(short)}` : busy ? t('Kuting…') : sub?.active ? t('Uzaytirish (+25 kun)') : t('Obunani yoqish')}</button>
+    <div className="pro-buy">{!sub?.active && price > 0 && <p><b>{som(price)}</b> / {t('25 kun')}</p>}<button className="btn full" disabled={busy || price <= 0} onClick={buy}>{busy ? t('Kuting…') : short > 0 ? `${t("Balansni to'ldirish")}: ${som(short)}` : sub?.active ? t('Uzaytirish (+25 kun)') : t('Pro olish')}</button></div>
     {sub?.active && <button className="btn full alt" style={{ marginTop: 8 }} onClick={auto}>🔁 {t('Avto yangilash')}: {sub.auto ? t('yoqilgan') : t("o'chirilgan")}</button>}
     <p className="sub" style={{ textAlign: 'center', margin: '10px 0 0' }}>{t('Balansingiz')}: {som(me.user.balance)}</p>
   </Sheet>);
@@ -1047,7 +1050,7 @@ export default function App() {
     {svc === 'gifts' && <StarGiftsSheet me={me} onClose={() => setSvc(null)} onTopup={a => { setSvc(null); setTopup(a); }} onDone={() => { setSvc(null); loadMe(); }} />}
     {(svc === 'stars' || svc === 'premium') && <ServicesSheet title={svc === 'stars' ? 'Stars' : 'Premium'} products={prods.filter(p => p.kind === svc)} cat={cat} me={me} onClose={() => setSvc(null)} onTopup={a => { setSvc(null); setTopup(a); }} onDone={() => { setSvc(null); loadMe(); }} />}
     {dailyOpen && <DailySheet me={me} onClose={() => setDailyOpen(false)} onRefresh={loadMe} onRented={() => { setDailyOpen(false); loadMe(); setTab('rentals'); setRev(v => v + 1); }} />}
-    {sheet && <ListingSheet l={sheet} me={me} onClose={() => setSheet(null)} onTopup={a => { setSheet(null); setTopup(a); }} onDone={() => { setSheet(null); loadMe(); setTab('rentals'); setRev(v => v + 1); }} onPro={() => { setSheet(null); setProOpen(true); }} />}
+    {sheet && <ListingSheet l={sheet} me={me} onClose={() => setSheet(null)} onTopup={a => { setSheet(null); setTopup(a); }} onDone={() => { setSheet(null); loadMe(); setTab('rentals'); setRev(v => v + 1); }} onPro={() => setProOpen(true)} />}
     {proOpen && <SubSheet me={me} onClose={() => setProOpen(false)} onRefresh={loadMe} onTopup={a => { setProOpen(false); setTopup(a); }} />}
     {earn && <AddListing me={me} onClose={() => setEarn(false)} onDone={() => { setEarn(false); loadMe(); setRev(v => v + 1); }} />}
     {topup !== null && <TopupSheet preset={topup} onClose={() => { setTopup(null); loadMe(); }} />}
