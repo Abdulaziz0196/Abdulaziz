@@ -20,6 +20,7 @@ final class Ijaragaol {
         if (!is_array($in)) return [400, ['ok' => false, 'error' => 'JSON xato']];
         $act = $in['action'] ?? '';
         if ($act === 'ping') return [200, ['ok' => true]];
+        if ($act === 'plans') return [200, ['ok' => true, 'plans' => $this->plans()]];
         if ($act !== 'create' && $act !== 'cancel') return [400, ['ok' => false, 'error' => 'action xato']];
         $id = $in['order_id'] ?? null;
         if (!is_string($id) || !preg_match('/\A[A-Za-z0-9_.:-]{1,64}\z/', $id)) return [200, ['ok' => false, 'error' => 'order_id xato']];
@@ -34,6 +35,10 @@ final class Ijaragaol {
         } finally {
             if ($h) { flock($h, LOCK_UN); fclose($h); }
         }
+    }
+    /** Botdagi hozirgi narxlar: 1 qurilma, chegirma bilan, butun so'mda (bot mijozga ko'rsatadigan summa bilan bir xil yaxlitlanadi) */
+    function plans(): array {
+        return array_map(function ($m) { return ['days' => $m * 30, 'gb' => 0, 'price' => (int)round($this->c->price($m, 1) * $this->c->rate())]; }, Price::PLANS);
     }
     // So'rovlar navbat bilan: bir xil order_id bir vaqtda ikki marta kelsa ham bitta VPN ochiladi
     private function lock() {

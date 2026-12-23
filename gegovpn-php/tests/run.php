@@ -314,6 +314,16 @@ t('ijaragaol: bekor qilish', function () {
     eq($x(1)[1]['ok'], true); eq(count($mz->users), 0); eq($x(1)[1]['ok'], true); eq($cr(1)[1]['ok'], false); eq($cr(3, 1)[1]['ok'], false); eq(count($mz->users), 0);
     eq($x(9)[1]['ok'], true); eq($cr(9)[1]['ok'], false, 'create kech keldi'); eq(count($mz->users), 0);
 });
+t('ijaragaol: plans — botdagi narx, kurs va chegirma bilan', function () {
+    $c = mk($t); $get = function ($key = 'K') use ($c) { return ij($c, ['action' => 'plans'], $key); };
+    eq($get('X')[0], 401); ok(!isset($get('X')[1]['plans']));
+    ok($get() === [200, ['ok' => true, 'plans' => [['days' => 30, 'gb' => 0, 'price' => 14850], ['days' => 60, 'gb' => 0, 'price' => 24900], ['days' => 90, 'gb' => 0, 'price' => 33750]]]], json_encode($get()));
+    $c->setPrices(['m1' => 129]); $c->setRate(151.7); eq($get()[1]['plans'][0]['price'], 19569);
+    $c->setSale(20, 1); $p = $get()[1]['plans'];
+    foreach ([1, 2, 3] as $i => $m) { ok(is_int($p[$i]['price'])); eq(number_format($p[$i]['price'], 0, '.', ' ') . " so'm", L::money(Price::kop($c->price($m, 1)), 'UZS', $c->rateOf('UZS')), 'bot ko\'rsatadigan summa'); }
+    $t += 2 * DAY; eq($get()[1]['plans'][0]['price'], 19569, 'chegirma tugadi');
+    $c->set('prices', ''); $c->loadPrices();
+});
 t('ijaragaol: card-used qayta yuborish va ping', function () {
     $c = mk($t, $mz); $c->ijOn = true; $c->ensureUser(1, 'a'); $up = false; $log = [];
     $n = new IjNotify($c, function ($b) use (&$up, &$log) { $log[] = $b; return $up; });
