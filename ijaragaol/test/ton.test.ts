@@ -109,7 +109,8 @@ test("har ijara alohida qutiga ulanadi: ijarachi boshqa username'ni ko'rmaydi, k
   rental(1, 'returned'); await ton.guard(); assert.equal(chain.sent, 2);
   const b2 = box(); assert.notEqual(b2.address, b1.address);
   chain.owner = b2.address; await ton.guard(); await ton.guard(); assert.equal(chain.sent, 2, 'tayyor quti qayta ko\'chirilmaydi'); assert.equal(box().state, 'ready');
-  rental(2, 'active'); assert.equal(await connect(2), b2.address);
+  const pf = (await ton.proofFor(l.id))!('zz'); assert.equal((pf.account as any).address, b2.address); assert.equal((pf.proof as any).payload, 'zz');
+  rental(2, 'active'); assert.equal(await connect(2), b2.address); assert.equal(await ton.proofFor(l.id), null, 'ijaradagi qutiga imzo berilmaydi');
   await assert.rejects(ton.reset(), /qutilarida/);
   ton.disconnect(2); await ton.transferNft('@vip_iiv', main); assert.equal(chain.sent, 3); assert.equal(ton.boxes().length, 0);
   chain.owner = '0:' + '22'.repeat(32); rental(3, 'active'); await assert.rejects(connect(3), /topilmadi/); assert.match(warn.join(), /topilmadi/);

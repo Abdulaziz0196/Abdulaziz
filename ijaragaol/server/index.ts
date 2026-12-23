@@ -13,6 +13,8 @@ import { makeBot, makeNotifier, makeMediaSender, makeTopupAlert, makeOrderAlert,
 import { callOwner, giftSender, makeHub } from './account.ts';
 import { watch, makeSupport, makeVoicelab, type Support } from './ai.ts';
 import { makeTon } from './ton.ts';
+import { makeReclaim } from './reclaim.ts';
+import { Fragment, telegramLogin } from './fragment.ts';
 import { makeMarketapp } from './marketapp.ts';
 import { makeMarketSync } from './marketsync.ts';
 import { makeMarketPay } from './marketpay.ts';
@@ -72,6 +74,12 @@ setInterval(async () => {
   if (!ma.enabled) return;
   try { const r = await tonRate(); const g = svc.setting('marketapp_gas_mton', 100) / 1000; if (r > 0) svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'marketapp_gas_som', String(Math.ceil(g * r / 100) * 100)); } catch { /* keyingi daqiqada */ }
 }, 60_000).unref();
+const fragment = new Fragment();
+const reclaim = makeReclaim(svc, hub, ton ? async (listingId, name, still) => {
+  const sign = await ton.proofFor(listingId); if (!sign) return false;
+  await fragment.unassign(name, sign, id => telegramLogin(id, async (url, client) => (await hub.push('fraglogin', { url, client })).url), still); return true;
+} : null, (u, t) => notify(u, t), t => config.adminIds.forEach(a => notify(a, t)));
+setInterval(() => { reclaim.tick().catch(e => console.error('username qaytarish', (e as Error).message)); }, 60_000).unref();
 await app.listen({ port: config.port, host: '0.0.0.0' });
 console.log(`IjaragaOl http://localhost:${config.port}${config.devMode ? '  (DEV_MODE)' : ''}`);
 
@@ -88,7 +96,7 @@ setInterval(() => {
     svc.sweep().endedIds.forEach(id => {
       ton?.disconnect(id);
       const r = svc.get<{ title: string; kind: string }>('SELECT l.title, l.kind FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=?', id);
-      if (ton && r?.kind === 'username') config.adminIds.forEach(a => notify(a, `⏰ Ijara #${id} tugadi: ${r.title}\nUsername yangi himoya qutisiga ko'chiriladi, eski ijarachi uni qayta joylay olmaydi.\n\nProfilida hali tursa, olib tashlash:\n1) Havolani oching: https://fragment.com/username/${r.title.replace(/^@/, '')}\n2) Telegram hisobingiz bilan kiring\n3) «Assigned to» bo'limida boshqa hisobga o'tkazing yoki olib tashlang`));
+      if (ton && r?.kind === 'username') config.adminIds.forEach(a => notify(a, `⏰ Ijara #${id} tugadi: ${r.title}\nUsername yangi himoya qutisiga ko'chiriladi, keyin eski ijarachining profilidan yechiladi. Natijasini yozaman.`));
     });
     // Marketapp gifti 15 daqiqada profilga qo'yilmasa — adminga xabar
     const nowS = Math.floor(Date.now() / 1000);

@@ -5,6 +5,7 @@ import { openDb } from '../server/db.ts';
 import { makeService } from '../server/service.ts';
 import { knowledge, makeSupport, makeVoicelab, ownerFacts, problems, watch } from '../server/ai.ts';
 import { AccError, giftSender, makeHub, makeOwner, callsOther, sentences, wantsCall } from '../server/account.ts';
+import { makeReclaim } from '../server/reclaim.ts';
 import { buildApi } from '../server/api.ts';
 
 const wait = (ms = 20) => new Promise(r => setTimeout(r, ms));
@@ -160,4 +161,30 @@ test('mijoz telefoni: yordam, ovoz almashtirish shu qo\'ng\'iroqqa, buyruq yo\'q
   out = '[[AMAL {"a":"qongiroq","kim":"ali","matn":"Giftingiz tayyor"}]]'; let n = hub.next(me); await post('/msg', { from: { id: 1 }, text: 'aliga tel qilib ayt' }); let [j]: any = await n; assert.match(j.text, /TELEFON/); hub.done(j.id, { ok: true });
   n = hub.next(me); await post('/msg', { from: { id: 1 }, text: 'ha' }); let jobs: any[] = await n; while (!jobs.some(x => x.type === 'call')) { jobs.forEach(x => hub.done(x.id, { ok: true })); jobs = await hub.next(me); }
   assert.equal(jobs.find(x => x.type === 'call').uid, 5); assert.match((await post('/call/start', { uid: 5 })).text, /Giftingiz tayyor/); jobs.forEach(x => hub.done(x.id, { ok: true }));
+});
+
+test("ijara tugagan username: hali turgan bo'lsa bir marta so'raladi, bo'shasa yopiladi, faol ijaraga tegilmaydi", async () => {
+  const { svc, hub, go } = rig(() => 'x'); const msgs: any[] = [], al: string[] = []; let t = 1_000_000;
+  const l = svc.saveListing(1, { kind: 'username', title: '@Vip_iiv', price_per_day: 100, min_days: 1, max_days: 7, meta: '{"auto":true}' } as any);
+  const add = (id: number, st: string) => svc.run("INSERT INTO rentals(id,listing_id,owner_id,renter_id,days,rent,fee,total,status,created_at,starts_at,ends_at,closed_at) VALUES(?,?,1,5,1,1,0,1,?,1,1,?,?)", id, l.id, st, t, st === 'active' ? null : t);
+  const r = makeReclaim(svc, hub, null, (u, x) => msgs.push([u, x]), x => al.push(x), () => t);
+  const run = async (holder: number) => { const n = hub.next(me); const p = r.tick(); const [j] = await n; assert.equal((j as any).username, 'Vip_iiv'); hub.done(j.id, { ok: true, holder }); await p; };
+  add(1, 'returned'); await run(5);
+  assert.equal(msgs.length, 1); assert.equal(msgs[0][0], 5); assert.match(al[0], /ijarachining profilida/);
+  await r.tick(); assert.equal(msgs.length, 1, 'har daqiqada bezovta qilinmaydi');
+  t += 6 * 3600; go(1); await run(0); assert.match(al.at(-1)!, /bo'shadi/); await r.tick();
+  add(2, 'active'); assert.equal(r.due().length, 0, 'yangi ijarachiga tegilmaydi');
+});
+
+test("avtomatik yechish: yechilsa ijarachi bezovta qilinmaydi, xato bo'lsa sababi aytiladi, quti tayyor bo'lmasa kutadi", async () => {
+  const { svc, hub } = rig(() => 'x'); const msgs: any[] = [], al: string[] = []; let t = 1_000_000, mode: any = false, calls = 0, held = 5;
+  const l = svc.saveListing(1, { kind: 'username', title: '@vip', price_per_day: 100, min_days: 1, max_days: 7, meta: '{"auto":true}' } as any);
+  const add = (id: number) => svc.run("INSERT INTO rentals(id,listing_id,owner_id,renter_id,days,rent,fee,total,status,created_at,starts_at,ends_at,closed_at) VALUES(?,?,1,5,1,1,0,1,'returned',1,1,?,?)", id, l.id, t, t);
+  const r = makeReclaim(svc, hub, async (_i, _n, still) => { calls++; if (!mode) return false; if (mode === 'xato') throw new Error('Fragment: rad'); assert.ok(still()); held = 0; return true; }, (u, x) => msgs.push([u, x]), x => al.push(x), () => t, 1);
+  let n = hub.next(me);
+  const run = async () => { let on = true; const p = r.tick().finally(() => { on = false; }); while (on) { const js = await Promise.race([n, p.then(() => null)]) as any[] | null; if (!js) break; n = hub.next(me); js.forEach(j => hub.done(j.id, { ok: true, holder: held })); } await p; };
+  add(1); await run(); assert.equal(calls, 1); assert.equal(al.length + msgs.length, 0, 'quti kutilmoqda');
+  mode = true; await run(); assert.equal(msgs.length, 0); assert.match(al[0], /avtomatik yechildi/); await run(); assert.equal(calls, 2, 'qayta urinilmaydi');
+  held = 5; mode = 'xato'; add(2); await run(); assert.match(al[1], /Fragment: rad/); assert.equal(msgs.length, 1);
+  svc.run("INSERT INTO settings(key,value) VALUES('uname_auto','0')"); add(3); const c = calls; await run(); assert.equal(calls, c, "o'chirilsa urinmaydi");
 });

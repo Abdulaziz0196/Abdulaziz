@@ -16,6 +16,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Base64, SessionCrypto, hexToByteArray } from '@tonconnect/protocol';
 import { mnemonicNew, mnemonicToPrivateKey, sign } from '@ton/crypto';
+import type { WalletProof } from './fragment.ts';
 import { Address, beginCell, Cell, external, internal, loadStateInit, SendMode, storeMessage, storeStateInit, TonClient, WalletContractV5R1 } from '@ton/ton';
 import type { Service } from './service.ts';
 import { AppError } from './service.ts';
@@ -335,6 +336,16 @@ export function makeTon(svc: Service, dataDir: string, notifyAdmin: (t: string) 
       } catch (e: any) { close(rentalId); log(rentalId, 'connect', 'error', { error: String(e?.message || e) }); throw new AppError('Ulanib bo\'lmadi. Havola eskirgan bo\'lishi mumkin: Fragment\'da yangi «Copy Link» oling'); }
       log(rentalId, 'connect', 'sent', { domain: parsed.domain, bridges: okHosts, proof: parsed.items.some(i => i.name === 'ton_proof') });
       listen(s).catch(() => {});
+    },
+    /** Ijarasi tugagan username turgan toza quti nomidan Fragment uchun imzo (yechish uchun). null = username hali yangi qutiga o'tmagan. */
+    async proofFor(listingId: number): Promise<((payload: string) => WalletProof) | null> {
+      await ready;
+      const b = lastBox(listingId);
+      if (b?.state !== 'ready' || b.used_by !== null || await ownerOf(b.nft) !== b.address) return null;
+      return payload => {
+        const [a, p] = connectItems({ clientId: '', domain: 'fragment.com', items: [{ name: 'ton_proof', payload }] }, boxWallet(b.n));
+        return { account: { address: a.address, chain: a.network, publicKey: a.publicKey, walletStateInit: a.walletStateInit }, device: { platform: 'linux', appName: APP_NAME, appVersion: '1.0.0', maxProtocolVersion: 2, features: [{ name: 'SendTransaction', maxMessages: 4 }] }, proof: p.proof };
+      };
     },
     disconnect(rentalId: number) { const s = sessions.get(rentalId); if (!s) return; send(s, { event: 'disconnect', id: 1, payload: {} }).catch(() => {}).finally(() => close(rentalId)); },
     /** The 24 backup words (admin only, re-checked with the password in the API). */

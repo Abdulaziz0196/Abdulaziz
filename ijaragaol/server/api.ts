@@ -947,7 +947,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       if (!ton) return { enabled: false };
       await ton.ready;
       return {
-        enabled: true, address: ton.address, balance: await ton.balance(), sessions: ton.active(), boxes: ton.boxes(),
+        enabled: true, address: ton.address, balance: await ton.balance(), sessions: ton.active(), boxes: ton.boxes(), unameAuto: svc.setting('uname_auto', 1) === 1,
         autosign: svc.textSetting('ton_autosign') === '1', whitelist: svc.textSetting('ton_whitelist').split(/[\s,]+/).filter(Boolean),
         log: svc.all("SELECT t.*, l.title listing_title, r.renter_id, u.first_name renter_name, u.username renter_username FROM ton_log t LEFT JOIN rentals r ON r.id=t.rental_id LEFT JOIN listings l ON l.id=r.listing_id LEFT JOIN users u ON u.id=r.renter_id ORDER BY t.id DESC LIMIT 60"),
       };
@@ -994,7 +994,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     });
     adm.post('/ton/log/clear', async () => { if (!ton) throw new AppError('TON yoqilmagan', 503); ton.clearLog(); return { ok: true }; });
     adm.post('/ton/settings', async req => {
-      const b = req.body as { autosign?: boolean; allow?: string; remove?: string };
+      const b = req.body as { autosign?: boolean; unameAuto?: boolean; allow?: string; remove?: string };
       const cur = svc.textSetting('ton_whitelist').split(/[\s,]+/).filter(Boolean);
       const norm = (a: string) => { try { return Address.parse(a).toString(); } catch { throw new AppError('Manzil noto\'g\'ri'); } };
       let wl = cur;
@@ -1003,6 +1003,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const put = (k: string, v: string) => svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, v);
       put('ton_whitelist', wl.join(','));
       if (b.autosign !== undefined) put('ton_autosign', b.autosign ? '1' : '0');
+      if (b.unameAuto !== undefined) put('uname_auto', b.unameAuto ? '1' : '0');
       return { ok: true };
     });
 

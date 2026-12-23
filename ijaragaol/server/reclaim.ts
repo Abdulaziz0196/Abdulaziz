@@ -1,0 +1,46 @@
+import type { Service } from './service.ts';
+import type { Hub } from './account.ts';
+
+interface Due { id: number; listing_id: number; title: string; renter_id: number; closed_at: number }
+/** true = yechish so'rovi bajarildi, false = username hali yangi qutiga o'tmagan */
+export type Unassign = (listingId: number, name: string, still: () => boolean) => Promise<boolean>;
+
+/** Ijarasi tugagan (va qayta ijaraga ketmagan) username'lar. Fragment ularni o'zi yechmaydi: boshqa joyga o'tkazilmaguncha
+ *  eski ijarachida qoladi. Shuning uchun support akkaunt username kimda turganini tekshiradi va Fragment orqali yechadi. */
+export function makeReclaim(svc: Service, hub: Hub, unassign: Unassign | null, notify: (uid: number, t: string) => void, alert: (t: string) => void, clock = () => Math.floor(Date.now() / 1000), pause = 5000) {
+  const get = (id: number) => svc.textSetting(`uname_back_${id}`);
+  const put = (id: number, v: string) => svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `uname_back_${id}`, v);
+  const due = () => svc.all<Due>(`SELECT r.id, r.listing_id, l.title, r.renter_id, COALESCE(r.closed_at, r.ends_at) closed_at FROM rentals r JOIN listings l ON l.id=r.listing_id
+    WHERE l.kind='username' AND l.status='active' AND r.status IN ('ended','returned') AND r.starts_at IS NOT NULL AND COALESCE(r.closed_at, r.ends_at) > ? AND l.meta LIKE '%"auto":true%' AND l.meta NOT LIKE '%"marketapp"%'
+      AND NOT EXISTS (SELECT 1 FROM rentals n WHERE n.listing_id=r.listing_id AND n.id<>r.id AND (n.id>r.id OR n.status IN ('pending','active')) AND n.status<>'cancelled') ORDER BY r.id`, clock() - 14 * 86400);
+  const holder = async (name: string) => (await hub.push('holder', { username: name }) as { holder: number }).holder;
+  let busy = false;
+  async function tick() {
+    if (busy || !hub.online()) return; busy = true;
+    try { for (const r of due()) await one(r); } finally { busy = false; }
+  }
+  async function one(r: Due) {
+    const [st, at] = get(r.id).split(':'), told = st === 'asked';
+    if (st === 'done' || (told && clock() - Number(at) < 6 * 3600)) return;
+    const name = r.title.replace(/^@/, ''), h = await holder(name);
+    if (!h) { put(r.id, 'done'); if (told) alert(`✅ @${name} bo'shadi: eski ijarachining profilida endi yo'q.`); return; }
+    let why = "avtomatik yechish o'chirilgan";
+    if (unassign && svc.setting('uname_auto', 1) === 1) {
+      try {
+        if (!await unassign(r.listing_id, name, () => due().some(x => x.id === r.id))) {
+          if (clock() - r.closed_at < 1800) return; // username yangi qutiga o'tishini kutamiz
+          why = "username yangi qutiga o'tmagan";
+        } else {
+          await new Promise(x => setTimeout(x, pause));
+          if (!await holder(name)) { put(r.id, 'done'); alert(`✅ @${name} avtomatik yechildi (ijara #${r.id}). Endi hech kimning profilida yo'q.`); return; }
+          why = "Fragment qabul qildi, lekin Telegram'da hali ko'rinyapti";
+        }
+      } catch (e) { why = (e as Error).message; console.error('username yechish', why); }
+      if (!due().some(x => x.id === r.id)) return; // shu orada qayta ijaraga olindi
+    }
+    put(r.id, `asked:${clock()}`);
+    if (h === r.renter_id) notify(r.renter_id, `⏰ @${name} ijarangiz tugadi, lekin username hali profilingizda turibdi.\n\nTelegram → Sozlamalar → Username bo'limida uni o'chirib qo'ying.`);
+    if (!told) alert(`⚠️ @${name} ijarasi tugadi (#${r.id}), lekin hali ${h === r.renter_id ? 'ijarachining profilida' : 'boshqa profil yoki kanalda'} turibdi.\nSabab: ${why}\n\n6 soatdan keyin yana urinaman.`);
+  }
+  return { tick, due };
+}

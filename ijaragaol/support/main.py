@@ -126,6 +126,31 @@ class Support:
             self.mine = set(sorted(self.mine)[-1000:])
         return {}
 
+    # ---------- username hozir kimda ----------
+    async def holder(self, job):
+        try:
+            r = await self.tg(functions.contacts.ResolveUsernameRequest(job["username"]))
+        except errors.UsernameNotOccupiedError:
+            return {"holder": 0}
+        p = r.peer
+        return {"holder": getattr(p, "user_id", 0) or getattr(p, "channel_id", 0) or getattr(p, "chat_id", 0)}
+
+    # ---------- Fragment saytiga kirish (faqat shu sayt, faqat uning rasmiy boti) ----------
+    async def fraglogin(self, job):
+        url, site = str(job["url"]), "https://fragment.com"
+        if not url.startswith("tg://resolve?domain=oauth&"):
+            raise ValueError("begona havola")
+        r = await self.tg(functions.messages.RequestUrlAuthRequest(url=url, in_app_origin=site))
+        if isinstance(r, types.UrlAuthResultRequest):
+            if r.domain.removeprefix("https://").strip("/") != "fragment.com" or r.bot.id != int(job["client"]) or r.request_phone_number:
+                raise ValueError(f"kutilmagan kirish so'rovi: {r.domain}")
+            if r.match_codes:
+                raise ValueError("Telegram qo'shimcha kod so'radi")
+            r = await self.tg(functions.messages.AcceptUrlAuthRequest(url=url, write_allowed=bool(r.request_write_access)))
+        if not isinstance(r, types.UrlAuthResultAccepted) or not r.url:
+            raise ValueError("Telegram kirishga ruxsat bermadi")
+        return {"url": r.url}
+
     # ---------- sovg'a ----------
     async def gift(self, job):
         inv = types.InputInvoiceStarGift(peer=await self.peer(job), gift_id=int(job["gift"]))
@@ -252,7 +277,7 @@ class Support:
     # ---------- serverdan ish olish ----------
     async def do(self, job):
         try:
-            r = await {"send": self.send, "gift": self.gift, "call": self.call}[job["type"]](job)
+            r = await {"send": self.send, "gift": self.gift, "call": self.call, "holder": self.holder, "fraglogin": self.fraglogin}[job["type"]](job)
         except Exception as x:
             name = type(x).__name__
             txt = "javob bermadi (go'shak ko'tarilmadi)" if name == "TimedOutAnswer" else "Telegram maxfiyligi qo'ng'iroqqa ruxsat bermadi" if "PRIVACY" in str(x).upper() and job["type"] == "call" else f"{name}: {x}"
