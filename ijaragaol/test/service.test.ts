@@ -526,23 +526,27 @@ test('streak gift costs a fixed 15 coins; day-31 streak gives a free number vouc
   assert.equal(svc.daily(3).numberVoucher, false);
 });
 
-test("o'z username'im ko'pi bilan 7 kun; bozordagilar cheklanmaydi; 10 daqiqalik yo'q", () => {
+test("o'z username'im ham narx pog'onasida, Pro'ga 31 kun; eski 7 kunlik yozuv bir marta ochiladi; 10 daqiqalik yo'q", () => {
   const { svc } = setup();
   svc.run("INSERT INTO settings(key,value) VALUES('short_minutes','10'),('short_price','500')");
-  const u = svc.saveListing(1, { kind: 'username', title: '@abcde', price_per_day: 1000, min_days: 1, max_days: 30 });
+  const u = svc.saveListing(1, { kind: 'username', title: '@abcde', price_per_day: 1000, min_days: 1, max_days: 7 });
   const m = svc.saveListing(1, { kind: 'username', title: '@market', price_per_day: 2000, min_days: 1, max_days: 30, meta: JSON.stringify({ marketapp: { nft_address: 'x' } }) });
   const saved = config.adminIds.slice();
   config.adminIds.push(1);
   try {
     svc.sweep();
-    assert.equal(svc.quote(2, u.id, 7).days, 7);
-    assert.throws(() => svc.quote(2, u.id, 8));
+    assert.equal(svc.quote(2, u.id, 31).days, 31); // birinchi buyurtma
+    const t = svc.saveListing(1, { kind: 'other', title: 'tmp', price_per_day: 100, min_days: 1, max_days: 5 }); svc.adjustBalance(2, 5000, 't'); svc.rent(2, t.id, 1);
+    assert.equal(svc.quote(2, u.id, 14).days, 14); assert.throws(() => svc.quote(2, u.id, 15));
+    svc.run('UPDATE listings SET price_per_day=500 WHERE id=?', u.id); assert.throws(() => svc.quote(2, u.id, 8)); svc.run('UPDATE listings SET price_per_day=501 WHERE id=?', u.id); assert.equal(svc.quote(2, u.id, 14).days, 14);
+    svc.run('UPDATE users SET sub_until=? WHERE id=2', Math.floor(Date.now() / 1000) + 9e5); assert.equal(svc.quote(2, u.id, 31).days, 31); svc.run('UPDATE users SET sub_until=0 WHERE id=2');
+    svc.run('UPDATE listings SET max_days=7 WHERE id=?', u.id); svc.sweep(); assert.equal(svc.get<any>('SELECT max_days d FROM listings WHERE id=?', u.id).d, 7, "keyin admin 7 qo'ysa tegilmaydi");
     assert.equal(svc.quote(2, m.id, 20).days, 20);
     assert.equal(svc.quote(2, m.id, 3, true).short, false);
   } finally { config.adminIds.length = 0; config.adminIds.push(...saved); }
 });
 
-test("muddat narxga qarab: ≤400 — 7 kun, ≤1000 — 14, undan ortig'i — 31 (botning narsalari)", () => {
+test("muddat narxga qarab: ≤500 — 7 kun, ≤1000 — 14, undan ortig'i — 31 (botning narsalari)", () => {
   const { svc } = setup();
   const saved = config.adminIds.slice(); config.adminIds.push(1);
   try {

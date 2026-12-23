@@ -193,9 +193,9 @@ function ListingSheet({ l, me, onClose, onTopup, onDone, onPro }: { l: Listing; 
   const [q, setQ] = useState<any>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [short, setShort] = useState(false);
   const [pc, setPc] = useState(''), [bump, setBump] = useState(0), [pbusy, setPbusy] = useState(false);
   const applyPromo = async () => { setPbusy(true); try { const r = await api<{ amount: number }>('/promo', { body: { code: pc } }); toast('+' + som(r.amount)); setPc(''); setBump(x => x + 1); } catch (e) { fail(e); } finally { setPbusy(false); } };
-  const lx = l as any, maxD = lx.hard_cap ? Math.min(l.max_days, lx.hard_cap) : !lx.tier_cap ? l.max_days : me.perk ? Math.min(l.max_days, 31) : Math.min(l.max_days, lx.tier_cap), sm = 0, minD = Math.min(l.min_days, maxD);
+  const lx = l as any, maxD = !lx.tier_cap ? l.max_days : me.perk ? Math.min(l.max_days, 31) : Math.min(l.max_days, lx.tier_cap), sm = 0, minD = Math.min(l.min_days, maxD);
   // Pro ochadigan muddat: obunasizga ham ko'rinadi, lekin qulflangan
-  const proD = !HIDE_PRO && (me.sub?.price ?? 0) > 0 && lx.tier_cap && !lx.hard_cap && !me.perk ? Math.min(l.max_days, 31) : maxD, locked = [7, 14, 30].filter(d => d > maxD && d <= proD && d >= l.min_days);
+  const proD = !HIDE_PRO && (me.sub?.price ?? 0) > 0 && lx.tier_cap && !me.perk ? Math.min(l.max_days, 31) : maxD, locked = [7, 14, 30].filter(d => d > maxD && d <= proD && d >= l.min_days);
   useEffect(() => { const d = Number(days); if (!Number.isInteger(d) || d < minD || d > maxD) setDays(String(Math.min(maxD, Math.max(minD, d || minD)))); }, [minD, maxD]);
   useEffect(() => {
     const d = Number(days);

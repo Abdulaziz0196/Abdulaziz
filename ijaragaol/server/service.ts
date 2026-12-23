@@ -174,7 +174,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   /** Shu foydalanuvchi shu e'lonni eng ko'pi bilan necha kunga ola oladi (obuna/birinchi buyurtma/narx pog'onasi) */
   function maxDaysFor(userId: number, l: Listing): number {
     const perk = perkOf(userId) || (l.kind === 'gift' && nyVoucher(userId));
-    return ownUsername(l) ? Math.min(l.max_days, 7) : perk && botStock(l) ? Math.min(l.max_days, 31) : botStock(l) ? Math.min(l.max_days, tierCap(l.price_per_day)) : l.max_days;
+    return perk && botStock(l) ? Math.min(l.max_days, 31) : botStock(l) ? Math.min(l.max_days, tierCap(l.price_per_day)) : l.max_days;
   }
   /** Rus tilidagi mijozga narx biroz balandroq (ru_pct %, standart 10; VPN, Pro obuna va xizmat haqiga tegmaydi). Narx xariddan oldin ham shunday ko'rinadi */
   const regionalPct = (userId: number, gift = false) => userId > 0 && get<{ lang: string }>('SELECT lang FROM users WHERE id=?', userId)?.lang === 'ru' ? Math.min(300, Math.max(0, gift ? setting('ru_pct_gift', 200) : setting('ru_pct', 10))) : 0; // NFT gift ijarasi alohida foizda
@@ -191,7 +191,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     if (!l || l.status === 'hidden') throw new AppError('E\'lon topilmadi', 404);
     const f = fees();
     const useShort = false; // 10 daqiqalik qisqa ijara olib tashlangan (short parametri e'tiborga olinmaydi)
-    const maxDays = maxDaysFor(userId, l); // username: ko'pi bilan 7 kun; obunali/birinchi buyurtma — 31 kun; 10 daqiqalik qisqa ijara faqat 'other'
+    const maxDays = maxDaysFor(userId, l); // narx pog'onasi: 7/14/31; obunali/birinchi buyurtma — 31 kun; 10 daqiqalik qisqa ijara faqat 'other'
     const tm = useShort ? f.shortMinutes : testMinutes(l.meta);
     if (tm) days = 1;
     days = Math.floor(Number(days));
@@ -372,8 +372,6 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   /** Tez orada tugaydigan, avto uzaytirish yoqilgan ijaralar */
   const renewalsDue = (t = now(), ahead = 600) => all<Rental>("SELECT * FROM rentals WHERE status='active' AND auto_renew=1 AND ends_at<=?", t + ahead);
 
-  /** Adminning O'Z username'lari: ko'pi bilan 7 kunga ijaraga beriladi (bozordagilar — bozordagidek) */
-  const ownUsername = (l: Listing) => l.kind === 'username' && config.adminIds.includes(l.owner_id) && !/"marketapp"/.test(String(l.meta));
   /** Imtiyoz: obunasi bor yoki hali hech narsa ijaraga olmagan (birinchi buyurtma) foydalanuvchi — hamma narsani 31 kungacha ola oladi */
   const isSub = (userId: number): boolean => (get<{ sub_until: number }>('SELECT sub_until FROM users WHERE id=?', userId)?.sub_until ?? 0) > now();
   /** Pro obunachilar uchun ustama foiz (foyda qismi) — haqiqiy tannarx/gaz hech qachon kamaytirilmaydi, faqat shu foiz. */
@@ -397,7 +395,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     return get<{ n: number }>("SELECT COUNT(*) n FROM rentals WHERE renter_id=? AND status!='cancelled'", userId)!.n === 0 ? 'first' : null;
   };
   /** Foydalanuvchi uchun e'londagi eng ko'p kun (imtiyozsiz): bozordagi/bot narsalari uchun narx pog'onasi, o'z username — 7 */
-  const capFor = (l: Listing): number | null => ownUsername(l) ? 7 : botStock(l) ? tierCap(l.price_per_day) : null;
+  const capFor = (l: Listing): number | null => botStock(l) ? tierCap(l.price_per_day) : null;
   const subInfo = (userId: number) => { const u = get<{ sub_until: number; sub_auto: number }>('SELECT sub_until, sub_auto FROM users WHERE id=?', userId); return { until: u?.sub_until ?? 0, active: (u?.sub_until ?? 0) > now(), auto: !!u?.sub_auto, price: subPriceNow() }; };
   // ---------- «Keyin to'laysiz»: ishonch darajasiga qarab qarz (balans manfiy bo'ladi). Faqat o'z (Marketapp emas) narsalar ----------
   const laterOn = () => setting('later_on', 1) === 1;
@@ -506,17 +504,19 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   const setSubAuto = (userId: number, on: boolean) => { run('UPDATE users SET sub_auto=? WHERE id=?', on ? 1 : 0, userId); return subInfo(userId); };
   const subRenewalsDue = (t = now(), ahead = 3600) => all<{ id: number; sub_until: number }>('SELECT id, sub_until FROM users WHERE sub_auto=1 AND sub_until>0 AND sub_until<=?', t + ahead);
 
-  /** Kunlik narxga qarab eng ko'p muddat: ≤400 so'm — 7 kun, ≤1000 — 14 kun, undan qimmati — 31 kun (faqat botning o'z/Marketapp narsalari) */
-  const tierCap = (price: number) => (price <= 400 ? 7 : price <= 1000 ? 14 : 31);
+  /** Kunlik narxga qarab eng ko'p muddat: ≤500 so'm — 7 kun, ≤1000 — 14 kun, undan qimmati — 31 kun (faqat botning o'z/Marketapp narsalari) */
+  const tierCap = (price: number) => (price <= 500 ? 7 : price <= 1000 ? 14 : 31);
   const botStock = (l: Listing) => /"marketapp"/.test(String(l.meta)) || config.adminIds.includes(l.owner_id);
-  function capOwnUsernames() {
+  function fixDays() {
     run('UPDATE listings SET min_days=max_days WHERE min_days>max_days');
-    if (!config.adminIds.length) return;
-    run(`UPDATE listings SET max_days=7, min_days=MIN(min_days,7) WHERE kind='username' AND max_days>7 AND owner_id IN (${config.adminIds.map(() => '?').join(',')}) AND meta NOT LIKE '%"marketapp"%'`, ...config.adminIds);
+    // Bir marta: ilgari o'z username'lar majburan 7 kun qilib yozilgan edi, endi ular ham narx pog'onasida
+    if (!config.adminIds.length || setting('own_un_31', 0)) return;
+    run(`UPDATE listings SET max_days=31 WHERE kind='username' AND max_days=7 AND owner_id IN (${config.adminIds.map(() => '?').join(',')}) AND meta NOT LIKE '%"marketapp"%'`, ...config.adminIds);
+    setKey('own_un_31', '1');
   }
   function sweep(t = now()) {
     let cancelled = 0, ended = 0;
-    capOwnUsernames();
+    fixDays();
     try { payPrizes(t); } catch (e) { console.error('prizes', e); }
     try { payNy(t); } catch (e) { console.error('ny', e); }
     const stale = all<Rental>("SELECT * FROM rentals WHERE status='pending' AND created_at<?", t - config.deliveryTimeoutHours * 3600);
@@ -1416,7 +1416,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     }
   }
 
-  return { ruSplit, maCost, regional, regionalListing, setDiscount, nyJoined, nyGiftCap, nyCfg, nyContest, nyVisible, nyVoucher, nyGiftOk, claimNyGift, payNy, donatCostSom, donatPrice, donatSeed, donatAgain, rubRate, proMiss, reviewListing, donatAddAuto, donatCost, donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, proSave, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { ruSplit, maCost, regional, regionalListing, setDiscount, nyJoined, nyGiftCap, nyCfg, nyContest, nyVisible, nyVoucher, nyGiftOk, claimNyGift, payNy, donatCostSom, donatPrice, donatSeed, donatAgain, rubRate, proMiss, reviewListing, donatAddAuto, donatCost, donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, proSave, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;
