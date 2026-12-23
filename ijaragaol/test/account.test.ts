@@ -304,3 +304,12 @@ test("kanal postlari: forvard qilinsa bitta «ha» bilan reklama bo'ladi, navbat
   assert.match((await o.ask(1, 'shu postlarni reklama qil')).text, /^✅[^]*#12, #7/); assert.deepEqual(g.posts(), [{ username: 'kanal', post: 12 }, { ch: -100123456, post: 7 }]); assert.doesNotMatch(g.facts(['https://t.me/kanal/12']), /HAVOLALAR/);
   out = '[[AMAL {"a":"xabar","kim":"5","matn":"salom"}]]'; assert.match((await o.ask(1, '@ali ga yoz salom', false, false, '', null, true)).text, /Tasdiqlaysizmi/, "forvard qilingan begona gap o'zi buyruq bo'lmaydi"); assert.match(sys, /REKLAMA|reklama/);
 });
+
+test("ega yozib qo'yib jim qolsa, AI suhbatni o'zi davom ettiradi; ega buyrug'i AI'ni to'xtatmaydi", async t => {
+  const { svc, s } = rig(() => 'Haha 😂'); const n = () => svc.all<any>("SELECT body FROM messages WHERE user_id=5 AND from_admin=1 AND body='Haha 😂'").length;
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() }); const flush = async () => { for (let i = 0; i < 50; i++) await new Promise(r => setImmediate(r)); };
+  s.add(5, 'Dnx', { admin: true, human: true }); s.adminReplied(5); s.add(5, 'Karoch'); assert.equal(await s.answer(5, 'acc'), false);
+  t.mock.timers.tick(100_000); await flush(); assert.equal(n(), 0); t.mock.timers.tick(25_000); await flush(); assert.equal(n(), 1);
+  s.adminReplied(5); s.add(5, 'gapir'); await s.answer(5, 'acc'); s.add(5, 'ozim yozdim', { admin: true, human: true }); t.mock.timers.tick(200_000); await flush(); assert.equal(n(), 1, 'admin javob bergan bo\'lsa aralashmaydi');
+  s.reply(5, 'dnx'); assert.equal(s.humanNow(5), false);
+});
