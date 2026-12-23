@@ -7,6 +7,7 @@ import { openDb } from './db.ts';
 import { makeService } from './service.ts';
 import { buildApi } from './api.ts';
 import { makeAvtotolov } from './avtotolov.ts';
+import { makeProfileSender } from './profile.ts';
 import { makeStarGifts } from './stargifts.ts';
 import { makeGamesDrop, gdPoll, gdRefresh } from './gamesdrop.ts';
 import { makeBot, makeNotifier, makeMediaSender, makeTopupAlert, makeOrderAlert, makeListingAlert, makeClaimAlert, makeRing, makeVoiceSender } from './bot.ts';
@@ -79,11 +80,7 @@ setTimeout(() => { sp.watch().catch(() => {}); }, 10_000).unref(); setInterval((
 const stars = makeStarGifts(realBot, config.botToken, svc);
 const app = buildApi(svc, join(root, 'web', 'dist'), join(dirname(config.dbFile), 'uploads'),
   realBot ? async (uid, chat) => { const m = await realBot.api.getChatMember(chat, uid); return !['left', 'kicked'].includes(m.status) && !(m.status === 'restricted' && (m as any).is_member === false); } : undefined, ton, makeMediaSender(realBot), mk, at, { ...stars, send: giftSender(svc, hub, stars.send, t => config.adminIds.forEach(a => notify(a, t))) }, t => config.adminIds.forEach(a => notify(a, t)), gd,
-  realBot ? async (uid, result) => (await realBot.api.savePreparedInlineMessage(uid, result, { allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true })).id : undefined, support, hub, tonpay, realBot ? async uid => {
-    const u = svc.user(uid)!, name = String(u.first_name || 'Mijoz').slice(0, 60), head = '👤 Profilini ochish uchun ismini bosing: ';
-    const r = await Promise.allSettled(config.adminIds.map(a => realBot!.api.sendMessage(a, `${head}${name}\nID ${uid}`, { entities: [{ type: 'text_mention', offset: head.length, length: name.length, user: { id: uid, is_bot: false, first_name: name } }] })));
-    if (!r.some(x => x.status === 'fulfilled')) throw new Error('yuborilmadi');
-  } : undefined, sp, journal ?? undefined);
+  realBot ? async (uid, result) => (await realBot.api.savePreparedInlineMessage(uid, result, { allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true })).id : undefined, support, hub, tonpay, realBot ? makeProfileSender(realBot, svc, config.adminIds) : undefined, sp, journal ?? undefined);
 setInterval(() => { tonRate().catch(() => {}); }, 120_000).unref(); tonRate().catch(() => {}); // AI va to'ldirish oynasi uchun kurs doim yangi
 // Rubl kursi (faqat ruscha ilovada narxni ko'rsatish uchun): Markaziy bankdan
 const rubTick = async () => { const j: any = await (await fetch('https://cbu.uz/uz/arkhiv-kursov-valyut/json/RUB/', { signal: AbortSignal.timeout(10_000) })).json(), v = Number(j?.[0]?.Rate) / (Number(j?.[0]?.Nominal) || 1); if (v > 20 && v < 2000) svc.run("INSERT INTO settings(key,value) VALUES('rub_som_auto',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", String(v)); };

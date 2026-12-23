@@ -15,5 +15,5 @@ test('50 Stars Pro uchun 9 700, haftasiga 1 marta; tannarx oshsa yoki Pro bo\'lm
   assert.equal((await buy(3)).c, 200); assert.equal(bal(3), 187_900);
   svc.run('UPDATE orders SET created_at=created_at-8*86400'); assert.equal((await cat(2))[0], 9700); cost50 = 11300; assert.equal((await cat(2))[0], 11900); assert.equal((await buy(2, 9700)).c, 409); assert.equal(bal(2), 179_200);
   cost50 = 8800; svc.run("INSERT INTO settings(key,value) VALUES('stars50_pro','9700')"); assert.equal((await cat(2))[0], 9300, 'oddiy Pro narx arzon bo\'lsa o\'shanisi'); assert.equal(bought.length, 3);
-  svc.run("INSERT INTO settings(key,value) VALUES('star_som_auto','200')"); const g = makeStarGifts(null, "", svc); assert.deepEqual([g.price(100), g.price(100, true)], [26000, 21000]); svc.run("UPDATE settings SET value='0' WHERE key='stars50_pro'"); assert.equal(g.price(100), 25000);
+  svc.run("INSERT INTO settings(key,value) VALUES('star_som_auto','200')"); const g = makeStarGifts(null, "", svc); assert.deepEqual([g.price(100), g.price(100, true)], [25000, 22000]); svc.run("UPDATE settings SET value='0' WHERE key='stars50_pro'"); assert.equal(g.price(100, true), 21000);
 });

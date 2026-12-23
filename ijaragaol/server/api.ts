@@ -21,6 +21,7 @@ import type { Tonpay } from './tonpay.ts';
 import { Address } from '@ton/core';
 import { providers } from './payments.ts';
 import type { StarGifts } from './stargifts.ts';
+import type { ProfileInfo } from './profile.ts';
 import type { MarketPay } from './marketpay.ts';
 import type { MarketSync } from './marketsync.ts';
 import { type GamesDrop, GdError, gdDone, gdFail, gdDeliverKey } from './gamesdrop.ts';
@@ -33,7 +34,7 @@ import { createHash } from 'node:crypto';
 
 declare module 'fastify' { interface FastifyRequest { uid: number } }
 
-export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>, ton?: Ton | null, sendMedia?: (userId: number, kind: string, file: string, caption: string) => Promise<void>, mk?: { pay: MarketPay; sync: MarketSync }, avt?: Avtotolov, sg?: StarGifts, alertAdmins?: (t: string) => void, gd?: GamesDrop, prepShare?: (userId: number, result: any) => Promise<string>, support?: Support, hub?: Hub, tonpay?: Tonpay, sendProfile?: (uid: number) => Promise<void>, sp?: Smspool, journal?: Journal) {
+export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>, ton?: Ton | null, sendMedia?: (userId: number, kind: string, file: string, caption: string) => Promise<void>, mk?: { pay: MarketPay; sync: MarketSync }, avt?: Avtotolov, sg?: StarGifts, alertAdmins?: (t: string) => void, gd?: GamesDrop, prepShare?: (userId: number, result: any) => Promise<string>, support?: Support, hub?: Hub, tonpay?: Tonpay, sendProfile?: (uid: number) => Promise<ProfileInfo>, sp?: Smspool, journal?: Journal) {
   const at = avt ?? makeAvtotolov(process.env, fetch, () => svc.textSetting('avtotolov_key'));
   const app = Fastify({ logger: false, bodyLimit: 64 * 1024, trustProxy: true });
 
@@ -532,7 +533,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       if (kind === 'stars' ? !(n >= 50 && n <= 100000) : ![3, 6, 12].includes(n)) throw new AppError(kind === 'stars' ? "Stars miqdori 50 dan 100 000 gacha bo'lsin" : 'Premium 3, 6 yoki 12 oy');
       return n;
     };
-    /** Pro aksiyasi: 50 Stars belgilangan narxda (stars50_pro), haftasiga stars50_week marta. Farq oddiy gift ustamasidan qoplanadi (gift_help).
+    /** Pro aksiyasi: 50 Stars belgilangan narxda (stars50_pro), haftasiga stars50_week marta. Farq Pro'ning oddiy gift ustamasidan qoplanadi (gift_help).
      *  Tannarx bundan stars50_loss so'mdan ortiq qimmatlashsa, aksiya o'zi to'xtaydi */
     const pro50 = (uid: number, n: number, normal: number, cost: number, show = false): number => {
       const p = svc.setting('stars50_pro', 9700); if (n !== 50 || !(p > 0) || p >= normal || cost - p > svc.setting('stars50_loss', 1500)) return normal;
@@ -861,8 +862,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.post('/users/:id/profile', async req => {
       const id = int((req.params as any).id), u = svc.user(id); if (!u) throw new AppError('Foydalanuvchi topilmadi', 404);
       if (!sendProfile) throw new AppError('Bot ulanmagan', 503);
-      try { await sendProfile(id); } catch { throw new AppError("Bot xabar yubora olmadi. Botda /start bosganingizni tekshiring", 502); }
-      return { ok: true };
+      try { return await sendProfile(id); } catch { throw new AppError("Bot xabar yubora olmadi. Botda /start bosganingizni tekshiring", 502); }
     });
     adm.get('/users/:id', async req => svc.userCard(int((req.params as any).id)));
     // Reset statistics & payments: needs a one-time code that is sent to the admins in Telegram (shown in the reply only in DEV).

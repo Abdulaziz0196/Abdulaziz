@@ -99,8 +99,12 @@ export function UserCard({ id, onClose }: { id: number; onClose: () => void }) {
   const [sent, setSent] = useState(''), wa = (window as any).Telegram?.WebApp;
   const profile = async () => {
     const un = d?.user.username;
-    if (un) { const url = `https://t.me/${un}`; if (wa?.initData && wa.openTelegramLink) wa.openTelegramLink(url); else window.open(url); return; }
-    try { await ad(`/users/${id}/profile`, {}); setSent("Username'i yo'q. Bot sizga xabar yubordi: undagi ismni bossangiz, profili ochiladi."); } catch (e: any) { setSent(e.message); }
+    const open = (n: string) => { const url = `https://t.me/${n}`; if (wa?.initData && wa.openTelegramLink) wa.openTelegramLink(url); else window.open(url); };
+    if (un) return open(un);
+    try {
+      const r = await ad(`/users/${id}/profile`, {}); if (r.username) { setSent(`Username qo'yibdi: @${r.username}`); return open(r.username); }
+      setSent(r.opens ? "Username'i yo'q. Bot sizga profilini yubordi: botga o'tib «👤 Profilni ochish» tugmasini yoki ismini bosing." : "Bu odam profilini yopib qo'ygan, Telegram ochishga ruxsat bermaydi. Rasmi va ismi botda. Unga «Chat» bo'limidan yozishingiz mumkin.");
+    } catch (e: any) { setSent(e.message); }
   };
   return (<Modal title="Foydalanuvchi" onClose={onClose}>
     {err && <p className="err">{err}</p>}{!d && !err && <p className="muted">Yuklanmoqda…</p>}
