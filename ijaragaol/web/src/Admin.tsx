@@ -421,6 +421,7 @@ function NumbersBox() {
     <p className="muted" style={{ margin: '6px 0' }}>{!st ? '…' : st.enabled ? <>✅ Ulangan (…{st.tail}) · balans: <b>{st.balance === null ? '—' : st.balance + ' $'}</b> {st.error}</> : "❌ Ulanmagan. smspool.net → Settings → API key'ni shu yerga qo'ying."}</p>
     <span style={{ display: 'flex', gap: 6 }}><input style={{ flex: 1, minWidth: 0 }} type="password" autoComplete="off" placeholder="SMSPool API key" value={k} onChange={e => setK(e.target.value.trim())} /><button className="b sm" disabled={busy || k.length < 16} onClick={() => saveKey(k)}>{busy ? '…' : 'Ulash'}</button>{st?.enabled && <button className="b sm g" onClick={() => confirm("SMSPool kaliti o'chirilsinmi?") && saveKey('')}>Uzish</button>}</span>
     {st && <>
+      {st.queue?.n > 0 && <p style={{ margin: '12px 0 0', padding: 12, borderRadius: 14, background: '#2a2210', color: '#ffd98a' }}>⏳ {st.queue.n} ta mijoz navbatda. SMSPool'da kamida <b>{Math.ceil(st.queue.usd * 110) / 100} $</b> bo'lsa, raqamlar o'zi beriladi.</p>}
       <h4 style={{ margin: '16px 0 8px' }}>Narx ustiga necha foiz qo'shilsin?</h4>
       <div className="np-pct">
         <label><span>👤 Oddiy mijoz</span><i>{inp('spPct', 4)}<b>%</b></i></label>
@@ -428,21 +429,15 @@ function NumbersBox() {
       </div>
       {num('spPctPro') > num('spPct') && <p style={{ color: 'var(--red)', margin: '8px 0 0' }}>Pro mijozga qimmatroq bo'lib qoldi. Pro foizi kichikroq bo'lishi kerak.</p>}
       <button className="b" style={{ width: "100%", margin: "12px 0 0", justifyContent: "center" }} disabled={!dirty} onClick={() => saveCfg()}>{dirty ? 'Saqlash' : 'Saqlangan ✓'}</button>
-      {st.sample.length > 0 && <div className="np-tab"><span>Davlat</span><span>Tannarx</span><span>👤 Oddiy</span><span>👑 Pro</span>{st.sample.flatMap((x: any) => [<b key={x.name}>{x.name}</b>, <span key={x.name + 0}>{plain(x.cost)}</span>, <strong key={x.name + 1}>{plain(calc(x.cost, 'spPct'))}</strong>, <strong key={x.name + 2} className="np-p">{plain(calc(x.cost, 'spPctPro'))}</strong>])}</div>}
+      {[['Ilova', "eng arzoni", st.apps], ['Telegram', 'davlatlar', st.sample]].map(([h, w, l]: any) => l?.length > 0 && <div className="np-tab" key={h}><span>{h}: {w}</span><span>Tannarx</span><span>👤 Oddiy</span><span>👑 Pro</span>{l.flatMap((x: any) => [<b key={x.name}>{x.name}</b>, <span key={x.name + 0}>{plain(x.cost)}</span>, <strong key={x.name + 1}>{plain(calc(x.cost, 'spPct'))}</strong>, <strong key={x.name + 2} className="np-p">{plain(calc(x.cost, 'spPctPro'))}</strong>])}</div>)}
       <p className="muted" style={{ margin: '12px 0' }}>Sotildi: <b>{st.stats.done}</b> ta, qaytarildi: <b>{st.stats.back}</b> ta, foyda: <b>{som(st.stats.profit)}</b></p>
       <details><summary className="muted" style={{ cursor: 'pointer', padding: '6px 0' }}>Qo'shimcha sozlamalar</summary>
         <div className="np-pct" style={{ margin: '8px 0 12px' }}><label><span>Bitta mijozga kuniga nechta</span><i>{inp('spDay', 4)}</i></label><label><span>1 $ necha so'm</span><i>{inp('rateUSD', 6)}</i></label></div>
-        <p className="muted" style={{ margin: '0 0 8px' }}>SMSPool'da pul yetmasa: <b>{c.spManual === '1' ? "buyurtma menga keladi, raqamni o'zim beraman" : 'raqam sotilmaydi'}</b></p>
-        <button className="b sm g" onClick={() => saveCfg({ spManual: c.spManual === '1' ? '0' : '1' })}>{c.spManual === '1' ? "Qo'lda sotishni o'chirish" : "Qo'lda sotishni yoqish"}</button>
+        <p className="muted" style={{ margin: '0 0 8px' }}>SMSPool'da pul tugasa: <b>buyurtma navbatda turadi, to'ldirsangiz raqam o'zi beriladi</b></p>
         <button className="b sm g" onClick={() => saveCfg({ spOn: c.spOn === '1' ? '0' : '1' })}>{c.spOn === '1' ? "Sotuvni to'xtatish" : 'Sotuvni yoqish'}</button>
       </details></>}
     {m && <p className="muted">{m}</p>}
   </div>);
-}
-function GiveNumber({ id, phone, onDone }: { id: number; phone: string; onDone: () => void }) {
-  const [v, setV] = useState(''), [m, setM] = useState(''), [busy, setBusy] = useState(false);
-  const send = async () => { setBusy(true); setM(''); try { await ad('/smspool/give', { id, [phone ? 'code' : 'phone']: v }); setV(''); setM(phone ? '' : 'Raqam mijozga yuborildi'); onDone(); } catch (e: any) { setM(e.message); } finally { setBusy(false); } };
-  return (<div style={{ margin: '10px 0' }}><span style={{ display: 'flex', gap: 6 }}><input style={{ flex: 1, minWidth: 0 }} inputMode="tel" aria-label={phone ? 'Kod' : 'Raqam'} placeholder={phone ? 'Telegram kodi: 12345' : 'Raqam: +998901234567'} value={v} onChange={e => setV(e.target.value)} /><button className="b sm" disabled={busy || v.trim().length < 4} onClick={send}>{phone ? 'Kodni yuborish' : 'Raqamni yuborish'}</button></span>{m && <span className="muted">{m}</span>}</div>);
 }
 function ServicesTab() {
   const [prods, setProds] = useState<any[]>([]), [orders, setOrders] = useState<any[]>([]), [f, setF] = useState({ kind: 'stars', title: '', price: '' }), [msg, setMsg] = useState('');
@@ -457,7 +452,6 @@ function ServicesTab() {
     {orders.length === 0 && <p className="muted">Buyurtmalar yo'q</p>}
     {orders.map(o => <div className="card-a" key={o.id} style={{ marginBottom: 8 }}>
       <b>#{o.id} · {o.title}</b> · {o.price} so'm<br /><span className="muted">Kimga: {o.target} · {o.first_name} {o.username ? '@' + o.username : ''} (ID {o.user_id})</span><br />
-      {o.status === 'pending' && typeof o.num === 'string' && <GiveNumber key={o.id + o.num} id={o.id} phone={o.num} onDone={load} />}
       {o.status === 'pending' ? <><button className="b" onClick={() => decide(o.id, true)}>✅ Berdim</button> <button className="b" onClick={() => decide(o.id, false)}>↩️ Qaytarish</button></> : <span className="muted">{o.status === 'done' ? '✅ Bajarilgan' : '↩️ Qaytarilgan'}</span>}
       {o.status === 'pending' && o.title.startsWith('Telegram sovg') && <TestSendRow orderId={o.id} />}
     </div>)}
