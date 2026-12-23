@@ -768,6 +768,8 @@ function AiBox({ toast }: { toast: (t: string) => void }) {
           <label className="chk"><input type="checkbox" checked={!!s.accGift} onChange={e => save({ accGift: e.target.checked })} /> Sovg'alar shu akkauntdan ketsin (Stars tugasa botdan ketadi)</label>
           <label className="chk"><input type="checkbox" checked={!!s.accRing} onChange={e => save({ accRing: e.target.checked })} /> Mijoz admin chaqirsa, menga telefon qilsin</label>
           <label className="chk"><input type="checkbox" checked={!!s.cust} onChange={e => save({ cust: e.target.checked })} /> Mijozlar telefon qilsa, AI gaplashsin</label>
+          <label className="chk"><input type="checkbox" checked={!!s.chek} onChange={e => save({ chek: e.target.checked })} /> Chekni AI tekshirsin: pul kartaga tushgan bo'lsa, balansga o'zi qo'shsin ({som(s.chekMax)} gacha)</label>
+          <p className="muted" style={{ margin: '4px 0' }}>{s.cardAt ? `✅ Humo kirimi ko'rinyapti, oxirgisi: ${dt(s.cardAt)}` : "⚠️ Humo kirimi hali ko'rinmadi. Support akkauntdagi Humo botga xabar kelsa, shu yerda chiqadi. Ungacha cheklarni o'zingiz tasdiqlaysiz."}</p>
           <button className="b" disabled={busy} onClick={call}>📞 Menga telefon qil (sinov)</button>
           {s.lat && <div className="muted" style={{ marginTop: 6 }}>Oxirgi javob tezligi: {s.lat}</div>}
         </> : <div className="muted">Serverda bir marta: bash /opt/ijaragaol-src/ijaragaol/deploy/akkaunt.sh</div>}

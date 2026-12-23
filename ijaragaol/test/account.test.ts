@@ -403,3 +403,17 @@ test("VoiceLab modeli 503 bersa boshqa model javob beradi, 402 da bermaydi", asy
   const vl = makeVoicelab(() => 'vlk_test_test_test_1', f); assert.equal(await vl.chat([{ role: 'user', content: 'x' }]), 'zaxira'); assert.deepEqual(used, ['aisha-gemma-4', 'aisha-nova']);
   st = 402; used.length = 0; await assert.rejects(vl.chat([{ role: 'user', content: 'x' }]), /402/); assert.deepEqual(used, ['aisha-gemma-4']);
 });
+test('support akkauntga chek rasmi: AI ko\'radi, Humo kirimi kelgach balansga o\'zi tushadi; boshqa rasmga oddiy javob', async () => {
+  const { mkdtempSync } = await import('node:fs'), { tmpdir } = await import('node:os'), { join } = await import('node:path');
+  const now = Math.floor(Date.now() / 1000), d = new Date((now + 5 * 3600 - 300) * 1000), p = (n: number) => String(n).padStart(2, '0');
+  let chek = true;
+  const { svc, s, hub } = rig(m => Array.isArray(m.at(-1).content) ? JSON.stringify({ receipt: chek, ok: true, amount_uzs: chek ? 75000 : 0, amount_rub: 0, date: `${p(d.getUTCDate())}.${p(d.getUTCMonth() + 1)}.${d.getUTCFullYear()}`, time: `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`, text: chek ? 'bank cheki' : 'mushuk rasmi' }) : 'JAVOB ' + (JSON.stringify(m).includes('mushuk rasmi') ? 'mushuk' : ''));
+  const app = (buildApi as any)(svc, '/nonexistent', mkdtempSync(join(tmpdir(), 'chek-')), ...new Array(9).fill(undefined), s, hub), post = async (url: string, payload: any) => (await app.inject({ method: 'POST', url: '/api/ua' + url, headers: { 'x-ua-key': hub.key() }, payload })).json();
+  const image = Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(300)]).toString('base64'), pic = (id: number) => post('/msg', { from: { id, first_name: 'Ali' }, text: '', media: { id: 1, kind: 'rasm' }, image });
+  assert.equal((await post('/card', { ref: 'humocardsbot:7', text: '➕ 75 000.00 UZS\n💳 HUMOCARD *1234', at: now - 300 })).saved, true);
+  const next = post('/next', { me }); await pic(5); const j = (await next).jobs;
+  assert.match(j[0]?.text ?? '', /Chekni ko'rdim: 75 000/); await new Promise(r => setTimeout(r, 100)); assert.equal(svc.user(5)!.balance, 75000);
+  assert.equal(svc.all("SELECT 1 FROM topups WHERE status='approved'").length, 1);
+  chek = false; await pic(5); for (let i = 0; i < 40 && !svc.get("SELECT 1 FROM messages WHERE body LIKE 'JAVOB%'"); i++) await new Promise(r => setTimeout(r, 50));
+  assert.ok(svc.get("SELECT 1 FROM messages WHERE body='JAVOB mushuk'")); assert.equal(svc.user(5)!.balance, 75000);
+});

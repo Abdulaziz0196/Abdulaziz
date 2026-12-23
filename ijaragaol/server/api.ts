@@ -1,4 +1,6 @@
 import type { Smspool } from './smspool.ts';
+import { makeReceipts, type Seen } from './receipt.ts';
+import { ruBot } from './ru.ts';
 import type { Journal } from './journal.ts';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
@@ -8,7 +10,7 @@ import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { unlinkSync } from 'node:fs';
 import { config } from './config.ts';
-import type { Support } from './ai.ts';
+import { som, type Support } from './ai.ts';
 import { makePhone } from './phone.ts';
 import { makeGroups } from './groups.ts';
 import { callCustomer, callOwner, makeOwner, registerAccount, type AccError, type Hub } from './account.ts';
@@ -138,6 +140,40 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
   const preview = (p: { kind: string; body: string }) => (p.kind === 'text' ? p.body : (KIND_NOTE[p.kind] + (p.body ? ': ' + p.body : ''))).slice(0, 120);
   const addMsg = (uid: number, fromAdmin: boolean, p: { kind: string; body: string; media: string | null }) =>
     svc.run('INSERT INTO messages(user_id,from_admin,kind,body,media_url,read,created_at) VALUES(?,?,?,?,?,0,?)', uid, fromAdmin ? 1 : 0, p.kind, p.body, p.media, Math.floor(Date.now() / 1000));
+  // ---------- chekni AI tekshirishi ----------
+  const receipts = makeReceipts(svc, (q, d, m) => support ? support.vl.see(q, d, m) : Promise.reject(new Error("AI yo'q")), t => alertAdmins?.(t));
+  setInterval(() => { try { receipts.tick(); } catch (e) { console.error('chek', (e as Error).message); } }, 20_000).unref();
+  /** Chek qabul qilish (ilova, chat va support akkaunt uchun bitta yo'l). Pulni bu yer qo'shmaydi: receipts.tick yoki admin */
+  async function claimPay(uid: number, amount: number, mime: unknown, data: unknown, known?: Seen | null): Promise<number> {
+    const day = Math.floor(Date.now() / 1000) - 86400;
+    if (!(amount >= 5000) || amount > 50_000_000) throw new AppError("Summa 5 000 dan 50 000 000 so'mgacha bo'lishi kerak");
+    if (!data || !/^image\//.test(String(mime))) throw new AppError("Chek rasmini qo'shing");
+    const check = () => {
+      if (svc.get("SELECT 1 x FROM topups WHERE user_id=? AND provider='chek' AND status='pending'", uid)) throw new AppError('Oldingi chekingiz hali tekshirilmoqda', 409);
+      if (svc.get<{ n: number }>("SELECT COUNT(*) n FROM topups WHERE user_id=? AND provider='chek' AND created_at>?", uid, day)!.n >= 3) throw new AppError('Bir kunda 3 tagacha chek yuborish mumkin', 429);
+    };
+    check(); const p = await chatPayload({ mime, data }); check();
+    const t = svc.requestTopup(uid, amount, 'chek');
+    svc.run('UPDATE topups SET note=? WHERE id=?', `chek:${p.media}`, t.id);
+    try { svc.hooks.claim?.(t, join(uploadsDir!, p.media!.slice('/uploads/'.length))); } catch { /* admin panelda baribir turadi */ }
+    const buf = Buffer.from(String(data), 'base64');
+    void (known !== undefined ? Promise.resolve(known) : receipts.look(String(data), String(mime))).then(s => { receipts.keep(t.id, buf, s); receipts.tick(); }).catch(e => console.error('chek', (e as Error).message));
+    return t.id;
+  }
+  const looks = new Map<number, number[]>();
+  /** Chatga tashlangan rasm: chek bo'lsa to'ldirishga yuboriladi, bo'lmasa AI rasmda nima borligini bilib javob beradi */
+  async function payPhoto(uid: number, data: string, mime: string): Promise<{ seen: string; reply: string }> {
+    const now = Date.now(), l = (looks.get(uid) ?? []).filter(t => now - t < 86400_000); if (l.length >= 15) return { seen: '', reply: '' };
+    if (looks.size > 5000) looks.clear(); looks.set(uid, [...l, now]);
+    const s = await receipts.look(data, mime); if (!s) return { seen: '', reply: '' };
+    const say = (t: string) => ({ seen: s.text, reply: svc.user(uid)?.lang === 'ru' ? ruBot(t, svc.rubRate()) : t });
+    if (!s.receipt) return { seen: s.text || 'tushunarsiz rasm', reply: '' };
+    if (!s.ok) return say("Chekda to'lov yakunlangani ko'rinmayapti. To'lov o'tgach, tayyor chekni yuboring.");
+    if (!s.amount) return say("Chekni ko'rdim, lekin so'mdagi summa ko'rinmayapti. Ilovada + tugmasini bosib, chek va so'm summasini yuboring.");
+    if (svc.get("SELECT 1 x FROM topups WHERE user_id=? AND amount=? AND status='approved' AND decided_at>?", uid, s.amount, Math.floor(now / 1000) - 86400)) return say(`${som(s.amount)} balansingizga allaqachon tushgan. Yana alohida to'lagan bo'lsangiz, «admin chaqir» deb yozing.`);
+    try { await claimPay(uid, s.amount, mime, data, s); return say(`Chekni ko'rdim: ${som(s.amount)}. Pul kartaga tushganini tekshiryapman. Tushgan bo'lsa, balansga qo'shiladi va bot xabar beradi.`); }
+    catch (e) { if (e instanceof AppError) return say(e.message + '.'); throw e; }
+  }
   let casting = false;
   /** Ommaviy xabar: Telegram chegarasi uchun ketma-ket, bir vaqtda bitta */
   function cast(ids: number[], text: string, store: boolean): number {
@@ -170,7 +206,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       call: (uid, t, admin) => { if (!hub.online()) throw new AppError('support akkaunt ulanmagan'); phone.topic(uid, t); ordered.set(uid, { admin, from: svc.get<any>('SELECT COALESCE(MAX(id),0) m FROM messages').m }); callCustomer(hub, svc, uid).catch(e => { phone.drop(uid); ordered.delete(uid); later(admin, `📞 ${svc.user(uid)?.first_name ?? 'Mijoz'} (ID ${uid}) ga telefon bo'lmadi: ${(e as Error).message}. Xohlasangiz, yozib yuboraman.`); }); } },
     // Buyruq bergan adminning o'ziga botdan takror yozilmaydi (javob support chatda bor); boshqa adminlar xabardor bo'ladi
     (t, admin, voice) => { console.log(t); config.adminIds.filter(a => a !== admin).forEach(a => svc.notify(a, t)); if (voice) later(admin, t); });
-  registerAccount(app, svc, hub, support, owner, phone, t => alertAdmins?.(t), ended);
+  registerAccount(app, svc, hub, support, owner, phone, t => alertAdmins?.(t), ended, { income: receipts.income, photo: payPhoto });
   setInterval(() => { groups!.flush(later).catch(e => console.error('guruh', (e as Error).message)); groups!.tick().catch(e => console.error('reklama', (e as Error).message)); }, 60_000).unref();
   setInterval(() => { groups!.sync().catch(() => {}); }, 600_000).unref();
   setTimeout(() => { groups!.sync().catch(() => {}); }, 45_000).unref();
@@ -293,6 +329,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       if ((req.body as any)?.data && svc.get<{ n: number }>('SELECT COUNT(*) n FROM messages WHERE user_id=? AND from_admin=0 AND media_url IS NOT NULL AND created_at>?', req.uid, Math.floor(Date.now() / 1000) - 86400)!.n >= 40) throw new AppError("Bugun juda ko'p fayl yubordingiz. Yozib yuboring yoki ertaga urinib ko'ring", 429); // disk to'ldirib qo'yilmasin
       const p = await chatPayload(req.body);
       addMsg(req.uid, false, p); support?.channel(req.uid, false);
+      const picId = p.kind === 'image' ? svc.get<{ id: number }>('SELECT MAX(id) id FROM messages WHERE user_id=? AND from_admin=0', req.uid)!.id : 0;
       const toAdmins = () => {
         const u = svc.user(req.uid)!, who = `${u.first_name}${u.username ? ' @' + u.username : ''}`;
         for (const a of config.adminIds) {
@@ -301,8 +338,14 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
         }
       };
       const file = p.kind === 'voice' && p.media && uploadsDir ? join(uploadsDir, p.media.slice('/uploads/'.length)) : '';
-      if (!support?.enabled() || p.kind === 'video' || (p.kind === 'image' && !p.body)) toAdmins();
+      if (!support?.enabled() || p.kind === 'video') toAdmins();
       else void (async () => { // javob fonda yoziladi, chat oynasi uni o'zi oladi
+        if (picId) {
+          const r = await payPhoto(req.uid, String((req.body as any).data), String((req.body as any).mime));
+          if (r.seen) support.saw(picId, r.seen);
+          if (r.reply && !support.humanNow(req.uid)) return void support.add(req.uid, r.reply, { admin: true });
+          if (!r.seen) return toAdmins();
+        }
         if (file) {
           const id = svc.get<{ id: number }>('SELECT MAX(id) id FROM messages WHERE user_id=? AND from_admin=0', req.uid)!.id;
           const t = await support.vl.transcribe(readFileSync(file), file.split('/').pop()!, file.endsWith('.webm') ? 'audio/webm' : file.endsWith('.ogg') ? 'audio/ogg' : file.endsWith('.mp3') ? 'audio/mpeg' : 'audio/mp4').catch(() => '');
@@ -425,21 +468,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     api.get('/topup/ton/:id', async req => { if (!tonpay) throw new AppError('Topilmadi', 404); return tonpay.status(req.uid, int((req.params as any).id)); });
     api.post('/topup/ton', async req => { if (!tonpay) throw new AppError("TON bilan to'lov hozir o'chiq", 503); await needSub(req.uid); return tonpay.create(req.uid, Number((req.body as any)?.ton)); });
     /** Chet eldan o'tkazma: bank summani o'z kursida aylantiradi, avto-tekshiruv uni tanimaydi. Mijoz chek yuboradi, admin kartani ko'rib tasdiqlaydi */
-    api.post('/topup/claim', { bodyLimit: 6 << 20 }, async req => {
-      const b = (req.body ?? {}) as any, amount = int(b.amount), day = Math.floor(Date.now() / 1000) - 86400;
-      await needSub(req.uid);
-      if (!(amount >= 5000) || amount > 50_000_000) throw new AppError("Summa 5 000 dan 50 000 000 so'mgacha bo'lishi kerak");
-      if (!b.data || !/^image\//.test(String(b.mime))) throw new AppError("Chek rasmini qo'shing");
-      const check = () => {
-        if (svc.get("SELECT 1 x FROM topups WHERE user_id=? AND provider='chek' AND status='pending'", req.uid)) throw new AppError('Oldingi chekingiz hali tekshirilmoqda', 409);
-        if (svc.get<{ n: number }>("SELECT COUNT(*) n FROM topups WHERE user_id=? AND provider='chek' AND created_at>?", req.uid, day)!.n >= 3) throw new AppError('Bir kunda 3 tagacha chek yuborish mumkin', 429);
-      };
-      check(); const p = await chatPayload({ mime: b.mime, data: b.data }); check();
-      const t = svc.requestTopup(req.uid, amount, 'chek');
-      svc.run('UPDATE topups SET note=? WHERE id=?', `chek:${p.media}`, t.id);
-      try { svc.hooks.claim?.(t, join(uploadsDir!, p.media!.slice('/uploads/'.length))); } catch { /* admin panelda baribir turadi */ }
-      return { ok: true, id: t.id };
-    });
+    api.post('/topup/claim', { bodyLimit: 6 << 20 }, async req => { const b = (req.body ?? {}) as any; await needSub(req.uid); return { ok: true, id: await claimPay(req.uid, int(b.amount), b.mime, b.data) }; });
     api.post('/topup/:id/cancel', async req => {
       const id = int((req.params as any).id);
       const t = svc.get<any>("SELECT * FROM topups WHERE id=? AND user_id=? AND status='pending'", id, req.uid);
@@ -752,7 +781,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.get('/ai', async () => {
       const [at0, ...err] = svc.textSetting('ai_err').split('|');
       const day = Math.floor((Date.now() / 1000 + 5 * 3600) / 86400), [d, c] = svc.textSetting('aiuse_all').split('|').map(Number);
-      return { hasKey: !!support?.vl.enabled(), tail: support?.vl.tail() ?? '', on: svc.setting('ai_on', 1), voice: svc.setting('ai_voice', 1), voiceId: svc.textSetting('ai_voice_id'), extra: svc.textSetting('ai_extra'), watch: svc.setting('ai_watch', 1), act: svc.setting('ai_act', 1), cust: svc.setting('ua_cust', 1), lat: svc.textSetting('ai_lat'), llmUrl: svc.textSetting('llm_url'), llmModel: svc.textSetting('llm_model'), llmTail: svc.textSetting('llm_key').slice(-4), acc: hub?.info() ?? { online: false }, accGift: svc.setting('ua_gift', 1), accRing: svc.setting('ua_ring', 1), mem: svc.all('SELECT id,text FROM ai_mem ORDER BY id'), groups: groups?.list() ?? [], adPosts: groups?.posts() ?? [], adText: svc.textSetting('ad_text'), adGap: svc.setting('ad_gap', 60), canChat: !!support?.vl.canChat(), today: d === day ? c : 0, err: Number(at0) > Date.now() / 1000 - 86400 ? err.join('|') : '' };
+      return { hasKey: !!support?.vl.enabled(), tail: support?.vl.tail() ?? '', on: svc.setting('ai_on', 1), voice: svc.setting('ai_voice', 1), voiceId: svc.textSetting('ai_voice_id'), extra: svc.textSetting('ai_extra'), watch: svc.setting('ai_watch', 1), act: svc.setting('ai_act', 1), cust: svc.setting('ua_cust', 1), chek: svc.setting('chek_auto', 1), chekMax: svc.setting('chek_auto_max', 300_000), cardAt: receipts.last(), lat: svc.textSetting('ai_lat'), llmUrl: svc.textSetting('llm_url'), llmModel: svc.textSetting('llm_model'), llmTail: svc.textSetting('llm_key').slice(-4), acc: hub?.info() ?? { online: false }, accGift: svc.setting('ua_gift', 1), accRing: svc.setting('ua_ring', 1), mem: svc.all('SELECT id,text FROM ai_mem ORDER BY id'), groups: groups?.list() ?? [], adPosts: groups?.posts() ?? [], adText: svc.textSetting('ad_text'), adGap: svc.setting('ad_gap', 60), canChat: !!support?.vl.canChat(), today: d === day ? c : 0, err: Number(at0) > Date.now() / 1000 - 86400 ? err.join('|') : '' };
     });
     adm.get('/ai/voices', async () => support ? support.vl.voices('uz').catch((e: Error) => { throw new AppError(e.message, 502); }) : []);
     adm.post('/ai', async req => {
@@ -778,6 +807,8 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       if (b.watch !== undefined) put('ai_watch', b.watch ? '1' : '0');
       if (b.accGift !== undefined) put('ua_gift', b.accGift ? '1' : '0');
       if (b.cust !== undefined) put('ua_cust', b.cust ? '1' : '0');
+      if (b.chek !== undefined) put('chek_auto', b.chek ? '1' : '0');
+      if (b.chekMax !== undefined) put('chek_auto_max', String(Math.max(0, Math.min(5_000_000, int(b.chekMax)))));
       if (b.accRing !== undefined) put('ua_ring', b.accRing ? '1' : '0');
       if (b.on !== undefined) put('ai_on', b.on ? '1' : '0');
       if (b.voice !== undefined) put('ai_voice', b.voice ? '1' : '0');

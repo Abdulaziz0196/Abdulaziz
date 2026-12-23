@@ -5,6 +5,7 @@ from telethon import TelegramClient, events, functions, types, errors, utils
 DIR = os.environ.get("UA_DIR", "/support")
 URL = os.environ.get("APP_URL", "http://app:3000").rstrip("/") + "/api/ua"
 CONF, SESSION = os.path.join(DIR, "acc.json"), os.path.join(DIR, "acc")
+HUMO = {x.strip().lower() for x in os.environ.get("HUMO_BOT", "HUMOCARDSBOT,HUMOcardbot").split(",") if x.strip()}  # kartaga tushgan pul xabari
 SERVICE = {777000, 42777, 333000}  # Telegram'ning o'zi: kirish kodlari hech qayerga yuborilmaydi
 
 
@@ -58,6 +59,27 @@ async def to_ogg(wav: bytes) -> bytes:
     if p.returncode or not out:
         raise RuntimeError("ovoz tayyorlanmadi")
     return out
+
+
+async def card(bot, m):
+    """Humo bot xabari: serverga yuboriladi, u faqat kirim summasi va vaqtini oladi"""
+    if m.raw_text:
+        for n in range(4):
+            try:
+                return await api("/card", {"ref": f"{bot.lower()}:{m.id}", "text": m.raw_text, "at": int(m.date.timestamp())})
+            except Exception as x:
+                log("humo:", type(x).__name__); await asyncio.sleep(5 * (n + 1))
+
+
+async def card_old(tg):
+    """O'chib turgan paytda kelgan kirimlar"""
+    for b in HUMO:
+        try:
+            for m in await tg.get_messages(b, limit=20):
+                if not m.out and time.time() - m.date.timestamp() < 86400:
+                    await card(b, m)
+        except Exception as x:
+            log("humo bot:", b, type(x).__name__)
 
 
 def kind_of(m):
@@ -133,6 +155,8 @@ class Support:
             if not e.is_private or e.chat_id in SERVICE:
                 return
             u = await e.get_chat()
+            if isinstance(u, types.User) and u.bot and not e.out and (u.username or "").lower() in HUMO:
+                return await card(u.username, e.message)
             if not isinstance(u, types.User) or u.bot or u.is_self or u.support:
                 return
             if e.out:  # egasi telefondan o'zi yozdimi?
@@ -147,6 +171,8 @@ class Support:
                 body["audio"], body["mime"] = base64.b64encode(await e.download_media(bytes)).decode(), "audio/ogg"
             else:
                 body["media"] = kind_of(e.message)
+                if e.photo and (e.file.size or 0) < 4 << 20:
+                    body["image"] = base64.b64encode(await e.download_media(bytes)).decode()
             body["fwd"] = await fwd_of(e.message)
             if e.is_reply:
                 q = await e.get_reply_message(); body["reply"] = (q.raw_text or "")[:300] if q else ""
@@ -560,6 +586,7 @@ async def main():
     await s.refresh()
     log("ISHLAYAPTI:", s.me, "stars", s.stars)
     s.spawn(s.rest())
+    s.spawn(card_old(tg))
     await s.loop()
 
 

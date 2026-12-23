@@ -151,8 +151,10 @@ export function makeOwner(svc: Service, s: Support, clock = () => Math.floor(Dat
 }
 export type Owner = ReturnType<typeof makeOwner>;
 
+/** Humo kirimlari va mijoz tashlagan rasm. photo: AI nima ko'rgani va (chek bo'lsa) tayyor javob */
+export interface PayIO { income: (ref: string, text: string, at: number) => boolean; photo: (uid: number, b64: string, mime: string) => Promise<{ seen: string; reply: string }> }
 /** support/main.py uchun ichki yo'llar. Kalit ikkala konteynerga umumiy papkada turadi. */
-export function registerAccount(app: FastifyInstance, svc: Service, hub: Hub, s: Support, owner: Owner, phone: Phone, alert: (t: string) => void, ended: (uid: number) => void = () => {}) {
+export function registerAccount(app: FastifyInstance, svc: Service, hub: Hub, s: Support, owner: Owner, phone: Phone, alert: (t: string) => void, ended: (uid: number) => void = () => {}, pay?: PayIO) {
   const rate = new Map<number, number[]>();
   const wav = async (t: string, voice?: string) => (await s.speech(t, voice).catch(e => { console.error('ovoz', (e as Error).message); return null; }))?.toString('base64') ?? null;
   const hear = async (b: any) => s.vl.transcribe(Buffer.from(String(b.audio), 'base64'), b.mime === 'audio/wav' ? 'ovoz.wav' : 'ovoz.ogg', b.mime === 'audio/wav' ? 'audio/wav' : 'audio/ogg');
@@ -188,6 +190,14 @@ export function registerAccount(app: FastifyInstance, svc: Service, hub: Hub, s:
         }
         const rf = b.rfwd; // kanal postiga javoban «shuni reklama qil»
         if (!foreign && isOwner(id) && Number.isSafeInteger(rf?.ch) && Number.isSafeInteger(rf?.post) && rf.post > 0) owner.addPost(id, { ch: rf.ch, post: rf.post, username: String(rf.username || '').slice(0, 40), title: String(rf.title || '').replace(/\s+/g, ' ').slice(0, 80), uid: id, msg: Number(rf.msg) || 0 }, true);
+        if (b.image && !isOwner(id) && pay) {
+          const u = svc.upsertUser({ id, first_name: String(b.from.first_name || 'Mijoz').slice(0, 60), username: b.from.username || undefined } as any); if (u.banned) return;
+          s.channel(id, true); s.add(id, '🖼 ' + (text || 'Rasm')); const mid = s.lastId(id), r = await pay.photo(id, String(b.image), 'image/jpeg');
+          if (r.seen) s.saw(mid, r.seen);
+          if (r.reply && !s.humanNow(id)) { s.add(id, r.reply, { admin: true }); svc.run('UPDATE messages SET read=1 WHERE id<=? AND user_id=? AND from_admin=0', mid, id); return void await send(r.reply); }
+          if (!(r.seen && await s.answer(id, 'acc', false)) && !s.humanNow(id)) alert(`🖼 ${u.first_name}${u.username ? ' @' + u.username : ''} support akkauntga rasm yubordi${text ? ': ' + text.slice(0, 200) : ''}. O'zingiz qarang.`);
+          return;
+        }
         if (!text && att && !voice) {
           if (isOwner(id)) { if (owner.picture(id, att)) await send(`${att.kind[0].toUpperCase() + att.kind.slice(1)}ni oldim. Kimga yuboray? Masalan: «@ali ga shu ${att.kind}ni yubor».`); return; }
           if (now - (seen.get(id) ?? 0) > 60_000) { seen.set(id, now); alert(`🖼 ${String(b.from.first_name || 'Mijoz').slice(0, 60)}${b.from.username ? ' @' + b.from.username : ''} support akkauntga ${att.kind} yubordi. AI rasmni ko'ra olmaydi, o'zingiz qarang.`); }
@@ -214,6 +224,8 @@ export function registerAccount(app: FastifyInstance, svc: Service, hub: Hub, s:
       })().catch(e => console.error('ua msg', (e as Error).message));
       return { ok: true };
     });
+    /** Kartaga pul tushdi: support akkauntdagi rasmiy Humo bot xabari */
+    ua.post('/card', async req => { const b = (req.body ?? {}) as any; return { ok: true, saved: !!pay?.income('humo:' + String(b.ref).slice(0, 60), String(b.text ?? '').slice(0, 2000), Number(b.at)) }; });
     /** Egasi support akkauntdan o'zi qo'lda yozdi: AI 15 daqiqa jim turadi */
     ua.post('/human', async req => { const b = (req.body ?? {}) as any, id = Number(b.uid); if (svc.user(id)) { if (b.text) s.add(id, String(b.text).slice(0, 1000), { admin: true, human: true }); s.adminReplied(id); } return { ok: true }; });
     // ---- telefon ----

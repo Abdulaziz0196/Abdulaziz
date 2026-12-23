@@ -835,6 +835,12 @@ Balans to'ldirildi => Пополнение баланса
 Admin tomonidan => От администратора
 Boshlang'ich qoldiq {n} => Начальный остаток {}
 Garov qarzini qaytarish => Возврат займа
+Chekda to'lov yakunlangani ko'rinmayapti. To'lov o'tgach, tayyor chekni yuboring. => В чеке не видно, что перевод завершён. Пришлите готовый чек после оплаты.
+Chekni ko'rdim, lekin so'mdagi summa ko'rinmayapti. Ilovada + tugmasini bosib, chek va so'm summasini yuboring. => Чек вижу, но суммы в сумах нет. Нажмите + в приложении и отправьте чек с суммой в сумах.
+{n} balansingizga allaqachon tushgan. Yana alohida to'lagan bo'lsangiz, «admin chaqir» deb yozing. => {} уже зачислено на баланс. Если это отдельный платёж, напишите «позови админа».
+Chekni ko'rdim: {n}. Pul kartaga tushganini tekshiryapman. Tushgan bo'lsa, balansga qo'shiladi va bot xabar beradi. => Чек вижу: {}. Проверяю поступление на карту. Если деньги пришли, зачислю на баланс, бот напишет.
+Oldingi chekingiz hali tekshirilmoqda. => Ваш предыдущий чек ещё проверяется.
+Bir kunda 3 tagacha chek yuborish mumkin. => В день можно отправить до 3 чеков.
 Chek rasmini qo'shing => Добавьте фото чека
 `;
 
