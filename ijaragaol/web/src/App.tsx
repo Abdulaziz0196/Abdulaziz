@@ -307,7 +307,7 @@ function DonatSheet({ games, me, onClose, onTopup, onDone }: { games: any[]; me:
 }
 
 type Num = { id: number; flag: string; name: string; phone: string; code: string; state: 'buying' | 'wait' | 'manual' | 'done' | 'refunded'; cancelling: boolean; exp: number; left: number; at: number; price: number };
-type NumItem = { cid: number; flag: string; cc: string; name: string; price: number; pro: number; top: boolean; hand: boolean; rank: number; rate: number | null };
+type NumItem = { cid: number; flag: string; cc: string; name: string; price: number; pro: number; full: number; top: boolean; hand: boolean; rank: number; rate: number | null };
 function NumberSheet({ me, onClose, onTopup, onRefresh, onChat }: { onChat: () => void; me: Me; onClose: () => void; onTopup: (a: number) => void; onRefresh: () => void }) {
   const [d, setD] = useState<{ items: NumItem[]; mine: Num[]; limit: number; left: number } | null>(null), [err, setErr] = useState(''), [q, setQ] = useState(''), [seg, setSeg] = useState<'top' | 'cheap'>('top');
   const [pick, setPick] = useState<NumItem | null>(null), [cur, setCur] = useState<Num | null>(null), [end, setEnd] = useState(0), [now, setNow] = useState(Date.now()), [busy, setBusy] = useState(false);
@@ -352,7 +352,7 @@ function NumberSheet({ me, onClose, onTopup, onRefresh, onChat }: { onChat: () =
   if (pick) {
     const short = Math.max(0, pick.price - me.user.balance);
     return (<Sheet onClose={onClose}>{back(() => setPick(null), 'Raqam olish')}
-      <div className="nm-pick"><span>{pick.flag}</span><h2>{pick.name}</h2><strong>{som(pick.price)}</strong>{pick.pro > 0 && pick.pro < pick.price && <small>Pro bilan {som(pick.pro)}</small>}</div>
+      <div className="nm-pick"><span>{pick.flag}</span><h2>{pick.name}</h2><strong>{som(pick.price)}</strong>{pick.full > pick.price && <small>Pro narxi · oddiy {som(pick.full)}</small>}{pick.pro > 0 && pick.pro < pick.price && <small>Pro bilan {som(pick.pro)}</small>}</div>
       <div className="nm-steps"><div><i>1</i><p><b>{pick.hand ? 'Raqamni admin yuboradi' : 'Raqam darhol chiqadi'}</b>Uni Telegram'ga yozib, kod so'raysiz</p></div><div><i>2</i><p><b>{pick.hand ? 'Kodni ham admin yuboradi' : "Kod o'zi keladi"}</b>Shu oynada va botda ko'rinadi</p></div><div><i>3</i><p><b>Kelmasa pul qaytadi</b>{pick.hand ? 'Adminga yozasiz, pulni balansingizga qaytaradi' : "20 daqiqada avtomatik yoki o'zingiz bekor qilasiz"}</p></div></div>
       <p className="sub nm-hint">Raqam bir martalik: kirgan zahoti ikki bosqichli parol va email qo'ying.</p>
       <button className="btn full" disabled={busy} onClick={buy}>{busy ? 'Raqam olinmoqda…' : short > 0 ? `${t("Balansni to'ldirish")}: ${som(short)}` : `Raqam olish · ${som(pick.price)}`}</button>
@@ -365,7 +365,8 @@ function NumberSheet({ me, onClose, onTopup, onRefresh, onChat }: { onChat: () =
       {d.mine.filter(m => ['wait', 'buying', 'manual'].includes(m.state)).map(m => <button key={m.id} className="nm-open" onClick={() => show(m)}><span>{m.flag}</span><p><b>{m.phone || (m.state === 'manual' ? 'Admin raqam yuboradi' : 'Raqam olinmoqda')}</b>{m.phone ? 'Kod kutilmoqda' : m.name}</p><Icon n="chev" size={18} /></button>)}
       <label className="search nm-q"><Icon n="search" size={18} /><input placeholder="Davlat nomi" value={q} onChange={e => setQ(e.target.value)} /></label>
       {!s && <div className="seg nm-seg"><button className={seg === 'top' ? 'on' : ''} onClick={() => setSeg('top')}>Ommabop</button><button className={seg === 'cheap' ? 'on' : ''} onClick={() => setSeg('cheap')}>Hammasi, arzonidan</button></div>}
-      <div className="nm-list">{vis.map(x => <button key={x.cid} onClick={() => setPick(x)}><span className="fl">{x.flag}</span><p><b>{x.name}</b>{x.rate !== null && <small>{x.rate}% ida kod kelgan</small>}</p><strong>{som(x.price)}</strong></button>)}
+      {all.some(x => x.full > x.price) && <p className="nm-pro"><Icon n="crown" size={16} /> Sizda Pro bor: narxlar arzonroq. Chizilgani oddiy narx.</p>}
+      <div className="nm-list">{vis.map(x => <button key={x.cid} onClick={() => setPick(x)}><span className="fl">{x.flag}</span><p><b>{x.name}</b>{x.rate !== null && <small>{x.rate}% ida kod kelgan</small>}</p><strong>{x.full > x.price && <s>{som(x.full)}</s>}{som(x.price)}</strong></button>)}
         {vis.length === 0 && <p className="sub" style={{ textAlign: 'center', padding: 20 }}>{s ? 'Bunday davlat topilmadi' : "Hozir raqam yo'q, birozdan keyin kiring"}</p>}</div>
       {d.limit > 0 && all.length > 0 && <p className="sub nm-hint">Bugun yana {d.left} ta raqam olishingiz mumkin.</p>}
       {d.mine.some(m => m.state === 'done') && <><h3 className="nm-h">Olgan raqamlarim</h3><div className="nm-list">{d.mine.filter(m => m.state === 'done').map(m => <button key={m.id} onClick={() => show(m)}><span className="fl">{m.flag}</span><p><b>{m.phone || m.name}</b><small>{m.code ? 'Kod ' + m.code : 'Admin bergan'}</small></p><Icon n="chev" size={16} /></button>)}</div></>}

@@ -69,7 +69,7 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
     const pro = isPro(uid), rate = svc.donatCostSom(1, 'USD'); if (!(rate > 0)) return [];
     const stat = new Map(svc.all<any>("SELECT cid, SUM(state='done') d, COUNT(*) n FROM sms_num WHERE sp<>'' AND state IN ('done','refunded') GROUP BY cid").map(r => [r.cid, r]));
     return cat.map(c => ({ c, cost: costOf(c) })).filter(x => x.cost > 0 && (!poor(x.cost) || byHand()))
-      .map(({ c, cost }) => { const s = stat.get(c.cid), p = price(cost, pro); return { cid: c.cid, flag: flag(c.cc), cc: c.cc, name: c.name, price: p, hand: poor(cost), pro: pro ? 0 : price(cost, true), top: !c.name.includes('(virtual)') && TOP.includes(c.cc), rank: TOP.indexOf(c.cc), rate: s && s.n >= 5 ? Math.round(s.d / s.n * 100) : null }; })
+      .map(({ c, cost }) => { const s = stat.get(c.cid), p = price(cost, pro); return { cid: c.cid, flag: flag(c.cc), cc: c.cc, name: c.name, price: p, hand: poor(cost), pro: pro ? 0 : price(cost, true), full: pro ? price(cost, false) : 0, top: !c.name.includes('(virtual)') && TOP.includes(c.cc), rank: TOP.indexOf(c.cc), rate: s && s.n >= 5 ? Math.round(s.d / s.n * 100) : null }; })
       .sort((a, b) => a.price - b.price || a.name.localeCompare(b.name));
   };
   const on = () => enabled() && svc.setting('sp_on', 1) === 1;
