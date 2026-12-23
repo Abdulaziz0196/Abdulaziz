@@ -17,7 +17,7 @@ import { config } from './config.ts';
  * xabar yuborish, sovg'a yuborish, egaga qo'ng'iroq. Aql va ma'lumot shu yerda, akkaunt sessiyasi esa faqat o'sha konteynerda.
  */
 export class AccError extends Error { constructor(msg: string, public unknown = false) { super(msg); } }
-interface Job { id: number; type: 'send' | 'gift' | 'call' | 'holder' | 'fraglogin' | 'groups' | 'join' | 'post' | 'forward' | 'media' | 'fun' | 'sent'; [k: string]: unknown }
+interface Job { id: number; type: 'send' | 'gift' | 'call' | 'holder' | 'fraglogin' | 'groups' | 'join' | 'post' | 'forward' | 'media' | 'fun' | 'sent' | 'channel'; [k: string]: unknown }
 interface Wait { job: Job; taken: boolean; ok: (v: any) => void; no: (e: Error) => void; timer: NodeJS.Timeout }
 
 export function makeHub(dir = process.env.UA_DIR || '', clock = () => Date.now()) {

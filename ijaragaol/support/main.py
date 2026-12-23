@@ -282,6 +282,50 @@ class Support:
             out.append(r)
         return {"sent": out}
 
+    async def channel(self, job):
+        """Maxfiy kanal: ochadi (bor bo'lsa o'shani topadi), botni yozadigan, egasini to'liq admin qiladi"""
+        c, out = None, {"bot": False, "admin": False, "error": ""}
+        if job.get("chat"):
+            try:
+                c = await self.tg.get_entity(int(job["chat"]))
+            except (ValueError, errors.ChannelPrivateError, errors.ChannelInvalidError):
+                pass
+        if c is None:  # oldingi urinishda ochilib, javobi yo'qolgan bo'lishi mumkin
+            async for d in self.tg.iter_dialogs(limit=300):
+                if d.is_channel and not d.is_group and getattr(d.entity, "creator", False) and d.name == job["title"] and not getattr(d.entity, "username", None):
+                    c = d.entity; break
+        if c is None:
+            c = (await self.tg(functions.channels.CreateChannelRequest(title=job["title"], about="Bot hisoboti va baza nusxasi. Begona odam qo'shmang.", broadcast=True))).chats[0]
+        out["chat"] = utils.get_peer_id(c)
+        try:
+            b = await self.tg.get_entity(str(job["bot"]))
+            if not getattr(b, "bot", False):
+                raise ValueError("bot topilmadi")
+            await self.tg(functions.channels.EditAdminRequest(c, b, types.ChatAdminRights(post_messages=True, edit_messages=True), rank=""))
+            out["bot"] = True
+        except errors.ChatNotModifiedError:
+            out["bot"] = True
+        except Exception as x:
+            out["error"] = f"bot admin bo'lmadi: {type(x).__name__}"
+        try:
+            p = await self.peer(job)
+            try:
+                w = (await self.tg(functions.channels.GetParticipantRequest(c, p))).participant
+            except errors.UserNotParticipantError:
+                w = None
+                if not job.get("link"):
+                    raise ValueError("ega havoladan hali kirmagan")
+                await self.tg(functions.channels.InviteToChannelRequest(c, [p]))
+            if not isinstance(w, types.ChannelParticipantAdmin):
+                await self.tg(functions.channels.EditAdminRequest(c, p, types.ChatAdminRights(change_info=True, post_messages=True, edit_messages=True, delete_messages=True, ban_users=True, invite_users=True, pin_messages=True, add_admins=True, manage_call=True, other=True), rank="Egasi"))
+            out["admin"] = True
+        except Exception as x:  # maxfiylik sozlamasi qo'shishga yo'l bermasa, bir martalik havola beramiz
+            log("kanal, ega:", type(x).__name__, x)
+            if job.get("link"):
+                r = await self.tg(functions.messages.ExportChatInviteRequest(c, expire_date=int(time.time()) + 86400, usage_limit=1))
+                out["link"] = r.link
+        return out
+
     async def post(self, job):
         m = await self.tg.send_message(int(job["chat"]), job["text"][:4000], parse_mode=None, link_preview=False)
         self.mine.add(m.id); return {}
@@ -469,7 +513,7 @@ class Support:
         try:
             if job["type"] in ("send", "post", "forward", "media", "fun", "gift", "call"):
                 await self.status(True)
-            r = await {"send": self.send, "gift": self.gift, "call": self.call, "holder": self.holder, "fraglogin": self.fraglogin, "groups": self.groups, "join": self.join, "post": self.post, "forward": self.forward, "fun": self.fun, "sent": self.sent, "media": self.media}[job["type"]](job)
+            r = await {"send": self.send, "gift": self.gift, "call": self.call, "holder": self.holder, "fraglogin": self.fraglogin, "groups": self.groups, "join": self.join, "post": self.post, "forward": self.forward, "fun": self.fun, "sent": self.sent, "channel": self.channel, "media": self.media}[job["type"]](job)
         except Exception as x:
             name = type(x).__name__
             txt = "go'shakni qo'yib yubordi (rad etdi)" if name == "CallDeclined" else "javob bermadi (go'shak ko'tarilmadi)" if name == "TimedOutAnswer" else "Telegram maxfiyligi qo'ng'iroqqa ruxsat bermadi" if "PRIVACY" in str(x).upper() and job["type"] == "call" else f"{name}: {x}"

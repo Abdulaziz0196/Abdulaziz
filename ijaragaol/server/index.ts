@@ -20,6 +20,8 @@ import { makeMarketSync } from './marketsync.ts';
 import { makeMarketPay } from './marketpay.ts';
 import { makeSmspool } from './smspool.ts';
 import { makeTonpay } from './tonpay.ts';
+import { makeJournal, type Journal } from './journal.ts';
+import { InputFile } from 'grammy';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const db = openDb(config.dbFile);
@@ -35,7 +37,8 @@ const svc = makeService(db, (u, t) => notify(u, t));
 let support: Support | null = null;
 const hub = makeHub();
 const realBot = config.botToken ? makeBot(svc, root, () => support) : null;
-notify = makeNotifier(realBot);
+let journal: Journal | null = null; // maxfiy kanal
+{ const send = makeNotifier(realBot); notify = (u, t) => { send(u, t); if (u === config.adminIds[0]) journal?.note(t); }; }
 const botRing = makeRing(realBot);
 support = makeSupport(svc, makeVoicelab(() => svc.textSetting('vl_key'), fetch, undefined, () => { const url = svc.textSetting('llm_url'); return url ? { url, key: svc.textSetting('llm_key'), model: svc.textSetting('llm_model') } : null; }), { text: (u, t) => notify(u, t), voice: makeVoiceSender(realBot), fun: (uid, x) => { hub.push('fun', { uid, username: svc.user(uid)?.username ?? '', ...x }).catch(e => console.error('stiker', (e as Error).message)); }, acc: (uid, text, wav) => hub.push('send', { uid, text, wav: wav?.toString('base64') ?? null }).then(() => true, e => { console.error('akkaunt', (e as Error).message); return false; }),
   ring: (uid, text, n) => { botRing(uid, text); if (hub.online() && svc.setting('ua_ring', 1) === 1 && [1, 4, 8].includes(n) && config.adminIds[0]) callOwner(hub, config.adminIds[0], uid).catch(e => console.error('telefon', (e as Error).message)); } });
@@ -47,6 +50,12 @@ svc.hooks.order = makeOrderAlert(realBot, svc);
 const dataDir = dirname(config.dbFile);
 const ton = process.env.TON_ENABLED === '1' ? makeTon(svc, dataDir, t => config.adminIds.forEach(a => notify(a, t))) : null;
 if (ton) ton.ready.then(() => console.log('TON hamyon:', ton.address)).catch(e => console.error('TON xato', e));
+
+if (realBot) {
+  const b = realBot;
+  journal = makeJournal(svc, hub, { bot: async () => (await b.api.getMe()).username || config.botUsername, text: (c, t) => b.api.sendMessage(c, t, { link_preview_options: { is_disabled: true } }), file: (c, name, data, caption) => b.api.sendDocument(c, new InputFile(data, name), { caption: caption.slice(0, 1000) }) }, config.adminIds[0] ?? 0, dataDir, t => makeNotifier(b)(config.adminIds[0], t));
+  setInterval(() => { journal!.tick().catch(e => console.error('kanal', (e as Error).message)); }, 60_000).unref();
+}
 
 const tokenOf = () => svc.textSetting('marketapp_token') || process.env.MARKETAPP_TOKEN || '';
 const ma = makeMarketapp(tokenOf);
@@ -70,7 +79,7 @@ const app = buildApi(svc, join(root, 'web', 'dist'), join(dirname(config.dbFile)
     const u = svc.user(uid)!, name = String(u.first_name || 'Mijoz').slice(0, 60), head = '👤 Profilini ochish uchun ismini bosing: ';
     const r = await Promise.allSettled(config.adminIds.map(a => realBot!.api.sendMessage(a, `${head}${name}\nID ${uid}`, { entities: [{ type: 'text_mention', offset: head.length, length: name.length, user: { id: uid, is_bot: false, first_name: name } }] })));
     if (!r.some(x => x.status === 'fulfilled')) throw new Error('yuborilmadi');
-  } : undefined, sp);
+  } : undefined, sp, journal ?? undefined);
 setInterval(() => { tonRate().catch(() => {}); }, 120_000).unref(); tonRate().catch(() => {}); // AI va to'ldirish oynasi uchun kurs doim yangi
 const gdAlert = (t: string) => config.adminIds.forEach(a => notify(a, t));
 setInterval(() => { gdPoll(svc, gd, gdAlert).catch(() => {}); }, 20_000).unref();

@@ -1,4 +1,5 @@
 import type { Smspool } from './smspool.ts';
+import type { Journal } from './journal.ts';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -28,7 +29,7 @@ import { createHash } from 'node:crypto';
 
 declare module 'fastify' { interface FastifyRequest { uid: number } }
 
-export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>, ton?: Ton | null, sendMedia?: (userId: number, kind: string, file: string, caption: string) => Promise<void>, mk?: { pay: MarketPay; sync: MarketSync }, avt?: Avtotolov, sg?: StarGifts, alertAdmins?: (t: string) => void, gd?: GamesDrop, prepShare?: (userId: number, result: any) => Promise<string>, support?: Support, hub?: Hub, tonpay?: Tonpay, sendProfile?: (uid: number) => Promise<void>, sp?: Smspool) {
+export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>, ton?: Ton | null, sendMedia?: (userId: number, kind: string, file: string, caption: string) => Promise<void>, mk?: { pay: MarketPay; sync: MarketSync }, avt?: Avtotolov, sg?: StarGifts, alertAdmins?: (t: string) => void, gd?: GamesDrop, prepShare?: (userId: number, result: any) => Promise<string>, support?: Support, hub?: Hub, tonpay?: Tonpay, sendProfile?: (uid: number) => Promise<void>, sp?: Smspool, journal?: Journal) {
   const at = avt ?? makeAvtotolov(process.env, fetch, () => svc.textSetting('avtotolov_key'));
   const app = Fastify({ logger: false, bodyLimit: 64 * 1024, trustProxy: true });
 
@@ -1071,6 +1072,12 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.post('/ads/pay', async req => svc.adPay(String((req.body as any)?.src || ''), Number((req.body as any)?.amount)));
     adm.post('/ads/delete', async req => svc.adDelete(String((req.body as any)?.src || '')));
     adm.get('/settings', async () => allSettings());
+    adm.get('/journal', async () => { if (!journal) throw new AppError('Mavjud emas', 404); return journal.info(); });
+    adm.post('/journal', async req => {
+      if (!journal) throw new AppError('Mavjud emas', 404); const b = (req.body ?? {}) as any;
+      if (b.make) await journal.make(); if (b.backup) await journal.backup();
+      return journal.set({ on: b.on === undefined ? undefined : !!b.on, pass: b.pass === undefined ? undefined : String(b.pass) });
+    });
     adm.get('/smspool', async () => { if (!sp) throw new AppError('Mavjud emas', 404); return sp.admin(); });
     adm.post('/smspool/key', async req => { if (!sp) throw new AppError('Mavjud emas', 404); return sp.setKey(String((req.body as any)?.key ?? '').trim()); });
     adm.get('/gd/status', async () => {

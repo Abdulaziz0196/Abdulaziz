@@ -439,6 +439,24 @@ function NumbersBox() {
     {m && <p className="muted">{m}</p>}
   </div>);
 }
+function JournalBox() {
+  const [s, setS] = useState<any>(null), [p, setP] = useState(''), [m, setM] = useState(''), [busy, setBusy] = useState(false);
+  useEffect(() => { ad('/journal').then(setS).catch(() => {}); }, []);
+  const go = async (b: any, ok: string) => { setBusy(true); setM(''); try { setS(await ad('/journal', b)); setP(''); setM(ok); } catch (e: any) { setM(e.message); } finally { setBusy(false); } };
+  if (!s) return null;
+  const ok = s.made && s.bot;
+  return (<div className="card-a" style={{ marginBottom: 14 }}>
+    <h3 style={{ margin: '0 0 6px' }}>🔒 Maxfiy kanal va kunlik nusxa</h3>
+    <p style={{ margin: '0 0 8px' }}>{ok ? <>✅ Kanal ishlayapti: <b>{s.title}</b>{!s.admin && <span className="muted"> · botdagi havola bilan kiring</span>}</> : s.online ? "Kanal hali ochilmagan. O'zi ochiladi yoki tugmani bosing." : 'Support akkaunt ulanmagan, kanalni u ochadi.'}</p>
+    <p style={{ margin: '0 0 8px' }}>{s.last ? <>💾 Oxirgi nusxa: <b>{new Date(s.last * 1000).toLocaleString('uz')}</b></> : s.pass ? '💾 Nusxa hali yuborilmagan' : <span style={{ color: '#ffd98a' }}>💾 Nusxa kelishi uchun parol qo'ying</span>}</p>
+    {s.err && <p style={{ color: 'var(--red)', margin: '0 0 8px' }}>{s.err}</p>}
+    <Field label={s.pass ? "Nusxa parolini almashtirish" : 'Nusxa uchun parol (kamida 10 ta belgi)'}><span style={{ display: 'flex', gap: 8 }}><input style={{ flex: 1, minWidth: 0 }} autoComplete="off" value={p} onChange={e => setP(e.target.value.trim())} placeholder="O'zingiz o'ylab toping" /><button className="b sm" disabled={busy || p.length < 10} onClick={() => go({ pass: p }, "Parol saqlandi. Uni qog'ozga yozing!")}>Saqlash</button></span></Field>
+    <p className="muted" style={{ margin: '6px 0 10px' }}>Parolni qog'ozga yozing va kanalga yozmang. Parol yo'qolsa, nusxani hech kim ocha olmaydi. Almashtirsangiz, eski nusxalar eski parol bilan ochiladi.</p>
+    {ok ? <button className="b sm g" disabled={busy || !s.pass} onClick={() => go({ backup: true }, 'Nusxa kanalga yuborildi')}>Hozir nusxa yuborish</button> : <button className="b sm" disabled={busy || !s.online} onClick={() => go({ make: true }, 'Kanal ochildi')}>Kanalni ochish</button>}
+    <button className="b sm g" disabled={busy} onClick={() => go({ on: !s.on }, '')}>{s.on ? "To'xtatish" : 'Yoqish'}</button>
+    {m && <p className="muted" style={{ margin: '8px 0 0' }}>{m}</p>}
+  </div>);
+}
 function ServicesTab() {
   const [prods, setProds] = useState<any[]>([]), [orders, setOrders] = useState<any[]>([]), [f, setF] = useState({ kind: 'stars', title: '', price: '' }), [msg, setMsg] = useState('');
   const load = () => { ad('/products').then(setProds).catch(() => {}); ad('/orders').then(setOrders).catch(() => {}); };
@@ -901,6 +919,7 @@ export default function Admin() {
 
       {uid !== null && <UserCard id={uid} onClose={() => setUid(null)} />}
       {tab === 'ton' && <TonTab t={settings} reload={load} />}
+      {tab === 'settings' && <JournalBox />}
       {tab === 'settings' && <PayKeyBox />}
       {tab === 'settings' && <SmsBox />}
       {tab === 'settings' && <Settings s={settings} onSave={async v => { try { setSettings(await ad('/settings', v)); setMsg(''); } catch (e: any) { setMsg(e.message); } }} />}
