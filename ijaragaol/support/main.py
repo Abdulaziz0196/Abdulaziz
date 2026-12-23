@@ -368,6 +368,8 @@ class Support:
                     await self.send({"uid": uid, "text": r["text"]})
                 if r.get("fill"):
                     talk.voice([base64.b64decode(x) for x in r["fill"]])
+                if r.get("bye"):
+                    talk.bye = base64.b64decode(r["bye"])
                 return unpack(r)
 
             async def more(r):
@@ -377,6 +379,7 @@ class Support:
                         yield base64.b64decode(x["wav"])
 
             talk = Talk(lambda f: self.calls.send_frame(uid, Device.MICROPHONE, f), ask, more, [base64.b64decode(x) for x in s.get("fill") or []], limit=float(s.get("limit") or 600))
+            talk.bye = base64.b64decode(s["bye"]) if s.get("bye") else None
             self.talks[uid] = talk
             await self.calls.play(uid, MediaStream(ExternalMedia.AUDIO, AudioParameters(RATE, 1)), CallConfig(timeout=45))
             await self.calls.record(uid, RecordStream(True, AudioParameters(RATE, 1)))

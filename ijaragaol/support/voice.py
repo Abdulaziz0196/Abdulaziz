@@ -93,9 +93,9 @@ class Talk:
     """Bitta qo'ng'iroq. send(kadr) — chiquvchi 10 ms kadr; heard(pcm) — kiruvchi ovoz; ask(wav) -> {'wav', 'more', 'end'}.
     more(javob) — javobning qolgan gaplari (asinxron generator). fill — javob kechiksa aytiladigan tayyor gaplar."""
 
-    def __init__(self, send, ask, more=None, fill=(), rate=RATE, limit=600.0, idle=60.0):
+    def __init__(self, send, ask, more=None, fill=(), rate=RATE, limit=600.0, idle=120.0):
         self.more, self.fill, self.turn = more, [], 0
-        self.voice(fill)
+        self.voice(fill); self.bye = None
         self.send, self.ask, self.rate, self.limit, self.idle = send, ask, rate, limit, idle
         self.ear, self.said, self.closed, self.speaking = Listener(rate), asyncio.Queue(), asyncio.Event(), False
 
@@ -162,20 +162,26 @@ class Talk:
         await asyncio.sleep(0.4)
         if greeting:
             await self.play(greeting)
+        last = time.monotonic()  # oxirgi gap; shovqin bu hisobni yangilamaydi
         while not self.closed.is_set() and time.monotonic() - start < self.limit:
             self.ear.reset(); self.speaking = False
             get, end = asyncio.ensure_future(self.said.get()), asyncio.ensure_future(self.closed.wait())
-            done, _ = await asyncio.wait({get, end}, timeout=self.idle, return_when=asyncio.FIRST_COMPLETED)
+            done, _ = await asyncio.wait({get, end}, timeout=max(0.0, last + self.idle - time.monotonic()), return_when=asyncio.FIRST_COMPLETED)
             for f in (get, end):
                 if f not in done:
                     f.cancel()
             if get not in done or self.closed.is_set():
+                if not done and self.bye:  # 2 daqiqa jimlik: aytib, keyin qo'yadi
+                    self.speaking = True
+                    await self.play({"wav": self.bye})
                 return
             self.speaking = True
             try:
                 r = await self.answer(get.result())
                 if r:
                     await self.play(r)
+                    if r.get("wav") or r.get("text"):
+                        last = time.monotonic()
             except Exception as x:  # bitta javob xatosi suhbatni uzmasin
                 print("javob:", type(x).__name__, x, flush=True)
                 continue

@@ -158,7 +158,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
   };
   const owner = makeOwner(svc, support, undefined,
     { cast: t => cast(svc.audience('all'), t, true), resync: () => { mk?.sync.sync().catch(() => {}); },
-      groups: groups!, later,
+      groups: groups!, later, phone,
       sendMedia: (uid, t, m, admin) => {
         support.add(uid, `🖼 ${m.kind}${t ? ': ' + t : ''}`, { admin: true, human: true });
         hub.push('media', { uid, username: svc.user(uid)?.username, from: admin, msg: m.id, text: t }).catch(e => later(admin, `❌ ${svc.user(uid)?.first_name ?? uid} ga ${m.kind} ketmadi: ${(e as Error).message}`));

@@ -30,7 +30,7 @@ export function verbatim(own: string): string | null {
   const v = (m ?? nl)?.[1].trim().replace(/^[«"“](.*)[»"”]$/s, '$1').trim(); return v && !SWEAR.test(v) ? v : null;
 }
 export interface Act { text: string; media?: boolean; run: (admin: number) => string | void; /** egasining gapida shulardan biri bo'lsa, so'ramay bajariladi */ now?: string[] }
-export interface ActDeps { cast?: (text: string) => number; resync?: () => void; call?: (uid: number, text: string, admin: number) => void; groups?: Groups; /** keyin ma'lum bo'ladigan natija */ later?: (admin: number, t: string) => void; media?: Media | null; /** buyruq berayotgan ega: «menga», «meniki» */ me?: number; /** egasi hozirgina forvard qilgan kanal postlari */ fwds?: Post[]; sendMedia?: (uid: number, text: string, m: Media, admin: number) => void }
+export interface ActDeps { phone?: import('./phone.ts').Phone; cast?: (text: string) => number; resync?: () => void; call?: (uid: number, text: string, admin: number) => void; groups?: Groups; /** keyin ma'lum bo'ladigan natija */ later?: (admin: number, t: string) => void; media?: Media | null; /** buyruq berayotgan ega: «menga», «meniki» */ me?: number; /** egasi hozirgina forvard qilgan kanal postlari */ fwds?: Post[]; sendMedia?: (uid: number, text: string, m: Media, admin: number) => void }
 
 const som = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ' ') + " so'm";
 class Bad extends Error {}

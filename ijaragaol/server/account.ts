@@ -117,12 +117,13 @@ export function makeOwner(svc: Service, s: Support, clock = () => Math.floor(Dat
     const seen = hist(uid, call ? 16 : 30);
     const heard = seen.filter(m => m.role === 'user').slice(-12).map(m => m.content), links = !!deps.groups && heard.some(t => /t\.me\//.test(t));
     if (deps.groups && !call && /gur?uh|gruh|grup|reklam|t\.me\//i.test(heard.slice(-2).join(' '))) await deps.groups.fresh();
-    const msgs = [{ role: 'system', content: OWNER + (call ? OWNER_CALL : '') + (acts.on() ? '\n\n' + ACTIONS_HELP : '') + '\n\n' + ownerFacts(svc, s.calls().map(c => c.uid)) + '\n' + queue(svc) + '\n' + (deps.groups ? deps.groups.facts(heard) + '\n' : '') + people(svc, uid, seen.filter(m => m.role === 'user').slice(-4).map(m => m.content)) + '\n' + knowledge(svc, uid, true) + memory() }, ...seen];
+    const msgs = [{ role: 'system', content: OWNER + (call ? OWNER_CALL + await (deps.phone?.names() ?? '') : '') + (acts.on() ? '\n\n' + ACTIONS_HELP : '') + '\n\n' + ownerFacts(svc, s.calls().map(c => c.uid)) + '\n' + queue(svc) + '\n' + (deps.groups ? deps.groups.facts(heard) + '\n' : '') + people(svc, uid, seen.filter(m => m.role === 'user').slice(-4).map(m => m.content)) + '\n' + knowledge(svc, uid, true) + memory() }, ...seen];
     let raw = await s.llm(msgs, call);
     // Havola gapda turibdi-yu, uni qaytadan so'rayapti: egani ovora qilmay o'zi topadi
     if (!call && !/\[\[\s*AMAL/i.test(raw) && links && /(havola|link)\S*[^.!?]*(yuboring|yuborsangiz|tashlang|tashlasangiz|yozing|bering|ayting|aytsangiz)/i.test(raw)) raw = await s.llm([...msgs, { role: 'assistant', content: raw }, { role: 'user', content: "(dastur) Havola yuqorida, GAPDAGI HAVOLALAR qatorida bor. Qayta so'rama: ega aytgan ishni shu havola bilan bajar yoki aniq javob ber." }]);
     // Buzuq buyruq: egani ovora qilmay, bir marta o'zi tuzatadi
     if (!call && [...raw.matchAll(/\[\[\s*AMAL\b\s*([\s\S]*?)\]\]/gi)].some(m => { try { JSON.parse(m[1]); return false; } catch { return true; } })) raw = await s.llm([...msgs, { role: 'assistant', content: raw }, { role: 'user', content: "(dastur) JSON xato. Faqat to'g'ri [[AMAL {...}]] qatorlarini qayta yoz." }]);
+    const vo = call ? await deps.phone?.mark(uid, raw, true) : null; if (vo) return fin(vo);
     const offer = acts.propose(uid, raw, voice, foreign ? '' : text, media, recent(uid)); if (offer) return fin(offer);
     const end = /\[\[\s*TAMOM\s*\]\]/i.test(raw);
     return fin(raw.replace(/\[\[[^\]]*\]\]/g, '').replace(/\bGAPDAGI HAVOLALAR\b( bo'limi\S*| qatori\S*)?/g, 'suhbat').replace(/\*\*|__/g, '').trim() || (end ? 'Xayr, omad!' : 'Tushunmadim, qaytaring.'), end);
@@ -213,14 +214,16 @@ export function registerAccount(app: FastifyInstance, svc: Service, hub: Hub, s:
     };
     const fills = new Map<string, string[]>();
     const filler = async (voice?: string) => { const id = () => voice || svc.textSetting('ai_voice_id'); let w = fills.get(id()); if (!w) { w = (await Promise.all(["Hmm, hozir...", 'Ha, bir soniya.', "Xo'p, qarab ko'ray-chi."].map(t => wav(t, voice)))).filter((x): x is string => !!x); if (w.length) { if (fills.size > 8) fills.clear(); fills.set(id(), w); } } return w; };
+    /** Uzoq jimlikda aytib, keyin go'shakni qo'yadi */
+    const byes = new Map<string, string>(), bye = async (voice?: string) => { const id = voice || svc.textSetting('ai_voice_id'); let w = byes.get(id) ?? null; if (!w) { w = await wav("Ovozingiz kelmayapti, shuning uchun go'shakni qo'yaman. Kerak bo'lsam, yana telefon qiling. Xayr!", voice); if (w && id) { if (byes.size > 8) byes.clear(); byes.set(id, w); } } return w; };
     ua.post('/call/start', async req => {
       const b = (req.body ?? {}) as any, uid = Number(b.uid); if (!Number.isSafeInteger(uid) || uid <= 0) return { ok: false };
-      if (isOwner(uid)) { phone.end(uid); const text = owner.greeting(uid, Number(b.customer) || undefined); return { ok: true, text, ...await talk(uid, text), fill: await filler(), limit: 900 }; }
+      if (isOwner(uid)) { phone.end(uid); const text = owner.greeting(uid, Number(b.customer) || undefined), t = await talk(uid, text), [fill, end] = await Promise.all([filler(), bye()]); return { ok: true, text, ...t, fill, bye: end, limit: 900 }; }
       if (b.from) svc.upsertUser({ id: uid, first_name: String(b.from.first_name || 'Mijoz').slice(0, 60), username: b.from.username || undefined } as any);
       if (!svc.user(uid)) return { ok: false };
       const no = phone.deny(uid, Number(b.busy) || 0); if (no) return { ok: false, text: phone.notice(uid, no) };
       s.channel(uid, true);
-      const text = phone.start(uid); return { ok: true, text, ...await talk(uid, text), fill: await filler(), limit: 360 };
+      const text = phone.start(uid), t = await talk(uid, text), [fill, end] = await Promise.all([filler(), bye()]); return { ok: true, text, ...t, fill, bye: end, limit: 360 };
     });
     ua.post('/call/end', async req => { phone.end(Number((req.body as any)?.uid)); ended(Number((req.body as any)?.uid)); return { ok: true }; });
     ua.post('/call/more', async req => { const b = (req.body ?? {}) as any, r = rest.get(String(b.id)); if (!r || r.uid !== Number(b.uid)) return { ok: false }; const i = Number(b.i); if (i >= r.parts.length - 1) rest.delete(String(b.id)); return { ok: true, wav: (await r.parts[i]) ?? null }; });
@@ -231,11 +234,11 @@ export function registerAccount(app: FastifyInstance, svc: Service, hub: Hub, s:
       if (!heard) return { ok: true, heard: '', text: '', wav: null, end: false };
       const was = phone.voiceOf(uid), swapped = own ? await phone.voice(uid, heard, true) : null;
       const t1 = Date.now(), r = await (swapped ? Promise.resolve({ text: swapped, end: false }) : own ? owner.ask(uid, heard, true) : phone.say(uid, heard)).catch(e => { console.error('telefon, AI', (e as Error).message); return { text: "Kechirasiz, hozir javob topa olmadim. Yana bir marta so'rang.", end: false }; });
-      const v = phone.voiceOf(uid), t2 = Date.now(), [t, fill] = await Promise.all([talk(uid, r.text, v), v !== was ? filler(v) : undefined]), // ovoz almashsa, oraliq gaplar ham o'sha ovozda
+      const v = phone.voiceOf(uid), t2 = Date.now(), [t, fill, end] = await Promise.all([talk(uid, r.text, v), v !== was ? filler(v) : undefined, v !== was ? bye(v) : undefined]), // ovoz almashsa, oraliq gaplar ham o'sha ovozda
         sec = (n: number) => (n / 1000).toFixed(1);
       const lat = `eshitish ${sec(t1 - t0)}s, o'ylash ${sec(t2 - t1)}s, ovoz ${sec(Date.now() - t2)}s`; console.log('telefon:', lat);
       svc.run("INSERT INTO settings(key,value) VALUES('ai_lat',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", lat);
-      return { ok: true, heard, text: r.text, ...t, end: r.end, ...(fill?.length ? { fill } : {}) };
+      return { ok: true, heard, text: r.text, ...t, end: r.end, ...(fill?.length ? { fill } : {}), ...(end ? { bye: end } : {}) };
     });
   }, { prefix: '/api/ua' });
 }

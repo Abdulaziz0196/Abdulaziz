@@ -344,12 +344,14 @@ test("reklama havolalari: ega so'rasa guruhdagi xabarlar havolasi keladi", async
 
 test("telefonda ovozni nomi bilan almashtirish; boshqa gaplar ovozga tegmaydi", async () => {
   const V = [['x', 'Xurshid', ''], ['m', 'Mirzaev', 'male'], ['s', 'Safiya — Reassuring guide', 'female'], ['k', 'Kamol', 'male'], ['ka', 'Kamola — Silk', 'female'], ['r', 'Rustamjon', 'male'], ['a', 'Akmal', 'male'], ['me', 'Abdulaziz', '']].map(([id, name, gender]) => ({ id, name, gender, mine: id === 'me' }));
-  for (const [t, id] of [['mirzayevga almashtir', 'm'], ['hurshidga', 'x'], ['kamolaga', 'ka'], ['kamolga', 'k'], ['safiyaning ovozida', 's'], ['salom dunyo', undefined]] as const) assert.equal(byName(t, V)?.id, id, t);
+  for (const [t, id] of [['mirzayevga almashtir', 'm'], ['Mirziyoyevga', 'm'], ['sofiya ovozida', 's'], ['hurshidga', 'x'], ['kamolaga', 'ka'], ['kamolga', 'k'], ['safiyaning ovozida', 's'], ['salom dunyo', undefined]] as const) assert.equal(byName(t, V)?.id, id, t);
   const svc = makeService(openDb(':memory:')), p = makePhone(svc, { vl: { voices: async () => V } } as any), now = () => p.voiceOf(1);
   for (const t of ['Kamolga pul qo\'sh', 'Mirzaevga telefon qil', 'Rustamjonning narxini o\'zgartir', 'balans qancha', 'yana bitta savol bor']) assert.equal(await p.voice(1, t, true), null, t);
   assert.match((await p.voice(1, 'Xurshidga almashtir', true))!, /Xurshid/); assert.equal(now(), 'x');
   for (const [t, id] of [['Endi Mirzayevga o\'zgartir.', 'm'], ['Safiya-chi?', 's'], ['Akmal ovoziga o\'t', 'a'], ['Mening ovozimni qo\'y', 'me'], ['ovozingni qiz bolaga almashtir', 's'], ['yana boshqasi', 'k']] as const) { assert.ok(await p.voice(1, t, true), t); assert.equal(now(), id, t); }
   assert.equal(await p.voice(1, 'Mirzaevga pul qo\'sh', true), null); assert.equal(await p.voice(1, 'Kamolga telefon qil', true), null); assert.equal(now(), 'k');
+  for (const [t, id] of [['Mirziyoyevga o\'t', 'm'], ['Sofiya ovozi kerak', 's'], ['Men ovozimga o\'t', 'me']] as const) { assert.ok(await p.voice(1, t, true), t); assert.equal(now(), id, t); }
+  assert.match((await p.mark(1, '[[OVOZ Mirzaev]]', true))!, /Mirzaev/); assert.equal(now(), 'm'); assert.match((await p.mark(1, '[[OVOZ Pikachu]]', true))!, /topilmadi/); assert.equal(await p.mark(1, 'salom'), null); assert.match(await p.names(), /Safiya/); assert.doesNotMatch(await p.names(), /Abdulaziz/);
   assert.match((await p.voice(1, 'qanaqa ovozlar bor', true))!, /Xurshid, Mirzaev, Safiya/);
   await p.voice(5, 'Abdulazizning ovoziga almashtir'); assert.notEqual(p.voiceOf(5), 'me', 'mijoz egasining shaxsiy ovozini ololmaydi');
 });
