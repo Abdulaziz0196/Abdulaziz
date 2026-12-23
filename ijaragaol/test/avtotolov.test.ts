@@ -4,6 +4,8 @@ import { createHmac } from 'node:crypto';
 import { openDb } from '../server/db.ts';
 import { makeService } from '../server/service.ts';
 import { buildApi } from '../server/api.ts';
+import { config } from '../server/config.ts';
+import { signInitData } from '../server/auth.ts';
 import { makeAvtotolov } from '../server/avtotolov.ts';
 
 const KEY = 'test-key-123';
@@ -70,4 +72,14 @@ test('unpaid invoice older than 5 minutes is cancelled at provider and rejected'
   assert.equal(svc.get<any>('SELECT status FROM topups WHERE id=?', t.id).status, 'rejected');
   assert.ok(calls.some(u => u.includes('a=cancel')));
   assert.equal(svc.user(4)!.balance, 0);
+});
+
+test("karta VPN bot bilan umumiy: summaga +1..99 so'm qo'shiladi va balansga to'liq tushadi; belgi olinsa aniq summa", async () => {
+  config.botToken ||= '123:TEST'; const svc = makeService(openDb(':memory:'), () => {}), asked: number[] = [];
+  const at = makeAvtotolov({ AVTOTOLOV_KEY: KEY }, (async (u: any, i: any) => { if (String(u).includes('a=create')) { asked.push(JSON.parse(i.body).amount); return Response.json({ id: asked.length, amount: asked.at(-1), card: '9860 0000 0000 0000', expires_at: 123 }); } return Response.json({ ok: true }); }) as any);
+  const app = buildApi(svc, '/nonexistent', undefined, undefined, null, undefined, undefined, at);
+  const top = async (id: number) => { svc.upsertUser({ id, first_name: 'U' }); return (await app.inject({ method: 'POST', url: '/api/topup', headers: { 'x-init-data': signInitData({ id, first_name: 'U' }, config.botToken) }, payload: { amount: 14850 } })).json(); };
+  const got: number[] = []; for (let id = 10; id < 40; id++) got.push((await top(id)).amount);
+  assert.ok(got.every(a => a > 14850 && a < 14950), String(got)); assert.equal(new Set(got).size, 30); assert.deepEqual(got, asked);
+  svc.run("INSERT INTO settings(key,value) VALUES('chek_other','0')"); assert.equal((await top(50)).amount, 14850);
 });
