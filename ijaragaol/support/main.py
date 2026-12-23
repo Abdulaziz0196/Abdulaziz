@@ -179,7 +179,7 @@ class Support:
 
     # ---------- guruhlar ----------
     async def groups(self, job):
-        return {"groups": [{"id": d.id, "title": d.name} async for d in self.tg.iter_dialogs(limit=300) if d.is_group and not getattr(d.entity, "left", False)]}
+        return {"groups": [{"id": d.id, "title": d.name, "username": getattr(d.entity, "username", None) or ""} async for d in self.tg.iter_dialogs(limit=300) if d.is_group and not getattr(d.entity, "left", False)]}
 
     async def join(self, job):
         link = str(job["link"]).rstrip("/"); tail = link.split("/")[-1].lstrip("@")

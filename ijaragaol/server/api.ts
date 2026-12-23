@@ -690,7 +690,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       if (b.memDel !== undefined) svc.run('DELETE FROM ai_mem WHERE id=?', int(b.memDel));
       if (b.group !== undefined) groups?.setAds(Number(b.group), !!b.ads);
       if (b.adText !== undefined) put('ad_text', String(b.adText).trim().slice(0, 2000));
-      if (b.adGap !== undefined) put('ad_gap', String(Math.min(1440, Math.max(30, int(b.adGap) || 60))));
+      if (b.adGap !== undefined) put('ad_gap', String(Math.min(1440, Math.max(5, int(b.adGap) || 60))));
       if (b.act !== undefined) put('ai_act', b.act ? '1' : '0');
       if (b.watch !== undefined) put('ai_watch', b.watch ? '1' : '0');
       if (b.accGift !== undefined) put('ua_gift', b.accGift ? '1' : '0');

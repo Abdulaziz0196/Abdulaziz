@@ -1,7 +1,7 @@
 import { config } from './config.ts';
 import type { Service } from './service.ts';
 import { findUsers, type Support } from './ai.ts';
-import { LINK, type Groups } from './groups.ts';
+import { GAP_MIN, LINK, type Groups } from './groups.ts';
 
 /**
  * Egasi AI orqali beradigan buyruqlar. Qoidalar shu faylda, AI'ning o'zida emas:
@@ -62,12 +62,15 @@ Faqat shu amallar bor ("kim" = mijoz ID yoki @username yoki ismi, "nomer" = past
 {"a":"narx","nima":"xizmat_haqi","qiymat":999} nima: ${Object.keys(PRICES).join(', ')}
 {"a":"eslab","matn":"..."} doimiy xotiraga yozish (ega "eslab qol", "bilib qo'y", "bundan keyin shunday qil" desa); {"a":"unut","nomer":3} xotiradan o'chirish
 {"a":"qoshil","link":"https://t.me/..."} support akkauntni guruhga qo'shish; {"a":"guruhga","guruh":1,"matn":"..."} guruhga BIR marta yozish
-{"a":"reklama","guruh":1,"ha":true} guruhda botni avtomatik reklama qilish (false = to'xtatish; "guruh":"hamma" barchasi); {"a":"reklama_matn","matn":"..."} reklama matni ("matn":"asl" = tayyor matnlarga qaytish)
+{"a":"reklama","guruh":1,"ha":true} guruhda botni avtomatik reklama qilish (false = to'xtatish; "guruh":"hamma" barchasi; "guruh"ga raqam o'rniga havola ham bo'ladi, a'zo bo'lmasa dastur o'zi qo'shiladi; ega oraliq aytsa "daqiqa":5 qo'sh, eng kami 5); {"a":"reklama_matn","matn":"..."} reklama matni ("matn":"asl" = tayyor matnlarga qaytish)
 Misollar:
 Ega: "kamilga tel qlb ayt bugun ishga chiqsin" → [[AMAL {"a":"qongiroq","kim":"kamil","matn":"Bugun ishga chiqar ekansiz"}]]
 Ega: "mani balansimga 5 ming tashla" → [[AMAL {"a":"balans","kim":"men","summa":5000}]]
 Ega: "Menga emas @ali ga" (oldin telefon haqida gap bo'lgan) → [[AMAL {"a":"qongiroq","kim":"@ali","matn":"oldingi gapdagi matn"}]]
 Ega: "t.me/abc shunga qoshil" → [[AMAL {"a":"qoshil","link":"https://t.me/abc"}]]
+Ega: "hamma gruhga har 5 daqiqada reklama tashla" → [[AMAL {"a":"reklama","guruh":"hamma","ha":true,"daqiqa":5}]]
+Ega: "gruhga qoshdim endi reklama qil" (oldin t.me/abc tashlangan) → [[AMAL {"a":"reklama","guruh":"https://t.me/abc","ha":true}]]
+Ega: (t.me/abc ga javoban) "mana bu yoqmi" → oldingi gapda shu guruhda nima qilish buyurilgan bo'lsa, O'SHA amalni shu havola bilan yoz
 - Yuboriladigan matn: ega "... deb yoz", "... dep ayt" desa, AYNAN o'sha gapni yoz. "xabar"da imlosini ham TUZATMA, harfma-harf ko'chir; "qongiroq"da esa ovoz to'g'ri o'qishi uchun imlosini tuzat. O'zingdan salom, savol, izoh yoki "xizmat" QO'SHMA, ma'nosini o'zgartirma, "sen"ni "siz"ga aylantirma. Og'ir haqorat so'zinigina tushirib qoldir; hazil so'zlar (dnx, pashol, yoqol, mazgi) qolsin. Emoji bo'lsa saqla, hazil gapga mosini dastur o'zi qo'shadi.
 - Ega "hazil qil", "haydab yubor", "sokib yoz" desa, o'zing qisqa do'stona hazil matn tuz (masalan "Pashol yoqole mazgi"), og'ir haqoratsiz.
 - Ega rasm, video, ovoz yoki fayl tashlasa, dastur uni "xabar" yoki "guruhga" amaliga O'ZI qo'shadi: sen oddiy amal yoz, matn aytilmagan bo'lsa "matn":"". "Rasm yubora olmayman" dema. Rasm ichini ko'ra olmaysan.
@@ -94,8 +97,8 @@ export function parseAct(svc: Service, s: Support, d: ActDeps, x: any): Act {
   const ref = (u: any) => [String(u.id), u.username, u.first_name].filter((v): v is string => typeof v === 'string' && v.trim().length > 2).flatMap(v => [v, ...[1, 2].map(k => v.slice(0, -k)).filter(q => q.length >= 4 && !/^\d+$/.test(v) && svc.get<any>('SELECT COUNT(*) n FROM users WHERE SUBSTR(LOWER(username),1,?)=LOWER(?) OR SUBSTR(LOWER(first_name),1,?)=LOWER(?)', q.length, q, q.length, q).n === 1)]); // «emelga» = emel3, agar shunday boshlanadigan bitta odam bo'lsa
   const G = () => { if (!d.groups) throw new Bad('support akkaunt ulanmagan'); return d.groups; };
   const group = () => {
-    const l = G().list(), v = String(x.guruh ?? '').trim(), n = Number(v), q = v.toLowerCase();
-    const f = Number.isInteger(n) && n >= 1 && n <= l.length ? [l[n - 1]] : l.filter(g => g.title.toLowerCase() === q); const r = f.length || q.length < 3 ? f : l.filter(g => g.title.toLowerCase().includes(q));
+    const l = G().list(), v = String(x.guruh ?? '').trim(), by = LINK.test(v) ? G().byLink(v) : undefined, n = Number(v), q = v.toLowerCase();
+    const f = by ? [by] : Number.isInteger(n) && n >= 1 && n <= l.length ? [l[n - 1]] : l.filter(g => g.title.toLowerCase() === q); const r = f.length || q.length < 3 ? f : l.filter(g => g.title.toLowerCase().includes(q));
     if (r.length !== 1) throw new Bad(r.length ? `«${v}» ga o'xshash bir nechta guruh bor, to'liq nomini ayting` : `«${v}» guruhi topilmadi. Avval havolasini tashlang, qo'shilaman`);
     return r[0];
   };
@@ -115,9 +118,12 @@ export function parseAct(svc: Service, s: Support, d: ActDeps, x: any): Act {
     case 'qoshil': { const g = G(), l = String(x.link ?? '').match(LINK)?.[0]; if (!l) throw new Bad('guruh havolasini tushunmadim'); const key = l.replace(/^.*\/|^@|\+/g, ''); return { text: `${l} guruhiga qo'shilish`, now: [key, 'qoshil', "qo'shil", 'qo‘shil', 'qo’shil', 'qo`shil', 'azo bol', "a'zo bo'l"], run: a => { g.join(l, a).then(t => d.later?.(a, (/qo'shildim$/.test(t) ? '✅ ' : '⏳ ') + t), e => d.later?.(a, `❌ Qo'shila olmadim: ${(e as Error).message}`)); return "natijasini yozaman"; } }; }
     case 'guruhga': { const g = group(), M = d.media, t = M && !String(x.matn ?? '').trim() ? '' : str(x.matn, 2000); return { text: `«${g.title}» guruhiga ${M ? M.kind + ' bilan ' : ''}bir marta yozish: «${t}»`, media: !!M, now: [g.title], run: a => { G().post(g, t, M ? { from: a, msg: M.id } : undefined).then(() => d.later?.(a, `✅ «${g.title}» ga yozdim`), e => d.later?.(a, `❌ «${g.title}» ga yoza olmadim: ${(e as Error).message}`)); return 'yozilyapti'; } }; }
     case 'reklama': {
-      const ok = yes(), g = G(), all = /^(hamma|barcha)/i.test(String(x.guruh ?? '')), l = all ? g.list() : [group()]; if (!l.length) throw new Bad("hali guruh yo'q. Havolasini tashlang, qo'shilaman");
-      const name = all ? `BARCHA ${l.length} ta guruh` : `«${l[0].title}»`;
-      return { text: ok ? `${name}da reklama YOQISH: har 5 daqiqada 2 ta guruhga, bitta guruhga ${g.gap() / 60} daqiqada 1 marta (guruh reklamaga ruxsat berganini tekshiring)` : `${name}da reklamani to'xtatish`, now: ok ? undefined : [''], run: () => { l.forEach(z => g.setAds(z.id, ok)); } };
+      const ok = yes(), g = G(), url = String(x.guruh ?? '').match(LINK)?.[0];
+      const m = ok && x.daqiqa !== undefined ? num(x.daqiqa, "daqiqa (5 dan 1440 gacha)", GAP_MIN, 1440) : 0, every = m || g.gap() / 60, risk = every < 30 ? '\n⚠️ Tez-tez reklama: guruh shikoyat qilsa, Telegram support akkauntni cheklashi mumkin' : '';
+      if (ok && url && !g.byLink(url)) return { text: `${url} guruhiga qo'shilib, reklama YOQISH: har guruhga ${every} daqiqada 1 marta${risk}`, run: a => { if (m) g.setGap(m); g.join(url, a, true).then(t => d.later?.(a, (/qo'shildim$/.test(t) ? '✅ ' : '⏳ ') + t), e => d.later?.(a, `❌ Qo'shila olmadim: ${(e as Error).message}`)); return 'natijasini yozaman'; } };
+      const all = /^(hamma|barcha)/i.test(String(x.guruh ?? '')), l = all ? g.list() : [group()]; if (!l.length) throw new Bad("hali guruh yo'q. Havolasini tashlang, qo'shilaman");
+      const name = all ? `BARCHA ${l.length} ta guruh (${l.slice(0, 10).map(z => z.title).join(', ')}${l.length > 10 ? '...' : ''})` : `«${l[0].title}»`;
+      return { text: ok ? `${name}da reklama YOQISH: har guruhga ${every} daqiqada 1 marta${risk}` : `${name}da reklamani to'xtatish`, now: ok ? undefined : [''], run: () => { if (m) g.setGap(m); l.forEach(z => g.setAds(z.id, ok)); } };
     }
     case 'reklama_matn': { const t = str(x.matn, 2000), asl = /^asl$/i.test(t); return { text: asl ? 'Reklama tayyor matnlarga qaytadi' : `Reklama matni: «${t}»`, run: () => { svc.run("INSERT INTO settings(key,value) VALUES('ad_text',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", asl ? '' : t); } }; }
     case 'hammaga': { const t = str(x.matn, 3000), n = svc.audience('all').length; if (!d.cast) throw new Bad("hammaga xabar yuborib bo'lmaydi"); return { text: `BARCHA ${n} ta mijozga xabar yuborish: «${t}»`, run: () => `${d.cast!(t)} kishiga yuborilyapti` }; }

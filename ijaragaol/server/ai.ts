@@ -33,10 +33,10 @@ export function makeVoicelab(keySrc: () => string, fetcher: typeof fetch = fetch
   /** low = kam o'ylab tez javob berish. Ba'zi modellar buni qabul qilmaydi, shunda usiz so'raladi. */
   const MODES: Mode[] = [{ api: 'chat', low: true }, { api: 'chat', low: false }, { api: 'responses', low: true }, { api: 'responses', low: false }];
   const mode = new Map<string, Mode>();
-  async function other(l: Llm, messages: { role: string; content: string }[], stop?: AbortSignal): Promise<string> {
+  async function other(l: Llm, messages: { role: string; content: string }[], stop?: AbortSignal, deep = false): Promise<string> {
     const b = llmBase(l.url), k = b + '|' + l.model;
     const go = async (m: Mode) => {
-      const body = m.api === 'chat' ? { model: l.model, messages, stream: false, ...(m.low ? { reasoning_effort: 'low' } : {}) }
+      const body = m.api === 'chat' ? { model: l.model, messages, stream: false, ...(m.low ? { reasoning_effort: deep ? 'medium' : 'low' } : {}) }
         : { model: l.model, instructions: messages.filter(x => x.role === 'system').map(x => x.content).join('\n\n') || 'Yordam ber.', input: messages.filter(x => x.role !== 'system').map(x => ({ role: x.role, content: [{ type: x.role === 'assistant' ? 'output_text' : 'input_text', text: x.content }] })), stream: true, store: false, ...(m.low ? { reasoning: { effort: 'low' } } : {}) };
       const r = await fetcher(b + (m.api === 'chat' ? '/chat/completions' : '/responses'), { method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${l.key}` }, body: JSON.stringify(body), signal: sig(45_000, stop) });
       const { text, err } = readLlm(await r.text());
@@ -65,11 +65,12 @@ export function makeVoicelab(keySrc: () => string, fetcher: typeof fetch = fetch
   }
   /**
    * Bittasi qotib qolsa boshqasi yordam beradi: birinchi kelgan javob olinadi, qolganlari to'xtatiladi.
+   * deep = ega bilan yozishma: asosiy AI o'ylab javob beradi, kuchsizi faqat u xato bersa yoki juda kechiksa.
    * fast = telefon: tez AI darhol boshlaydi, asosiysi izidan. Matnda avval asosiy (sotib olingan) AI.
    */
-  function chat(messages: { role: string; content: string }[], model = 'aisha-gemma-4', maxTokens = 500, fast = false): Promise<string> {
-    const l = llmSrc(), a = l ? [(x: AbortSignal) => other(l, messages, x)] : [], b = enabled() ? [(x: AbortSignal) => own(messages, model, maxTokens, x)] : [];
-    const plan = fast ? [...b, ...a, ...b] : [...a, ...b, ...(b.length ? b : a)], at = fast ? [0, 1500, 6000] : [0, 9000, 20_000];
+  function chat(messages: { role: string; content: string }[], model = 'aisha-gemma-4', maxTokens = 500, fast = false, deep = false): Promise<string> {
+    const l = llmSrc(), a = l ? [(x: AbortSignal) => other(l, messages, x, deep)] : [], b = enabled() ? [(x: AbortSignal) => own(messages, model, maxTokens, x)] : [];
+    const plan = fast ? [...b, ...a, ...b] : [...a, ...b, ...(b.length ? b : a)], at = fast ? [0, 1500, 6000] : deep ? [0, 28_000, 45_000] : [0, 9000, 20_000];
     if (!plan.length) return Promise.reject(new Error('AI kaliti kiritilmagan'));
     const uniq = new Set(plan).size;
     return new Promise((ok, no) => {
@@ -346,7 +347,7 @@ export function makeSupport(svc: Service, vl: Voicelab, io: SupportIO, clock = (
     if (viaAcc(uid) && io.acc) void io.acc(uid, text, null).then(ok => { if (!ok) bot(); }); else bot();
   }
   const reply = (uid: number, text: string) => { add(uid, text, { admin: true, human: true }); adminReplied(uid); deliver(uid, text); };
-  const llm = (m: { role: string; content: string }[], fast = false) => vl.chat(m, svc.textSetting('ai_model') || 'aisha-gemma-4', fast ? 400 : 700, fast);
+  const llm = (m: { role: string; content: string }[], fast = false) => vl.chat(m, svc.textSetting('ai_model') || 'aisha-gemma-4', fast ? 400 : 700, fast, !fast); // faqat ega uchun
   return { enabled, test, vl, llm, speech, channel, viaAcc, humanNow, deliver, reply, calls, stopRing, add, answer, callAdmin, stopCall, adminReplied, tick, last, history };
 }
 export type Support = ReturnType<typeof makeSupport>;

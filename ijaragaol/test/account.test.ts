@@ -206,16 +206,16 @@ test("ega buyrug'i: aniq aytgan odamiga darhol, mijoz matnidagi hiyla tasdiqsiz 
   let n = 0; const fix = rig(() => (n++ ? '[[AMAL {"a":"xabar","kim":"5","matn":"Salom"}]]' : '[[AMAL {buzuq]]')); assert.match((await makeOwner(fix.svc, fix.s).ask(1, 'aliga salom de')).text, /Ali/); assert.equal(n, 2);
 });
 
-test("guruh reklamasi: faqat ruxsat berilganga, 5 daqiqada 2 ta, guruhga soatiga 1 marta; spam cheklovida to'xtaydi", async () => {
+test("guruh reklamasi: faqat ruxsat berilganga, 5 daqiqada 3 ta, guruhga soatiga 1 marta; spam cheklovida to'xtaydi", async () => {
   const { svc, hub, go } = rig(() => 'x'); const al: string[] = [], posts: any[] = []; let t = 1_798_000_000, fail = '';
   const g = makeGroups(svc, hub, x => al.push(x), () => t); let w = hub.next(me);
   const run = async <T>(p: Promise<T>) => { let on = true; const q = p.finally(() => { on = false; }); q.catch(() => {}); while (on) { const js = await Promise.race([w, q.then(() => null, () => null)]) as any[] | null; if (!js) break; w = hub.next(me); js.forEach(j => { if (j.type === 'post') posts.push(j); hub.done(j.id, j.type === 'join' ? { ok: true, id: -7, title: 'Yangi' } : fail ? { ok: false, error: fail } : { ok: true }); }); } return q; };
-  for (const i of [1, 2, 3]) svc.run('INSERT INTO ad_groups(id,title,ads) VALUES(?,?,?)', -i, 'G' + i, 1);
+  for (const i of [1, 2, 3, 4]) svc.run('INSERT INTO ad_groups(id,title,ads) VALUES(?,?,?)', -i, 'G' + i, 1);
   assert.match(await run(g.join('https://t.me/abcd')), /Yangi/); assert.equal(g.list().find(x => x.id === -7)!.ads, 0, "qo'shilgani reklama degani emas");
-  await run(g.tick()); assert.equal(posts.length, 2); await run(g.tick()); assert.equal(posts.length, 2);
-  t += 300; await run(g.tick()); assert.equal(posts.length, 3); t += 300; await run(g.tick()); assert.equal(posts.length, 3, 'soatiga 1 marta');
+  await run(g.tick()); assert.equal(posts.length, 3); await run(g.tick()); assert.equal(posts.length, 3);
+  t += 300; await run(g.tick()); assert.equal(posts.length, 4); t += 300; await run(g.tick()); assert.equal(posts.length, 4, 'soatiga 1 marta');
   assert.ok(!posts.some(p => p.chat === -7)); assert.match(posts[0].text, /t\.me\//);
-  t += 3600; fail = 'ChatWriteForbiddenError: x'; await run(g.tick()); assert.equal(g.list().filter(x => x.ads).length, 1); assert.equal(al.length, 2);
+  t += 3600; fail = 'ChatWriteForbiddenError: x'; await run(g.tick()); assert.equal(g.list().filter(x => x.ads).length, 1); assert.equal(al.length, 3);
   t += 300; fail = 'PeerFloodError: x'; await run(g.tick()); const c = posts.length; assert.match(al.at(-1)!, /24 soatga/); fail = ''; t += 7200; await run(g.tick()); assert.equal(posts.length, c); void go;
 });
 
@@ -257,7 +257,7 @@ test("guruhga qo'shilish: «kuting» desa navbatga tushib o'zi qo'shiladi, «qo'
   const { svc, s, hub } = rig(() => '[[AMAL {"a":"qoshil","link":"https://t.me/forumgarant"}]]'); let t = 1_798_000_000, flood = true, n = 0, w = hub.next(me); const said: string[] = [];
   const g = makeGroups(svc, hub, () => {}, () => t);
   const run = async <T>(p: Promise<T>) => { const q = p.then(x => [x]); q.catch(() => {}); for (;;) { const js = await Promise.race([w, q.then(() => null, () => null)]) as any[] | null; if (!js) return (await q)[0]; w = hub.next(me); js.forEach(j => { n++; hub.done(j.id, flood ? { ok: false, error: 'FloodWaitError: A wait of 194 seconds is required (caused by JoinChannelRequest)' } : { ok: true, id: -9, title: 'Forum' }); }); } };
-  const o = makeOwner(svc, s, () => 1000, { groups: { ...g, join: async () => "x ga qo'shildim" } as any, later: (_a, x) => said.push(x) }); assert.match((await o.ask(1, 'shunga qoshil', false, false, 'reklama t.me/forumgarant')).text, /^✅/);
+  const o = makeOwner(svc, s, () => 1000, { groups: { ...g, fresh: async () => {}, join: async () => "x ga qo'shildim" } as any, later: (_a, x) => said.push(x) }); assert.match((await o.ask(1, 'shunga qoshil', false, false, 'reklama t.me/forumgarant')).text, /^✅/);
   assert.match(await run(g.join('t.me/forumgarant', 1)), /4 daqiqa kutishni/); assert.match(await run(g.join('t.me/boshqa', 1)), /navbatda/); assert.equal(n, 1, 'kutishda Telegram bezovta qilinmaydi');
   const tell = (a: number, x: string) => { said.push(a + x); }; flood = false; await run(g.flush(tell)); assert.equal(n, 1); t += 230; await run(g.flush(tell)); assert.equal(n, 2); assert.match(said.at(-1)!, /^1✅ «Forum» ga qo'shildim/);
   await run(g.flush(tell)); assert.equal(n, 2, 'orasida tanaffus'); t += 60; await run(g.flush(tell)); assert.equal(n, 3); t += 60; await run(g.flush(tell)); assert.equal(n, 3, "navbat bo'sh");
@@ -269,4 +269,24 @@ test("AI egasini taniydi («menga» = o'zi) va mijozlarning ID, username, balans
   assert.match((await o.ask(1, 'mani balansimga 5 ming tashla')).text, /\(ID 1\) balansiga/); await o.ask(1, 'ha'); assert.equal(svc.user(1)!.balance, 5000); assert.match(sys, /EGA \(hozir[^\n]*ID 1,/);
   out = 'javob'; await o.ask(1, 'emelni id si nechchi'); assert.match(sys, /TILGA OLINGAN[^]*Камиль @emel3, ID 7998, balans 0/); out = '[[AMAL {"a":"xabar","kim":"kamil","matn":"salom"}]]'; assert.match((await o.ask(1, 'kamil nechchi pul qoygan')).text, /ID 7998/);
   await s.vl; svc.run('DELETE FROM ai_hist'); await o.ask(1, 'nechta odam bor'); assert.doesNotMatch(sys, /TILGA OLINGAN/); assert.match(sys, /OXIRGI QO'SHILGAN[^]*@emel3/);
+});
+
+test("AI havolani qayta so'ramaydi, qo'lda qo'shilgan guruhni ko'radi, havola bilan reklama yoqadi", async () => {
+  let sys = '', n = 0, last = ''; const { svc, s, hub } = rig(m => { sys = m[0].content; last = m.at(-1).content; return ++n === 1 ? "Hozircha yo'q, xato bo'lgan. Linkni qayta yuborsangiz, urinib ko'raman." : '[[AMAL {"a":"reklama","guruh":"https://t.me/forumgarant","ha":true}]]'; });
+  let w = hub.next(me); const g = makeGroups(svc, hub, () => {}), said: string[] = [], o = makeOwner(svc, s, () => 1000, { groups: g, later: (_a, x) => said.push(x) });
+  const run = async <T>(p: Promise<T>, r: any) => { for (;;) { const js = await Promise.race([w, p.then(() => null)]) as any[] | null; if (!js) return p; w = hub.next(me); js.forEach(j => hub.done(j.id, { ok: true, ...r[j.type] })); } };
+  const r = await run(o.ask(1, 'Manbu yoqmi', false, false, 'https://t.me/forumgarant'), { groups: { groups: [] } });
+  assert.equal(n, 2); assert.match(last, /Qayta so'rama/); assert.match(sys, /GAPDAGI HAVOLALAR[^\n]*forumgarant = hali/); assert.match(r.text, /qo'shilib, reklama YOQISH/);
+  await o.ask(1, 'ha'); const js = await w; w = hub.next(me); assert.equal(js[0].type, 'join'); hub.done(js[0].id, { ok: true, id: -7, title: 'Forum' }); await new Promise(z => setTimeout(z, 5));
+  assert.equal(g.list()[0].ads, 1); assert.equal(g.byLink('t.me/ForumGarant')?.id, -7); assert.match(said[0], /^✅/); assert.match(g.facts(['https://t.me/forumgarant']), /= «Forum», a'zoman/);
+});
+
+test("«hamsiga har 5 daqiqada»: bitta tasdiq bilan 3 guruhga ketadi, guruh kutishni so'rasa kutadi", async () => {
+  const { svc, s, hub } = rig(() => '[[AMAL {"a":"reklama","guruh":"hamma","ha":true,"daqiqa":5}]]'); let t = 1_798_000_000, slow = 0; const got: number[] = [];
+  const g = makeGroups(svc, hub, () => {}, () => t), o = makeOwner(svc, s, () => 1000, { groups: { ...g, fresh: async () => {} } }); let w = hub.next(me);
+  for (const i of [1, 2, 3]) svc.run('INSERT INTO ad_groups(id,title) VALUES(?,?)', -i, 'Forum ' + i);
+  assert.match((await o.ask(1, 'hamma gruhga har 5 daqiqada jonatsin')).text, /3 ta guruh \(Forum 1, Forum 2, Forum 3\)[^]*har guruhga 5 daqiqada/); await o.ask(1, 'ha'); assert.equal(g.gap(), 300);
+  const tick = async () => { const p = g.tick().then(() => null); for (;;) { const js = await Promise.race([w, p]) as any[] | null; if (!js) return; w = hub.next(me); js.forEach(j => { got.push(j.chat); hub.done(j.id, j.chat === slow ? { ok: false, error: 'SlowModeWaitError: A wait of 900 seconds is required' } : { ok: true }); }); } };
+  await tick(); assert.equal(got.length, 3); t += 60; await tick(); assert.equal(got.length, 3); t += 240; slow = -2; await tick(); assert.equal(got.length, 6);
+  slow = 0; t += 300; await tick(); assert.equal(got.length, 8); t += 300; await tick(); assert.equal(got.length, 10); t += 330; await tick(); assert.equal(got.length, 13); assert.equal(g.list().filter(x => x.ads).length, 3);
 });
