@@ -39,6 +39,8 @@ export type Marketapp = ReturnType<typeof makeMarketapp>;
 // ---------- TON -> so'm rate (public TonAPI), cached 1 minute ----------
 let rateCache: { v: number; t: number } | null = null;
 export const resetRateCache = () => { rateCache = null; };
+/** Oxirgi kurs necha ms oldin olingan */
+export const tonRateAge = () => rateCache ? Date.now() - rateCache.t : Infinity;
 export async function tonRate(fetcher: typeof fetch = fetch): Promise<number> {
   if (rateCache && Date.now() - rateCache.t < 60_000) return rateCache.v;
   try {

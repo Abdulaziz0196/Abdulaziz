@@ -164,6 +164,7 @@ export function knowledge(svc: Service, uid: number, owner = false): string {
 - Username: Ijaralar bo'limidagi ko'rsatma bo'yicha Fragment orqali ulanadi. Muddat tugasa o'zi uziladi.
 - Ijara narsasi sizniki bo'lib qolmaydi, muddat tugagach qaytadi. Davom ettirish uchun Ijaralar bo'limida «Avto uzaytirish».
 - Balans to'ldirish: tepadagi + tugmasi, summa kiritiladi (eng kami 5 000 so'm), ko'rsatilgan kartaga AYNAN shu summa 5 daqiqa ichida o'tkaziladi. Tushmasa: summa bir xilligini tekshirish, 10 daqiqada ham tushmasa admin chaqirish.
+- TON bilan to'ldirish: tepadagi + → «💎 TON», miqdor yoziladi (eng kami 0.5 TON), ko'rsatilgan manzilga izohiga KOD yozib yuboriladi. 1-2 daqiqada so'mda tushadi. Kodsiz yuborilsa avtomatik tushmaydi: admin tekshiradi.
 - Balansdan kartaga yechish: Profil bo'limida, eng kami ${som(svc.minWithdraw())}. Admin tasdiqlaydi.
 - Pro obuna: ${som(sub.price)}, Profil bo'limida.
 - O'z narsasini ijaraga berish: bosh sahifadagi «Narsangni ijaraga ber, pul ishla». Bot ulushi ${f.p2pPct}%, Pro egaga ${f.p2pPctPro}%.
@@ -183,7 +184,7 @@ export function problems(svc: Service): { k: string; t: string }[] {
   const now = Math.floor(Date.now() / 1000), out: { k: string; t: string }[] = [];
   const add = (k: string, sql: string, t: (n: number, r: any) => string, ...a: any[]) => { const r = svc.get<any>(sql, ...a); if (r?.n > 0) out.push({ k, t: t(r.n, r) }); };
   const old = (r: any) => { const m = Math.round((now - r.o) / 60); return m < 120 ? `${m} daqiqa` : m < 2880 ? `${Math.round(m / 60)} soat` : `${Math.round(m / 1440)} kun`; };
-  add('topup', "SELECT COUNT(*) n, MIN(created_at) o FROM topups WHERE status='pending' AND created_at<? AND created_at>?", (n, r) => `${n} ta to'ldirish tasdiq kutyapti (eng eskisi ${old(r)}) → To'ldirishlar`, now - 900, now - 3 * 86400);
+  add('topup', "SELECT COUNT(*) n, MIN(created_at) o FROM topups WHERE status='pending' AND provider<>'ton' AND created_at<? AND created_at>?", (n, r) => `${n} ta to'ldirish tasdiq kutyapti (eng eskisi ${old(r)}) → To'ldirishlar`, now - 900, now - 3 * 86400);
   add('rent', "SELECT COUNT(*) n, MIN(created_at) o FROM rentals WHERE status='pending' AND created_at<?", (n, r) => `${n} ta ijara topshirilmagan (eng eskisi ${old(r)}) → Ijaralar`, now - 1800);
   add('ended', "SELECT COUNT(*) n, MIN(ends_at) o FROM rentals WHERE status='ended' AND ends_at<?", (n, r) => `${n} ta ijara muddati tugagan, lekin yopilmagan (${old(r)}) → Ijaralar`, now - 86400);
   add('order', "SELECT COUNT(*) n, MIN(created_at) o FROM orders WHERE status='pending' AND created_at<?", (n, r) => `${n} ta buyurtma (Stars/gift/donat) bajarilmagan (${old(r)}) → Xizmatlar`, now - 900);

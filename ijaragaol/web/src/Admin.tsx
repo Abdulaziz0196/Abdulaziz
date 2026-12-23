@@ -250,6 +250,8 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
   useEffect(() => setV(s), [s]);
   return (<SetCtx.Provider value={{ v, setV }}><div className="card-a" style={{ maxWidth: 460 }}>
     <F k="serviceFee" label="Xizmat haqi (so'm)" hint="Har bir ijaradan ijarachidan olinadi" />
+    <F k="tonPay" label="TON bilan to'ldirish (1 = yoqilgan, 0 = o'chiq)" hint="Mijoz bot hamyoniga TON yuboradi, balansga so'mda tushadi" />
+    <F k="tonPayPct" label="TON kursi bozordan necha foiz past" hint="Standart 2. Narx tushib qolishidan himoya" />
     <F k="p2pPct" label="Odamlar e'lonidan bot ulushi (%)" hint="Foydalanuvchi o'z narsasini ijaraga bersa, ijara pulidan bot oladi. 20 = egasiga 80, botga 20" />
     <F k="p2pPctPro" label="Pro egadan bot ulushi (%)" hint="Egasi Pro obunachi bo'lsa shu past ulush. Standart 10" />
     <F k="commissionPct" label="O'z narsalaringiz ulushi (%)" hint="Faqat hisobotdagi daromad hisobi uchun: admin qo'ygan e'lonlar" />

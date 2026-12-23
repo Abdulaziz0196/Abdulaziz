@@ -969,6 +969,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       const t = get<any>('SELECT * FROM topups WHERE id=?', id);
       if (!t) throw new AppError('So\'rov topilmadi', 404);
       if (t.status !== 'pending') throw new AppError('So\'rov allaqachon ko\'rilgan');
+      if (approve && t.provider === 'ton' && !get('SELECT 1 FROM ton_tx WHERE topup_id=?', id)) throw new AppError("TON hali kelmagan. Kelsa, bot o'zi qo'shadi");
       run('UPDATE topups SET status=?, decided_at=? WHERE id=?', approve ? 'approved' : 'rejected', now(), id);
       if (approve) { ledger(t.user_id, t.amount, 'topup', id, 'Balans to\'ldirildi'); notify(t.user_id, `✅ Balansingiz ${som(t.amount)}ga to'ldirildi. ${left(t.user_id)}`); }
       else notify(t.user_id, `❌ Balans to'ldirish so'rovi #${id} rad etildi.`);
@@ -1003,7 +1004,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       listings: n("SELECT COUNT(*) c FROM listings WHERE status!='hidden'"),
       activeRentals: n("SELECT COUNT(*) c FROM rentals WHERE status IN ('pending','active','ended')"),
       pendingDelivery: n("SELECT COUNT(*) c FROM rentals WHERE status='pending'"),
-      pendingTopups: n("SELECT COUNT(*) c FROM topups WHERE status='pending'"),
+      pendingTopups: n("SELECT COUNT(*) c FROM topups WHERE status='pending' AND provider<>'ton'"),
       pendingOrders: n("SELECT COUNT(*) c FROM orders WHERE status='pending'"),
       pendingWithdrawals: n("SELECT COUNT(*) c FROM withdrawals WHERE status='pending'"),
       endedRentals: n("SELECT COUNT(*) c FROM rentals WHERE status='ended'"),

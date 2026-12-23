@@ -413,8 +413,36 @@ function FilterSheet({ title, list, total, value, onPick, onClose }: { title: st
   </Sheet>);
 }
 
+function TonTopup({ info, onClose }: { info: { rate: number; min: number; max: number }; onClose: () => void }) {
+  const [ton, setTon] = useState('1'), [p, setP] = useState<any>(null), [st, setSt] = useState<any>(null), [busy, setBusy] = useState(false);
+  const n = Number(ton.replace(',', '.')) || 0;
+  const send = async () => { setBusy(true); try { setP(await api('/topup/ton', { body: { ton: n } })); } catch (e) { fail(e); } finally { setBusy(false); } };
+  const done = st?.status === 'approved';
+  useEffect(() => { if (!p || done) return; const t = setInterval(() => { api(`/topup/ton/${p.id}`).then(setSt).catch(() => {}); }, 5000); return () => clearInterval(t); }, [p, done]);
+  const copy = async (t: string, m: string) => toast(await copyText(t) ? m : "Nusxalab bo'lmadi");
+  if (done) return (<><div className="note" style={{ margin: '16px 0' }}>✅ <b>{som(st.amount)}</b> balansingizga tushdi!</div><button className="btn full" onClick={onClose}>Zo'r</button></>);
+  if (p) return (<>
+    <div className="sum" style={{ marginTop: 14 }}>
+      <div>Yuborasiz<b className="copy" onClick={() => copy(p.ton, 'Miqdor nusxalandi')}>{p.ton} TON <Icon n="copy" size={15} /></b></div>
+      <div>Balansga tushadi<b>{som(p.amount)}</b></div>
+      <div>Kod (izoh)<b className="copy" onClick={() => copy(p.code, 'Kod nusxalandi')}>{p.code} <Icon n="copy" size={15} /></b></div>
+      <div>Manzil<b className="copy" onClick={() => copy(p.address, 'Manzil nusxalandi')}>{p.address.slice(0, 6)}…{p.address.slice(-6)} <Icon n="copy" size={15} /></b></div>
+    </div>
+    <button className="btn full" onClick={() => tg?.openLink ? tg.openLink(p.link) : window.open(p.link)}>💎 Tonkeeper'da to'lash</button>
+    <div className="note" style={{ margin: '14px 0', borderColor: '#f5a524' }}>Boshqa hamyondan yuborsangiz, izohga (comment / memo) <b>{p.code}</b> kodini albatta yozing. Kodsiz pul avtomatik tushmaydi. Faqat <b>TON</b> yuboring, USDT emas.</div>
+    <p className="sub">Kurs 15 daqiqa ushlab turiladi. ⏳ To'lov kutilmoqda, odatda 1-2 daqiqada tushadi. Bu oynani yopsangiz ham bot xabar beradi.</p>
+    <button className="btn sm alt" onClick={() => setP(null)}>Boshqa miqdor</button></>);
+  return (<>
+    <p className="sub">Necha TON yuborasiz? 1 TON = <b>{som(info.rate)}</b></p>
+    <input className="field" inputMode="decimal" value={ton} onChange={e => setTon(e.target.value.replace(/[^\d.,]/g, '').slice(0, 8))} />
+    <div className="chips">{[1, 2, 5, 10].map(a => <button key={a} className="chip" onClick={() => setTon(String(a))}>{a} TON</button>)}</div>
+    <div className="sum"><div>Balansingizga tushadi<b>≈ {som(Math.floor(n * info.rate))}</b></div></div>
+    <button className="btn full" disabled={busy || n < info.min || n > info.max} onClick={send}>{busy ? t('Kuting…') : n < info.min ? `Eng kami ${info.min} TON` : 'Davom etish'}</button></>);
+}
 function TopupSheet({ preset, onClose }: { preset: number; onClose: () => void }) {
   const [amount, setAmount] = useState(String(Math.max(5000, Math.ceil(preset / 1000) * 1000))), [res, setRes] = useState<any>(null), [busy, setBusy] = useState(false);
+  const [ti, setTi] = useState<any>(null), [way, setWay] = useState<'card' | 'ton'>('card');
+  useEffect(() => { api<any>('/topup/ton').then(setTi).catch(() => {}); }, []);
   useEffect(() => { api<any>('/topup/open').then(r => r && setRes(r)).catch(() => {}); }, []);
   const send = async () => {
     setBusy(true);
@@ -422,7 +450,8 @@ function TopupSheet({ preset, onClose }: { preset: number; onClose: () => void }
   };
   return (<Sheet onClose={onClose}>
     <h2>{t("Balansni to'ldirish")}</h2>
-    {res ? <><div className="note" style={{ margin: '16px 0' }}><b>So'rov #{res.id}</b></div>
+    {ti?.on && !res && <div className="chips" style={{ marginTop: 12 }}><button className={'chip' + (way === 'card' ? ' on' : '')} onClick={() => setWay('card')}>💳 Karta</button><button className={'chip' + (way === 'ton' ? ' on' : '')} onClick={() => setWay('ton')}>💎 TON</button></div>}
+    {way === 'ton' && ti?.on && !res ? <TonTopup info={ti} onClose={onClose} /> : res ? <><div className="note" style={{ margin: '16px 0' }}><b>So'rov #{res.id}</b></div>
       {res.other ? <div className="note" style={{ marginBottom: 12, borderColor: '#f5a524' }}>Sizda to'lanmagan <b>{som(res.other)}</b> lik to'lov bor. Avval uni to'lang yoki «Bekor qilish» ni bosing, keyin boshqa summa yozing.</div> : null}
       {res.card ? <div className="sum">
         <div>Karta<b className="copy" onClick={() => { navigator.clipboard?.writeText(res.card.number.replace(/\s/g, '')); toast('Karta raqami nusxalandi'); }}>{res.card.number} <Icon n="copy" size={15} /></b></div>
