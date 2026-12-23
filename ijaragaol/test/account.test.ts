@@ -5,7 +5,7 @@ import { openDb } from '../server/db.ts';
 import { makeService } from '../server/service.ts';
 import { knowledge, makeSupport, makeVoicelab, ownerFacts, problems, watch } from '../server/ai.ts';
 import { AccError, giftSender, makeHub, makeOwner, callsOther, sentences, wantsCall } from '../server/account.ts';
-import { verbatim } from '../server/actions.ts';
+import { funny, verbatim } from '../server/actions.ts';
 import { makeGroups } from '../server/groups.ts';
 import { makeReclaim } from '../server/reclaim.ts';
 import { buildApi } from '../server/api.ts';
@@ -221,7 +221,7 @@ test("guruh reklamasi: faqat ruxsat berilganga, 5 daqiqada 2 ta, guruhga soatiga
 
 test("ega «… dep yoz» desa, gapi harfma-harf ketadi, AI tuzatgani emas", async () => {
   for (const [a, b] of [['Karoch emel3 ga yoz ne qvosan ne gap dep', 'ne qvosan ne gap'], ['aliga ertaga kelaman dep yoz', 'ertaga kelaman'], ['@ali ga yoz: Bopti, kutaman', 'Bopti, kutaman'],
-    ['aliga yozib yubor pul tushdi deb', 'pul tushdi'], ['aliga yoz suka qayerdasan dep', null], ['aliga javob ber', null], ['aliga yozma hech narsa dep', null]] as const) assert.equal(verbatim(a), b, a);
+    ['aliga yozib yubor pul tushdi deb', 'pul tushdi'], ['aliga yoz suka qayerdasan dep', 'suka qayerdasan'], ['aliga yoz pidr dep', null], ['aliga javob ber', null], ['aliga yozma hech narsa dep', null]] as const) assert.equal(verbatim(a), b, a);
   const { svc, s } = rig(() => '[[AMAL {"a":"xabar","kim":"ali","matn":"Nima qilyapsan, nima gap?"}]]');
   assert.match((await makeOwner(svc, s).ask(1, 'Karoch ali ga yoz ne qvosan ne gap dep')).text, /^✅.*«ne qvosan ne gap»/);
 });
@@ -247,4 +247,8 @@ test("rasm bilan xabar: o'sha rasm yuboriladi, «ha rasm bn» tasdiq, keyingi ga
   out = '[[AMAL {"a":"xabar","kim":"emel3","matn":""}]]'; t += 60; assert.equal(o.picture(1, { id: 60, kind: 'rasm' }), true); assert.equal(o.picture(1, { id: 61, kind: 'rasm' }), false, 'albomda bir marta so\'raladi');
   await say('emel3 ga shu rasmni yubor'); assert.deepEqual(sent[2], [7, '', 61, 1]);
   out = '[[AMAL {"a":"xabar","kim":"emel3","matn":"salom"}]]'; await say('emel3 ga yoz salom dep'); assert.equal(sent.length, 3, 'eski rasm oddiy xabarga ilashmaydi');
+});
+
+test('hazil gapga mos emoji, oddiy gapga tegilmaydi', () => {
+  for (const [a, b] of [['dnx', 'dnx 🗿'], ['Pashole yoqole mazgi', 'Pashole yoqole mazgi 🗿'], ['mazgi xaxaxa', 'mazgi xaxaxa 🤣🤣'], ['dnx 🗿', 'dnx 🗿'], ["Pulingiz yo'qolmaydi", "Pulingiz yo'qolmaydi"], ['Kartangiz yoqolgan bolsa yozing', 'Kartangiz yoqolgan bolsa yozing'], ['Giftingiz tayyor', 'Giftingiz tayyor'], ['Bahodir haqida', 'Bahodir haqida']]) assert.equal(funny(a), b);
 });

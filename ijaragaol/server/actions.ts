@@ -14,7 +14,14 @@ import { LINK, type Groups } from './groups.ts';
 /** Egasi support chatga tashlagan rasm/video/fayl */
 export interface Media { id: number; kind: string }
 export const MEDIA = /rasm|surat|foto|vid[iey]|klip|fayl|ovoz|musiqa|gif|stik/i;
-const SWEAR = /(^|[^a-z])(y[ie]?ban|yeban|blya|bla(?![a-z])|suka|pid[ai]?r|oidi?r|qo'?to[qg']|jalab|sik(?!l)|dalb|naxu|nahu)/i;
+/** Og'ir haqorat (shikoyat tushsa akkaunt bloklanadi): faqat shular o'tmaydi. Hazil so'zlar (dnx, pashol, mazgi, suka…) egasi yozganicha ketadi */
+const SWEAR = /(^|[^a-z])(y[ie]?ban|yeban|pid[ai]?r|oidi?r|qo'?to[qg']|jalab|sik(?!l))/i;
+/** Hazil gapga mos emoji: dnx/pashol/yo'qol/mazgi → 🗿, xaxa → 🤣🤣. Emojisi bor gapga tegilmaydi */
+export function funny(t: string): string {
+  if (!t || /\p{Extended_Pictographic}/u.test(t)) return t;
+  if (/([xh]a){2,}/i.test(t)) return t + ' 🤣🤣';
+  return /(^|[^a-z'])(dnx|dnh|da ?nax\w*|na[xh]u[iy]?|p[ao]?sh[oe]l\w*|yo'?qol(e|ey|chi)?(?![a-z])|mazgi\w*)/i.test(t) ? t + ' 🗿' : t;
+}
 /** Ega «Aliga yoz … dep» / «Aliga … dep yoz» / «Aliga yoz: …» desa, uning o'z so'zlari (AI tuzatmagan holda). So'kinish bo'lsa yoki shakl boshqacha bo'lsa null */
 export function verbatim(own: string): string | null {
   const Y = "(?:yoz(?:ib)?(?:gin|vor|\\s+(?:yubor|qoy|qo'y))?|xabar\\s+yoz|xabar\\s+yubor|ayt(?:gin|vor)?)", D = '(?:dep|deb|dib)', t = own.trim();
@@ -60,7 +67,8 @@ Misollar:
 Ega: "kamilga tel qlb ayt bugun ishga chiqsin" → [[AMAL {"a":"qongiroq","kim":"kamil","matn":"Bugun ishga chiqar ekansiz"}]]
 Ega: "Menga emas @ali ga" (oldin telefon haqida gap bo'lgan) → [[AMAL {"a":"qongiroq","kim":"@ali","matn":"oldingi gapdagi matn"}]]
 Ega: "t.me/abc shunga qoshil" → [[AMAL {"a":"qoshil","link":"https://t.me/abc"}]]
-- Yuboriladigan matn: ega "... deb yoz", "... dep ayt" desa, AYNAN o'sha gapni yoz. "xabar"da imlosini ham TUZATMA, harfma-harf ko'chir; "qongiroq"da esa ovoz to'g'ri o'qishi uchun imlosini tuzat. O'zingdan salom, savol, izoh yoki "xizmat" QO'SHMA, ma'nosini o'zgartirma, "sen"ni "siz"ga aylantirma. Faqat so'kinish so'zini tushirib qoldir.
+- Yuboriladigan matn: ega "... deb yoz", "... dep ayt" desa, AYNAN o'sha gapni yoz. "xabar"da imlosini ham TUZATMA, harfma-harf ko'chir; "qongiroq"da esa ovoz to'g'ri o'qishi uchun imlosini tuzat. O'zingdan salom, savol, izoh yoki "xizmat" QO'SHMA, ma'nosini o'zgartirma, "sen"ni "siz"ga aylantirma. Og'ir haqorat so'zinigina tushirib qoldir; hazil so'zlar (dnx, pashol, yoqol, mazgi) qolsin. Emoji bo'lsa saqla, hazil gapga mosini dastur o'zi qo'shadi.
+- Ega "hazil qil", "haydab yubor", "sokib yoz" desa, o'zing qisqa do'stona hazil matn tuz (masalan "Pashol yoqole mazgi"), og'ir haqoratsiz.
 - Ega rasm, video, ovoz yoki fayl tashlasa, dastur uni "xabar" yoki "guruhga" amaliga O'ZI qo'shadi: sen oddiy amal yoz, matn aytilmagan bo'lsa "matn":"". "Rasm yubora olmayman" dema. Rasm ichini ko'ra olmaysan.
 - Ega matnni aytmay, "javob ber", "tushuntir" desagina o'zing odobli matn tuz.
 Ega: "karoch @ali ga yoz ne qvosan ne gap dep" → [[AMAL {"a":"xabar","kim":"@ali","matn":"ne qvosan ne gap"}]]
@@ -98,7 +106,7 @@ export function parseAct(svc: Service, s: Support, d: ActDeps, x: any): Act {
   };
   switch (x?.a) {
     case 'xabar': { const u = who(x.kim), M = d.sendMedia ? d.media : null; if (M && !String(x.matn ?? '').trim()) return { text: `${nm(u)} ga ${M.kind} yuborish`, media: true, now: ref(u), run: a => { d.sendMedia!(u.id, '', M, a); } };
-      const t = str(x.matn, 1500); if (M) return { text: `${nm(u)} ga ${M.kind} bilan xabar yuborish: «${t}»`, media: true, now: ref(u), run: a => { d.sendMedia!(u.id, t, M, a); } };
+      const t = funny(str(x.matn, 1500)); if (M) return { text: `${nm(u)} ga ${M.kind} bilan xabar yuborish: «${t}»`, media: true, now: ref(u), run: a => { d.sendMedia!(u.id, t, M, a); } };
       return { text: `${nm(u)} ga xabar yuborish: «${t}»`, now: ref(u), run: () => { s.reply(u.id, t); } }; }
     case 'qongiroq': { const u = who(x.kim), t = str(x.matn, 400); if (!d.call) throw new Bad('support akkaunt ulanmagan'); return { text: `${nm(u)} ga TELEFON qilib shuni aytish: «${t}»`, now: ref(u), run: a => { d.call!(u.id, t, a); return "telefon qilinyapti, natijasini yozaman"; } }; }
     case 'eslab': { const t = str(x.matn, 500); if (svc.get<any>('SELECT COUNT(*) n FROM ai_mem').n >= 100) throw new Bad("xotira to'la (100 ta), keraksizini o'chiring"); return { text: `Eslab qolish: «${t}»`, now: ['esla', 'yodda', 'yodinda', 'unutma', 'bilib q', 'bundan keyin', 'doim', 'oqit', "o'qit", 'organ', "o'rgan"], run: () => { svc.run('INSERT INTO ai_mem(text,created_at) VALUES(?,?)', t, Math.floor(Date.now() / 1000)); } }; }
