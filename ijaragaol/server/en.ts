@@ -888,6 +888,9 @@ profilingiz => your profile
 {} uchun yana => To reach “{}”:
 soat => hours
 soniya => seconds
+↩️ Ijara #{n} bekor qilindi. Sovg'angiz o'zingizga qaytdi, qayta ishlatishingiz mumkin. {} => ↩️ Rental #{} cancelled. Your gift is back, you can use it again. {}
+Bu narsani ijarachiga bot topshiradi => The bot hands this item over to the renter
+Ijara muddati hali tugamagan => The rental period has not ended yet
 `;
 
 export const enText = makeDict(DICT, 'en');

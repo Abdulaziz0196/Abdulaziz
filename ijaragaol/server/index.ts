@@ -148,8 +148,15 @@ setInterval(async () => {
       try {
         const q = svc.renewQuote(r.id);
         if (q.shortfall > 0) { svc.run('UPDATE rentals SET auto_renew=0 WHERE id=?', r.id); notify(r.renter_id, `❌ Ijara #${r.id}: balans yetmadi (kerak ${q.total} so'm), avto uzaytirish o'chirildi. Ijara muddati tugagach narsa olinadi.`); continue; }
-        if (!(await mk.pay.extend(r.id, q.days, q.rent))) { svc.run('UPDATE rentals SET auto_renew=0 WHERE id=?', r.id); notify(r.renter_id, `ℹ️ Ijara #${r.id}: avto uzaytirish hozir bajarilmadi. Admin bilan bog'laning.`); continue; }
-        svc.applyRenewal(r.id);
+        // Avval pul yechiladi, keyin TON ketadi: kutish paytida mijoz balansini sarflab, tekin uzaytirib ololmaydi
+        const done = svc.applyRenewal(r.id); let ext = false;
+        try { ext = await mk.pay.extend(r.id, done.days, done.rent); }
+        catch (e: any) {
+          if (!e?.sent) { svc.undoRenewal(r.id, done); throw e; }
+          config.adminIds.forEach(a => notify(a, `🚨 Ijara #${r.id}: uzaytirish uchun TON KETGAN bo'lishi mumkin (${String(e?.message || e).slice(0, 150)}). Mijozdan pul olindi. Hamyonni tekshiring: ketmagan bo'lsa, Marketapp'da qo'lda uzaytiring.`)); ext = true;
+        }
+        if (!ext) { svc.undoRenewal(r.id, done); svc.run('UPDATE rentals SET auto_renew=0 WHERE id=?', r.id); notify(r.renter_id, `ℹ️ Ijara #${r.id}: avto uzaytirish hozir bajarilmadi. Admin bilan bog'laning.`); continue; }
+        notify(r.renter_id, done.say);
       } catch (e: any) {
         svc.run('UPDATE rentals SET auto_renew=0 WHERE id=?', r.id);
         notify(r.renter_id, `❌ Ijara #${r.id}: avto uzaytirib bo'lmadi. Muddat tugagach narsa olinadi.`);

@@ -1035,3 +1035,25 @@ test("Pro eslatma: faqat bajarilgan xariddan keyin, 3 kunda bir marta, Pro mijoz
   s2.run("UPDATE settings SET value='1' WHERE key='pro_hint_2'"); buy(100); assert.equal(sent.length, 2); assert.match(sent[1], /jami: 20 800 so'm[^]*oqlardi/);
   s2.run("UPDATE settings SET value='1' WHERE key='pro_hint_2'"); s2.run('UPDATE users SET sub_until=9999999999 WHERE id=2'); buy(5000); assert.equal(sent.length, 2);
 });
+
+test("tekin ijara bekor bo'lsa pul emas, coin yoki sovg'aning o'zi qaytadi; garov puli ham berilmaydi", () => {
+  const old = config.adminIds.splice(0, 99, 1);
+  try {
+    const { svc, listing } = setup(); svc.run("UPDATE listings SET meta='{\"deposit\":50000}' WHERE id=?", listing.id); svc.run('UPDATE users SET coins=9000 WHERE id=2');
+    const a = svc.rentWithCoins(2, listing.id); assert.ok(svc.daily(2).coins < 9000);
+    svc.cancelRental(a.id, 2); assert.equal(svc.user(2)!.balance, 0); assert.equal(svc.daily(2).coins, 9000);
+    const b = svc.rentWithCoins(2, listing.id); svc.confirmDelivered(b.id, 'admin'); svc.confirmReturned(b.id, 'admin');
+    assert.equal(svc.user(2)!.balance, 0, "to'lanmagan garov qaytarilmaydi"); assert.equal(svc.creditInfo(2).trust, 0);
+    svc.run("INSERT INTO settings(key,value) VALUES('sub_price','5000'),('subgift_username',?)", String(listing.id)); svc.adjustBalance(2, 5000, 't'); svc.buySub(2);
+    svc.cancelRental(svc.claimSubGift(2, 'username').id, 2); assert.equal(svc.user(2)!.balance, 0); assert.equal(svc.subGifts(2)[0].state, 'ready');
+    svc.adjustBalance(2, 90000, 't'); const c = svc.rent(2, listing.id, 1); svc.cancelRental(c.id, 2); assert.equal(svc.user(2)!.balance, 90000, 'pullik ijara: pul qaytadi');
+  } finally { config.adminIds.splice(0, 99, ...old); }
+});
+
+test("uzaytirish bajarilmasa pul va muddat orqaga qaytadi", () => {
+  const { svc, listing } = setup(); svc.adjustBalance(2, 20000, 't');
+  const r = svc.rent(2, listing.id, 3); svc.confirmDelivered(r.id, 'admin'); svc.setAutoRenew(2, r.id, true);
+  const was = svc.get<any>('SELECT days,rent,fee,total,ends_at FROM rentals WHERE id=?', r.id), bal = svc.user(2)!.balance, q = svc.applyRenewal(r.id);
+  assert.ok(svc.user(2)!.balance < bal); svc.undoRenewal(r.id, q);
+  assert.equal(svc.user(2)!.balance, bal); assert.deepEqual(svc.get<any>('SELECT days,rent,fee,total,ends_at FROM rentals WHERE id=?', r.id), was);
+});

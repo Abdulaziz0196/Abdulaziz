@@ -182,6 +182,10 @@ test('users list items by sending the NFT to the bot wallet; owner can take it b
   svc.upsertUser({ id: 3, first_name: 'R' }); svc.adjustBalance(3, 100000, 't');
   const r = svc.rent(3, l.id, 1);
   assert.equal((await post(`/my/listings/${l.id}/withdraw`, 2, { to: addr })).statusCode, 400);
+  // egasi o'zi «topshirdim» deb, muddat tugamasdan pulni ololmaydi
+  assert.equal((await post(`/rentals/${r.id}/delivered`, 2, {})).statusCode, 409);
+  svc.confirmDelivered(r.id, 'admin'); assert.equal((await post(`/rentals/${r.id}/returned`, 2, {})).statusCode, 409); assert.equal(svc.user(2)!.balance, 0);
+  svc.run("UPDATE rentals SET status='pending' WHERE id=?", r.id);
   svc.cancelRental(r.id, 'admin');
   assert.equal((await post(`/my/listings/${l.id}/withdraw`, 3, { to: addr })).statusCode, 404); // not the owner
   assert.equal((await post(`/my/listings/${l.id}/withdraw`, 2, { to: 'bad' })).statusCode, 400);

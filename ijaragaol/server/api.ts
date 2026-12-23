@@ -37,7 +37,7 @@ declare module 'fastify' { interface FastifyRequest { uid: number } }
 
 export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>, ton?: Ton | null, sendMedia?: (userId: number, kind: string, file: string, caption: string) => Promise<void>, mk?: { pay: MarketPay; sync: MarketSync }, avt?: Avtotolov, sg?: StarGifts, alertAdmins?: (t: string) => void, gd?: GamesDrop, prepShare?: (userId: number, result: any) => Promise<string>, support?: Support, hub?: Hub, tonpay?: Tonpay, sendProfile?: (uid: number) => Promise<ProfileInfo>, sp?: Smspool, journal?: Journal) {
   const at = avt ?? makeAvtotolov(process.env, fetch, () => svc.textSetting('avtotolov_key'));
-  const app = Fastify({ logger: false, bodyLimit: 64 * 1024, trustProxy: true });
+  const app = Fastify({ logger: false, bodyLimit: 64 * 1024, trustProxy: (_a: string, hop: number) => hop === 0 });
 
   app.setErrorHandler((err: any, _req, reply) => {
     if (err instanceof AppError) return reply.code(err.status).send({ error: err.message });
@@ -293,7 +293,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       return rental;
     });
     async function maFulfil(rental: { id: number; days: number }, meta: string) {
-      const m = safeJson(meta).marketapp, rate = costRate(svc, await tonRateFn());
+      const m = safeJson(meta).marketapp, rate = costRate(svc, await tonRateFn().catch(() => 0)) || Number(svc.textSetting('ton_cost_som')) || 0; // kurs olinmasa ham mijozning narsasi beriladi
       svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_cost_${rental.id}`, String(Math.round(Number(m.nano_per_day) * rental.days / 1e9 * rate)));
       if (mk) void mk.pay.fulfil(rental.id);
     }
@@ -385,8 +385,17 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       } finally { linking.delete(id); }
       return { ok: true };
     });
-    api.post('/rentals/:id/delivered', async req => svc.confirmDelivered(int((req.params as any).id), req.uid));
-    api.post('/rentals/:id/returned', async req => svc.confirmReturned(int((req.params as any).id), req.uid));
+    /** Odamlar e'loni: narsa bot hamyonida turadi, uni bot yoki admin topshiradi. Egasi o'zi bosib, mijoz pulini oldindan ololmasin */
+    const ownerAct = (req: FastifyRequest, back: boolean) => {
+      const id = int((req.params as any).id), r = svc.get<any>('SELECT r.ends_at, r.owner_id, l.meta FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=?', id);
+      if (r && r.owner_id === req.uid && !config.adminIds.includes(req.uid)) {
+        if (!back && safeJson(r.meta).nft_address) throw new AppError("Bu narsani ijarachiga bot topshiradi", 409);
+        if (back && r.ends_at && r.ends_at > Math.floor(Date.now() / 1000)) throw new AppError("Ijara muddati hali tugamagan", 409);
+      }
+      return id;
+    };
+    api.post('/rentals/:id/delivered', async req => svc.confirmDelivered(ownerAct(req, false), req.uid));
+    api.post('/rentals/:id/returned', async req => svc.confirmReturned(ownerAct(req, true), req.uid));
     api.post('/rentals/:id/cancel', async req => {
       const id = int((req.params as any).id), r = svc.get<any>('SELECT r.renter_id, r.owner_id, l.meta FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=?', id);
       // Bot shu payt narsaga TON to'layotgan yoki ulayotgan bo'ladi: bekor qilinsa pul ham, narsa ham mijozda qolardi. Bo'lmasa pulni botning o'zi qaytaradi
@@ -735,11 +744,12 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     const text = String(b.text ?? b.message ?? b.body ?? '').slice(0, 2000);
     if (!text.trim()) return { ok: false, reason: 'empty' };
     const h = createHash('sha256').update(text).digest('hex').slice(0, 24);
-    if (svc.setting(`sms_seen_${h}`, 0) && Date.now() / 1000 - svc.setting(`sms_seen_${h}`, 0) < 600) return { ok: true, duplicate: true };
+    const was = svc.setting(`sms_seen_${h}`, 0), ago = Date.now() / 1000 - was;
+    if (was && ago < 86400) { if (ago > 600 && smsIncoming(text) !== null) svc.cashiers().forEach(a => svc.notify(a, `💳 Aynan bir xil bank SMS'i qayta keldi, pul qo'shilmadi. Yangi to'lov bo'lsa, qo'lda tasdiqlang.`)); return { ok: true, duplicate: true }; }
     svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `sms_seen_${h}`, String(Math.floor(Date.now() / 1000)));
     const amount = smsIncoming(text);
     if (amount === null) return { ok: true, matched: false, reason: 'not-incoming' };
-    const t = svc.get<{ id: number }>("SELECT id FROM topups WHERE status='pending' AND provider='manual' AND amount=? AND created_at>=? ORDER BY id DESC LIMIT 1", amount, Math.floor(Date.now() / 1000) - 86400);
+    const t = svc.get<{ id: number }>("SELECT id FROM topups WHERE status='pending' AND provider='manual' AND amount=? AND created_at>=? ORDER BY id DESC LIMIT 1", amount, Math.floor(Date.now() / 1000) - 3600);
     if (!t) { svc.cashiers().forEach(a => svc.notify(a, `💳 SMS keldi: ${amount} so'm, lekin mos to'ldirish so'rovi topilmadi. Qo'lda tekshiring.`)); return { ok: true, matched: false, amount }; }
     svc.decideTopup(t.id, true);
     return { ok: true, matched: true, topup: t.id, amount };
@@ -1150,6 +1160,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     // New wallet: only when the old one is verifiably empty and the admin confirmed there are no NFTs in it.
     adm.post('/ton/reset', async req => {
       if (!ton) throw new AppError('TON yoqilmagan', 503);
+      if (limited(req.ip)) throw new AppError('Ko\'p urinish. Keyinroq urinib ko\'ring', 429);
       const b = req.body as { password?: string; confirmEmpty?: boolean };
       if (!config.adminPassword || !eq(String(b?.password ?? ''), config.adminPassword)) throw new AppError('Parol noto\'g\'ri', 401);
       if (!b.confirmEmpty) throw new AppError('Hamyonda username/NFT yo\'qligini tasdiqlang');

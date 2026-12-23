@@ -237,17 +237,18 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       if (l.status !== 'active') throw new AppError('Bu e\'lon hozir ijarada');
       if (l.owner_id === renterId && !config.adminIds.includes(renterId)) throw new AppError('O\'z e\'loningizni ijaraga ololmaysiz');
       if (q.shortfall > 0 && !allowDebt) throw new AppError(`Balans yetmaydi: ${q.shortfall} so'm kerak`, 402);
-      const r = run('INSERT INTO rentals(listing_id,renter_id,owner_id,days,rent,fee,total,status,created_at,minutes,deposit) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-        l.id, renterId, l.owner_id, q.days, q.rent, q.fee, q.total, 'pending', now(), q.short ? q.minutes : 0, q.deposit);
-      const id = Number(r.lastInsertRowid);
       const last = get<{ kind: string; amount: number; created_at: number }>('SELECT kind,amount,created_at FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 1', renterId);
       const free = last?.kind === 'bonus' && last.amount === q.total && now() - last.created_at < 5; // sovg'a: pul yechilmaydi
+      const dep = free ? 0 : q.deposit; // sovg'ada mijoz garov to'lamagan: tugaganda unga garov puli «qaytmasin»
+      const r = run('INSERT INTO rentals(listing_id,renter_id,owner_id,days,rent,fee,total,status,created_at,minutes,deposit) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+        l.id, renterId, l.owner_id, q.days, q.rent, q.fee, q.total, 'pending', now(), q.short ? q.minutes : 0, dep);
+      const id = Number(r.lastInsertRowid);
       if (!free && q.pro_total > 0) proMiss(`r${id}`, renterId, q.total - q.pro_total);
       ledger(renterId, -q.total, 'rent_hold', id, `Ijara #${id}: ${l.title}`);
       const paid = free ? `🎁 «${l.title}» sizga bepul (ijara #${id}).` : `💳 «${l.title}» ijarasi (#${id}): balansdan ${som(q.total)} yechildi. ${left(renterId)}`;
       run("UPDATE listings SET status='rented' WHERE id=?", l.id);
       const auto = (() => { try { return !!JSON.parse(l.meta).auto; } catch { return false; } })();
-      if (q.deposit > 0) notify(renterId, `ℹ️ Ushbu ijarada ${q.deposit} so'm garov ham olindi: narsani vaqtida qaytarsangiz, u sizga qaytariladi.`);
+      if (dep > 0) notify(renterId, `ℹ️ Ushbu ijarada ${q.deposit} so'm garov ham olindi: narsani vaqtida qaytarsangiz, u sizga qaytariladi.`);
       notify(renterId, auto ? `${paid}\n\nEndi ilovada «Ijaralar» bo'limini oching va «Ulash» qadamini bajaring.` : paid);
       if (auto) { /* o'zi topshiriladi */ }
       else if (heldByBot(l.meta)) for (const a of config.adminIds) notify(a, `🔔 Yangi ijara #${id}: «${l.title}» (bot hamyonida turibdi). Uni ijarachiga qo'lda topshiring va panelda «Topshirildi» ni bosing.`);
@@ -320,6 +321,13 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     });
   }
 
+  /** Tekin ijara belgisi. undo: bekor bo'lsa nima qaytadi («coins:15», «put:kalit» yoki «del:kalit») */
+  const markFree = (rentalId: number, undo: string) => { setKey(`coin_rental_${rentalId}`, '1'); setKey(`free_undo_${rentalId}`, undo); };
+  function undoFree(rentalId: number, userId: number) {
+    const [how, v] = textSetting(`free_undo_${rentalId}`).split(':');
+    if (how === 'coins') run('UPDATE users SET coins=coins+? WHERE id=?', Math.max(0, Number(v) || 0), userId); else if (how === 'put') setKey(v, '1'); else if (how === 'del') run('DELETE FROM settings WHERE key=?', v);
+    run('DELETE FROM settings WHERE key=?', `free_undo_${rentalId}`);
+  }
   /** Cancels a pending rental and refunds the renter in full. */
   function cancelRental(rentalId: number, actorId: number | 'admin', reason = ''): Rental {
     return tx(db, () => {
@@ -328,11 +336,11 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       if (r.status !== 'pending') throw new AppError('Faqat topshirilmagan ijarani bekor qilish mumkin');
       ledger(r.renter_id, r.total, 'rent_refund', r.id, `Ijara #${r.id} bekor qilindi ${reason}`.trim());
       const lf = setting(`later_fee_${r.id}`, 0); if (lf > 0) ledger(r.renter_id, lf, 'rent_refund', r.id, `Kechiktirish xizmati qaytarildi (#${r.id})`);
-      // Konkurs sovg'asi (tekin 30 kun) bekor bo'lsa pul emas, sovg'aning o'zi qaytadi
-      if (setting(`ny_rental_${r.id}`, 0) === 1) { ledger(r.renter_id, -r.total, 'bonus_undo', r.id, "Konkurs sovg'asi qaytarildi"); setKey(`ny_gift_${r.renter_id}`, '1'); }
+      // Tekin ijara (coin, seriya, obuna yoki konkurs sovg'asi) bekor bo'lsa pul emas, sovg'aning o'zi qaytadi
+      const free = setting(`coin_rental_${r.id}`, 0) === 1; if (free) { ledger(r.renter_id, -r.total, 'bonus_undo', r.id, "Sovg'a qaytarildi"); undoFree(r.id, r.renter_id); }
       run("UPDATE rentals SET status='cancelled', closed_at=? WHERE id=?", now(), r.id);
       run("UPDATE listings SET status='active' WHERE id=? AND status='rented'", r.listing_id);
-      notify(r.renter_id, `↩️ Ijara #${r.id} bekor qilindi. ${r.total} so'm balansingizga qaytarildi. ${reason}`.trim());
+      notify(r.renter_id, (free ? `↩️ Ijara #${r.id} bekor qilindi. Sovg'angiz o'zingizga qaytdi, qayta ishlatishingiz mumkin. ${reason}` : `↩️ Ijara #${r.id} bekor qilindi. ${r.total} so'm balansingizga qaytarildi. ${reason}`).trim());
       return loadRental(r.id);
     });
   }
@@ -365,7 +373,15 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       if (q.shortfall > 0) throw new AppError(`Balans yetmaydi: ${q.shortfall} so'm kerak`, 402);
       ledger(r.renter_id, -q.total, 'rent_hold', r.id, `Ijara #${r.id}: avto uzaytirish (${q.days} kun)`);
       run('UPDATE rentals SET days=days+?, rent=rent+?, fee=fee+?, total=total+?, ends_at=ends_at+? WHERE id=?', q.days, q.rent, q.fee, q.total, q.days * DAY, r.id);
-      notify(r.renter_id, `🔁 Ijara #${r.id} ${q.days} kunga avtomatik uzaytirildi. Balansdan ${q.total} so'm yechildi.${q.days < q.want ? `\nℹ️ Obunangiz tugagani uchun ${q.want} kun o'rniga ${q.days} kunga uzaytirildi. Obunani yoqsangiz, keyingi safar yana ${q.want} kunga uzayadi.` : ''}`);
+      return { ...loadRental(r.id), days: q.days, rent: q.rent, fee: q.fee, total: q.total, say: `🔁 Ijara #${r.id} ${q.days} kunga avtomatik uzaytirildi. Balansdan ${q.total} so'm yechildi.${q.days < q.want ? `\nℹ️ Obunangiz tugagani uchun ${q.want} kun o'rniga ${q.days} kunga uzaytirildi. Obunani yoqsangiz, keyingi safar yana ${q.want} kunga uzayadi.` : ''}` }; // shu uzaytirishning o'zi
+    });
+  }
+  /** Uzaytirish tashqarida bajarilmadi (TON aniq ketmagan): pul va muddat orqaga qaytadi */
+  function undoRenewal(rentalId: number, q: { days: number; rent: number; fee: number; total: number }) {
+    return tx(db, () => {
+      const r = loadRental(rentalId);
+      ledger(r.renter_id, q.total, 'rent_refund', r.id, `Ijara #${r.id}: uzaytirish bekor`);
+      run('UPDATE rentals SET days=days-?, rent=rent-?, fee=fee-?, total=total-?, ends_at=ends_at-?, auto_renew=0 WHERE id=?', q.days, q.rent, q.fee, q.total, q.days * DAY, r.id);
       return loadRental(r.id);
     });
   }
@@ -400,7 +416,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   // ---------- «Keyin to'laysiz»: ishonch darajasiga qarab qarz (balans manfiy bo'ladi). Faqat o'z (Marketapp emas) narsalar ----------
   const laterOn = () => setting('later_on', 1) === 1;
   const laterPct = () => Math.max(0, setting('later_pct', 10));
-  const trustCount = (userId: number) => get<{ n: number }>("SELECT COUNT(*) n FROM rentals WHERE renter_id=? AND status='returned'", userId)?.n ?? 0;
+  const trustCount = (userId: number) => get<{ n: number }>("SELECT COUNT(*) n FROM rentals WHERE renter_id=? AND status='returned' AND NOT EXISTS(SELECT 1 FROM settings s WHERE s.key='coin_rental_'||rentals.id)", userId)?.n ?? 0;
   /** Qarz limiti: kamida `later_min_rentals` ta muvaffaqiyatli tugagan ijaradan keyin, har keyingisiga `later_step` so'mdan, ko'pi bilan `later_max` */
   function creditLimit(userId: number) {
     const o = setting(`credit_${userId}`, -1); if (o >= 0) return o;
@@ -457,7 +473,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     tx(db, () => ledger(userId, q.total, 'bonus', l.id, 'Obuna sovg\'asi'));
     try {
       const rr = rent(userId, l.id, SG_DAYS);
-      run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `coin_rental_${rr.id}`, '1');
+      markFree(rr.id, `del:sg_${k}_${userId}`);
       run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `sg_${k}_${userId}`, String(now()));
       run('DELETE FROM settings WHERE key=?', `sgw_${k}_${userId}`);
       return rr;
@@ -724,7 +740,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     try {
       nyClaiming = userId;
       const rr = rent(userId, listingId, 30);
-      setKey(`coin_rental_${rr.id}`, '1'); setKey(`ny_rental_${rr.id}`, '1');
+      markFree(rr.id, `put:ny_gift_${userId}`);
       return rr;
     } catch (e) { tx(db, () => { ledger(userId, -q.total, 'bonus_undo', listingId, "Konkurs sovg'asi qaytarildi"); setKey(`ny_gift_${userId}`, '1'); }); throw e; }
     finally { nyClaiming = 0; }
@@ -937,7 +953,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     tx(db, () => ledger(userId, q.total, 'bonus', l.id, 'Bepul mukofot (seriya)'));
     try {
       const rr = rent(userId, l.id, 1);
-      run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `coin_rental_${rr.id}`, '1');
+      markFree(rr.id, `put:${key}`);
       run('DELETE FROM settings WHERE key=?', key);
       return rr;
     } catch (e) { tx(db, () => ledger(userId, -q.total, 'bonus_undo', l.id, 'Bepul mukofot bekor')); throw e; }
@@ -954,7 +970,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       run('UPDATE users SET coins=coins-? WHERE id=?', need, userId);
       ledger(userId, q.total, 'bonus', listingId, `${need} coin`);
     });
-    try { const rr = rent(userId, listingId, 1); run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `coin_rental_${rr.id}`, '1'); return rr; }
+    try { const rr = rent(userId, listingId, 1); markFree(rr.id, `coins:${need}`); return rr; }
     catch (e) { tx(db, () => { run('UPDATE users SET coins=coins+? WHERE id=?', need, userId); ledger(userId, -q.total, 'bonus_undo', listingId, `${need} coin qaytdi`); }); throw e; }
   }
 
@@ -1416,7 +1432,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     }
   }
 
-  return { ruSplit, maCost, regional, regionalListing, setDiscount, nyJoined, nyGiftCap, nyCfg, nyContest, nyVisible, nyVoucher, nyGiftOk, claimNyGift, payNy, donatCostSom, donatPrice, donatSeed, donatAgain, rubRate, proMiss, reviewListing, donatAddAuto, donatCost, donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, proSave, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { undoRenewal, ruSplit, maCost, regional, regionalListing, setDiscount, nyJoined, nyGiftCap, nyCfg, nyContest, nyVisible, nyVoucher, nyGiftOk, claimNyGift, payNy, donatCostSom, donatPrice, donatSeed, donatAgain, rubRate, proMiss, reviewListing, donatAddAuto, donatCost, donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, proSave, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;

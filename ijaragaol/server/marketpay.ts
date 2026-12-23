@@ -181,7 +181,7 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
       const spent = svc.setting(today(), 0) / 1000;
       if (spent + ton > dailyTon()) throw new AppError(`Kunlik limit oshdi (${(spent + ton).toFixed(2)} TON)`);
       // Kurs keskin o'zgargan bo'lsa zarar ko'rmaslik uchun: haqiqiy tannarx (TON narx + gaz) mijoz to'lagan ijara narxidan oshsa — to'lamaymiz, pul qaytadi
-      resetRateCache(); const rate = costRate(svc, await tonRate().catch(() => 0)); // eng yangi kurs
+      resetRateCache(); const rate = costRate(svc, await tonRate().catch(() => 0)) || Number(svc.textSetting('ton_cost_som')) || 0; // eng yangi kurs, bo'lmasa oxirgi ma'lumi
       if (rate > 0) { const costSom = (ton + Math.max(0, svc.setting('marketapp_gas_mton', 100)) / 1000) * rate; if (costSom > r.rent) throw new AppError(`TON kursi keskin o'zgardi: tannarx ${Math.round(costSom)} so'm, ijara narxi ${r.rent} so'm (zarar bo'lardi)`); }
       if (dry()) { tell(`🧪 SINOV (dry-run): ijara #${rentalId} «${r.title}» uchun Marketapp'ga ${ton.toFixed(3)} TON to'lanardi. Hamyon seed'i (MARKETAPP_MNEMONIC) kiritilmagani uchun haqiqiy to'lov o'chiq. Ijarani qo'lda bajaring.`); return; }
       const sent = await raw(`/v1/rent/${m.nft_address}/pay/`, { duration: r.days * 86400, price_per_day: String(m.nano_per_day), sale_during_rent: !!m.sellable });
@@ -232,7 +232,7 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     const real = (sent.transaction?.messages || []).reduce((a: number, x: any) => a + Number(x.amount || 0), 0) / 1e9;
     // Himoya: Marketapp "duration"ni jami muddat deb tushunsa, summa kutilganidan ancha ko'p bo'ladi — yubormaymiz
     if (!(real > 0) || real > ton + 0.35) throw new AppError(`Uzaytirish summasi kutilganidan farq qiladi (${real.toFixed(3)} TON, kutilgan ${ton.toFixed(3)})`);
-    await sendTx(sent.transaction);
+    try { await sendTx(sent.transaction); } catch (e: any) { if (!(e instanceof AppError)) e.sent = true; throw e; }
     { const rate = costRate(svc, await tonRate().catch(() => 0)); if (rate > 0) svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_cost_${rentalId}`, String(svc.setting(`ma_cost_${rentalId}`, 0) + Math.round(real * rate))); }
     svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', today(), String(svc.setting(today(), 0) + Math.round(ton * 1000)));
     tell(`🔁 Ijara #${rentalId} «${r.title}» ${days} kunga uzaytirildi: ${ton.toFixed(3)} TON (narx) / ${real.toFixed(3)} TON yuborildi (gaz bilan).`);

@@ -891,6 +891,9 @@ profilingiz => ваш профиль
 {} uchun yana => До «{}» ещё
 soat => часов
 soniya => секунд
+↩️ Ijara #{n} bekor qilindi. Sovg'angiz o'zingizga qaytdi, qayta ishlatishingiz mumkin. {} => ↩️ Аренда #{} отменена. Подарок снова ваш, его можно использовать ещё раз. {}
+Bu narsani ijarachiga bot topshiradi => Эту вещь арендатору передаст бот
+Ijara muddati hali tugamagan => Срок аренды ещё не закончился
 `;
 
 export const ruText = makeDict(DICT, 'ru');
