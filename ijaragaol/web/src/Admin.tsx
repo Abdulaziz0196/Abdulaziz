@@ -420,10 +420,17 @@ function NumbersBox() {
     <span style={{ display: 'flex', gap: 6 }}><input style={{ flex: 1, minWidth: 0 }} type="password" autoComplete="off" placeholder="SMSPool API key" value={k} onChange={e => setK(e.target.value.trim())} /><button className="b sm" disabled={busy || k.length < 16} onClick={() => saveKey(k)}>{busy ? '…' : 'Ulash'}</button>{st?.enabled && <button className="b sm g" onClick={() => confirm("SMSPool kaliti o'chirilsinmi?") && saveKey('')}>Uzish</button>}</span>
     {st && <><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))', gap: 8, margin: '12px 0' }}>{F.map(([a, n]) => <label key={a} className="muted" style={{ fontSize: 12 }}>{n}<input style={{ width: '100%' }} inputMode="numeric" value={c[a] ?? ''} onChange={e => setC({ ...c, [a]: e.target.value.replace(/\D/g, '').slice(0, 7) })} /></label>)}</div>
       <button className="b sm" onClick={() => saveCfg()}>Saqlash</button><button className="b sm g" onClick={() => saveCfg({ spOn: c.spOn === '1' ? '0' : '1' })}>{c.spOn === '1' ? "Sotuvni to'xtatish" : 'Sotuvni yoqish'}</button>
+      <p className="muted" style={{ margin: '12px 0 6px' }}>SMSPool'da pul yetmasa: <b>{c.spManual === '1' ? "buyurtma menga keladi, raqamni o'zim beraman" : "raqam sotilmaydi"}</b></p>
+      <button className="b sm g" onClick={() => saveCfg({ spManual: c.spManual === '1' ? '0' : '1' })}>{c.spManual === '1' ? "Qo'lda sotishni o'chirish" : "Qo'lda sotishni yoqish"}</button>
       <p className="muted" style={{ margin: '10px 0 4px' }}>Sotildi: <b>{st.stats.done}</b> ta, qaytarildi: <b>{st.stats.back}</b> ta, tushum: <b>{som(st.stats.total)}</b>, foyda: <b>{som(st.stats.profit)}</b></p>
       {st.sample.length > 0 && <details><summary className="muted" style={{ cursor: 'pointer' }}>Narxlar namunasi ({st.countries} ta davlat)</summary><div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto auto', gap: '9px 14px', marginTop: 10, fontSize: 13, fontVariantNumeric: 'tabular-nums' }}>{['Davlat', 'Tannarx', 'Oddiy', 'Pro'].map(h => <span key={h} className="muted">{h}</span>)}{st.sample.flatMap((x: any) => [<b key={x.name}>{x.name}</b>, ...[x.cost, x.price, x.pro].map((v, i) => <span key={x.name + i} style={{ textAlign: 'right' }}>{som(v).replace(" so'm", '')}</span>)])}</div></details>}</>}
     {m && <p className="muted">{m}</p>}
   </div>);
+}
+function GiveNumber({ id, phone, onDone }: { id: number; phone: string; onDone: () => void }) {
+  const [v, setV] = useState(''), [m, setM] = useState(''), [busy, setBusy] = useState(false);
+  const send = async () => { setBusy(true); setM(''); try { await ad('/smspool/give', { id, [phone ? 'code' : 'phone']: v }); setV(''); setM(phone ? '' : 'Raqam mijozga yuborildi'); onDone(); } catch (e: any) { setM(e.message); } finally { setBusy(false); } };
+  return (<div style={{ margin: '10px 0' }}><span style={{ display: 'flex', gap: 6 }}><input style={{ flex: 1, minWidth: 0 }} inputMode="tel" aria-label={phone ? 'Kod' : 'Raqam'} placeholder={phone ? 'Telegram kodi: 12345' : 'Raqam: +998901234567'} value={v} onChange={e => setV(e.target.value)} /><button className="b sm" disabled={busy || v.trim().length < 4} onClick={send}>{phone ? 'Kodni yuborish' : 'Raqamni yuborish'}</button></span>{m && <span className="muted">{m}</span>}</div>);
 }
 function ServicesTab() {
   const [prods, setProds] = useState<any[]>([]), [orders, setOrders] = useState<any[]>([]), [f, setF] = useState({ kind: 'stars', title: '', price: '' }), [msg, setMsg] = useState('');
@@ -438,6 +445,7 @@ function ServicesTab() {
     {orders.length === 0 && <p className="muted">Buyurtmalar yo'q</p>}
     {orders.map(o => <div className="card-a" key={o.id} style={{ marginBottom: 8 }}>
       <b>#{o.id} · {o.title}</b> · {o.price} so'm<br /><span className="muted">Kimga: {o.target} · {o.first_name} {o.username ? '@' + o.username : ''} (ID {o.user_id})</span><br />
+      {o.status === 'pending' && typeof o.num === 'string' && <GiveNumber key={o.id + o.num} id={o.id} phone={o.num} onDone={load} />}
       {o.status === 'pending' ? <><button className="b" onClick={() => decide(o.id, true)}>✅ Berdim</button> <button className="b" onClick={() => decide(o.id, false)}>↩️ Qaytarish</button></> : <span className="muted">{o.status === 'done' ? '✅ Bajarilgan' : '↩️ Qaytarilgan'}</span>}
       {o.status === 'pending' && o.title.startsWith('Telegram sovg') && <TestSendRow orderId={o.id} />}
     </div>)}

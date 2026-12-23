@@ -1,13 +1,14 @@
 /**
  * SMSPool (https://api.smspool.net/openapi.json): oddiy Telegram akkaunt ochish uchun bir martalik raqamlar.
  * Oqim: balansdan pul yechiladi → raqam olinadi → kod kelsa buyurtma yopiladi; kod kelmasa provayderda bekor qilinib, pul qaytadi.
+ * SMSPool balansi yetmasa (sp_manual=1): buyurtma adminga boradi, raqam va kodni admin qo'lda beradi.
  * Har xaridda Idempotency-Key bor: javob yo'qolsa ham bitta buyurtmaga ikkita raqam olinmaydi.
  */
 import { randomBytes } from 'node:crypto';
 import { AppError, type Service } from './service.ts';
 
 export class SpError extends Error { constructor(public type: string, message: string, public unknown = false) { super(message); } }
-export interface NumRow { order_id: number; user_id: number; cid: number; cc: string; name: string; cost: number; max: number; idem: string; sp: string; phone: string; code: string; full: string; state: 'buying' | 'wait' | 'done' | 'refunded'; want_cancel: number; created_at: number; exp: number }
+export interface NumRow { order_id: number; user_id: number; cid: number; cc: string; name: string; cost: number; max: number; idem: string; sp: string; phone: string; code: string; full: string; state: 'buying' | 'wait' | 'manual' | 'done' | 'refunded'; want_cancel: number; created_at: number; exp: number }
 interface Country { cid: number; cc: string; name: string; low: number; high: number }
 
 const TELEGRAM = '907', BUY_WAIT = 180, GRACE = 600;
@@ -60,19 +61,24 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
     return Math.max(100, Math.ceil((c + Math.max(0, min, c * pct / 100)) / 100) * 100);
   }
   const costOf = (c: Country) => { const l = lack.get(c.cid); return !l || l.until < clock() ? c.low : l.n === 1 && c.high > c.low ? c.high : 0; };
+  const byHand = () => svc.setting('sp_manual', 1) === 1;
+  const poor = (cost: number) => bal !== null && bal < cost;
+  /** Qo'lda beriladigan buyurtma «Berdim» / «Qaytarish» bilan yopilgan bo'lsa, holatini moslaydi */
+  const settle = () => svc.run("UPDATE sms_num SET state=(SELECT status FROM orders o WHERE o.id=order_id) WHERE state='manual' AND EXISTS(SELECT 1 FROM orders o WHERE o.id=order_id AND o.status IN ('done','refunded'))");
   const list = (uid: number) => {
     const pro = isPro(uid), rate = svc.donatCostSom(1, 'USD'); if (!(rate > 0)) return [];
     const stat = new Map(svc.all<any>("SELECT cid, SUM(state='done') d, COUNT(*) n FROM sms_num WHERE sp<>'' AND state IN ('done','refunded') GROUP BY cid").map(r => [r.cid, r]));
-    return cat.map(c => ({ c, cost: costOf(c) })).filter(x => x.cost > 0 && (bal === null || bal >= x.cost))
-      .map(({ c, cost }) => { const s = stat.get(c.cid), p = price(cost, pro); return { cid: c.cid, flag: flag(c.cc), cc: c.cc, name: c.name, price: p, pro: pro ? 0 : price(cost, true), top: !c.name.includes('(virtual)') && TOP.includes(c.cc), rank: TOP.indexOf(c.cc), rate: s && s.n >= 5 ? Math.round(s.d / s.n * 100) : null }; })
+    return cat.map(c => ({ c, cost: costOf(c) })).filter(x => x.cost > 0 && (!poor(x.cost) || byHand()))
+      .map(({ c, cost }) => { const s = stat.get(c.cid), p = price(cost, pro); return { cid: c.cid, flag: flag(c.cc), cc: c.cc, name: c.name, price: p, hand: poor(cost), pro: pro ? 0 : price(cost, true), top: !c.name.includes('(virtual)') && TOP.includes(c.cc), rank: TOP.indexOf(c.cc), rate: s && s.n >= 5 ? Math.round(s.d / s.n * 100) : null }; })
       .sort((a, b) => a.price - b.price || a.name.localeCompare(b.name));
   };
   const on = () => enabled() && svc.setting('sp_on', 1) === 1;
   const used = (uid: number) => svc.get<any>("SELECT COALESCE(SUM(state='done'),0) d, COUNT(*) n FROM sms_num WHERE user_id=? AND created_at>?", uid, clock() - 86_400)!;
   const view = (r: NumRow) => ({ id: r.order_id, flag: flag(r.cc), name: r.name, phone: r.phone, code: r.code, state: r.state, cancelling: !!r.want_cancel, exp: r.exp, left: Math.max(0, r.exp - clock()), at: r.created_at, price: svc.get<any>('SELECT price FROM orders WHERE id=?', r.order_id)?.price ?? 0 });
   async function info(uid: number) {
+    settle();
     const mine = svc.all<NumRow>('SELECT * FROM sms_num WHERE user_id=? ORDER BY order_id DESC LIMIT 8', uid).map(view);
-    if (!on()) return { on: mine.some(m => m.state === 'wait' || m.state === 'buying'), items: [], mine, limit: 0, left: 0 };
+    if (!on()) return { on: mine.some(m => ['wait', 'buying', 'manual'].includes(m.state)), items: [], mine, limit: 0, left: 0 };
     await Promise.all([fresh(), balance().catch(() => {})]);
     const items = list(uid), limit = svc.setting('sp_day', 2);
     return { on: items.length > 0 || mine.length > 0, items, mine, limit, left: Math.max(0, limit - used(uid).d) };
@@ -95,10 +101,28 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
   const pick = (code: unknown, full: unknown) => { const c = String(code ?? '').replace(/[\s-]/g, ''), f = String(full ?? ''); return /^\w{4,10}$/.test(c) ? c : /\b(\d{3}[- ]?\d{2,3})\b/.exec(f)?.[1].replace(/[\s-]/g, '') ?? ''; };
   const once = (k: string, text: string, sec = 21_600) => { if (clock() - svc.setting(k, 0) > sec) { put(k, String(clock())); alert(text); } };
   function money(type: string) {
-    if (type === 'BALANCE_ERROR') { bal = 0; balAt = clock(); once('sp_a_bal', "⚠️ SMSPool balansida pul tugadi, raqamlar vaqtincha sotilmayapti. smspool.net da balansni to'ldiring, bo'lim o'zi qayta ochiladi."); }
+    if (type === 'BALANCE_ERROR') { bal = 0; balAt = clock(); once('sp_a_bal', "⚠️ SMSPool balansida pul tugadi, avtomatik sotuv to'xtadi. smspool.net da balansni to'ldirsangiz, o'zi davom etadi."); }
     if (type === 'INVALID_KEY' || type === 'API_KEY_SCOPE') once('sp_a_key', "⚠️ SMSPool API kaliti ishlamayapti. Admin panel → Xizmatlar → Raqamlar bo'limida yangi kalit kiriting.");
   }
 
+  function toAdmin(r: NumRow) {
+    svc.run("UPDATE sms_num SET state='manual' WHERE order_id=?", r.order_id); svc.run("UPDATE orders SET target='admin raqam beradi' WHERE id=?", r.order_id);
+    try { svc.hooks.order?.(svc.get<any>('SELECT * FROM orders WHERE id=?', r.order_id)); } catch { /* ignore */ }
+    const u = svc.user(r.user_id);
+    alert(`📱 Raqam #${r.order_id}: ${r.name}\nMijoz: ${String(u?.first_name ?? '').slice(0, 40)} ${u?.username ? '@' + u.username : "(username yo'q, admin panel orqali yuboring)"}\nSMSPool balansi yetmadi, o'zingiz berasiz.\nAdmin panel → Xizmatlar → Buyurtmalar: avval raqamni, keyin kodni yozing (mijozga o'zi boradi). Lichkada bersangiz, oxirida «Berdim» ni bosing. Raqam bo'lmasa «Qaytarish»: puli balansiga qaytadi.`);
+  }
+  /** Admin qo'lda beradi: avval raqam, keyin kod */
+  function give(id: number, d: { phone?: string; code?: string }) {
+    settle(); const r = row(id); if (!r || r.state !== 'manual') throw new AppError("Bu buyurtma qo'lda berilmaydi yoki yopilgan", 409);
+    if (d.code) {
+      const c = d.code.replace(/[\s-]/g, ''); if (!/^\d{4,8}$/.test(c)) throw new AppError("Kod noto'g'ri: 4-8 ta raqam"); if (!r.phone) throw new AppError('Avval raqamni yuboring');
+      done(r, c, ''); return { ok: true };
+    }
+    const p = String(d.phone ?? '').replace(/\D/g, ''); if (p.length < 8 || p.length > 15) throw new AppError("Raqam noto'g'ri. Davlat kodi bilan yozing: +998901234567");
+    svc.run('UPDATE sms_num SET phone=? WHERE order_id=?', '+' + p, id); svc.run('UPDATE orders SET target=? WHERE id=?', '+' + p, id);
+    svc.notify(r.user_id, `📱 Raqamingiz tayyor: +${p}\n\nUni Telegram'ga yozib, kod so'rang. Kodni admin shu yerga yuboradi. So'raganingizni admin bilan chatga yozib qo'ying.`);
+    return { ok: true };
+  }
   /** Raqam olish (birinchi urinish yoki javobi yo'qolganini shu kalit bilan takrorlash) */
   async function acquire(r: NumRow): Promise<void> {
     try {
@@ -113,6 +137,7 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
       const x = e instanceof SpError ? e : new SpError('XATO', String((e as Error)?.message || e), true);
       if (x.unknown && clock() - r.created_at < BUY_WAIT) return; // tick shu Idempotency-Key bilan qayta so'raydi
       money(x.type);
+      if (x.type === 'BALANCE_ERROR' && byHand() && !r.want_cancel) { toAdmin(r); return; }
       if (x.type === 'OUT_OF_STOCK' || x.type === 'PRICE_NOT_FOUND') { const l = lack.get(r.cid); lack.set(r.cid, { n: l && l.until > clock() ? l.n + 1 : 1, until: clock() + 1800 }); }
       refund(r, ['OUT_OF_STOCK', 'PRICE_NOT_FOUND', 'BALANCE_ERROR', 'INVALID_KEY', 'API_KEY_SCOPE', 'RATE_LIMITED', '429'].includes(x.type) ? '' : `SMSPool: ${x.message}`);
     }
@@ -133,11 +158,12 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
   async function buy(uid: number, cid: number, expect: number) {
     if (!on()) throw new AppError("Raqam sotish hozir o'chirilgan", 503);
     await Promise.all([fresh(), balance().catch(() => {})]);
+    settle();
     // Shu yerdan buyurtma yozilguncha await yo'q: ikki marta bosilsa ham bitta buyurtma bo'ladi
     const c = cat.find(x => x.cid === cid), it = c && list(uid).find(x => x.cid === cid);
     if (!c || !it) throw new AppError("Bu davlatda hozir raqam yo'q. Boshqasini tanlang", 409);
     if (it.price > expect) throw new AppError(`Narx o'zgardi: ${it.price} so'm. Qayta tanlang`, 409);
-    if (svc.get("SELECT 1 x FROM sms_num WHERE user_id=? AND state IN ('buying','wait')", uid)) throw new AppError('Sizda ochiq raqam bor. Avval uni tugating yoki bekor qiling', 409);
+    if (svc.get("SELECT 1 x FROM sms_num WHERE user_id=? AND state IN ('buying','wait','manual')", uid)) throw new AppError('Sizda ochiq raqam bor. Avval uni tugating', 409);
     const u = used(uid), lim = svc.setting('sp_day', 2);
     if (u.d >= lim) throw new AppError(`Bir kunda ${lim} ta raqam olish mumkin. Ertaga urinib ko'ring`, 429);
     if (u.n >= lim * 5 + 5) throw new AppError("Bugun juda ko'p urinish bo'ldi. Ertaga urinib ko'ring", 429);
@@ -145,15 +171,16 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
     // Biroz qimmat pulga ham ruxsat, lekin hech qachon sotuv narxidan oshmaydi
     const max = Math.max(cost, Math.floor(Math.min(cost * 1.1, it.price / svc.donatCostSom(1, 'USD')) * 100 + 1e-6) / 100);
     svc.run('INSERT INTO sms_num(order_id,user_id,cid,cc,name,cost,max,idem,created_at,exp) VALUES(?,?,?,?,?,?,?,?,?,?)', o.id, uid, cid, c.cc, c.name, cost, max, `ij-${o.id}-${randomBytes(8).toString('hex')}`, clock(), clock() + 1200);
-    await lock(o.id, () => acquire(row(o.id)!));
+    if (poor(cost)) toAdmin(row(o.id)!); else await lock(o.id, () => acquire(row(o.id)!));
     const r = row(o.id)!;
     if (r.state === 'refunded') throw new AppError("Hozir bu davlatda bo'sh raqam topilmadi. Pul balansingizga qaytdi, boshqa davlatni tanlang", 409);
     return view(r);
   }
-  const own = (uid: number, id: number) => { const r = row(id); if (!r || r.user_id !== uid) throw new AppError('Raqam topilmadi', 404); return r; };
+  const own = (uid: number, id: number) => { settle(); const r = row(id); if (!r || r.user_id !== uid) throw new AppError('Raqam topilmadi', 404); return r; };
   async function stop(uid: number, id: number) {
     let r = own(uid, id);
     if (r.state === 'done') throw new AppError("Kod kelgan, endi bekor qilib bo'lmaydi", 409);
+    if (r.state === 'manual') throw new AppError('Bu raqamni admin beradi. Bekor qilish uchun admin bilan chatga yozing', 409);
     if (r.state !== 'refunded') {
       svc.run('UPDATE sms_num SET want_cancel=1 WHERE order_id=?', id);
       if (r.state === 'wait') await lock(id, async () => { const x = row(id)!; if (x.state === 'wait') await cancel(x).catch(() => {}); }); // bo'lmasa tick davom ettiradi
@@ -189,6 +216,7 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
   /** Har 10 daqiqada: narxlar yangilanadi, balans kam qolsa adminga aytiladi */
   async function watch() {
     if (!on()) return;
+    settle();
     await refresh().catch(() => {});
     try { const b = await balance(true), lim = svc.setting('sp_low', 1); if (b < lim) once('sp_a_low', `💵 SMSPool balansi kam qoldi: ${b}$. Raqamlar to'xtab qolmasligi uchun to'ldirib qo'ying.`, 86_400); } catch (e) { if (e instanceof SpError) money(e.type); }
   }
@@ -202,14 +230,15 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
     return { ok: true };
   }
   async function admin() {
+    settle();
     const r: any = { enabled: enabled(), tail: key().slice(-4), balance: null, error: '' };
     if (enabled()) { await fresh(); try { r.balance = await balance(true); } catch (e: any) { r.error = String(e.message).slice(0, 120); } }
     r.countries = cat.length; r.sample = cat.filter(c => TOP.includes(c.cc) && !c.name.includes('(')).map(c => ({ name: `${flag(c.cc)} ${c.name}`, cost: svc.donatCostSom(c.low, 'USD'), usd: c.low, price: price(c.low, false), pro: price(c.low, true) })).sort((a, b) => a.cost - b.cost);
     const s = svc.get<any>("SELECT COUNT(*) n, COALESCE(SUM(m.state='done'),0) d, COALESCE(SUM(m.state='refunded'),0) b, COALESCE(SUM(CASE WHEN m.state='done' THEN o.price END),0) t, COALESCE(SUM(CASE WHEN m.state='done' THEN m.cost END),0) c FROM sms_num m JOIN orders o ON o.id=m.order_id")!;
     r.stats = { n: s.n, done: s.d, back: s.b, total: s.t, profit: s.t - svc.donatCostSom(s.c, 'USD') };
-    r.cfg = { spOn: svc.setting('sp_on', 1), spPct: svc.setting('sp_pct', 40), spMin: svc.setting('sp_min', 2000), spPctPro: svc.setting('sp_pct_pro', 25), spMinPro: svc.setting('sp_min_pro', 1000), spDay: svc.setting('sp_day', 2), rateUSD: svc.donatCostSom(1, 'USD') };
+    r.cfg = { spOn: svc.setting('sp_on', 1), spManual: svc.setting('sp_manual', 1), spPct: svc.setting('sp_pct', 40), spMin: svc.setting('sp_min', 2000), spPctPro: svc.setting('sp_pct_pro', 25), spMinPro: svc.setting('sp_min_pro', 1000), spDay: svc.setting('sp_day', 2), rateUSD: svc.donatCostSom(1, 'USD') };
     return r;
   }
-  return { info, buy, stop, status: (uid: number, id: number) => view(own(uid, id)), tick, watch, setKey, admin, price, enabled };
+  return { give, info, buy, stop, status: (uid: number, id: number) => view(own(uid, id)), tick, watch, setKey, admin, price, enabled };
 }
 export type Smspool = ReturnType<typeof makeSmspool>;

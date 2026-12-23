@@ -61,7 +61,7 @@ test("Raqam: javob yo'qolsa shu kalit bilan qayta so'raladi, ikkita olinmaydi", 
 test('Raqam: provayder uzoq ishlamasa, raqam yoki puli yetmasa pul bir marta qaytadi', async () => {
   const a = rig(); await a.sp.info(5); a.o.mode = 'down'; const n = await a.sp.buy(5, 9, 4000); a.o.t += 100; await a.sp.tick(); assert.equal(a.bal(), 46_000); a.o.t += 100; await a.sp.tick(); await a.sp.tick(); assert.equal(a.bal(), 50_000); assert.equal(a.st(n.id), 'refunded'); assert.equal(a.al.length, 1);
   const b = rig(); await b.sp.info(5); b.o.mode = 'stock'; await assert.rejects(b.sp.buy(5, 9, 4000), /topilmadi/); assert.equal(b.bal(), 50_000); assert.equal((await b.sp.info(5)).items[0].price, 5000, 'arzoni tugasa keyingi narx'); await assert.rejects(b.sp.buy(5, 9, 5000), /topilmadi/); assert.ok(!(await b.sp.info(5)).items.some(x => x.cid === 9));
-  const c = rig(); await c.sp.info(5); c.o.mode = 'poor'; await assert.rejects(c.sp.buy(5, 9, 4000)); assert.equal(c.bal(), 50_000); assert.match(c.al[0], /balansida pul tugadi/); assert.equal((await c.sp.info(5)).items.length, 0);
+  const c = rig(); c.svc.run("INSERT INTO settings(key,value) VALUES('sp_manual','0')"); await c.sp.info(5); c.o.mode = 'poor'; await assert.rejects(c.sp.buy(5, 9, 4000)); assert.equal(c.bal(), 50_000); assert.match(c.al[0], /balansida pul tugadi/); assert.equal((await c.sp.info(5)).items.length, 0);
 });
 
 test('Raqam: bekor qilish, erta bekor va vaqt tugashi', async () => {
@@ -89,4 +89,16 @@ test('Raqam: ikki marta bosish, kunlik limit, narx oshishi, balans yetmasligi', 
 test("Raqam: noto'g'ri kalit saqlanmaydi, kalit hech qayerda ko'rinmaydi, admin yo'li yopiq", async () => {
   const { svc, sp, al } = rig(); await assert.rejects(sp.setKey('z'.repeat(32)), /qabul qilmadi/); assert.equal(svc.textSetting('smspool_key'), KEY); assert.ok(!JSON.stringify([await sp.admin(), await sp.info(5), al]).includes(KEY));
   const u: any = undefined, app = buildApi(svc, '/nonexistent', u, u, u, u, u, u, u, u, u, u, u, u, u, u, sp); assert.ok([401, 403].includes((await app.inject('/api/admin/smspool')).statusCode)); assert.equal((await app.inject('/api/numbers')).statusCode, 401); await app.close();
+});
+
+test("Raqam: SMSPool'da pul yo'q bo'lsa buyurtma adminga boradi, raqam va kodni admin beradi", async () => {
+  const { svc, sp, o, al, msgs, bal, st } = rig(); o.bal = 0; const i = await sp.info(5); assert.ok(i.on); assert.ok(i.items[0].hand); const hook: any[] = []; svc.hooks.order = (x: any) => { hook.push(x); };
+  const n = await sp.buy(5, 9, 4000); assert.equal(n.state, 'manual'); assert.equal(o.buys.length, 0); assert.equal(bal(), 46_000); assert.equal(hook.length, 1); assert.match(al[0], /o'zingiz berasiz/);
+  await assert.rejects(sp.stop(5, n.id), /admin/); await assert.rejects(sp.buy(5, 9, 4000), /ochiq raqam/); await sp.tick(); assert.throws(() => sp.give(n.id, { code: '12345' }), /Avval raqam/); assert.throws(() => sp.give(n.id, { phone: '12' }), /noto'g'ri/);
+  sp.give(n.id, { phone: '+998 90 123-45-67' }); assert.equal(sp.status(5, n.id).phone, '+998901234567'); assert.match(msgs.at(-1)![1], /998901234567/); sp.give(n.id, { code: '123 45' }); assert.equal(sp.status(5, n.id).code, '12345'); assert.equal(st(n.id), 'done'); assert.throws(() => sp.give(n.id, { code: '99999' }), /yopilgan/); assert.equal(bal(), 46_000);
+  const a = await sp.buy(5, 9, 4000); svc.decideOrder(a.id, false); assert.equal(sp.status(5, a.id).state, 'refunded'); assert.equal(bal(), 46_000); const b = await sp.buy(5, 9, 4000); svc.decideOrder(b.id, true); assert.equal(sp.status(5, b.id).state, 'done'); assert.equal(bal(), 42_000);
+});
+
+test("Raqam: xarid paytida pul yetmay qolsa ham buyurtma yo'qolmaydi, adminga o'tadi", async () => {
+  const { sp, o, bal } = rig(); await sp.info(5); o.mode = 'poor'; const n = await sp.buy(5, 9, 4000); assert.equal(n.state, 'manual'); assert.equal(bal(), 46_000); assert.ok((await sp.info(6)).items[0].hand);
 });
