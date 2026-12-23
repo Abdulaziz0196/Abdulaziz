@@ -70,6 +70,19 @@ class Support:
         return t
 
     # ---------- xabarlar ----------
+    async def deliver(self, body):
+        """Server yangilanayotgan bo'lsa xabar yo'qolmasin: 3 daqiqagacha qayta uriniladi (faqat server olmagani aniq bo'lsa)"""
+        for i in range(36):
+            try:
+                return await api("/msg", body)
+            except urllib.error.HTTPError as x:
+                if x.code not in (401, 502, 503) or i == 35:  # 401: kalit yangilanyapti
+                    raise
+            except urllib.error.URLError as x:
+                if not isinstance(x.reason, (ConnectionRefusedError, OSError)) or isinstance(x.reason, TimeoutError) or i == 35:
+                    raise
+            await asyncio.sleep(5)
+
     async def on_message(self, e):
         try:
             if not e.is_private or e.chat_id in SERVICE:
@@ -94,7 +107,7 @@ class Support:
             await asyncio.sleep(random.uniform(0.6, 1.6))
             await e.mark_read()
             await self.tg(functions.messages.SetTypingRequest(await e.get_input_chat(), types.SendMessageRecordAudioAction() if e.voice else types.SendMessageTypingAction()))
-            await api("/msg", body)
+            await self.deliver(body)
         except Exception as x:
             log("xabar:", type(x).__name__, x)
 
