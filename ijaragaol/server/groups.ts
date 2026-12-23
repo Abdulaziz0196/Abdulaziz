@@ -35,9 +35,9 @@ export function makeGroups(svc: Service, hub: Hub, alert: (t: string) => void, c
     save(r as any); return `«${r.title}» ga qo'shildim`;
   }
   const FLOOD = /PeerFlood|UserRestricted/i, SLOW = /FloodWait|SlowMode/i, GONE = /Forbidden|Banned|Private|AdminRequired|ValueError|Kicked|Deactivated|Restricted/i;
-  async function post(g: Group, text: string) {
+  async function post(g: Group, text: string, media?: { from: number; msg: number }) {
     svc.run('UPDATE ad_groups SET last_at=? WHERE id=?', clock(), g.id); // avval vaqt yoziladi: xatoda ham ikki marta ketmaydi
-    try { await hub.push('post', { chat: g.id, text }); svc.run("UPDATE ad_groups SET sent=sent+1, err='' WHERE id=?", g.id); }
+    try { await hub.push(media ? 'media' : 'post', { chat: g.id, text, ...media }); svc.run("UPDATE ad_groups SET sent=sent+1, err='' WHERE id=?", g.id); }
     catch (e) {
       const m = (e as AccError).message; svc.run('UPDATE ad_groups SET err=? WHERE id=?', m.slice(0, 200), g.id);
       if (FLOOD.test(m)) { put('ad_pause', clock() + 86400); alert("⚠️ Telegram support akkauntni spam uchun cheklay boshladi. Reklamani 24 soatga to'xtatdim, akkaunt bloklanmasin."); }

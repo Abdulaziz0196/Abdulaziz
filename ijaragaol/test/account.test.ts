@@ -237,3 +237,14 @@ test("bo'sh username va adminning o'zida qolgani supportga olinadi, ijarachiniki
   await run(); assert.equal(al.length, 0); ready = true; await run(); assert.deepEqual(calls, [['bosh1', false], ['adminda', true]]); assert.equal(al.length, 2); assert.match(al[0], /support akkauntda/);
   await run(); assert.equal(calls.length, 2); held.bosh1 = 7; t += 7 * 3600; await run(); assert.equal(calls.length, 3, "yana birovga o'tsa qaytariladi");
 });
+
+test("rasm bilan xabar: o'sha rasm yuboriladi, «ha rasm bn» tasdiq, keyingi gapda «shu rasmni» ishlaydi, boshqa gapga ilashmaydi", async () => {
+  let out = '[[AMAL {"a":"xabar","kim":"emel3","matn":"boshqacha"}]]'; const { svc, s } = rig(() => out); const sent: any[] = [];
+  svc.upsertUser({ id: 7, first_name: 'Kamil', username: 'emel3' } as any); let t = 1000;
+  const o = makeOwner(svc, s, () => t, { sendMedia: (u, x, m, a) => sent.push([u, x, m.id, a]) }), say = async (x: string, m: any = null) => (await o.ask(1, x, false, false, '', m)).text;
+  assert.match(await say('Emelga yana yoz va bu rasm bilan yizasan\nOooo qara sen buni korvossanmi dep', { id: 50, kind: 'rasm' }), /^✅.*rasm bilan/); assert.deepEqual(sent[0], [7, 'Oooo qara sen buni korvossanmi', 50, 1]);
+  assert.match(await say('unga yoz salom', { id: 51, kind: 'video' }), /Tasdiqlaysizmi/); assert.match(await say('Ha rasm bn'), /^✅/); assert.equal(sent[1][2], 51);
+  out = '[[AMAL {"a":"xabar","kim":"emel3","matn":""}]]'; t += 60; assert.equal(o.picture(1, { id: 60, kind: 'rasm' }), true); assert.equal(o.picture(1, { id: 61, kind: 'rasm' }), false, 'albomda bir marta so\'raladi');
+  await say('emel3 ga shu rasmni yubor'); assert.deepEqual(sent[2], [7, '', 61, 1]);
+  out = '[[AMAL {"a":"xabar","kim":"emel3","matn":"salom"}]]'; await say('emel3 ga yoz salom dep'); assert.equal(sent.length, 3, 'eski rasm oddiy xabarga ilashmaydi');
+});

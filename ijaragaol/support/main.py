@@ -60,6 +60,14 @@ async def to_ogg(wav: bytes) -> bytes:
     return out
 
 
+def kind_of(m):
+    """Xabardagi fayl turi (havola ko'rinishi fayl hisoblanmaydi)"""
+    if not isinstance(m.media, (types.MessageMediaPhoto, types.MessageMediaDocument)):
+        return None
+    k = "rasm" if m.photo else "stiker" if m.sticker else "gif" if m.gif else "ovozli xabar" if m.voice else "video" if m.video or m.video_note else "musiqa" if m.audio else "fayl"
+    return {"id": m.id, "kind": k}
+
+
 class Support:
     def __init__(self, tg, calls=None):
         self.tg, self.calls, self.me, self.stars, self.mine = tg, calls, {}, 0, set()
@@ -100,10 +108,18 @@ class Support:
                 if (e.file.duration or 0) > 120:
                     return await self.send({"uid": u.id, "text": "Ovozli xabar 2 daqiqadan oshmasin."})
                 body["audio"], body["mime"] = base64.b64encode(await e.download_media(bytes)).decode(), "audio/ogg"
-            elif not body["text"]:
-                return
+            else:
+                body["media"] = kind_of(e.message)
             if e.is_reply:
                 q = await e.get_reply_message(); body["reply"] = (q.raw_text or "")[:300] if q else ""
+                body["media"] = body.get("media") or (kind_of(q) if q else None)
+            if not body["text"] and not e.voice and not body.get("media"):
+                return
+            if e.grouped_id and not body["text"]:  # albom: matnli rasm bo'lsa o'sha gapiradi, bo'lmasa faqat birinchisi
+                await asyncio.sleep(1)
+                near = [x for x in await self.tg.get_messages(await e.get_input_chat(), ids=list(range(max(1, e.id - 10), e.id + 11))) if x and x.grouped_id == e.grouped_id]
+                if any(x.raw_text for x in near) or any(x.id < e.id for x in near):
+                    return
             await asyncio.sleep(random.uniform(0.6, 1.6))
             await e.mark_read()
             await self.tg(functions.messages.SetTypingRequest(await e.get_input_chat(), types.SendMessageRecordAudioAction() if e.voice else types.SendMessageTypingAction()))
@@ -139,6 +155,26 @@ class Support:
         self.mine.add(m.id)
         if len(self.mine) > 5000:
             self.mine = set(sorted(self.mine)[-1000:])
+        return {}
+
+    async def media(self, job):
+        """Egasi yuborgan rasm/video/ovoz/faylni (albom bo'lsa hammasini) mijozga yoki guruhga o'z nomidan yuboradi"""
+        src, mid = await self.tg.get_input_entity(int(job["from"])), int(job["msg"])
+        m = await self.tg.get_messages(src, ids=mid)
+        if not m or not kind_of(m):
+            raise ValueError("rasm yoki fayl topilmadi, qaytadan tashlang")
+        ms = [m]
+        if m.grouped_id:
+            near = await self.tg.get_messages(src, ids=list(range(max(1, mid - 10), mid + 11)))
+            ms = [x for x in near if x and x.grouped_id == m.grouped_id and kind_of(x)]
+        p = int(job["chat"]) if job.get("chat") else await self.peer(job)
+        text = job.get("text") or ""
+        files = [x.media for x in ms]
+        r = await self.tg.send_file(p, files if len(files) > 1 else files[0], caption=text[:1000], parse_mode=None)
+        for x in r if isinstance(r, list) else [r]:
+            self.mine.add(x.id)
+        if len(text) > 1000:
+            self.mine.add((await self.tg.send_message(p, text[1000:5000], parse_mode=None, link_preview=False)).id)
         return {}
 
     # ---------- guruhlar ----------
@@ -321,7 +357,7 @@ class Support:
     # ---------- serverdan ish olish ----------
     async def do(self, job):
         try:
-            r = await {"send": self.send, "gift": self.gift, "call": self.call, "holder": self.holder, "fraglogin": self.fraglogin, "groups": self.groups, "join": self.join, "post": self.post}[job["type"]](job)
+            r = await {"send": self.send, "gift": self.gift, "call": self.call, "holder": self.holder, "fraglogin": self.fraglogin, "groups": self.groups, "join": self.join, "post": self.post, "media": self.media}[job["type"]](job)
         except Exception as x:
             name = type(x).__name__
             txt = "go'shakni qo'yib yubordi (rad etdi)" if name == "CallDeclined" else "javob bermadi (go'shak ko'tarilmadi)" if name == "TimedOutAnswer" else "Telegram maxfiyligi qo'ng'iroqqa ruxsat bermadi" if "PRIVACY" in str(x).upper() and job["type"] == "call" else f"{name}: {x}"

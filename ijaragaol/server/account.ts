@@ -1,4 +1,4 @@
-import { ACTIONS_HELP, makeActs, queue, type ActDeps } from './actions.ts';
+import { ACTIONS_HELP, makeActs, queue, type ActDeps, MEDIA, type Media } from './actions.ts';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,7 +14,7 @@ import { config } from './config.ts';
  * xabar yuborish, sovg'a yuborish, egaga qo'ng'iroq. Aql va ma'lumot shu yerda, akkaunt sessiyasi esa faqat o'sha konteynerda.
  */
 export class AccError extends Error { constructor(msg: string, public unknown = false) { super(msg); } }
-interface Job { id: number; type: 'send' | 'gift' | 'call' | 'holder' | 'fraglogin' | 'groups' | 'join' | 'post'; [k: string]: unknown }
+interface Job { id: number; type: 'send' | 'gift' | 'call' | 'holder' | 'fraglogin' | 'groups' | 'join' | 'post' | 'media'; [k: string]: unknown }
 interface Wait { job: Job; taken: boolean; ok: (v: any) => void; no: (e: Error) => void; timer: NodeJS.Timeout }
 
 export function makeHub(dir = process.env.UA_DIR || '', clock = () => Date.now()) {
@@ -88,18 +88,24 @@ export function makeOwner(svc: Service, s: Support, clock = () => Math.floor(Dat
   const acts = makeActs(svc, s, deps, log, clock);
   const say = (uid: number, role: string, content: string) => { svc.run('INSERT INTO ai_hist(uid,role,content,t) VALUES(?,?,?,?)', uid, role, content.slice(0, 3000), clock()); svc.run('DELETE FROM ai_hist WHERE uid=? AND (t<? OR id NOT IN (SELECT id FROM ai_hist WHERE uid=? ORDER BY id DESC LIMIT 60))', uid, clock() - 7 * 86400, uid); };
   const hist = (uid: number, n: number) => svc.all<{ role: string; content: string }>('SELECT role,content FROM ai_hist WHERE uid=? ORDER BY id DESC LIMIT ?', uid, n).reverse();
+  const pics = new Map<number, Media & { t: number }>(); // oxirgi tashlangan rasm: «shu rasmni aliga yubor»
+  /** Matnsiz rasm: albomda faqat bir marta so'raladi */
+  const picture = (uid: number, m: Media) => { const p = pics.get(uid); pics.set(uid, { ...m, t: clock() }); return !p || clock() - p.t > 10; };
   const memory = () => { const m = svc.all<any>('SELECT id,text FROM ai_mem ORDER BY id'); return m.length ? `\nXOTIRA (ega eslab qolishni buyurgan, doim amal qil):\n${m.map(x => `#${x.id} ${x.text}`).join('\n')}\n` : ''; };
   /** uid: qaysi admin gapiryapti. voice: ovozli xabar yoki telefon (tasdiq uchun «tasdiqlayman» kerak). */
-  async function ask(uid: number, text: string, call = false, voice = call, reply = ''): Promise<{ text: string; end: boolean }> {
+  async function ask(uid: number, text: string, call = false, voice = call, reply = '', att: Media | null = null): Promise<{ text: string; end: boolean }> {
     if (!config.adminIds.includes(uid)) throw new Error("Ruxsat yo'q");
-    say(uid, 'user', reply ? `(shu xabarga javoban: «${reply.slice(0, 300)}») ${text}` : text);
+    if (att) pics.set(uid, { ...att, t: clock() });
+    const old = pics.get(uid), media = att ?? (old && clock() - old.t < 1800 && MEDIA.test(text) ? old : null);
+    if (att) text = text || '(matnsiz)';
+    say(uid, 'user', (att ? `(ega ${att.kind} tashladi) ` : '') + (reply ? `(shu xabarga javoban: «${reply.slice(0, 300)}») ${text}` : text));
     const fin = (t: string, end = false) => { say(uid, 'assistant', t); return { text: t, end }; };
     const done = acts.decide(uid, text, voice); if (done) return fin(done);
     const msgs = [{ role: 'system', content: OWNER + (call ? OWNER_CALL : '') + (acts.on() ? '\n\n' + ACTIONS_HELP : '') + '\n\n' + ownerFacts(svc, s.calls().map(c => c.uid)) + '\n' + queue(svc) + '\n' + (deps.groups ? deps.groups.facts() + '\n' : '') + knowledge(svc, uid, true) + memory() }, ...hist(uid, call ? 16 : 30)];
     let raw = await s.llm(msgs, call);
     // Buzuq buyruq: egani ovora qilmay, bir marta o'zi tuzatadi
     if (!call && [...raw.matchAll(/\[\[\s*AMAL\b\s*([\s\S]*?)\]\]/gi)].some(m => { try { JSON.parse(m[1]); return false; } catch { return true; } })) raw = await s.llm([...msgs, { role: 'assistant', content: raw }, { role: 'user', content: "(dastur) JSON xato. Faqat to'g'ri [[AMAL {...}]] qatorlarini qayta yoz." }]);
-    const offer = acts.propose(uid, raw, voice, text); if (offer) return fin(offer);
+    const offer = acts.propose(uid, raw, voice, text, media); if (offer) return fin(offer);
     const end = /\[\[\s*TAMOM\s*\]\]/i.test(raw);
     return fin(raw.replace(/\[\[[^\]]*\]\]/g, '').replace(/\*\*|__/g, '').trim() || (end ? 'Xayr, omad!' : 'Tushunmadim, qaytaring.'), end);
   }
@@ -111,7 +117,7 @@ export function makeOwner(svc: Service, s: Support, clock = () => Math.floor(Dat
     say(uid, 'assistant', t);
     return t;
   }
-  return { ask, greeting, note: (uid: number, t: string) => say(uid, 'assistant', t) };
+  return { ask, greeting, picture, note: (uid: number, t: string) => say(uid, 'assistant', t) };
 }
 export type Owner = ReturnType<typeof makeOwner>;
 
@@ -130,6 +136,7 @@ export function registerAccount(app: FastifyInstance, svc: Service, hub: Hub, s:
     });
     ua.post('/done', async req => { const b = (req.body ?? {}) as any; hub.done(Number(b.id), b); return { ok: true }; });
     /** Akkauntga xabar keldi. Javob `send` ishi bo'lib qaytadi. */
+    const seen = new Map<number, number>();
     ua.post('/msg', { bodyLimit: 8 << 20 }, async req => {
       const b = (req.body ?? {}) as any, id = Number(b.from?.id);
       if (!Number.isSafeInteger(id) || id <= 0) return { ok: false };
@@ -141,11 +148,17 @@ export function registerAccount(app: FastifyInstance, svc: Service, hub: Hub, s:
         let text = String(b.text ?? '').trim().slice(0, 1500);
         if (voice) try { text = await hear(b); } catch (e) { console.error('ovoz', (e as Error).message); }
         const send = async (t: string) => hub.push('send', { uid: id, text: t, wav: voice && svc.setting('ai_voice', 1) === 1 ? await wav(t) : null });
+        const k = b.media, att: Media | null = Number.isSafeInteger(k?.id) ? { id: k.id, kind: String(k.kind || 'fayl').slice(0, 20) } : null;
+        if (!text && att && !voice) {
+          if (isOwner(id)) { if (owner.picture(id, att)) await send(`${att.kind[0].toUpperCase() + att.kind.slice(1)}ni oldim. Kimga yuboray? Masalan: «@ali ga shu ${att.kind}ni yubor».`); return; }
+          if (now - (seen.get(id) ?? 0) > 60_000) { seen.set(id, now); alert(`🖼 ${String(b.from.first_name || 'Mijoz').slice(0, 60)}${b.from.username ? ' @' + b.from.username : ''} support akkauntga ${att.kind} yubordi. AI rasmni ko'ra olmaydi, o'zingiz qarang.`); }
+          return;
+        }
         if (!text) { if (voice) await send('Ovozni tushunolmadim. Iltimos, yozib yuboring.'); return; }
         if (isOwner(id)) {
           if (wantsCall(text) && !callsOther(text)) { await hub.push('send', { uid: id, text: '📞 Hozir telefon qilaman.' }); return void callOwner(hub, id).catch(e => hub.push('send', { uid: id, text: `Telefon qila olmadim: ${(e as Error).message}.${/maxfiyligi/.test((e as Error).message) ? " Telegram → Maxfiylik → Qo'ng'iroqlar'da shu akkauntga ruxsat bering." : ''}` })); }
           if (!s.enabled()) return void await send("AI yoqilmagan: admin panel → Chat'da kalitni kiriting.");
-          return void await send((await owner.ask(id, text, false, voice, String(b.reply ?? '')).catch(e => ({ text: 'Hozir javob bera olmadim: ' + (e as Error).message }))).text);
+          return void await send((await owner.ask(id, text, false, voice, String(b.reply ?? ''), att).catch(e => ({ text: 'Hozir javob bera olmadim: ' + (e as Error).message }))).text);
         }
         const u = svc.upsertUser({ id, first_name: String(b.from.first_name || 'Mijoz').slice(0, 60), username: b.from.username || undefined } as any);
         if (u.banned) return;
