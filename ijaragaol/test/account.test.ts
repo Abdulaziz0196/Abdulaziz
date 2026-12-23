@@ -1,3 +1,4 @@
+import { byName, makePhone } from '../server/phone.ts';
 import { wantsAdLinks } from '../server/account.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -339,4 +340,16 @@ test("reklama havolalari: ega so'rasa guruhdagi xabarlar havolasi keladi", async
   svc.run("INSERT INTO ad_groups(id,title,username,ads,last_at) VALUES(-1001,'Forum','forumsavdo',1,1797999400),(-100555,'Yopiq','',1,0)");
   const p = o.ask(1, 'tashagan reklamani silkasini ber'), [j] = await w as any[]; assert.equal(j.type, 'sent'); hub.done(j.id, { ok: true, sent: [{ chat: -1001, msgs: [{ id: 77, t: 1797999400 }] }, { chat: -100555, msgs: [{ id: 8, t: 1797999400 }] }] });
   const t = (await p).text; assert.match(t, /https:\/\/t\.me\/forumsavdo\/77/); assert.match(t, /https:\/\/t\.me\/c\/555\/8/); assert.match(t, /50 daqiqadan keyin/); assert.equal(n, 0);
+});
+
+test("telefonda ovozni nomi bilan almashtirish; boshqa gaplar ovozga tegmaydi", async () => {
+  const V = [['x', 'Xurshid', ''], ['m', 'Mirzaev', 'male'], ['s', 'Safiya — Reassuring guide', 'female'], ['k', 'Kamol', 'male'], ['ka', 'Kamola — Silk', 'female'], ['r', 'Rustamjon', 'male'], ['a', 'Akmal', 'male'], ['me', 'Abdulaziz', '']].map(([id, name, gender]) => ({ id, name, gender, mine: id === 'me' }));
+  for (const [t, id] of [['mirzayevga almashtir', 'm'], ['hurshidga', 'x'], ['kamolaga', 'ka'], ['kamolga', 'k'], ['safiyaning ovozida', 's'], ['salom dunyo', undefined]] as const) assert.equal(byName(t, V)?.id, id, t);
+  const svc = makeService(openDb(':memory:')), p = makePhone(svc, { vl: { voices: async () => V } } as any), now = () => p.voiceOf(1);
+  for (const t of ['Kamolga pul qo\'sh', 'Mirzaevga telefon qil', 'Rustamjonning narxini o\'zgartir', 'balans qancha', 'yana bitta savol bor']) assert.equal(await p.voice(1, t, true), null, t);
+  assert.match((await p.voice(1, 'Xurshidga almashtir', true))!, /Xurshid/); assert.equal(now(), 'x');
+  for (const [t, id] of [['Endi Mirzayevga o\'zgartir.', 'm'], ['Safiya-chi?', 's'], ['Akmal ovoziga o\'t', 'a'], ['Mening ovozimni qo\'y', 'me'], ['ovozingni qiz bolaga almashtir', 's'], ['yana boshqasi', 'k']] as const) { assert.ok(await p.voice(1, t, true), t); assert.equal(now(), id, t); }
+  assert.equal(await p.voice(1, 'Mirzaevga pul qo\'sh', true), null); assert.equal(await p.voice(1, 'Kamolga telefon qil', true), null); assert.equal(now(), 'k');
+  assert.match((await p.voice(1, 'qanaqa ovozlar bor', true))!, /Xurshid, Mirzaev, Safiya/);
+  await p.voice(5, 'Abdulazizning ovoziga almashtir'); assert.notEqual(p.voiceOf(5), 'me', 'mijoz egasining shaxsiy ovozini ololmaydi');
 });

@@ -29,8 +29,25 @@ export function wantsVoice(t: string): 'ayol' | 'erkak' | 'asl' | 'boshqa' | nul
   return /(zgar|almash|yoqma|boshqa)/.test(s) ? 'boshqa' : null;
 }
 
+const plain = (t: string) => t.toLowerCase().replace(/[‘’ʻʼ`']/g, '').replace(/[^\p{L}\d]+/gu, ' ').trim();
+const short = (name: string) => name.split(/\s+[—–-]\s+/)[0].trim();
+/** Ayrim ovozlarda jinsi yozilmagan */
+const genderOf = (v: { name: string; gender: string }) => v.gender || (/^(gul|lola)/i.test(v.name) ? 'female' : 'male');
+function far(a: string, b: string): number { let p = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[b.length]; }
+/** «Mirzaevga almashtir»: ovoz nomi, eshitishdagi bitta harf xatosi va qo'shimchalar bilan ham */
+export function byName<T extends { name: string }>(heard: string, voices: T[]): T | undefined {
+  const f = (x: string) => plain(x).replace(/x/g, 'h').replace(/y/g, ''), words = f(heard).split(' ');
+  let best: { v: T; d: number; n: number } | undefined;
+  for (const v of voices) for (const nm of f(short(v.name)).split(' ')) if (nm.length > 3) for (const w of words) {
+    const end = w.slice(nm.length); if (w.length < nm.length - 1 || !/^(|n|m|a|ga|ka|ni|ning|cha|chi|da|dan|gacha|niki\S*|ovoz\S*)$/.test(end)) continue;
+    const d = far(w.slice(0, nm.length), nm); if (d > (nm.length > 5 ? 1 : 0)) continue;
+    if (!best || d < best.d || (d === best.d && nm.length > best.n)) best = { v, d, n: nm.length };
+  }
+  return best?.v;
+}
+
 export function makePhone(svc: Service, s: Support, clock = () => Math.floor(Date.now() / 1000)) {
-  const live = new Map<number, { voice: string }>(), topics = new Map<number, string>(), told = new Map<number, number>();
+  const live = new Map<number, { voice: string; changed?: number }>(), topics = new Map<number, string>(), told = new Map<number, number>();
   const set = (k: string, v: string) => svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, v);
   const day = () => Math.floor((clock() + 5 * 3600) / 86400);
   const used = (k: string) => { const [d, n] = svc.textSetting(k).split('|').map(Number); return d === day() ? n : 0; };
@@ -54,22 +71,40 @@ export function makePhone(svc: Service, s: Support, clock = () => Math.floor(Dat
     return text;
   }
   const voiceOf = (uid: number) => live.get(uid)?.voice || undefined;
+  let cache: { at: number; l: Awaited<ReturnType<Support['vl']['voices']>> } | undefined;
+  const allVoices = async () => { if (!cache?.l.length || Date.now() - cache.at > 600_000) cache = { at: Date.now(), l: await s.vl.voices('uz').catch(() => []) }; return cache.l; };
+  /** Ovoz haqidagi gap bo'lsa almashtirib, aytiladigan javobni qaytaradi; boshqa gap bo'lsa null */
+  async function voice(uid: number, heard: string, own = false): Promise<string | null> {
+    const t = plain(heard), n = t.split(/\s+/).length, l = live.get(uid), soon = !!l?.changed && Date.now() - l.changed < 120_000;
+    const about = /ovoz/.test(t), other = /(narx|pul|som\b|balans|user|nom|matn|reklam|ijara|gurux|guruh|post|tel|zvon|qongir|yoz|xabar|sovg|gift|stars|blok|yubor|tashla)/.test(t), swap = /(almash|zgart|zgar\b)/.test(t) && n <= 6 && !other;
+    if (n > 14 || !(about || swap || (soon && !other && n <= 4))) return null;
+    if (about && /(qanaqa|qanday|qaysi|nechta)/.test(t) && /\b(bor|borku|bormi)\b/.test(t)) { const v = (await allVoices()).filter(v => !v.mine).map(v => short(v.name)); return v.length ? `${v.slice(0, 8).join(', ')} va boshqalar bor. Qaysi birini qo'yay?` : null; }
+    const verb = /(zgar|almash|yoqma|boshqa|qayt|gapir|bolsin|bol\b|qil|qoy|\bot\b|\botgin|\boting|otkaz)/.test(t);
+    if (about || swap ? verb : n <= 2 || verb) {
+      const v = byName(t, (await allVoices()).filter(v => own || !v.mine)); if (v) return change(uid, v.id);
+      if (own && /(mening|meni|ozimni\S*|oz) ovoz/.test(t)) { const m = (await allVoices()).find(v => v.mine); if (m) return change(uid, m.id); }
+    }
+    const w = wantsVoice(heard) ?? (swap || soon ? wantsVoice('ovoz ' + heard) ?? (soon && /^(yana|keyingi|boshqa)/.test(t) && n <= 3 ? 'boshqa' : null) : null);
+    return w ? change(uid, w) : null;
+  }
   async function change(uid: number, want: string): Promise<string> {
-    const l = live.get(uid) ?? { voice: '' }; live.set(uid, l);
+    const l = live.get(uid) ?? { voice: '' }; live.set(uid, l); l.changed = Date.now();
     if (want === 'asl') { l.voice = ''; return "Mayli, avvalgi ovozimga qaytdim. Davom etamiz, eshitaman."; }
-    const main = svc.textSetting('ai_voice_id'), cur = l.voice || main, g = want === 'ayol' ? 'female' : want === 'erkak' ? 'male' : '';
+    const every = await allVoices(), main = svc.textSetting('ai_voice_id'), cur = l.voice || main, g = want === 'ayol' ? 'female' : want === 'erkak' ? 'male' : '';
+    const named = every.find(v => v.id === want);
+    if (named) { l.voice = named.id; return `Mayli, endi ${short(named.name)} ovozida gapiryapman. Qalay, yoqdimi?`; }
     // Egasining boshqa shaxsiy ovozlari taklif qilinmaydi, faqat umumiy ovozlar
-    const all = (await s.vl.voices('uz').catch(() => [])).filter(v => !v.mine && (!g || v.gender === g)), i = all.findIndex(v => v.id === cur), next = all[(i + 1) % (all.length || 1)];
+    const all = every.filter(v => !v.mine && (!g || genderOf(v) === g)), i = all.findIndex(v => v.id === cur), next = all[(i + 1) % (all.length || 1)];
     if (!next || next.id === cur) return "Kechirasiz, hozir boshqa ovoz topolmadim. Shu ovozda davom etamiz, eshitaman.";
     l.voice = next.id;
-    return "Mayli, ovozimni o'zgartirdim. Endi yaxshimi? Savolingizni eshitaman.";
+    return `Mayli, endi ${short(next.name)} ovozida gapiryapman. Qalay, yoqdimi?`;
   }
   async function say(uid: number, heard: string): Promise<{ text: string; end: boolean }> {
     if (!live.has(uid)) live.set(uid, { voice: '' });
     s.add(uid, '📞 ' + heard);
     const fin = (text: string, end = false) => { s.add(uid, '📞 ' + text, { admin: true }); return { text, end }; };
     const seen = () => svc.run('UPDATE messages SET read=1 WHERE user_id=? AND from_admin=0 AND read=0', uid);
-    const want = wantsVoice(heard); if (want) { seen(); return fin(await change(uid, want)); }
+    const swapped = await voice(uid, heard); if (swapped) { seen(); return fin(swapped); }
     let text = '', call = wantsAdmin(heard), end = false;
     if (!call) {
       const raw = await s.llm([{ role: 'system', content: RULES + '\n' + BANTER + '\n' + PHONE + '\n\n' + knowledge(svc, uid) }, ...s.history(uid)], true);
@@ -80,6 +115,6 @@ export function makePhone(svc: Service, s: Support, clock = () => Math.floor(Dat
     if (call) { const r = s.callAdmin(uid); text = `${text} ${r === 'limit' ? "Xabaringizni adminga saqlab qo'ydim, ko'rib javob beradi." : "Adminni chaqirdim, tez orada shu chatga javob yozadi."}`.trim(); } else seen();
     return fin(text || (end ? 'Xayr, omad!' : 'Yaxshi eshitilmadi, qaytarib yuboring.'), end);
   }
-  return { deny, notice, start, say, voiceOf, change, topic: (uid: number, t: string) => { topics.set(uid, t); }, drop: (uid: number) => { topics.delete(uid); }, end: (uid: number) => { live.delete(uid); } };
+  return { deny, notice, start, say, voiceOf, voice, topic: (uid: number, t: string) => { topics.set(uid, t); }, drop: (uid: number) => { topics.delete(uid); }, end: (uid: number) => { live.delete(uid); } };
 }
 export type Phone = ReturnType<typeof makePhone>;

@@ -7,7 +7,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Service } from './service.ts';
 import type { Support } from './ai.ts';
 import type { Phone } from './phone.ts';
-import { LIVELY, wantsVoice } from './phone.ts';
+import { LIVELY } from './phone.ts';
 import { people, knowledge, ownerFacts, som } from './ai.ts';
 import { config } from './config.ts';
 
@@ -229,8 +229,8 @@ export function registerAccount(app: FastifyInstance, svc: Service, hub: Hub, s:
       const b = (req.body ?? {}) as any, uid = Number(b.uid), own = isOwner(uid); if (!own && (!svc.user(uid) || svc.user(uid)!.banned || svc.setting('ua_cust', 1) !== 1)) return { ok: false };
       const t0 = Date.now(), heard = await s.vl.transcribe(Buffer.from(String(b.audio), 'base64'), 'ovoz.wav', 'audio/wav', 'uz').catch(e => { console.error('telefon, eshitish', (e as Error).message); return ''; });
       if (!heard) return { ok: true, heard: '', text: '', wav: null, end: false };
-      const was = phone.voiceOf(uid), want = own ? wantsVoice(heard) : null;
-      const t1 = Date.now(), r = await (want ? phone.change(uid, want).then(text => ({ text, end: false })) : own ? owner.ask(uid, heard, true) : phone.say(uid, heard)).catch(e => { console.error('telefon, AI', (e as Error).message); return { text: "Kechirasiz, hozir javob topa olmadim. Yana bir marta so'rang.", end: false }; });
+      const was = phone.voiceOf(uid), swapped = own ? await phone.voice(uid, heard, true) : null;
+      const t1 = Date.now(), r = await (swapped ? Promise.resolve({ text: swapped, end: false }) : own ? owner.ask(uid, heard, true) : phone.say(uid, heard)).catch(e => { console.error('telefon, AI', (e as Error).message); return { text: "Kechirasiz, hozir javob topa olmadim. Yana bir marta so'rang.", end: false }; });
       const v = phone.voiceOf(uid), t2 = Date.now(), [t, fill] = await Promise.all([talk(uid, r.text, v), v !== was ? filler(v) : undefined]), // ovoz almashsa, oraliq gaplar ham o'sha ovozda
         sec = (n: number) => (n / 1000).toFixed(1);
       const lat = `eshitish ${sec(t1 - t0)}s, o'ylash ${sec(t2 - t1)}s, ovoz ${sec(Date.now() - t2)}s`; console.log('telefon:', lat);
