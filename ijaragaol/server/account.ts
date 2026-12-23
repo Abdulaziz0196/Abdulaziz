@@ -84,7 +84,7 @@ export const wantsCall = (t: string) => { const s = t.toLowerCase().replace(/[�
 
 /** «Aliga telefon qil»: egasining o'ziga emas, boshqa odamga */
 export const callsOther = (t: string) => /@|\d{5,}/.test(t) || t.toLowerCase().split(/[^\p{L}'’‘ʻ`]+/u).some(w => w.length > 3 && /(ga|ka|qa)$/.test(w) && !/^(menga|manga|akkga|akkimga|akimga|raqamimga|nomerimga|ozimga|o.zimga|bittaga)$/.test(w));
-export function makeOwner(svc: Service, s: Support, clock = () => Math.floor(Date.now() / 1000), deps: ActDeps = {}, log: (t: string) => void = () => {}) {
+export function makeOwner(svc: Service, s: Support, clock = () => Math.floor(Date.now() / 1000), deps: ActDeps = {}, log: (t: string, admin: number, voice: boolean) => void = () => {}) {
   const acts = makeActs(svc, s, deps, log, clock);
   const say = (uid: number, role: string, content: string) => { svc.run('INSERT INTO ai_hist(uid,role,content,t) VALUES(?,?,?,?)', uid, role, content.slice(0, 3000), clock()); svc.run('DELETE FROM ai_hist WHERE uid=? AND (t<? OR id NOT IN (SELECT id FROM ai_hist WHERE uid=? ORDER BY id DESC LIMIT 60))', uid, clock() - 7 * 86400, uid); };
   const hist = (uid: number, n: number) => svc.all<{ role: string; content: string }>('SELECT role,content FROM ai_hist WHERE uid=? ORDER BY id DESC LIMIT ?', uid, n).reverse();

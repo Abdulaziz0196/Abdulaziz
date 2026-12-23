@@ -137,7 +137,7 @@ export function verdict(t: string, voice: boolean): 'ha' | 'yoq' | null {
 }
 
 /** Tasdiq kutayotgan takliflar: har adminniki alohida, birov boshqasinikini tasdiqlay olmaydi */
-export function makeActs(svc: Service, s: Support, d: ActDeps, log: (t: string) => void, clock: () => number) {
+export function makeActs(svc: Service, s: Support, d: ActDeps, log: (t: string, admin: number, voice: boolean) => void, clock: () => number) {
   const wait = new Map<number, { t: number; acts: Act[] }>();
   const on = () => svc.setting('ai_act', 1) === 1;
   const ask = (voice: boolean) => (voice ? 'Tasdiqlaysizmi? Rozi bo\'lsangiz, «tasdiqlayman» deng.' : 'Tasdiqlaysizmi? («ha» yoki «yo\'q»)');
@@ -163,9 +163,9 @@ export function makeActs(svc: Service, s: Support, d: ActDeps, log: (t: string) 
     if (clock() - p.t >= 300) return "5 daqiqadan oshib ketdi, xavfsizlik uchun bajarmadim. Qaytadan ayting.";
     if (!on()) return "Buyruq bajarish o'chirilgan.";
     const res = p.acts.map(a => { try { const r = a.run(uid); return `✅ ${a.text}${r ? ` (${r})` : ''}`; } catch (e) { return `❌ ${a.text}. Bo'lmadi: ${(e as Error).message}`; } });
-    log(`🤖 AI sizning tasdig'ingiz bilan bajardi (admin ${uid}):\n${res.join('\n')}`);
+    log(`🤖 AI sizning tasdig'ingiz bilan bajardi (admin ${uid}):\n${res.join('\n')}`, uid, voice);
     const bad = res.filter(r => r.startsWith('❌'));
-    return voice ? (bad.length ? `${res.length - bad.length} ta ish bajarildi, ${bad.length} tasi bo'lmadi. Batafsil botda yozdim.` : 'Bajarildi. Batafsil botda yozdim.') : res.join('\n');
+    return voice ? (bad.length ? `${res.length - bad.length} ta ish bajarildi, ${bad.length} tasi bo'lmadi. Batafsil shu akkauntdan yozdim.` : 'Bajarildi. Batafsil shu akkauntdan yozdim.') : res.join('\n');
   }
   return { propose, decide, on, clear: (uid: number) => { wait.delete(uid); } };
 }
