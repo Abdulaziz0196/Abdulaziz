@@ -57,6 +57,15 @@ CREATE TABLE IF NOT EXISTS ledger(
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_ledger_user ON ledger(user_id);
+CREATE TABLE IF NOT EXISTS ton_box(
+  n INTEGER PRIMARY KEY,
+  listing_id INTEGER NOT NULL,
+  nft TEXT NOT NULL,
+  address TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'moving',
+  used_by INTEGER,
+  moved_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS ton_log(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   rental_id INTEGER,

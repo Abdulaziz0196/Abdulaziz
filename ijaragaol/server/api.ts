@@ -947,7 +947,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       if (!ton) return { enabled: false };
       await ton.ready;
       return {
-        enabled: true, address: ton.address, balance: await ton.balance(), sessions: ton.active(),
+        enabled: true, address: ton.address, balance: await ton.balance(), sessions: ton.active(), boxes: ton.boxes(),
         autosign: svc.textSetting('ton_autosign') === '1', whitelist: svc.textSetting('ton_whitelist').split(/[\s,]+/).filter(Boolean),
         log: svc.all("SELECT t.*, l.title listing_title, r.renter_id, u.first_name renter_name, u.username renter_username FROM ton_log t LEFT JOIN rentals r ON r.id=t.rental_id LEFT JOIN listings l ON l.id=r.listing_id LEFT JOIN users u ON u.id=r.renter_id ORDER BY t.id DESC LIMIT 60"),
       };
@@ -965,6 +965,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const b = req.body as { password?: string; confirmEmpty?: boolean };
       if (!config.adminPassword || !eq(String(b?.password ?? ''), config.adminPassword)) throw new AppError('Parol noto\'g\'ri', 401);
       if (!b.confirmEmpty) throw new AppError('Hamyonda username/NFT yo\'qligini tasdiqlang');
+      if (ton.boxes().length) throw new AppError("Himoya qutilarida username bor. Avval ularni «Username/NFT chiqarish» bilan oling");
       const bal = await ton.balance();
       if (bal === null) throw new AppError('Balansni tekshirib bo\'lmadi. Keyinroq urinib ko\'ring');
       if (bal > 0.05) throw new AppError(`Hamyonda ${bal} TON bor. Avval uni chiqarib oling`);

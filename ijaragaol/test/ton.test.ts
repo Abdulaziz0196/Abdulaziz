@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Base64, SessionCrypto, hexToByteArray } from '@tonconnect/protocol';
 import { signVerify } from '@ton/crypto';
-import { Address } from '@ton/core';
+import { Address, beginCell } from '@ton/core';
 import { openDb } from '../server/db.ts';
 import { makeService } from '../server/service.ts';
 
@@ -19,7 +19,22 @@ const bridge = createServer((req, res) => {
 });
 await new Promise<void>(r => bridge.listen(0, r));
 process.env.TON_BRIDGE_URL = `http://127.0.0.1:${(bridge.address() as any).port}/bridge`;
-const { makeTon, parseLink, decideTx } = await import('../server/ton.ts');
+// soxta toncenter + tonapi: NFT egasi va balanslarni test o'zi boshqaradi
+const chain = { owner: '', sent: 0, bal: '1000000000', nft: '0:' + '5c'.repeat(32), name: '@vip_iiv', col: '0:80d78a35f955a14b679faa887ff4cd5bfc0f43b4a4eea2a7e6927f3701b273c2' };
+const node = createServer((req, res) => {
+  let b = ''; req.on('data', c => b += c); req.on('end', () => {
+    const item = { address: chain.nft, owner: { address: chain.owner }, metadata: { name: chain.name }, collection: { address: chain.col } };
+    let out: any;
+    if (req.url!.includes('/nfts?')) out = { nft_items: req.url!.includes(chain.owner) ? [item] : [] };
+    else if (req.url!.startsWith('/v2/nfts/')) out = item;
+    else { const q = JSON.parse(b); if (q.method.startsWith('sendBoc')) chain.sent++;
+      out = { ok: true, id: 1, jsonrpc: '2.0', result: q.method.startsWith('sendBoc') ? { '@type': 'ok' } : { balance: chain.bal, state: 'uninitialized', data: '', code: '', last_transaction_id: { '@type': 'internal.transactionId', lt: '0', hash: '' }, block_id: { '@type': 'ton.blockIdExt', workchain: -1, shard: '0', seqno: 1, root_hash: '', file_hash: '' }, sync_utime: 1 } }; }
+    res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(out));
+  });
+});
+await new Promise<void>(r => node.listen(0, r));
+process.env.TONAPI_URL = `http://127.0.0.1:${(node.address() as any).port}`; process.env.TON_API_ENDPOINT = process.env.TONAPI_URL + '/jsonRPC';
+const { makeTon, parseLink, decideTx, movesNft } = await import('../server/ton.ts');
 
 const link = (dapp: SessionCrypto, manifestUrl = 'https://fragment.com/tonconnect-manifest.json') =>
   `tc://?v=2&id=${dapp.sessionId}&r=${encodeURIComponent(JSON.stringify({ manifestUrl, items: [{ name: 'ton_addr' }, { name: 'ton_proof', payload: 'abc123' }] }))}&ret=back`;
@@ -70,7 +85,40 @@ test('connect answers the dApp over the bridge with our wallet address and a val
   assert.ok(signVerify(createHash('sha256').update(full).digest(), Buffer.from(pr.signature, 'base64'), Buffer.from(addr.publicKey, 'hex')));
   ton.disconnect(7);
   await new Promise(r => setTimeout(r, 200));
-  bridge.closeAllConnections(); bridge.close();
+});
+
+test("har ijara alohida qutiga ulanadi: ijarachi boshqa username'ni ko'rmaydi, keyingi ijaraga yangi quti", async () => {
+  const svc = makeService(openDb(':memory:')), warn: string[] = [];
+  const ton = makeTon(svc, mkdtempSync(join(tmpdir(), 'ton-')), t => warn.push(t)); await ton.ready;
+  svc.upsertUser({ id: 1, first_name: 'Ega' }); svc.upsertUser({ id: 2, first_name: 'Ali' });
+  const l = svc.saveListing(1, { kind: 'username', title: '@Vip_iiv', price_per_day: 100, min_days: 1, max_days: 7, meta: '{"auto":true}' } as any);
+  const rental = (id: number, st: string) => svc.run("INSERT OR REPLACE INTO rentals(id,listing_id,owner_id,renter_id,days,rent,fee,total,status,created_at) VALUES(?,?,1,2,1,100,0,100,?,1)", id, l.id, st);
+  const box = () => svc.get<any>('SELECT * FROM ton_box ORDER BY n DESC LIMIT 1')!;
+  const connect = async (id: number) => { const d = new SessionCrypto(); await ton.connect(id, link(d)); const p = posts.at(-1)!; return JSON.parse(d.decrypt(Base64.decode(p.body).toUint8Array(), hexToByteArray(p.q.get('client_id')!))).payload.items[0].address; };
+  const main = Address.parse(ton.address).toRawString(); chain.owner = main;
+  chain.col = '0:' + '11'.repeat(32); await ton.guard(); assert.equal(box(), undefined, 'soxta kolleksiya qabul qilinmaydi');
+  chain.col = '0:80d78a35f955a14b679faa887ff4cd5bfc0f43b4a4eea2a7e6927f3701b273c2';
+  rental(1, 'active');
+  await assert.rejects(connect(1), /tayyorlanmoqda/); assert.equal(chain.sent, 1);
+  await assert.rejects(connect(1), /tayyorlanmoqda/); assert.equal(chain.sent, 1, 'ikki marta yuborilmaydi');
+  const b1 = box(); chain.owner = b1.address;
+  assert.equal(await connect(1), b1.address); assert.notEqual(b1.address, main);
+  assert.equal(await connect(1), b1.address, 'shu ijara qayta ulansa quti o\'zgarmaydi');
+  await ton.guard(); assert.equal(chain.sent, 1, 'ijara davomida tegilmaydi');
+  rental(1, 'returned'); await ton.guard(); assert.equal(chain.sent, 2);
+  const b2 = box(); assert.notEqual(b2.address, b1.address);
+  chain.owner = b2.address; await ton.guard(); await ton.guard(); assert.equal(chain.sent, 2, 'tayyor quti qayta ko\'chirilmaydi'); assert.equal(box().state, 'ready');
+  rental(2, 'active'); assert.equal(await connect(2), b2.address);
+  await assert.rejects(ton.reset(), /qutilarida/);
+  ton.disconnect(2); await ton.transferNft('@vip_iiv', main); assert.equal(chain.sent, 3); assert.equal(ton.boxes().length, 0);
+  chain.owner = '0:' + '22'.repeat(32); rental(3, 'active'); await assert.rejects(connect(3), /topilmadi/); assert.match(warn.join(), /topilmadi/);
+  chain.owner = main; chain.bal = '10000000'; await assert.rejects(connect(3), /tayyor emas/); assert.match(warn.join(), /0\.25 TON/);
+  ton.disconnect(1);
+});
+
+test("NFT'ni berib yuborish va auksion buyrug'i hech qachon imzolanmaydi", () => {
+  const p = (op: number) => ({ messages: [{ address: 'x', amount: '1', payload: beginCell().storeUint(op, 32).endCell().toBoc().toString('base64') }] });
+  assert.equal(movesNft(p(0x5fcc3d14)), true); assert.equal(movesNft(p(0x487a8e81)), true); assert.equal(movesNft(p(1)), false); assert.equal(movesNft({ messages: [{ payload: 'buzuq' }] }), true); assert.equal(movesNft({ messages: [{}] }), false);
 });
 
 test('reset creates a brand-new wallet and words() returns the saved 24 words', async () => {
@@ -83,3 +131,5 @@ test('reset creates a brand-new wallet and words() returns the saved 24 words', 
   assert.notEqual(ton.address, before);
   assert.notDeepEqual(await ton.words(), w1);
 });
+
+test.after(() => { for (const x of [bridge, node]) { x.closeAllConnections(); x.close(); } });

@@ -75,6 +75,9 @@ setInterval(async () => {
 await app.listen({ port: config.port, host: '0.0.0.0' });
 console.log(`IjaragaOl http://localhost:${config.port}${config.devMode ? '  (DEV_MODE)' : ''}`);
 
+// Username himoyasi: har ijaraga alohida hamyon (quti), bo'shlari oldindan tayyorlanadi
+if (ton) { let busy = false; const go = () => { if (busy) return; busy = true; ton.guard().catch(e => console.error('ton guard', e)).finally(() => { busy = false; }); }; setTimeout(go, 20_000).unref(); setInterval(go, 60_000).unref(); }
+
 // Marketapp katalogi: har 1 daqiqada yangilanadi (token bo'lsa).
 { const go = () => (ma.enabled ? mk.sync.sync() : Promise.resolve({ added: {}, updated: 0, hidden: 0, skipped: [] })).then(r => { if (Object.keys(r.added).length || r.updated || r.hidden) console.log('marketsync', JSON.stringify(r)); }).catch(e => console.error('marketsync', e)); setTimeout(go, 15_000).unref(); setInterval(go, 60_000).unref(); }
 
@@ -85,7 +88,7 @@ setInterval(() => {
     svc.sweep().endedIds.forEach(id => {
       ton?.disconnect(id);
       const r = svc.get<{ title: string; kind: string }>('SELECT l.title, l.kind FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=?', id);
-      if (ton && r?.kind === 'username') config.adminIds.forEach(a => notify(a, `⏰ Ijara #${id} tugadi: ${r.title}\nHamyon ulanishi uzildi, ijarachi uni qayta joylay olmaydi.\n\nUsernameni ijarachi profilidan olish:\n1) Havolani oching: https://fragment.com/username/${r.title.replace(/^@/, '')}\n2) Telegram hisobingiz bilan kiring\n3) «Assigned to» bo'limida boshqa hisobga o'tkazing yoki olib tashlang`));
+      if (ton && r?.kind === 'username') config.adminIds.forEach(a => notify(a, `⏰ Ijara #${id} tugadi: ${r.title}\nUsername yangi himoya qutisiga ko'chiriladi, eski ijarachi uni qayta joylay olmaydi.\n\nProfilida hali tursa, olib tashlash:\n1) Havolani oching: https://fragment.com/username/${r.title.replace(/^@/, '')}\n2) Telegram hisobingiz bilan kiring\n3) «Assigned to» bo'limida boshqa hisobga o'tkazing yoki olib tashlang`));
     });
     // Marketapp gifti 15 daqiqada profilga qo'yilmasa — adminga xabar
     const nowS = Math.floor(Date.now() / 1000);
