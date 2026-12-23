@@ -650,9 +650,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
         }
         const t = svc.requestTopup(req.uid, want, 'avtotolov');
         try {
-          // Kartaga VPN bot ham pul oladi: u tekis summa so'raydi, biz +1..99 so'm qo'shamiz (balansga to'liq tushadi), to'lovlar adashmasin
-          let ask = t.amount; if (svc.setting('chek_other', 1) === 1) for (let i = 0; i < 50; i++) { ask = t.amount + randomInt(1, 100); if (!svc.get("SELECT 1 x FROM topups WHERE provider='avtotolov' AND status='pending' AND amount=? AND created_at>?", ask, nowS - 900)) break; }
-          const inv = await at.create(ask, String(t.id));
+          const inv = await at.create(t.amount, String(t.id));
           svc.run('UPDATE topups SET amount=?, note=? WHERE id=?', inv.amount, `inv:${inv.id};card:${inv.card};exp:${inv.expires_at ?? ''};base:${want}`, t.id);
           return { ...t, amount: inv.amount, tail: 0, payUrl: null, expires_at: inv.expires_at, card: { number: inv.card, holder: '' } };
         } catch (e) {
