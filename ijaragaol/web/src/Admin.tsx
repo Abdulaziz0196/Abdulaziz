@@ -711,6 +711,7 @@ function AiBox({ toast }: { toast: (t: string) => void }) {
         {s.groups.map((g: any) => <label key={g.id} className="chk"><input type="checkbox" checked={!!g.ads} onChange={e => save({ group: g.id, ads: e.target.checked })} /> {g.title} <span className="muted">· {g.sent} marta{g.err ? ' · ' + g.err : ''}</span></label>)}
         {!s.groups.length && <p className="muted">Hali guruh yo'q (yangilanishi 10 daqiqagacha).</p>}
         <Field label="Bitta guruhga necha daqiqada bir marta (eng kami 5; 30 dan kami akkaunt uchun xavfliroq)"><input type="number" min={5} defaultValue={s.adGap} onBlur={e => { if (Number(e.target.value) !== s.adGap) save({ adGap: Number(e.target.value) }); }} /></Field>
+        {s.adPosts.length > 0 ? <div className="acts" style={{ margin: '6px 0' }}><span>Kanaldan forvard: {s.adPosts.map((p: any) => '#' + p.post).join(', ')} (matn o'rniga shu ketadi)</span><B cls="r" onClick={() => save({ adPostsClear: true }, "Endi oddiy matn ketadi")}>Olib tashlash</B></div> : <p className="muted">Kanal postini reklama qilish: uni support akkauntga forvard qilib, «ha» deng.</p>}
         <Field label="Reklama matni (bo'sh = tayyor matnlar: bot va konkurs navbat bilan)"><textarea rows={4} maxLength={2000} defaultValue={s.adText} onBlur={e => { if (e.target.value !== s.adText) save({ adText: e.target.value }); }} /></Field>
       </details>
       <details style={{ margin: '12px 0' }}><summary>🧠 AI xotirasi ({s.mem.length} ta)</summary>

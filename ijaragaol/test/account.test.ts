@@ -290,3 +290,17 @@ test("«hamsiga har 5 daqiqada»: bitta tasdiq bilan 3 guruhga ketadi, guruh kut
   await tick(); assert.equal(got.length, 3); t += 60; await tick(); assert.equal(got.length, 3); t += 240; slow = -2; await tick(); assert.equal(got.length, 6);
   slow = 0; t += 300; await tick(); assert.equal(got.length, 8); t += 300; await tick(); assert.equal(got.length, 10); t += 330; await tick(); assert.equal(got.length, 13); assert.equal(g.list().filter(x => x.ads).length, 3);
 });
+
+test("kanal postlari: forvard qilinsa bitta «ha» bilan reklama bo'ladi, navbat bilan ketadi, o'chgani olinadi", async () => {
+  let out = '[[AMAL {"a":"reklama_post","link":"https://t.me/kanal/12 t.me/c/123456/7"}]]', sys = ''; const { svc, s, hub } = rig(m => { sys = m[0].content; return out; }); let t = 1_798_000_000, err = ''; const got: any[] = [], al: string[] = [];
+  const g = makeGroups(svc, hub, x => al.push(x), () => t), o = makeOwner(svc, s, () => 1000, { groups: { ...g, fresh: async () => {} } }); let w = hub.next(me);
+  svc.run("INSERT INTO ad_groups(id,title,ads) VALUES(-1,'Forum',1)");
+  const tick = async () => { t += 3700; const p = g.tick().then(() => null); for (;;) { const js = await Promise.race([w, p]) as any[] | null; if (!js) return; w = hub.next(me); js.forEach(j => { got.push(j); hub.done(j.id, err && j.type === 'forward' ? { ok: false, error: err } : { ok: true }); }); } };
+  o.addPost(1, { ch: -1005, post: 21, title: 'Ijara' }); o.addPost(1, { ch: -1005, post: 22, uid: 1, msg: 9 }); assert.match(o.offerPosts(1), /«Ijara» kanalidan 2 ta postni forvard[^]*#21, #22[^]*Tasdiqlaysizmi/);
+  assert.equal(g.posts().length, 0); assert.match((await o.ask(1, 'ha')).text, /^✅/); assert.equal(g.posts().length, 2); assert.match(g.facts(), /2 ta post/);
+  await tick(); await tick(); await tick(); assert.deepEqual(got.map(j => [j.type, j.post]), [['forward', 21], ['forward', 22], ['forward', 21]]); assert.equal(got[1].msg, 9); assert.equal(got[1].chat, -1);
+  err = 'ValueError: post topilmadi'; await tick(); assert.deepEqual(g.posts().map(p => p.post), [21]); assert.match(al[0], /#22/); assert.equal(g.list()[0].ads, 1);
+  err = 'ChatSendMediaForbiddenError: x'; await tick(); assert.equal(got.at(-1).type, 'post'); assert.equal(g.list()[0].ads, 1); assert.equal(g.posts().length, 1);
+  assert.match((await o.ask(1, 'shu postlarni reklama qil')).text, /^✅[^]*#12, #7/); assert.deepEqual(g.posts(), [{ username: 'kanal', post: 12 }, { ch: -100123456, post: 7 }]); assert.doesNotMatch(g.facts(['https://t.me/kanal/12']), /HAVOLALAR/);
+  out = '[[AMAL {"a":"xabar","kim":"5","matn":"salom"}]]'; assert.match((await o.ask(1, '@ali ga yoz salom', false, false, '', null, true)).text, /Tasdiqlaysizmi/, "forvard qilingan begona gap o'zi buyruq bo'lmaydi"); assert.match(sys, /REKLAMA|reklama/);
+});

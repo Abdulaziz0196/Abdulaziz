@@ -9,6 +9,10 @@ import type { AccError, Hub } from './account.ts';
  * Notanish odamlarga shaxsiy xabar yuborish ataylab yo'q.
  */
 export interface Group { id: number; title: string; username: string; ads: number; last_at: number; sent: number; err: string }
+/** Reklama uchun kanal posti: username yoki kanal ID, post raqami; uid/msg = egasi support akkauntga tashlagan nusxasi */
+export interface Post { ch?: number; username?: string; post: number; uid?: number; msg?: number; title?: string }
+export const POST = /(?:https?:\/\/)?t\.me\/(?:c\/(\d{5,15})|([A-Za-z]\w{3,31}))\/(\d{1,10})(?:\?\w+)?/g;
+export const postsIn = (t: string): Post[] => [...t.matchAll(POST)].map(m => m[1] ? { ch: Number('-100' + m[1]), post: Number(m[3]) } : { username: m[2], post: Number(m[3]) });
 const EVERY = 300, PER = 3, SLACK = 30; // SLACK: tekshiruv har daqiqada, 5 daqiqa 6 ga aylanmasin
 export const GAP_MIN = 5;
 export const LINK = /(?:https?:\/\/)?t\.me\/(?:\+[\w-]{6,40}|joinchat\/[\w-]{6,40}|[A-Za-z]\w{3,31})(?=$|[\s,.!?/»)"'])|@[A-Za-z]\w{3,31}/;
@@ -66,14 +70,28 @@ export function makeGroups(svc: Service, hub: Hub, alert: (t: string) => void, c
     catch (e) { tell(w.admin, `❌ ${w.link} ga qo'shila olmadim: ${(e as Error).message}`); } finally { joining = false; }
   }
   const FLOOD = /PeerFlood|UserRestricted/i, SLOW = /FloodWait|SlowMode/i, GONE = /Forbidden|Banned|Private|AdminRequired|ValueError|Kicked|Deactivated|Restricted/i;
-  async function post(g: Group, text: string, media?: { from: number; msg: number }) {
+  const DROP = /post topilmadi|MessageIdInvalid|ForwardsRestricted/i, NOMEDIA = /ChatSend\w*Forbidden/i;
+  const posts = (): Post[] => { try { return JSON.parse(svc.textSetting('ad_posts') || '[]'); } catch { return []; } };
+  const setPosts = (p: Post[]) => put('ad_posts', p.length ? JSON.stringify(p.slice(0, 10)) : '');
+  const post = (g: Group, text: string, media?: { from: number; msg: number }) => out(g, media ? 'media' : 'post', { text, ...media });
+  /** Kanal posti o'chirilgan bo'lsa ro'yxatdan olinadi; guruhda rasm taqiqlangan bo'lsa oddiy matn ketadi */
+  async function forward(g: Group, p: Post) {
+    try { await out(g, 'forward', { ...p }); }
+    catch (e) {
+      const m = (e as Error).message;
+      if (DROP.test(m)) { setPosts(posts().filter(x => JSON.stringify(x) !== JSON.stringify(p))); alert(`ℹ️ Reklama posti #${p.post} ${/Restricted/i.test(m) ? "kanalda forvard taqiqlangani uchun ketmadi" : 'topilmadi'}, uni reklamadan oldim.${posts().length ? '' : ' Endi oddiy matn ketadi.'}`); }
+      else if (NOMEDIA.test(m)) return post(g, texts()[0]);
+      throw e;
+    }
+  }
+  async function out(g: Group, type: 'post' | 'media' | 'forward', data: Record<string, unknown>) {
     svc.run('UPDATE ad_groups SET last_at=? WHERE id=?', clock(), g.id); // avval vaqt yoziladi: xatoda ham ikki marta ketmaydi
-    try { await hub.push(media ? 'media' : 'post', { chat: g.id, text, ...media }); svc.run("UPDATE ad_groups SET sent=sent+1, err='' WHERE id=?", g.id); }
+    try { await hub.push(type, { chat: g.id, ...data }); svc.run("UPDATE ad_groups SET sent=sent+1, err='' WHERE id=?", g.id); }
     catch (e) {
       const m = (e as AccError).message; svc.run('UPDATE ad_groups SET err=? WHERE id=?', m.slice(0, 200), g.id);
       const sec = Number(m.match(/wait of (\d+) seconds/i)?.[1] || 0); if (sec && !FLOOD.test(m)) svc.run('UPDATE ad_groups SET last_at=? WHERE id=?', clock() + sec - Math.min(sec, gap() - SLACK), g.id); // ayni vaqtda qayta uriniladi
       if (FLOOD.test(m)) { put('ad_pause', clock() + 86400); alert("⚠️ Telegram support akkauntni spam uchun cheklay boshladi. Reklamani 24 soatga to'xtatdim, akkaunt bloklanmasin."); }
-      else if (!SLOW.test(m) && GONE.test(m)) { svc.run('UPDATE ad_groups SET ads=0 WHERE id=?', g.id); alert(`ℹ️ «${g.title}» guruhida yozish taqiqlangan ekan, u yerda reklamani o'chirdim.`); }
+      else if (!SLOW.test(m) && !(type === 'forward' && (DROP.test(m) || NOMEDIA.test(m))) && GONE.test(m)) { svc.run('UPDATE ad_groups SET ads=0 WHERE id=?', g.id); alert(`ℹ️ «${g.title}» guruhida yozish taqiqlangan ekan, u yerda reklamani o'chirdim.`); }
       throw e;
     }
   }
@@ -82,15 +100,15 @@ export function makeGroups(svc: Service, hub: Hub, alert: (t: string) => void, c
     if (busy || !hub.online() || svc.setting('ad_pause', 0) > clock() || clock() - svc.setting('ad_last', 0) < EVERY - SLACK) return;
     const gs = svc.all<Group>('SELECT * FROM ad_groups WHERE ads=1 AND last_at<=? ORDER BY last_at, id LIMIT ?', clock() - gap() + SLACK, PER); if (!gs.length) return;
     busy = true; put('ad_last', clock());
-    try { for (const g of gs) { if (svc.setting('ad_pause', 0) > clock()) break; const t = texts(); await post(g, t[g.sent % t.length]).catch(e => console.error('reklama', g.title, (e as Error).message)); } } finally { busy = false; }
+    try { for (const g of gs) { if (svc.setting('ad_pause', 0) > clock()) break; const t = texts(), p = posts(); await (p.length ? forward(g, p[g.sent % p.length]) : post(g, t[g.sent % t.length])).catch(e => console.error('reklama', g.title, (e as Error).message)); } } finally { busy = false; }
   }
   const setAds = (id: number, on: boolean) => svc.run('UPDATE ad_groups SET ads=? WHERE id=?', on ? 1 : 0, id);
   /** Gapda ko'ringan havolalar: qo'shilganmi, navbatdami */
   const linkState = (texts: string[]) => {
-    const ls = [...new Set(texts.flatMap(t => t.match(new RegExp(LINK.source, 'g')) ?? []))].filter(l => /t\.me\//.test(l) && nameOf(l) !== config.botUsername.toLowerCase()).slice(-6), q = queue();
+    const ls = [...new Set(texts.flatMap(t => t.replace(POST, '').match(new RegExp(LINK.source, 'g')) ?? []))].filter(l => /t\.me\//.test(l) && nameOf(l) !== config.botUsername.toLowerCase()).slice(-6), q = queue();
     return ls.length ? '\nGAPDAGI HAVOLALAR (qayta so\'rama, shularni ishlat): ' + ls.map(l => { const g = byLink(l); return `${l} = ${g ? `«${g.title}», a'zoman` : q.some(x => same(x.link, l)) ? "navbatda, o'zim qo'shilaman" : "hali ro'yxatda yo'q, qoshil amali bilan qo'shilsa bo'ladi"}`; }).join('; ') : '';
   };
-  const facts = (texts: string[] = []) => { const l = list(); return `Reklama oralig'i: bitta guruhga ${gap() / 60} daqiqada 1 marta. GURUHLAR (support akkaunt a'zo): ${l.slice(0, 40).map((g, i) => `${i + 1}) «${g.title}»${g.username ? ' t.me/' + g.username : ''} reklama ${g.ads ? `yoqilgan, ${g.sent} marta ketgan` : "o'chiq"}`).join('; ') || "yo'q"}${svc.setting('ad_pause', 0) > clock() ? '\nReklama vaqtincha to\'xtagan: Telegram spam uchun chekladi' : ''}${linkState(texts)}`; };
-  return { list, texts, sync, fresh, byLink, join, flush, post, tick, setAds, facts, gap, setGap };
+  const facts = (texts: string[] = []) => { const l = list(); return `Reklama oralig'i: bitta guruhga ${gap() / 60} daqiqada 1 marta. Reklama turi: ${posts().length ? `kanaldan forvard, ${posts().length} ta post navbat bilan` : 'oddiy matn'}. GURUHLAR (support akkaunt a'zo): ${l.slice(0, 40).map((g, i) => `${i + 1}) «${g.title}»${g.username ? ' t.me/' + g.username : ''} reklama ${g.ads ? `yoqilgan, ${g.sent} marta ketgan` : "o'chiq"}`).join('; ') || "yo'q"}${svc.setting('ad_pause', 0) > clock() ? '\nReklama vaqtincha to\'xtagan: Telegram spam uchun chekladi' : ''}${linkState(texts)}`; };
+  return { list, texts, posts, setPosts, sync, fresh, byLink, join, flush, post, tick, setAds, facts, gap, setGap };
 }
 export type Groups = ReturnType<typeof makeGroups>;

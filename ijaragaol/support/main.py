@@ -68,6 +68,20 @@ def kind_of(m):
     return {"id": m.id, "kind": k}
 
 
+async def fwd_of(m):
+    """Forvard qilingan xabar: kanal posti bo'lsa qaysi kanal va post, oddiy odamniki bo'lsa bo'sh"""
+    f = m.fwd_from
+    if not f:
+        return None
+    if not isinstance(f.from_id, types.PeerChannel) or not f.channel_post:
+        return {}
+    try:
+        c = await m.forward.get_chat()
+    except Exception:
+        c = None
+    return {"ch": utils.get_peer_id(f.from_id), "post": f.channel_post, "msg": m.id, "username": getattr(c, "username", None) or "", "title": getattr(c, "title", None) or ""}
+
+
 class Support:
     def __init__(self, tg, calls=None):
         self.tg, self.calls, self.me, self.stars, self.mine = tg, calls, {}, 0, set()
@@ -110,6 +124,7 @@ class Support:
                 body["audio"], body["mime"] = base64.b64encode(await e.download_media(bytes)).decode(), "audio/ogg"
             else:
                 body["media"] = kind_of(e.message)
+            body["fwd"] = await fwd_of(e.message)
             if e.is_reply:
                 q = await e.get_reply_message(); body["reply"] = (q.raw_text or "")[:300] if q else ""
                 body["media"] = body.get("media") or (kind_of(q) if q else None)
@@ -205,6 +220,31 @@ class Support:
     async def post(self, job):
         m = await self.tg.send_message(int(job["chat"]), job["text"][:4000], parse_mode=None, link_preview=False)
         self.mine.add(m.id); return {}
+
+    async def forward(self, job):
+        """Kanal postini (albom bo'lsa hammasini) guruhga forvard qiladi. Kanal ochilmasa, egasi tashlagan nusxadan: u ham kanal nomi bilan ketadi"""
+        last = ValueError("post topilmadi")
+        for src, mid in ((job.get("username") or job.get("ch"), job.get("post")), (job.get("uid"), job.get("msg"))):
+            if not src or not mid:
+                continue
+            try:
+                p, mid = await self.tg.get_input_entity(src), int(mid)
+                m = await self.tg.get_messages(p, ids=mid)
+            except (ValueError, errors.ChannelPrivateError, errors.ChannelInvalidError, errors.UsernameInvalidError, errors.UsernameNotOccupiedError):
+                continue
+            if not m or isinstance(m, types.MessageService):
+                continue
+            ids = [mid]
+            if m.grouped_id:
+                near = await self.tg.get_messages(p, ids=list(range(max(1, mid - 10), mid + 11)))
+                ids = [x.id for x in near if x and x.grouped_id == m.grouped_id]
+            try:
+                r = await self.tg.forward_messages(int(job["chat"]), ids, p)
+            except errors.ChatForwardsRestrictedError as x:
+                last = x; continue
+            self.mine.update(x.id for x in (r if isinstance(r, list) else [r]) if x)
+            return {}
+        raise last
 
     # ---------- username hozir kimda ----------
     async def holder(self, job):
@@ -357,7 +397,7 @@ class Support:
     # ---------- serverdan ish olish ----------
     async def do(self, job):
         try:
-            r = await {"send": self.send, "gift": self.gift, "call": self.call, "holder": self.holder, "fraglogin": self.fraglogin, "groups": self.groups, "join": self.join, "post": self.post, "media": self.media}[job["type"]](job)
+            r = await {"send": self.send, "gift": self.gift, "call": self.call, "holder": self.holder, "fraglogin": self.fraglogin, "groups": self.groups, "join": self.join, "post": self.post, "forward": self.forward, "media": self.media}[job["type"]](job)
         except Exception as x:
             name = type(x).__name__
             txt = "go'shakni qo'yib yubordi (rad etdi)" if name == "CallDeclined" else "javob bermadi (go'shak ko'tarilmadi)" if name == "TimedOutAnswer" else "Telegram maxfiyligi qo'ng'iroqqa ruxsat bermadi" if "PRIVACY" in str(x).upper() and job["type"] == "call" else f"{name}: {x}"

@@ -670,7 +670,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.get('/ai', async () => {
       const [at0, ...err] = svc.textSetting('ai_err').split('|');
       const day = Math.floor((Date.now() / 1000 + 5 * 3600) / 86400), [d, c] = svc.textSetting('aiuse_all').split('|').map(Number);
-      return { hasKey: !!support?.vl.enabled(), tail: support?.vl.tail() ?? '', on: svc.setting('ai_on', 1), voice: svc.setting('ai_voice', 1), voiceId: svc.textSetting('ai_voice_id'), extra: svc.textSetting('ai_extra'), watch: svc.setting('ai_watch', 1), act: svc.setting('ai_act', 1), cust: svc.setting('ua_cust', 1), lat: svc.textSetting('ai_lat'), llmUrl: svc.textSetting('llm_url'), llmModel: svc.textSetting('llm_model'), llmTail: svc.textSetting('llm_key').slice(-4), acc: hub?.info() ?? { online: false }, accGift: svc.setting('ua_gift', 1), accRing: svc.setting('ua_ring', 1), mem: svc.all('SELECT id,text FROM ai_mem ORDER BY id'), groups: groups?.list() ?? [], adText: svc.textSetting('ad_text'), adGap: svc.setting('ad_gap', 60), canChat: !!support?.vl.canChat(), today: d === day ? c : 0, err: Number(at0) > Date.now() / 1000 - 86400 ? err.join('|') : '' };
+      return { hasKey: !!support?.vl.enabled(), tail: support?.vl.tail() ?? '', on: svc.setting('ai_on', 1), voice: svc.setting('ai_voice', 1), voiceId: svc.textSetting('ai_voice_id'), extra: svc.textSetting('ai_extra'), watch: svc.setting('ai_watch', 1), act: svc.setting('ai_act', 1), cust: svc.setting('ua_cust', 1), lat: svc.textSetting('ai_lat'), llmUrl: svc.textSetting('llm_url'), llmModel: svc.textSetting('llm_model'), llmTail: svc.textSetting('llm_key').slice(-4), acc: hub?.info() ?? { online: false }, accGift: svc.setting('ua_gift', 1), accRing: svc.setting('ua_ring', 1), mem: svc.all('SELECT id,text FROM ai_mem ORDER BY id'), groups: groups?.list() ?? [], adPosts: groups?.posts() ?? [], adText: svc.textSetting('ad_text'), adGap: svc.setting('ad_gap', 60), canChat: !!support?.vl.canChat(), today: d === day ? c : 0, err: Number(at0) > Date.now() / 1000 - 86400 ? err.join('|') : '' };
     });
     adm.get('/ai/voices', async () => support ? support.vl.voices('uz').catch((e: Error) => { throw new AppError(e.message, 502); }) : []);
     adm.post('/ai', async req => {
@@ -689,6 +689,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       }
       if (b.memDel !== undefined) svc.run('DELETE FROM ai_mem WHERE id=?', int(b.memDel));
       if (b.group !== undefined) groups?.setAds(Number(b.group), !!b.ads);
+      if (b.adPostsClear) groups?.setPosts([]);
       if (b.adText !== undefined) put('ad_text', String(b.adText).trim().slice(0, 2000));
       if (b.adGap !== undefined) put('ad_gap', String(Math.min(1440, Math.max(5, int(b.adGap) || 60))));
       if (b.act !== undefined) put('ai_act', b.act ? '1' : '0');

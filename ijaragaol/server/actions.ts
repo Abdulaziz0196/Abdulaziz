@@ -1,7 +1,7 @@
 import { config } from './config.ts';
 import type { Service } from './service.ts';
 import { findUsers, type Support } from './ai.ts';
-import { GAP_MIN, LINK, type Groups } from './groups.ts';
+import { GAP_MIN, LINK, postsIn, type Post, type Groups } from './groups.ts';
 
 /**
  * Egasi AI orqali beradigan buyruqlar. Qoidalar shu faylda, AI'ning o'zida emas:
@@ -30,7 +30,7 @@ export function verbatim(own: string): string | null {
   const v = (m ?? nl)?.[1].trim().replace(/^[«"“](.*)[»"”]$/s, '$1').trim(); return v && !SWEAR.test(v) ? v : null;
 }
 export interface Act { text: string; media?: boolean; run: (admin: number) => string | void; /** egasining gapida shulardan biri bo'lsa, so'ramay bajariladi */ now?: string[] }
-export interface ActDeps { cast?: (text: string) => number; resync?: () => void; call?: (uid: number, text: string, admin: number) => void; groups?: Groups; /** keyin ma'lum bo'ladigan natija */ later?: (admin: number, t: string) => void; media?: Media | null; /** buyruq berayotgan ega: «menga», «meniki» */ me?: number; sendMedia?: (uid: number, text: string, m: Media, admin: number) => void }
+export interface ActDeps { cast?: (text: string) => number; resync?: () => void; call?: (uid: number, text: string, admin: number) => void; groups?: Groups; /** keyin ma'lum bo'ladigan natija */ later?: (admin: number, t: string) => void; media?: Media | null; /** buyruq berayotgan ega: «menga», «meniki» */ me?: number; /** egasi hozirgina forvard qilgan kanal postlari */ fwds?: Post[]; sendMedia?: (uid: number, text: string, m: Media, admin: number) => void }
 
 const som = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ' ') + " so'm";
 class Bad extends Error {}
@@ -63,6 +63,7 @@ Faqat shu amallar bor ("kim" = mijoz ID yoki @username yoki ismi, "nomer" = past
 {"a":"eslab","matn":"..."} doimiy xotiraga yozish (ega "eslab qol", "bilib qo'y", "bundan keyin shunday qil" desa); {"a":"unut","nomer":3} xotiradan o'chirish
 {"a":"qoshil","link":"https://t.me/..."} support akkauntni guruhga qo'shish; {"a":"guruhga","guruh":1,"matn":"..."} guruhga BIR marta yozish
 {"a":"reklama","guruh":1,"ha":true} guruhda botni avtomatik reklama qilish (false = to'xtatish; "guruh":"hamma" barchasi; "guruh"ga raqam o'rniga havola ham bo'ladi, a'zo bo'lmasa dastur o'zi qo'shiladi; ega oraliq aytsa "daqiqa":5 qo'sh, eng kami 5); {"a":"reklama_matn","matn":"..."} reklama matni ("matn":"asl" = tayyor matnlarga qaytish)
+{"a":"reklama_post"} ega shu yerga forvard qilgan kanal postlarini guruhlarga forvard qilib reklama qilish; havola bo'lsa "link":"https://t.me/kanal/12 https://t.me/kanal/15"; "link":"asl" = postlarni olib tashlab oddiy matnga qaytish
 Misollar:
 Ega: "kamilga tel qlb ayt bugun ishga chiqsin" → [[AMAL {"a":"qongiroq","kim":"kamil","matn":"Bugun ishga chiqar ekansiz"}]]
 Ega: "mani balansimga 5 ming tashla" → [[AMAL {"a":"balans","kim":"men","summa":5000}]]
@@ -125,6 +126,14 @@ export function parseAct(svc: Service, s: Support, d: ActDeps, x: any): Act {
       const name = all ? `BARCHA ${l.length} ta guruh (${l.slice(0, 10).map(z => z.title).join(', ')}${l.length > 10 ? '...' : ''})` : `«${l[0].title}»`;
       return { text: ok ? `${name}da reklama YOQISH: har guruhga ${every} daqiqada 1 marta${risk}` : `${name}da reklamani to'xtatish`, now: ok ? undefined : [''], run: () => { if (m) g.setGap(m); l.forEach(z => g.setAds(z.id, ok)); } };
     }
+    case 'reklama_post': {
+      const g = G(), l = String(x.link ?? '');
+      if (/^asl$/i.test(l.trim())) return { text: "Kanal postlari reklamadan olinadi, oddiy matn ketadi", now: ['reklam', 'post', 'matn'], run: () => { g.setPosts([]); } };
+      const p = l ? postsIn(l) : d.fwds ?? []; if (!p.length) throw new Bad("qaysi post ekanini bilmadim. Kanaldagi postni shu yerga forvard qiling yoki havolasini tashlang");
+      if (p.length > 10) throw new Bad('10 tagacha post qo\'yish mumkin');
+      const name = p.find(z => z.title)?.title || p.find(z => z.username)?.username;
+      return { text: `Guruhlarga ${name ? `«${name.slice(0, 60)}» ` : ''}kanalidan ${p.length} ta postni forvard qilib reklama qilish${p.length > 1 ? ' (navbat bilan)' : ''}: ${p.map(z => '#' + z.post).join(', ')}`, now: ['reklam', 'forvard', 'forward', 'farvard'], run: () => { g.setPosts(p); return g.list().some(z => z.ads) ? `keyingi reklamadan boshlab, har guruhga ${g.gap() / 60} daqiqada 1 marta` : "endi «hamma guruhga reklama tashla» deng, hozir hech bir guruhda yoqilmagan"; } };
+    }
     case 'reklama_matn': { const t = str(x.matn, 2000), asl = /^asl$/i.test(t); return { text: asl ? 'Reklama tayyor matnlarga qaytadi' : `Reklama matni: «${t}»`, run: () => { svc.run("INSERT INTO settings(key,value) VALUES('ad_text',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", asl ? '' : t); } }; }
     case 'hammaga': { const t = str(x.matn, 3000), n = svc.audience('all').length; if (!d.cast) throw new Bad("hammaga xabar yuborib bo'lmaydi"); return { text: `BARCHA ${n} ta mijozga xabar yuborish: «${t}»`, run: () => `${d.cast!(t)} kishiga yuborilyapti` }; }
     case 'balans': { const u = who(x.kim), n = num(x.summa, 'summa', -5_000_000, 5_000_000); if (!n) throw new Bad("summa noto'g'ri"); return { text: `${nm(u)} balansi${n > 0 ? 'ga ' + som(n) + " qo'shish" : 'dan ' + som(-n) + ' ayirish'} (hozir ${som(u.balance)}, bo'ladi ${som(u.balance + n)})`, run: () => `yangi balans ${som(svc.adjustBalance(u.id, n, String(x.izoh || 'Admin (AI orqali)').slice(0, 100)).balance)}` }; }
@@ -173,12 +182,12 @@ export function makeActs(svc: Service, s: Support, d: ActDeps, log: (t: string, 
   const on = () => svc.setting('ai_act', 1) === 1;
   const ask = (voice: boolean) => (voice ? 'Tasdiqlaysizmi? Rozi bo\'lsangiz, «tasdiqlayman» deng.' : 'Tasdiqlaysizmi? («ha» yoki «yo\'q»)');
   /** AI javobidagi [[AMAL …]] larni taklifga aylantiradi; yo'q bo'lsa null */
-  function propose(uid: number, raw: string, voice: boolean, own = '', media: Media | null = null): string | null {
+  function propose(uid: number, raw: string, voice: boolean, own = '', media: Media | null = null, fwds: Post[] = []): string | null {
     const found = [...raw.matchAll(/\[\[\s*AMAL\b\s*([\s\S]*?)\]\]/gi)].map(m => m[1].trim());
     if (!found.length) return null;
     if (!on()) return "Buyruq bajarish o'chirilgan: admin panel → Chat → AI yordamchi'da yoqing.";
     if (found.length > 10) return "Bir vaqtda 10 tagacha ish qila olaman, kamroq ayting.";
-    try { const acts = found.map(j => { let x: any; try { x = JSON.parse(j); } catch { throw new Bad('buyruqni tushunolmadim, qaytaring'); } if (x?.a === 'xabar' && found.length === 1 && !voice) x.matn = verbatim(own) ?? x.matn; return parseAct(svc, s, { ...d, media, me: uid }, x); });
+    try { const acts = found.map(j => { let x: any; try { x = JSON.parse(j); } catch { throw new Bad('buyruqni tushunolmadim, qaytaring'); } if (x?.a === 'xabar' && found.length === 1 && !voice) x.matn = verbatim(own) ?? x.matn; return parseAct(svc, s, { ...d, media, me: uid, fwds }, x); });
       const said = own.toLowerCase(); // o'zi aytgan aniq va xavfsiz ish: qayta so'ralmaydi
       if (!voice && acts.every(a => a.now?.some(w => said.includes(w.toLowerCase())))) return acts.map(a => { try { const r = a.run(uid); return `✅ ${a.text}${r ? ` (${r})` : ''}`; } catch (e) { return `❌ ${a.text}. Bo'lmadi: ${(e as Error).message}`; } }).join('\n');
       wait.set(uid, { t: clock(), acts });
