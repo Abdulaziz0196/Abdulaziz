@@ -407,6 +407,24 @@ function TestSendRow({ orderId }: { orderId: number }) {
     {r && <div className="muted" style={{ marginTop: 4 }}>{r.ok ? "✅ Sizga ketdi — demak bot ishlayapti, muammo mijozning maxfiylik sozlamasida." : `❌ ${r.reason} — demak muammo botning o'zida (Stars balansi yoki sozlama), mijozda emas.`}</div>}
   </div>);
 }
+function NumbersBox() {
+  const [st, setSt] = useState<any>(null), [k, setK] = useState(''), [c, setC] = useState<any>({}), [m, setM] = useState(''), [busy, setBusy] = useState(false);
+  const load = () => ad('/smspool').then((r: any) => { setSt(r); setC(Object.fromEntries(Object.entries(r.cfg).map(([a, b]) => [a, String(b)]))); }).catch(e => setM(e.message));
+  useEffect(() => { load(); }, []);
+  const saveKey = async (v: string) => { setBusy(true); setM(''); try { await ad('/smspool/key', { key: v }); setK(''); setM(v ? 'Ulandi ✅' : "Kalit o'chirildi"); await load(); } catch (e: any) { setM(e.message); } finally { setBusy(false); } };
+  const saveCfg = async (x: any = c) => { setM(''); try { await ad('/settings', Object.fromEntries(Object.entries(x).map(([a, b]) => [a, Number(b)]))); setM('Saqlandi'); await load(); } catch (e: any) { setM(e.message); } };
+  const F: [string, string][] = [['spPct', 'Ustama %'], ['spMin', "Eng kam foyda, so'm"], ['spPctPro', 'Pro: ustama %'], ['spMinPro', "Pro: eng kam foyda, so'm"], ['spDay', 'Bir kunda nechta'], ['rateUSD', "1 $ necha so'm"]];
+  return (<div className="card-a" style={{ marginBottom: 14 }}>
+    <b>📱 Raqamlar (SMSPool)</b>
+    <p className="muted" style={{ margin: '6px 0' }}>{!st ? '…' : st.enabled ? <>✅ Ulangan (…{st.tail}) · balans: <b>{st.balance === null ? '—' : st.balance + ' $'}</b> {st.error}</> : "❌ Ulanmagan. smspool.net → Settings → API key'ni shu yerga qo'ying."}</p>
+    <span style={{ display: 'flex', gap: 6 }}><input style={{ flex: 1, minWidth: 0 }} type="password" autoComplete="off" placeholder="SMSPool API key" value={k} onChange={e => setK(e.target.value.trim())} /><button className="b sm" disabled={busy || k.length < 16} onClick={() => saveKey(k)}>{busy ? '…' : 'Ulash'}</button>{st?.enabled && <button className="b sm g" onClick={() => confirm("SMSPool kaliti o'chirilsinmi?") && saveKey('')}>Uzish</button>}</span>
+    {st && <><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))', gap: 8, margin: '12px 0' }}>{F.map(([a, n]) => <label key={a} className="muted" style={{ fontSize: 12 }}>{n}<input style={{ width: '100%' }} inputMode="numeric" value={c[a] ?? ''} onChange={e => setC({ ...c, [a]: e.target.value.replace(/\D/g, '').slice(0, 7) })} /></label>)}</div>
+      <button className="b sm" onClick={() => saveCfg()}>Saqlash</button><button className="b sm g" onClick={() => saveCfg({ spOn: c.spOn === '1' ? '0' : '1' })}>{c.spOn === '1' ? "Sotuvni to'xtatish" : 'Sotuvni yoqish'}</button>
+      <p className="muted" style={{ margin: '10px 0 4px' }}>Sotildi: <b>{st.stats.done}</b> ta, qaytarildi: <b>{st.stats.back}</b> ta, tushum: <b>{som(st.stats.total)}</b>, foyda: <b>{som(st.stats.profit)}</b></p>
+      {st.sample.length > 0 && <details><summary className="muted" style={{ cursor: 'pointer' }}>Narxlar namunasi ({st.countries} ta davlat)</summary><table style={{ marginTop: 8 }}><thead><tr><th>Davlat</th><th>Tannarx</th><th>Oddiy</th><th>Pro</th></tr></thead><tbody>{st.sample.map((x: any) => <tr key={x.name}><td>{x.name}</td><td>{som(x.cost)}</td><td>{som(x.price)}</td><td>{som(x.pro)}</td></tr>)}</tbody></table></details>}</>}
+    {m && <p className="muted">{m}</p>}
+  </div>);
+}
 function ServicesTab() {
   const [prods, setProds] = useState<any[]>([]), [orders, setOrders] = useState<any[]>([]), [f, setF] = useState({ kind: 'stars', title: '', price: '' }), [msg, setMsg] = useState('');
   const load = () => { ad('/products').then(setProds).catch(() => {}); ad('/orders').then(setOrders).catch(() => {}); };
@@ -415,6 +433,7 @@ function ServicesTab() {
   const decide = async (id: number, ok: boolean) => { try { await ad(`/orders/${id}/decide`, { ok }); load(); } catch (e: any) { setMsg(e.message); } };
   return (<div style={{ maxWidth: 560 }}>
     <FragBox />
+    <NumbersBox />
     <h3>Buyurtmalar</h3>
     {orders.length === 0 && <p className="muted">Buyurtmalar yo'q</p>}
     {orders.map(o => <div className="card-a" key={o.id} style={{ marginBottom: 8 }}>

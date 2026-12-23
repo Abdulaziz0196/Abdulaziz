@@ -89,7 +89,7 @@ function beep() {
     setTimeout(() => c.close?.(), 800);
   } catch { /* ignore */ }
 }
-function Market({ onOpen, onService, avail, onDaily, dailyDone, onEarn, earnPct, onNy }: { onNy?: () => void; onEarn?: () => void; earnPct: number; onDaily: () => void; dailyDone: boolean; onOpen: (l: Listing) => void; onService: (k: 'stars' | 'premium' | 'gifts' | 'donat') => void; avail: { stars: boolean; premium: boolean; gifts: boolean } }) {
+function Market({ onOpen, onService, avail, onDaily, dailyDone, onEarn, earnPct, onNy }: { onNy?: () => void; onEarn?: () => void; earnPct: number; onDaily: () => void; dailyDone: boolean; onOpen: (l: Listing) => void; onService: (k: 'stars' | 'premium' | 'gifts' | 'donat' | 'numbers') => void; avail: { stars: boolean; premium: boolean; gifts: boolean } }) {
   const [kind, setKind] = useState('all'), [search, setSearch] = useState(''), [sort, setSort] = useState('cheap');
   const [sortOpen, setSortOpen] = useState(false);
   const [attr, setAttr] = useState({ model: '', backdrop: '', symbol: '' });
@@ -141,9 +141,10 @@ function Market({ onOpen, onService, avail, onDaily, dailyDone, onEarn, earnPct,
     <Carousel items={[{ title: 'Kunlik coin', subtitle: '', image_url: '/daily-banner.jpg', color: 'blue', link_kind: 'daily' } as BannerT, ...banners]} onPick={b => b.link_kind === 'daily' ? onDaily() : b.link_kind && setKind(b.link_kind)} />
     {onNy && <button className="earn ny" onClick={onNy}><span className="ei"><Icon n="trophy" size={22} sw={1.8} /></span><span className="et"><b>{t('Yangi yil konkursi')}</b><small>{t("Ijara qiling, ball yig'ing, sovrin oling")}</small></span><Icon n="chev" size={18} sw={2.4} /></button>}
     {onEarn && <button className="earn" onClick={onEarn}><span className="ei"><Icon n="wallet" size={24} /></span><span className="et"><b>{t("Narsangni ijaraga ber, pul ishla")}</b><small>{t('Ijara pulining')} {earnPct}% {t('sizniki')}</small></span><Icon n="chev" size={18} sw={2.4} /></button>}
-    <div className="cats">{Object.keys(KIND_LABEL).map(k => (<button key={k} className={'cat' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}><span><Icon n={KIND_ICON[k]} size={24} /></span>{k === 'other' ? (avail.stars || avail.premium || (avail as any).donat ? t('Xizmatlar') : t('Boshqa')) : t(KIND_LABEL[k])}</button>))}
+    <div className="cats">{Object.keys(KIND_LABEL).map(k => (<button key={k} className={'cat' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}><span><Icon n={KIND_ICON[k]} size={24} /></span>{k === 'other' ? (avail.stars || avail.premium || (avail as any).donat || (avail as any).numbers ? t('Xizmatlar') : t('Boshqa')) : t(KIND_LABEL[k])}</button>))}
     </div>
-    {kind === 'other' && (avail.stars || avail.premium || avail.gifts || (avail as any).donat) && <div className="svcgrid">
+    {kind === 'other' && (avail.stars || avail.premium || avail.gifts || (avail as any).donat || (avail as any).numbers) && <div className="svcgrid">
+      {(avail as any).numbers && <button className="svc5" onClick={() => onService('numbers')}><img className="svcimg" src="/svc/numbers.svg" alt="" /><b>{t('Raqamlar')}</b><small>{t('Telegram ochish uchun raqam, kod avtomatik')}</small></button>}
       {avail.stars && <button className="svc1" onClick={() => onService('stars')}><img className="svcimg" src="/svc/stars.svg" alt="" /><b>Stars</b><small>{t('Telegram Stars sotib olish')}</small></button>}
       {avail.premium && <button className="svc2" onClick={() => onService('premium')}><img className="svcimg" src="/svc/premium.svg" alt="" /><b>Premium</b><small>{t('Telegram Premium obuna')}</small></button>}
       {(avail as any).donat && <button className="svc4" onClick={() => onService('donat')}><img className="svcimg" src="/svc/donat.svg" alt="" /><b>Donat</b><small>{t("O'yinlar: PUBG, Free Fire, MLBB…")}</small></button>}
@@ -302,6 +303,72 @@ function DonatSheet({ games, me, onClose, onTopup, onDone }: { games: any[]; me:
     {needSrv && <><label className="sub">Server (Zone) ID</label>{Object.keys(srv).length > 0 ? <select className="field" value={zone} onChange={e => setZone(e.target.value)}><option value="">Tanlang…</option>{Object.entries(srv).map(([k, v]) => <option key={v} value={v}>{k}</option>)}</select> : <input className="field" placeholder="Masalan: 2345" value={zone} onChange={e => setZone(e.target.value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32))} />}</>}
     <p className="sub" style={{ marginTop: 8 }}>{needId ? "ID ni to'g'ri yozing: noto'g'ri ID ga tushgan donat qaytarilmaydi. " : ''}{pack?.auto ? 'Buyurtma avtomatik bajariladi, odatda bir necha daqiqada.' : "Buyurtma qo'lda bajariladi, odatda tez."}</p>
     <button className="btn full" disabled={busy || !ok} onClick={buy}>{short > 0 ? `${t("Balansni to'ldirish")}: ${som(short)}` : busy ? t('Kuting…') : `${t('Sotib olish')} · ${som(pack?.price ?? 0)}`}</button>
+  </Sheet>);
+}
+
+type Num = { id: number; flag: string; name: string; phone: string; code: string; state: 'buying' | 'wait' | 'done' | 'refunded'; cancelling: boolean; exp: number; left: number; at: number; price: number };
+type NumItem = { cid: number; flag: string; cc: string; name: string; price: number; pro: number; top: boolean; rank: number; rate: number | null };
+function NumberSheet({ me, onClose, onTopup, onRefresh }: { me: Me; onClose: () => void; onTopup: (a: number) => void; onRefresh: () => void }) {
+  const [d, setD] = useState<{ items: NumItem[]; mine: Num[]; limit: number; left: number } | null>(null), [err, setErr] = useState(''), [q, setQ] = useState(''), [seg, setSeg] = useState<'top' | 'cheap'>('top');
+  const [pick, setPick] = useState<NumItem | null>(null), [cur, setCur] = useState<Num | null>(null), [end, setEnd] = useState(0), [now, setNow] = useState(Date.now()), [busy, setBusy] = useState(false);
+  const show = (n: Num) => { setCur(n); setEnd(Date.now() + n.left * 1000); setNow(Date.now()); };
+  const load = () => { setErr(''); return api<any>('/numbers').then(r => { setD(r); return r; }).catch(e => { setErr(e.message); }); };
+  useEffect(() => { load().then((r: any) => { const o = r?.mine.find((m: Num) => m.state === 'wait' || m.state === 'buying'); if (o) show(o); }); }, []);
+  const live = !!cur && (cur.state === 'wait' || cur.state === 'buying'), id = cur?.id;
+  useEffect(() => {
+    if (!live || !id) return;
+    const a = setInterval(() => setNow(Date.now()), 1000);
+    const b = setInterval(() => { api<Num>('/numbers/' + id).then(n => { setCur(p => p && p.id === n.id ? n : p); if (n.state === 'wait') setEnd(Date.now() + n.left * 1000); if (n.state === 'done' || n.state === 'refunded') { if (n.state === 'done') { beep(); (tg as any)?.HapticFeedback?.notificationOccurred?.('success'); } onRefresh(); load(); } }).catch(() => {}); }, 4000);
+    return () => { clearInterval(a); clearInterval(b); };
+  }, [live, id]);
+  const copy = async (x: string, m: string) => toast(await copyText(x) ? m : "Nusxalab bo'lmadi");
+  const buy = async () => {
+    if (!pick) return; const short = pick.price - me.user.balance; if (short > 0) return onTopup(short);
+    setBusy(true); try { show(await api<Num>('/numbers/buy', { body: { cid: pick.cid, price: pick.price } })); setPick(null); } catch (e) { fail(e); setPick(null); load(); } finally { setBusy(false); onRefresh(); }
+  };
+  const stop = async () => { if (!cur) return; setBusy(true); try { const n = await api<Num>(`/numbers/${cur.id}/cancel`, { body: {} }); setCur(n); if (n.state === 'refunded') { onRefresh(); load(); } } catch (e) { fail(e); } finally { setBusy(false); } };
+  const back = (f: () => void, title: string) => <div className="nm-top"><button className="ib" aria-label="Orqaga" onClick={f}><Icon n="back" size={20} /></button><b>{title}</b></div>;
+
+  if (cur) {
+    const left = Math.max(0, Math.round((end - now) / 1000)), mm = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+    return (<Sheet onClose={onClose}>{back(() => { setCur(null); load(); }, `${cur.flag} ${cur.name}`)}
+      {cur.state === 'refunded' ? <div className="nm-end"><span><Icon n="undo" size={30} /></span><h2>Pul qaytdi</h2><p className="sub">Kod kelmadi. {som(cur.price)} balansingizga qaytarildi. Boshqa davlatni sinab ko'ring.</p><button className="btn full" onClick={() => { setCur(null); load(); }}>Boshqa raqam olish</button></div> : <>
+        <div className={'nm-card' + (cur.state === 'done' ? ' ok' : '')}>
+          <small>{cur.state === 'done' ? 'Raqam' : '1. Shu raqamni Telegram\'ga yozing'}</small>
+          {cur.phone ? <button className="nm-phone" onClick={() => copy(cur.phone, 'Raqam nusxalandi')}>{cur.phone}<Icon n="copy" size={19} /></button> : <div className="nm-phone dim">Raqam olinmoqda…</div>}
+          <hr />
+          <small>{cur.state === 'done' ? 'Kodingiz' : '2. Kod shu yerda o\'zi chiqadi'}</small>
+          {cur.state === 'done' ? <button className="nm-code" onClick={() => copy(cur.code, 'Kod nusxalandi')} aria-label={'Kod ' + cur.code}>{[...cur.code].map((x, i) => <i key={i} style={{ animationDelay: i * 70 + 'ms' }}>{x}</i>)}</button>
+            : <div className="nm-code wait" aria-label="Kod kutilmoqda">{[0, 1, 2, 3, 4].map(i => <i key={i} style={{ animationDelay: i * 160 + 'ms' }} />)}</div>}
+          {live && <><div className="nm-bar"><i style={{ width: Math.min(100, left / 12) + '%' }} /></div><p className="nm-t"><span>{cur.cancelling ? 'Bekor qilinyapti…' : 'Kod kutilmoqda'}</span><b>{mm}</b></p></>}
+        </div>
+        {cur.state === 'done' ? <><div className="nm-safe"><b><Icon n="shield" size={18} /> Akkaunt yo'qolmasligi uchun hozir qiling</b><ol><li>Sozlamalar → Maxfiylik → Ikki bosqichli parol qo'ying</li><li>Tiklash uchun email yozing</li></ol><p>Raqam bir martalik. Akkauntdan chiqib ketsangiz, unga yana kod olib bo'lmaydi.</p></div><button className="btn full" onClick={onClose}>Tayyor</button></>
+          : <><p className="sub nm-hint">«Kod boshqa qurilmaga yuborildi» deb chiqsa, bu raqam band. Bekor qiling, pul qaytadi. Oynani yopsangiz ham kod botga keladi.</p>
+            <button className="btn full nm-ghost" disabled={busy || cur.cancelling} onClick={stop}>{cur.cancelling ? 'Bekor qilinyapti, pul qaytadi' : 'Bekor qilish va pulni qaytarish'}</button></>}
+      </>}
+    </Sheet>);
+  }
+  if (pick) {
+    const short = Math.max(0, pick.price - me.user.balance);
+    return (<Sheet onClose={onClose}>{back(() => setPick(null), 'Raqam olish')}
+      <div className="nm-pick"><span>{pick.flag}</span><h2>{pick.name}</h2><strong>{som(pick.price)}</strong>{pick.pro > 0 && pick.pro < pick.price && <small>Pro bilan {som(pick.pro)}</small>}</div>
+      <div className="nm-steps"><div><i>1</i><p><b>Raqam darhol chiqadi</b>Uni Telegram'ga yozib, kod so'raysiz</p></div><div><i>2</i><p><b>Kod o'zi keladi</b>Shu oynada va botda ko'rinadi</p></div><div><i>3</i><p><b>Kelmasa pul qaytadi</b>20 daqiqada avtomatik yoki o'zingiz bekor qilasiz</p></div></div>
+      <p className="sub nm-hint">Raqam bir martalik: kirgan zahoti ikki bosqichli parol va email qo'ying.</p>
+      <button className="btn full" disabled={busy} onClick={buy}>{busy ? 'Raqam olinmoqda…' : short > 0 ? `${t("Balansni to'ldirish")}: ${som(short)}` : `Raqam olish · ${som(pick.price)}`}</button>
+    </Sheet>);
+  }
+  const s = q.trim().toLowerCase(), all = d?.items ?? [], vis = s ? all.filter(x => (x.name + ' ' + x.cc).toLowerCase().includes(s)) : seg === 'top' ? all.filter(x => x.top).sort((a, b) => a.rank - b.rank || a.price - b.price) : all;
+  return (<Sheet onClose={onClose}>
+    <div className="nm-hero"><img src="/svc/numbers.svg" alt="" /><div><h2>Raqamlar</h2><p>Yangi Telegram ochish uchun. Kod kelmasa pul qaytadi.</p></div></div>
+    {err ? <div className="empty"><b>{err}</b><button className="btn sm" style={{ marginTop: 12 }} onClick={load}>Qayta urinish</button></div> : !d ? <div className="nm-list">{[0, 1, 2, 3, 4].map(i => <div key={i} className="nm-sk" />)}</div> : <>
+      {d.mine.filter(m => m.state === 'wait' || m.state === 'buying').map(m => <button key={m.id} className="nm-open" onClick={() => show(m)}><span>{m.flag}</span><p><b>{m.phone || 'Raqam olinmoqda'}</b>Kod kutilmoqda</p><Icon n="chev" size={18} /></button>)}
+      <label className="search nm-q"><Icon n="search" size={18} /><input placeholder="Davlat nomi" value={q} onChange={e => setQ(e.target.value)} /></label>
+      {!s && <div className="seg nm-seg"><button className={seg === 'top' ? 'on' : ''} onClick={() => setSeg('top')}>Ommabop</button><button className={seg === 'cheap' ? 'on' : ''} onClick={() => setSeg('cheap')}>Hammasi, arzonidan</button></div>}
+      <div className="nm-list">{vis.map(x => <button key={x.cid} onClick={() => setPick(x)}><span className="fl">{x.flag}</span><p><b>{x.name}</b>{x.rate !== null && <small>{x.rate}% ida kod kelgan</small>}</p><strong>{som(x.price)}</strong></button>)}
+        {vis.length === 0 && <p className="sub" style={{ textAlign: 'center', padding: 20 }}>{s ? 'Bunday davlat topilmadi' : "Hozir raqam yo'q, birozdan keyin kiring"}</p>}</div>
+      {d.limit > 0 && all.length > 0 && <p className="sub nm-hint">Bugun yana {d.left} ta raqam olishingiz mumkin.</p>}
+      {d.mine.some(m => m.state === 'done') && <><h3 className="nm-h">Olgan raqamlarim</h3><div className="nm-list">{d.mine.filter(m => m.state === 'done').map(m => <button key={m.id} onClick={() => show(m)}><span className="fl">{m.flag}</span><p><b>{m.phone}</b><small>Kod {m.code}</small></p><Icon n="chev" size={16} /></button>)}</div></>}
+    </>}
   </Sheet>);
 }
 
@@ -932,8 +999,8 @@ export default function App() {
   const [proOpen, setProOpen] = useState(false);
   const [earn, setEarn] = useState(false);
   const [rev, setRev] = useState(0), [gate, setGate] = useState<{ ok: boolean; channels: { name: string; url: string }[] } | null>(null), [gateBusy, setGateBusy] = useState(false);
-  const [prods, setProds] = useState<any[]>([]), [svc, setSvc] = useState<null | 'stars' | 'premium' | 'gifts' | 'donat'>(null), [sgN, setSgN] = useState(0), [dn, setDn] = useState<any[]>([]), [cat, setCat] = useState<any>(null), [dailyOpen, setDailyOpen] = useState(false);
-  useEffect(() => { api<any[]>('/products').then(setProds).catch(() => {}); api<any[]>('/stargifts').then(r => setSgN(r.length)).catch(() => {}); api<any[]>('/donat').then(setDn).catch(() => {}); api<any>('/fragment/catalog').then(setCat).catch(() => {}); }, []);
+  const [prods, setProds] = useState<any[]>([]), [svc, setSvc] = useState<null | 'stars' | 'premium' | 'gifts' | 'donat' | 'numbers'>(null), [nm, setNm] = useState(false), [sgN, setSgN] = useState(0), [dn, setDn] = useState<any[]>([]), [cat, setCat] = useState<any>(null), [dailyOpen, setDailyOpen] = useState(false);
+  useEffect(() => { api<any[]>('/products').then(setProds).catch(() => {}); api<any[]>('/stargifts').then(r => setSgN(r.length)).catch(() => {}); api<any[]>('/donat').then(setDn).catch(() => {}); api<any>('/numbers').then(r => setNm(!!r.on)).catch(() => {}); api<any>('/fragment/catalog').then(setCat).catch(() => {}); }, []);
   HIDE_PRO = !!me?.hide?.pro;
   const loadGate = useCallback(() => api<any>('/gate').then(setGate).catch(() => setGate({ ok: true, channels: [] })), []);
   useEffect(() => { loadGate(); }, [loadGate]);
@@ -954,7 +1021,7 @@ export default function App() {
         <button className="cbtn" onClick={() => { setTab('chat'); setTimeout(loadMe, 2500); }} title={t("Admin bilan chat")}><Icon n="chat" size={20} />{me.chatUnread > 0 && <i className="cnt">{me.chatUnread}</i>}</button>
         <div className="bal" onClick={() => setTopup(0)}>{new Intl.NumberFormat('fr-FR').format(u.balance).replace(/\s/g, ' ')}<i><Icon n="plus" size={18} sw={2.4} /></i></div>
       </div>
-      {tab === 'market' && <Market onNy={me.ny?.on ? () => setTab('top') : undefined} earnPct={100 - (me.perk === 'sub' ? Math.min(me.fees.p2pPct, me.fees.p2pPctPro) : me.fees.p2pPct)} onEarn={me.canList ? () => setEarn(true) : undefined} onDaily={() => setDailyOpen(true)} dailyDone={!!me.daily?.checked} onOpen={setSheet} onService={setSvc} avail={{ stars: !me.hide?.sp && (!!cat?.stars?.length || prods.some(p => p.kind === 'stars')), premium: !me.hide?.sp && (!!cat?.premium?.length || prods.some(p => p.kind === 'premium')), gifts: sgN > 0, donat: dn.some(g => g.packs.length > 0) } as any} />}
+      {tab === 'market' && <Market onNy={me.ny?.on ? () => setTab('top') : undefined} earnPct={100 - (me.perk === 'sub' ? Math.min(me.fees.p2pPct, me.fees.p2pPctPro) : me.fees.p2pPct)} onEarn={me.canList ? () => setEarn(true) : undefined} onDaily={() => setDailyOpen(true)} dailyDone={!!me.daily?.checked} onOpen={setSheet} onService={setSvc} avail={{ stars: !me.hide?.sp && (!!cat?.stars?.length || prods.some(p => p.kind === 'stars')), premium: !me.hide?.sp && (!!cat?.premium?.length || prods.some(p => p.kind === 'premium')), gifts: sgN > 0, donat: dn.some(g => g.packs.length > 0), numbers: nm } as any} />}
       {tab === 'rentals' && <Rentals goMarket={() => setTab('market')} canList={me.canList} me={me} onOpen={setSheet} />}
       {tab === 'top' && <Top ny={!!me.ny?.on} admin={!!me.isAdmin} />}
       {tab === 'chat' && <ChatTab onBack={() => setTab('market')} />}
@@ -965,6 +1032,7 @@ export default function App() {
       <div className="dock">{([['market', 'Bozor'], ['rentals', 'Ijaralar'], ['top', 'Top']] as const).map(([k, n]) => (<button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}><Ic k={k} />{t(n)}</button>))}</div>
       <button className="round" onClick={() => setTab('profile')}>{u.photo_url ? <img src={u.photo_url} /> : <b>{u.first_name[0]}</b>}</button>
     </div>
+    {svc === 'numbers' && <NumberSheet me={me} onClose={() => { setSvc(null); loadMe(); }} onRefresh={loadMe} onTopup={a => { setSvc(null); setTopup(a); }} />}
     {svc === 'donat' && <DonatSheet games={dn} me={me} onClose={() => setSvc(null)} onTopup={a => { setSvc(null); setTopup(a); }} onDone={() => { setSvc(null); loadMe(); }} />}
     {svc === 'gifts' && <StarGiftsSheet me={me} onClose={() => setSvc(null)} onTopup={a => { setSvc(null); setTopup(a); }} onDone={() => { setSvc(null); loadMe(); }} />}
     {(svc === 'stars' || svc === 'premium') && <ServicesSheet title={svc === 'stars' ? 'Stars' : 'Premium'} products={prods.filter(p => p.kind === svc)} cat={cat} me={me} onClose={() => setSvc(null)} onTopup={a => { setSvc(null); setTopup(a); }} onDone={() => { setSvc(null); loadMe(); }} />}

@@ -1,0 +1,215 @@
+/**
+ * SMSPool (https://api.smspool.net/openapi.json): oddiy Telegram akkaunt ochish uchun bir martalik raqamlar.
+ * Oqim: balansdan pul yechiladi → raqam olinadi → kod kelsa buyurtma yopiladi; kod kelmasa provayderda bekor qilinib, pul qaytadi.
+ * Har xaridda Idempotency-Key bor: javob yo'qolsa ham bitta buyurtmaga ikkita raqam olinmaydi.
+ */
+import { randomBytes } from 'node:crypto';
+import { AppError, type Service } from './service.ts';
+
+export class SpError extends Error { constructor(public type: string, message: string, public unknown = false) { super(message); } }
+export interface NumRow { order_id: number; user_id: number; cid: number; cc: string; name: string; cost: number; max: number; idem: string; sp: string; phone: string; code: string; full: string; state: 'buying' | 'wait' | 'done' | 'refunded'; want_cancel: number; created_at: number; exp: number }
+interface Country { cid: number; cc: string; name: string; low: number; high: number }
+
+const TELEGRAM = '907', BUY_WAIT = 180, GRACE = 600;
+const UZ: Record<string, string> = { UZ: "O'zbekiston", ID: 'Indoneziya', CO: 'Kolumbiya', CA: 'Kanada', KZ: "Qozog'iston", KG: "Qirg'iziston", TJ: 'Tojikiston', TM: 'Turkmaniston', RU: 'Rossiya', US: 'AQSh', GB: 'Angliya', TR: 'Turkiya', PH: 'Filippin', CL: 'Chili', VN: 'Vyetnam', IN: 'Hindiston', DE: 'Germaniya', FR: 'Fransiya', ES: 'Ispaniya', IT: 'Italiya', PL: 'Polsha', NL: 'Niderlandiya', UA: 'Ukraina', KE: 'Keniya', EG: 'Misr', MA: 'Marokash', ZA: 'Janubiy Afrika', BR: 'Braziliya', MX: 'Meksika', AZ: 'Ozarbayjon', GE: 'Gruziya', AM: 'Armaniston', LT: 'Litva', LV: 'Latviya', EE: 'Estoniya', PT: 'Portugaliya', SE: 'Shvetsiya', CM: 'Kamerun', MY: 'Malayziya', TH: 'Tailand', CN: 'Xitoy', JP: 'Yaponiya', KR: 'Koreya', AE: 'BAA', SA: 'Saudiya Arabistoni', PK: 'Pokiston', BD: 'Bangladesh', AF: "Afg'oniston", IL: 'Isroil', CZ: 'Chexiya', RO: 'Ruminiya', FI: 'Finlyandiya', MN: "Mo'g'uliston" };
+const TOP = ['UZ', 'ID', 'CO', 'CA', 'KZ', 'PH', 'KG', 'US', 'RU', 'CL', 'GB', 'TR'];
+const iso = (s: string) => (/^[A-Z]{2}(_|$)/.test(s) ? s.slice(0, 2) : '');
+const flag = (c: string) => (c ? String.fromCodePoint(...[...c].map(x => 0x1f1a5 + x.charCodeAt(0))) : '🌍');
+
+export function makeSmspool(svc: Service, alert: (t: string) => void = () => {}, fetcher: typeof fetch = fetch, clock = () => Math.floor(Date.now() / 1000), base = 'https://api.smspool.net') {
+  svc.run(`CREATE TABLE IF NOT EXISTS sms_num(order_id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, cid INTEGER NOT NULL, cc TEXT NOT NULL, name TEXT NOT NULL, cost REAL NOT NULL, max REAL NOT NULL, idem TEXT NOT NULL,
+    sp TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', code TEXT NOT NULL DEFAULT '', full TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'buying', want_cancel INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, exp INTEGER NOT NULL)`);
+  const put = (k: string, v: string) => svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, v);
+  const key = () => (svc.textSetting('smspool_key') || process.env.SMSPOOL_KEY || '').trim();
+  const enabled = () => !!key();
+  const row = (id: number) => svc.get<NumRow>('SELECT * FROM sms_num WHERE order_id=?', id);
+  const open = () => svc.all<NumRow>("SELECT * FROM sms_num WHERE state IN ('buying','wait') ORDER BY order_id");
+
+  async function call(path: string, body: Record<string, string> = {}, o: { idem?: string; key?: string; open?: boolean } = {}): Promise<any> {
+    const k = o.key ?? key(); if (!o.open && !k) throw new SpError('NO_KEY', 'SMSPool kaliti kiritilmagan');
+    let res: Response, j: any;
+    try {
+      res = await fetcher(base + path, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...(o.open ? {} : { Authorization: `Bearer ${k}` }), ...(o.idem ? { 'Idempotency-Key': o.idem } : {}) }, body: new URLSearchParams(body).toString(), signal: AbortSignal.timeout(25_000) });
+      j = JSON.parse(await res.text());
+    } catch (e: any) { throw new SpError('NETWORK', String(e?.message || e).slice(0, 120), true); }
+    if (!res.ok || j?.success === 0) {
+      const type = String(j?.type || res.status), msg = String(j?.message || type).replace(/<[^>]+>/g, '').slice(0, 160);
+      throw new SpError(type, msg, res.status >= 500 || res.status === 409);
+    }
+    return j;
+  }
+
+  // ---------- katalog ----------
+  let cat: Country[] = [], catAt = 0, catBusy: Promise<void> | null = null, bal: number | null = null, balAt = 0;
+  const lack = new Map<number, { n: number; until: number }>(); // raqam topilmagan davlat: 1-marta qimmatroq narxi, 2-marta 30 daqiqa yashiriladi
+  const refresh = () => (catBusy ??= (async () => {
+    const r = await call('/request/success_rate', { service: TELEGRAM }, { open: true });
+    if (!Array.isArray(r)) throw new SpError('FORMAT', "davlatlar ro'yxati noto'g'ri keldi");
+    const l = r.map((x: any): Country => { const cc = iso(String(x.short_name || '')), low = Number(x.low_price) || Number(x.price), virt = String(x.short_name || '').includes('_'); return { cid: Number(x.country_id), cc, name: UZ[cc] ? UZ[cc] + (virt ? ' (virtual)' : '') : String(x.name || cc).slice(0, 40), low, high: Math.max(low, Number(x.price) || 0) }; }).filter((x, i) => x.cid > 0 && x.low > 0 && Number(r[i].stock ?? 1) > 0);
+    if (l.length) { cat = l; catAt = clock(); }
+  })().finally(() => { catBusy = null; }));
+  const fresh = async () => { if (clock() - catAt > 600) { const p = refresh(); if (!cat.length || clock() - catAt > 3600) await p.catch(() => {}); else p.catch(() => {}); } if (clock() - catAt > 3600) cat = []; };
+  async function balance(force = false): Promise<number> {
+    if (force || bal === null || clock() - balAt > 300) { bal = Number((await call('/request/balance')).balance); balAt = clock(); }
+    return bal;
+  }
+  const isPro = (uid: number) => svc.perkOf(uid) === 'sub';
+  /** Sotuv narxi: tannarx + (foiz yoki eng kam foyda, qaysi biri katta bo'lsa); 100 so'mgacha yuqoriga. Tannarxdan past bo'lmaydi. */
+  function price(usd: number, pro: boolean) {
+    const c = svc.donatCostSom(usd, 'USD'), pct = pro ? svc.setting('sp_pct_pro', 25) : svc.setting('sp_pct', 40), min = pro ? svc.setting('sp_min_pro', 1000) : svc.setting('sp_min', 2000);
+    return Math.max(100, Math.ceil((c + Math.max(0, min, c * pct / 100)) / 100) * 100);
+  }
+  const costOf = (c: Country) => { const l = lack.get(c.cid); return !l || l.until < clock() ? c.low : l.n === 1 && c.high > c.low ? c.high : 0; };
+  const list = (uid: number) => {
+    const pro = isPro(uid), rate = svc.donatCostSom(1, 'USD'); if (!(rate > 0)) return [];
+    const stat = new Map(svc.all<any>("SELECT cid, SUM(state='done') d, COUNT(*) n FROM sms_num WHERE sp<>'' AND state IN ('done','refunded') GROUP BY cid").map(r => [r.cid, r]));
+    return cat.map(c => ({ c, cost: costOf(c) })).filter(x => x.cost > 0 && (bal === null || bal >= x.cost))
+      .map(({ c, cost }) => { const s = stat.get(c.cid), p = price(cost, pro); return { cid: c.cid, flag: flag(c.cc), cc: c.cc, name: c.name, price: p, pro: pro ? 0 : price(cost, true), top: !c.name.includes('(virtual)') && TOP.includes(c.cc), rank: TOP.indexOf(c.cc), rate: s && s.n >= 5 ? Math.round(s.d / s.n * 100) : null }; })
+      .sort((a, b) => a.price - b.price || a.name.localeCompare(b.name));
+  };
+  const on = () => enabled() && svc.setting('sp_on', 1) === 1;
+  const used = (uid: number) => svc.get<any>("SELECT COALESCE(SUM(state='done'),0) d, COUNT(*) n FROM sms_num WHERE user_id=? AND created_at>?", uid, clock() - 86_400)!;
+  const view = (r: NumRow) => ({ id: r.order_id, flag: flag(r.cc), name: r.name, phone: r.phone, code: r.code, state: r.state, cancelling: !!r.want_cancel, exp: r.exp, left: Math.max(0, r.exp - clock()), at: r.created_at, price: svc.get<any>('SELECT price FROM orders WHERE id=?', r.order_id)?.price ?? 0 });
+  async function info(uid: number) {
+    const mine = svc.all<NumRow>('SELECT * FROM sms_num WHERE user_id=? ORDER BY order_id DESC LIMIT 8', uid).map(view);
+    if (!on()) return { on: mine.some(m => m.state === 'wait' || m.state === 'buying'), items: [], mine, limit: 0, left: 0 };
+    await Promise.all([fresh(), balance().catch(() => {})]);
+    const items = list(uid), limit = svc.setting('sp_day', 2);
+    return { on: items.length > 0 || mine.length > 0, items, mine, limit, left: Math.max(0, limit - used(uid).d) };
+  }
+
+  // ---------- buyurtma holatlari ----------
+  const busy = new Set<number>();
+  const lock = async <T>(id: number, f: () => Promise<T>): Promise<T | undefined> => { if (busy.has(id)) return undefined; busy.add(id); try { return await f(); } finally { busy.delete(id); } };
+  const pending = (id: number) => svc.get<any>('SELECT status FROM orders WHERE id=?', id)?.status === 'pending';
+  function refund(r: NumRow, why = '') {
+    svc.run("UPDATE sms_num SET state='refunded' WHERE order_id=? AND state IN ('buying','wait')", r.order_id);
+    if (pending(r.order_id)) svc.decideOrder(r.order_id, false);
+    if (why) alert(`⚠️ Raqam #${r.order_id} (${r.name}): ${why}\nMijozga pul qaytarildi.`);
+  }
+  function done(r: NumRow, code: string, full: string) {
+    svc.run("UPDATE sms_num SET state='done', code=?, full=? WHERE order_id=?", code, full.slice(0, 300), r.order_id);
+    svc.notify(r.user_id, `🔑 Telegram kodingiz: ${code}\nRaqam: ${r.phone}\n\nKirgan zahoti:\n1. Sozlamalar → Maxfiylik → Ikki bosqichli parol qo'ying\n2. Tiklash uchun email yozing\nRaqam bir martalik: keyin unga kod olib bo'lmaydi. Kodni hech kimga bermang.`);
+    if (pending(r.order_id)) svc.decideOrder(r.order_id, true);
+  }
+  const pick = (code: unknown, full: unknown) => { const c = String(code ?? '').replace(/[\s-]/g, ''), f = String(full ?? ''); return /^\w{4,10}$/.test(c) ? c : /\b(\d{3}[- ]?\d{2,3})\b/.exec(f)?.[1].replace(/[\s-]/g, '') ?? ''; };
+  const once = (k: string, text: string, sec = 21_600) => { if (clock() - svc.setting(k, 0) > sec) { put(k, String(clock())); alert(text); } };
+  function money(type: string) {
+    if (type === 'BALANCE_ERROR') { bal = 0; balAt = clock(); once('sp_a_bal', "⚠️ SMSPool balansida pul tugadi, raqamlar vaqtincha sotilmayapti. smspool.net da balansni to'ldiring, bo'lim o'zi qayta ochiladi."); }
+    if (type === 'INVALID_KEY' || type === 'API_KEY_SCOPE') once('sp_a_key', "⚠️ SMSPool API kaliti ishlamayapti. Admin panel → Xizmatlar → Raqamlar bo'limida yangi kalit kiriting.");
+  }
+
+  /** Raqam olish (birinchi urinish yoki javobi yo'qolganini shu kalit bilan takrorlash) */
+  async function acquire(r: NumRow): Promise<void> {
+    try {
+      const j = await call('/purchase/sms', { country: String(r.cid), service: TELEGRAM, pricing_option: '0', max_price: String(r.max), quantity: '1' }, { idem: r.idem });
+      const sp = String(j.order_id || j.orderid || ''), digits = String(j.number || `${j.cc || ''}${j.phonenumber || ''}`).replace(/\D/g, '');
+      if (!sp || digits.length < 7) throw new SpError('FORMAT', 'raqam javobi tushunarsiz', true);
+      const t = clock(), sec = Number(j.expires_in), exp = t + (sec > 60 && sec < 7200 ? sec : 1200), cost = Number(j.cost) || r.cost;
+      svc.run("UPDATE sms_num SET sp=?, phone=?, exp=?, cost=?, state='wait' WHERE order_id=?", sp, '+' + digits, exp, cost, r.order_id);
+      svc.run('UPDATE orders SET target=? WHERE id=?', '+' + digits, r.order_id);
+      if (bal !== null) bal = Math.max(0, bal - cost);
+    } catch (e) {
+      const x = e instanceof SpError ? e : new SpError('XATO', String((e as Error)?.message || e), true);
+      if (x.unknown && clock() - r.created_at < BUY_WAIT) return; // tick shu Idempotency-Key bilan qayta so'raydi
+      money(x.type);
+      if (x.type === 'OUT_OF_STOCK' || x.type === 'PRICE_NOT_FOUND') { const l = lack.get(r.cid); lack.set(r.cid, { n: l && l.until > clock() ? l.n + 1 : 1, until: clock() + 1800 }); }
+      refund(r, ['OUT_OF_STOCK', 'PRICE_NOT_FOUND', 'BALANCE_ERROR', 'INVALID_KEY', 'API_KEY_SCOPE', 'RATE_LIMITED', '429'].includes(x.type) ? '' : `SMSPool: ${x.message}`);
+    }
+  }
+  /** Provayderdan aniq holat: 3 = kod keldi, 6 = pul qaytgan */
+  async function check(r: NumRow): Promise<boolean> {
+    const j = await call('/sms/check', { orderid: r.sp }), code = pick(j.sms, j.full_sms);
+    if (code && Number(j.status) !== 6) { done(r, code, String(j.full_sms || '')); return true; }
+    if (Number(j.status) === 6) { refund(r); return true; }
+    return false;
+  }
+  async function cancel(r: NumRow): Promise<void> {
+    const j = await call('/sms/cancel', { orderid: r.sp });
+    if (j.action === 'archived') { if (!(await check(r))) refund(r, "kod kelgan deb yopilgan, lekin matni olinmadi. SMSPool'da tekshiring"); }
+    else { if (bal !== null) balAt = 0; refund(r); }
+  }
+
+  async function buy(uid: number, cid: number, expect: number) {
+    if (!on()) throw new AppError("Raqam sotish hozir o'chirilgan", 503);
+    await Promise.all([fresh(), balance().catch(() => {})]);
+    // Shu yerdan buyurtma yozilguncha await yo'q: ikki marta bosilsa ham bitta buyurtma bo'ladi
+    const c = cat.find(x => x.cid === cid), it = c && list(uid).find(x => x.cid === cid);
+    if (!c || !it) throw new AppError("Bu davlatda hozir raqam yo'q. Boshqasini tanlang", 409);
+    if (it.price > expect) throw new AppError(`Narx o'zgardi: ${it.price} so'm. Qayta tanlang`, 409);
+    if (svc.get("SELECT 1 x FROM sms_num WHERE user_id=? AND state IN ('buying','wait')", uid)) throw new AppError('Sizda ochiq raqam bor. Avval uni tugating yoki bekor qiling', 409);
+    const u = used(uid), lim = svc.setting('sp_day', 2);
+    if (u.d >= lim) throw new AppError(`Bir kunda ${lim} ta raqam olish mumkin. Ertaga urinib ko'ring`, 429);
+    if (u.n >= lim * 5 + 5) throw new AppError("Bugun juda ko'p urinish bo'ldi. Ertaga urinib ko'ring", 429);
+    const cost = costOf(c), o = svc.createDirectOrder(uid, `Raqam: ${c.name}`, it.price, 'raqam olinmoqda');
+    // Biroz qimmat pulga ham ruxsat, lekin hech qachon sotuv narxidan oshmaydi
+    const max = Math.max(cost, Math.floor(Math.min(cost * 1.1, it.price / svc.donatCostSom(1, 'USD')) * 100 + 1e-6) / 100);
+    svc.run('INSERT INTO sms_num(order_id,user_id,cid,cc,name,cost,max,idem,created_at,exp) VALUES(?,?,?,?,?,?,?,?,?,?)', o.id, uid, cid, c.cc, c.name, cost, max, `ij-${o.id}-${randomBytes(8).toString('hex')}`, clock(), clock() + 1200);
+    await lock(o.id, () => acquire(row(o.id)!));
+    const r = row(o.id)!;
+    if (r.state === 'refunded') throw new AppError("Hozir bu davlatda bo'sh raqam topilmadi. Pul balansingizga qaytdi, boshqa davlatni tanlang", 409);
+    return view(r);
+  }
+  const own = (uid: number, id: number) => { const r = row(id); if (!r || r.user_id !== uid) throw new AppError('Raqam topilmadi', 404); return r; };
+  async function stop(uid: number, id: number) {
+    let r = own(uid, id);
+    if (r.state === 'done') throw new AppError("Kod kelgan, endi bekor qilib bo'lmaydi", 409);
+    if (r.state !== 'refunded') {
+      svc.run('UPDATE sms_num SET want_cancel=1 WHERE order_id=?', id);
+      if (r.state === 'wait') await lock(id, async () => { const x = row(id)!; if (x.state === 'wait') await cancel(x).catch(() => {}); }); // bo'lmasa tick davom ettiradi
+      r = row(id)!;
+    }
+    return view(r);
+  }
+
+  let ticking = false;
+  async function tick() {
+    if (ticking) return; ticking = true;
+    try {
+      const rows = open(); if (!rows.length) return;
+      let act: Map<string, any> | null = null;
+      if (enabled() && rows.some(r => r.state === 'wait')) try { const a = await call('/request/active'); act = new Map((Array.isArray(a) ? a : []).map((x: any) => [String(x.order_code), x])); } catch (e) { if (e instanceof SpError) money(e.type); }
+      for (const { order_id } of rows) await lock(order_id, async () => {
+        const r = row(order_id)!, t = clock(); if (r.state !== 'buying' && r.state !== 'wait') return;
+        if (r.state === 'buying') { if (enabled()) await acquire(r); else refund(r, "kalit o'chirilgan"); return; }
+        try {
+          const a = act?.get(r.sp), code = a && pick(a.code, a.full_code);
+          if (svc.get<any>('SELECT status FROM orders WHERE id=?', order_id)?.status === 'refunded') return await cancel(r);
+          if (code) return done(r, code, String(a.full_code || ''));
+          if (r.want_cancel || t > r.exp + 30) return await cancel(r); // admin qaytargan, mijoz bekor qilgan yoki vaqti tugagan
+          if (act && !a && t - r.created_at > 20) await check(r); // faol ro'yxatdan chiqib ketgan
+        } catch (e) {
+          if (t <= r.exp + 30) return;
+          try { if (await check(r)) return; } catch { /* pastda */ }
+          if (t > r.exp + GRACE) refund(r, `vaqti tugadi, SMSPool holati noaniq (${String((e as Error).message).slice(0, 80)})`);
+        }
+      });
+    } finally { ticking = false; }
+  }
+  /** Har 10 daqiqada: narxlar yangilanadi, balans kam qolsa adminga aytiladi */
+  async function watch() {
+    if (!on()) return;
+    await refresh().catch(() => {});
+    try { const b = await balance(true), lim = svc.setting('sp_low', 1); if (b < lim) once('sp_a_low', `💵 SMSPool balansi kam qoldi: ${b}$. Raqamlar to'xtab qolmasligi uchun to'ldirib qo'ying.`, 86_400); } catch (e) { if (e instanceof SpError) money(e.type); }
+  }
+  async function setKey(k: string) {
+    if (open().length) throw new AppError("Hozir kod kutilayotgan raqam bor. 20 daqiqadan keyin almashtiring", 409);
+    if (k) {
+      if (!/^[\w-]{16,128}$/.test(k)) throw new AppError("Kalit noto'g'ri ko'rinadi");
+      try { bal = Number((await call('/request/balance', {}, { key: k })).balance); balAt = clock(); } catch (e: any) { throw new AppError(e?.type === 'NETWORK' ? "SMSPool javob bermadi, birozdan keyin urinib ko'ring" : `SMSPool kalitni qabul qilmadi: ${e.message}`, 400); }
+    } else bal = null;
+    put('smspool_key', k); svc.run("DELETE FROM settings WHERE key IN ('sp_a_bal','sp_a_key','sp_a_low')");
+    return { ok: true };
+  }
+  async function admin() {
+    const r: any = { enabled: enabled(), tail: key().slice(-4), balance: null, error: '' };
+    if (enabled()) { await fresh(); try { r.balance = await balance(true); } catch (e: any) { r.error = String(e.message).slice(0, 120); } }
+    r.countries = cat.length; r.sample = cat.filter(c => TOP.includes(c.cc) && !c.name.includes('(')).map(c => ({ name: `${flag(c.cc)} ${c.name}`, cost: svc.donatCostSom(c.low, 'USD'), usd: c.low, price: price(c.low, false), pro: price(c.low, true) })).sort((a, b) => a.cost - b.cost);
+    const s = svc.get<any>("SELECT COUNT(*) n, COALESCE(SUM(m.state='done'),0) d, COALESCE(SUM(m.state='refunded'),0) b, COALESCE(SUM(CASE WHEN m.state='done' THEN o.price END),0) t, COALESCE(SUM(CASE WHEN m.state='done' THEN m.cost END),0) c FROM sms_num m JOIN orders o ON o.id=m.order_id")!;
+    r.stats = { n: s.n, done: s.d, back: s.b, total: s.t, profit: s.t - svc.donatCostSom(s.c, 'USD') };
+    r.cfg = { spOn: svc.setting('sp_on', 1), spPct: svc.setting('sp_pct', 40), spMin: svc.setting('sp_min', 2000), spPctPro: svc.setting('sp_pct_pro', 25), spMinPro: svc.setting('sp_min_pro', 1000), spDay: svc.setting('sp_day', 2), rateUSD: svc.donatCostSom(1, 'USD') };
+    return r;
+  }
+  return { info, buy, stop, status: (uid: number, id: number) => view(own(uid, id)), tick, watch, setKey, admin, price, enabled };
+}
+export type Smspool = ReturnType<typeof makeSmspool>;

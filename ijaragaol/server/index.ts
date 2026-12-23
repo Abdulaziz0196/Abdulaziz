@@ -18,6 +18,7 @@ import { Fragment, telegramLogin } from './fragment.ts';
 import { makeMarketapp } from './marketapp.ts';
 import { makeMarketSync } from './marketsync.ts';
 import { makeMarketPay } from './marketpay.ts';
+import { makeSmspool } from './smspool.ts';
 import { makeTonpay } from './tonpay.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -59,6 +60,9 @@ const tonpay = makeTonpay(svc, () => mk.pay.address(), t => config.adminIds.forE
 setInterval(() => { tonpay.tick().catch(e => console.error('ton to\'lov', (e as Error).message)); }, 15_000).unref();
 const at = makeAvtotolov(process.env, fetch, () => svc.textSetting('avtotolov_key'));
 const gd = makeGamesDrop(() => svc.textSetting('gd_token'));
+const sp = makeSmspool(svc, t => config.adminIds.forEach(a => notify(a, t)));
+setInterval(() => { sp.tick().catch(e => console.error('smspool', (e as Error).message)); }, 5_000).unref();
+setTimeout(() => { sp.watch().catch(() => {}); }, 10_000).unref(); setInterval(() => { sp.watch().catch(() => {}); }, 10 * 60_000).unref();
 const stars = makeStarGifts(realBot, config.botToken, svc);
 const app = buildApi(svc, join(root, 'web', 'dist'), join(dirname(config.dbFile), 'uploads'),
   realBot ? async (uid, chat) => { const m = await realBot.api.getChatMember(chat, uid); return !['left', 'kicked'].includes(m.status) && !(m.status === 'restricted' && (m as any).is_member === false); } : undefined, ton, makeMediaSender(realBot), mk, at, { ...stars, send: giftSender(svc, hub, stars.send, t => config.adminIds.forEach(a => notify(a, t))) }, t => config.adminIds.forEach(a => notify(a, t)), gd,
@@ -66,7 +70,7 @@ const app = buildApi(svc, join(root, 'web', 'dist'), join(dirname(config.dbFile)
     const u = svc.user(uid)!, name = String(u.first_name || 'Mijoz').slice(0, 60), head = '👤 Profilini ochish uchun ismini bosing: ';
     const r = await Promise.allSettled(config.adminIds.map(a => realBot!.api.sendMessage(a, `${head}${name}\nID ${uid}`, { entities: [{ type: 'text_mention', offset: head.length, length: name.length, user: { id: uid, is_bot: false, first_name: name } }] })));
     if (!r.some(x => x.status === 'fulfilled')) throw new Error('yuborilmadi');
-  } : undefined);
+  } : undefined, sp);
 setInterval(() => { tonRate().catch(() => {}); }, 120_000).unref(); tonRate().catch(() => {}); // AI va to'ldirish oynasi uchun kurs doim yangi
 const gdAlert = (t: string) => config.adminIds.forEach(a => notify(a, t));
 setInterval(() => { gdPoll(svc, gd, gdAlert).catch(() => {}); }, 20_000).unref();
