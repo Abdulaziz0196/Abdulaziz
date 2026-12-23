@@ -159,6 +159,7 @@ export function makeOrderAlert(bot: Bot | null, svc: Service) {
   return (o: { id: number; user_id: number; title: string; price: number; target: string }) => {
     if (!bot) return;
     const kb = new InlineKeyboard().text('✅ Berdim', `od:ok:${o.id}`).text('↩️ Qaytarish', `od:no:${o.id}`);
+    const gid = /^ID: (\S+)/.exec(o.target)?.[1]; if (gid) kb.row().copyText('📋 ID nusxalash', gid); // donat: ID'ni bir bosishda nusxalash
     for (const id of svc.cashiers()) bot.api.sendMessage(id, `🛒 Yangi buyurtma #${o.id}\n${o.title} — ${o.price} so'm\nKimga: ${o.target}\nFoydalanuvchi ID: ${o.user_id}\n\nXizmatni bering va «Berdim» ni bosing. Bera olmasangiz — «Qaytarish» pulni qaytaradi.`, { reply_markup: kb }).catch(() => {});
   };
 }

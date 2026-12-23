@@ -985,3 +985,25 @@ test('balans o\'zgarsa odamga botdan xabar boradi', () => {
   svc.adjustBalance(7, -1500, ''); assert.match(last(), /1 500 so'm ayirildi\. Balansingiz: 3 500/);
   svc.createDirectOrder(7, 'Ayiqcha', 3000, '@ali_ali'); assert.match(last(), /Ayiqcha.*3 000 so'm yechildi\. Balansingiz: 500/);
 });
+
+test('donat: tayyor paketlar bir marta qo\'shiladi, Pro arzonroq, tannarx mijozga ketmaydi', () => {
+  const { svc } = setup();
+  svc.donatSave({ game: 'mlbb', title: 'Meniki', price: 5000 });
+  assert.ok(svc.donatSeed() > 15); assert.equal(svc.donatSeed(), 0);
+  const cat = svc.donatCatalog(false, 2), g = (s: string) => cat.find(x => x.slug === s)!;
+  assert.deepEqual(g('mlbb').packs.map((p: any) => p.title), ['Meniki']); assert.equal(g('roblox').packs.length, 0);
+  assert.ok(!/"cost|"cur":"USD"|price_pro/.test(JSON.stringify(cat)));
+  svc.run("INSERT INTO settings(key,value) VALUES('rate_USD','12200') ON CONFLICT(key) DO UPDATE SET value=excluded.value");
+  for (const x of svc.donatCatalog(true)) for (const p of x.packs) if (p.cost) assert.ok(p.price_pro > p.cost_som && p.price > p.price_pro, p.title); // Pro'da ham minus yo'q
+  const uc = g('pubgm').packs[0]; assert.deepEqual([uc.title, uc.price, uc.full, uc.pro], ['60 UC', 11000, 11000, 10500]);
+  svc.adjustBalance(2, 200000, 'test');
+  assert.throws(() => svc.donatOrder(2, uc.id, 'abc12345'), /raqamdan/);
+  assert.throws(() => svc.donatOrder(2, uc.id, '5123456789', '', true, 10000), /Narx/);
+  assert.throws(() => svc.donatOrder(2, g('genshin').packs[0].id, '700123456', 'Mars'), /Server/);
+  assert.match(svc.donatOrder(2, g('genshin').packs[0].id, '700123456', 'Europe').target, /Europe/);
+  assert.equal(svc.donatOrder(2, uc.id, '5123456789', '', true, 11000).price, 11000);
+  svc.run('UPDATE users SET sub_until=? WHERE id=2', Math.floor(Date.now() / 1000) + 9999);
+  assert.equal(svc.donatOrder(2, uc.id, '5123456789').price, 10500);
+  assert.throws(() => svc.donatSave({ id: uc.id, game: 'pubgm', title: '60 UC', price: 9000 }), /Pro narxi/);
+  svc.donatSave({ id: uc.id, game: 'pubgm', title: '60 UC', price: 12000 }); assert.equal(svc.donatCatalog(true).find(x => x.slug === 'pubgm')!.packs[0].price_pro, 10500);
+});

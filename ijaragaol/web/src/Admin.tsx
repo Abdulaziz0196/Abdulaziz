@@ -580,6 +580,20 @@ function AdsTab({ setMsg }: { setMsg: (m: string) => void }) {
   </>);
 }
 
+function PackRow({ p, load, setMsg }: { p: any; load: () => void; setMsg: (m: string) => void }) {
+  const init = { title: String(p.title), price: String(p.price), price_pro: String(p.price_pro || ''), cost: String(p.cost || '') }, [v, setV] = useState(init);
+  const dirty = JSON.stringify(v) !== JSON.stringify(init), low = p.price_pro || p.price;
+  const save = async (x: any) => { try { await ad('/donat', { ...p, ...x }); setMsg(''); load(); } catch (e: any) { alert(e.message); } };
+  const F = (k: 'price' | 'price_pro' | 'cost', n: string) => <label>{n}<input inputMode="decimal" value={v[k]} onChange={e => setV({ ...v, [k]: e.target.value.replace(k === 'cost' ? /[^\d.]/g : /\D/g, '') })} /></label>;
+  return (<div className="dn-row" style={{ opacity: p.active ? 1 : .5 }}>
+    {p.auto ? <p><b>{p.title}</b> · {som(p.price)} <small className="muted">avto · tannarx {som(p.cost_som)} ({p.cost} {p.cur}){!p.stock ? " · OMBORDA YO'Q" : ''}</small></p>
+      : <><input className="dn-t" value={v.title} onChange={e => setV({ ...v, title: e.target.value })} /><div className="dn-f">{F('price', "Narx, so'm")}{F('price_pro', "Pro, so'm")}{F('cost', 'Tannarx, $')}</div>
+        {p.cost_som > 0 && <small className={low < p.cost_som ? 'dn-bad' : 'muted'}>Tannarx ~{som(p.cost_som)} · foyda ~{som(p.price - p.cost_som)}{p.price_pro > 0 && `, Pro ~${som(p.price_pro - p.cost_som)}`}</small>}</>}
+    <span>{dirty && <button className="btn sm" onClick={() => save({ title: v.title, price: Number(v.price), price_pro: Number(v.price_pro) || 0, cost: Number(v.cost) || 0 })}>Saqlash</button>}
+      <button className="btn sm alt" onClick={() => save({ price: p.auto ? 1 : p.price, active: p.active ? 0 : 1 })}>{p.active ? "O'chirish" : 'Yoqish'}</button>
+      <button className="btn sm alt" aria-label="Paketni butunlay o'chirish" onClick={() => confirm("Paket butunlay o'chirilsinmi?") && ad('/donat/delete', { id: p.id }).then(load)}>✕</button></span>
+  </div>);
+}
 function DonatTab({ setMsg }: { setMsg: (m: string) => void }) {
   const [games, setGames] = useState<any[]>([]), [f, setF] = useState<Record<string, { t: string; p: string }>>({});
   const [st, setSt] = useState<any>(null), [tok, setTok] = useState(''), [q, setQ] = useState<Record<string, string>>({}), [res, setRes] = useState<Record<string, any[]>>({}), [sv, setSv] = useState<Record<string, string>>({}), [busy, setBusy] = useState('');
@@ -598,14 +612,10 @@ function DonatTab({ setMsg }: { setMsg: (m: string) => void }) {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', gap: 6 }}>{[['donatMarkup', 'Ustama %'], ['rateUSD', 'USD'], ['rateEUR', 'EUR'], ['rateRUB', 'RUB'], ['rateKZT', 'KZT']].map(([k, n]) => <label key={k} className="muted" style={{ fontSize: 11 }}>{n}<input style={{ width: '100%' }} inputMode="numeric" value={sv[k] ?? ''} onChange={e => setSv({ ...sv, [k]: e.target.value.replace(/\D/g, '') })} /></label>)}</div>
       <button className="btn sm" style={{ marginTop: 8 }} onClick={saveSet}>Kurs va ustamani saqlash</button>
     </div>
-    <div className="card-a muted" style={{ marginBottom: 12 }}>Har bir o'yinda: «GamesDrop'dan qo'shish» bilan avtomatik paket qo'shing (narx o'zi hisoblanadi, buyurtma o'zi bajariladi), yoki pastdagi qo'lda paket qo'shing (o'zingiz sotib olib «Berdim» bosasiz).</div>
+    <div className="card-a muted" style={{ marginBottom: 12 }}>Buyurtma tushsa, bot sizga ID va paketni yuboradi. Olib berib, «Berdim» ni bosing. Bera olmasangiz «Qaytarish» mijozning pulini qaytaradi. Narx mijozga darhol o'zgaradi.</div>
     {games.map(g => <div className="card-a" key={g.slug} style={{ marginBottom: 10 }}>
       <b>{g.name}</b> <span className="muted">({g.cur}) · {g.packs.length} ta paket</span>
-      {g.packs.map((p: any) => <div key={p.id} style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '6px 0', opacity: p.active ? 1 : .5 }}>
-        <span style={{ flex: 1 }}>{p.title} · <b>{som(p.price)}</b>{p.auto && <small className="muted"> · avto · tannarx {som(p.cost_som)} ({p.cost} {p.cur}){!p.stock ? ' · OMBORDA YO\'Q' : ''}</small>}</span>
-        <button className="btn sm alt" onClick={async () => { await ad('/donat', { ...p, price: p.auto ? 1 : p.price, active: p.active ? 0 : 1 }); load(); }}>{p.active ? "O'chirish" : 'Yoqish'}</button>
-        <button className="btn sm alt" onClick={() => confirm("Paket butunlay o'chirilsinmi?") && ad('/donat/delete', { id: p.id }).then(load)}>✕</button>
-      </div>)}
+      {g.packs.map((p: any) => <PackRow key={p.id + ':' + p.price + ':' + p.price_pro + ':' + p.cost + p.title} p={p} load={load} setMsg={setMsg} />)}
       {st?.enabled && <><span style={{ display: 'flex', gap: 6, marginTop: 8 }}><input style={{ flex: 1, minWidth: 0 }} placeholder={'Qidirish: ' + g.name} value={q[g.slug] ?? ''} onChange={e => setQ({ ...q, [g.slug]: e.target.value })} /><button className="btn sm" disabled={busy === g.slug} onClick={() => search(g)}>{busy === g.slug ? '…' : "GamesDrop'dan qo'shish"}</button></span>
         {(res[g.slug] || []).slice(0, 40).map((r: any) => <div key={r.offerId} style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '5px 0', fontSize: 13 }}><span style={{ flex: 1 }}>{r.product}: <b>{r.name}</b> <span className="muted">{r.price} {r.currency}{r.region ? ' · ' + r.region : ''}{r.inStock ? '' : ' · yo\'q'}</span></span><button className="btn sm" disabled={!r.inStock} onClick={() => addAuto(g, r)}>+</button></div>)}
         {res[g.slug] && res[g.slug].length === 0 && <p className="muted">Topilmadi</p>}</>}

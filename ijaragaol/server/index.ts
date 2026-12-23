@@ -69,6 +69,7 @@ const tonpay = makeTonpay(svc, () => mk.pay.address(), t => config.adminIds.forE
 setInterval(() => { tonpay.tick().catch(e => console.error('ton to\'lov', (e as Error).message)); }, 15_000).unref();
 const at = makeAvtotolov(process.env, fetch, () => svc.textSetting('avtotolov_key'));
 const gd = makeGamesDrop(() => svc.textSetting('gd_token'));
+svc.donatSeed();
 const sp = makeSmspool(svc, t => config.adminIds.forEach(a => notify(a, t)));
 setInterval(() => { sp.tick().catch(e => console.error('smspool', (e as Error).message)); }, 5_000).unref();
 setTimeout(() => { sp.watch().catch(() => {}); }, 10_000).unref(); setInterval(() => { sp.watch().catch(() => {}); }, 10 * 60_000).unref();

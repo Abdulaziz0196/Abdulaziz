@@ -25,6 +25,7 @@ import { makeMarketapp, tonRate as tonRateFn, type RentKind } from './marketapp.
 import type { Ton } from './ton.ts';
 import { smsIncoming } from './sms.ts';
 import { makeAvtotolov, type Avtotolov } from './avtotolov.ts';
+import { makeGameArt } from './gameart.ts';
 import { createHash } from 'node:crypto';
 
 declare module 'fastify' { interface FastifyRequest { uid: number } }
@@ -511,7 +512,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     api.post('/donat/order', async req => {
       const b = (req.body ?? {}) as any, packId = int(b.pack), uid = String(b.uid || '').trim(), server = String(b.server || '').trim();
       const p = svc.get<any>('SELECT * FROM donat_packs WHERE id=? AND active=1', packId);
-      if (!p?.offer_id || !gd?.enabled()) return svc.donatOrder(req.uid, packId, uid, server);   // qo'lda bajariladigan paket
+      if (!p?.offer_id || !gd?.enabled()) return svc.donatOrder(req.uid, packId, uid, server, true, int(b.price));   // admin topshiradigan paket
       // 1) o'yin ID'sini oldindan tekshiramiz (xato bo'lsa pul yechilmaydi)
       if (p.needs_user !== 0) try { const c = await gd.check(p.offer_id, uid, server); if (!c.ok) throw new AppError("O'yin ID topilmadi yoki noto'g'ri. Tekshirib qayta kiriting"); } catch (e) { if (e instanceof AppError) throw e; /* tekshirib bo'lmadi: yakuniy tekshiruv buyurtmada */ }
       const o = svc.donatOrder(req.uid, packId, uid, server, false), tx = `ijara-${o.id}`;
@@ -603,6 +604,13 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
   // Avto-to'lov: telefondan kelgan bank SMS'i shu manzilga yuboriladi (iPhone «Shortcuts» / Android «SMS forwarder»)
   const smsKey = () => { let k = svc.textSetting('sms_secret'); if (!k) { k = randomBytes(16).toString('hex'); svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'sms_secret', k); } return k; };
   app.addContentTypeParser('text/plain', { parseAs: 'string' }, (_r, body, done) => done(null, { text: body }));
+  const art = makeGameArt();
+  app.get('/api/game-art/:slug', async (req, reply) => {
+    const slug = String((req.params as any).slug); if (!art.has(slug)) return reply.code(404).send();
+    const r = await art.get(slug);
+    if (!r) return reply.header('Cache-Control', 'no-store').redirect(`/svc/game/${slug}.svg`);
+    return reply.header('Cache-Control', 'public, max-age=604800').type(r.type).send(r.buf);
+  });
   app.get('/api/stargift-img/:id', async (req, reply) => {
     const r = sg ? await sg.img(String((req.params as any).id).slice(0, 40)).catch(() => null) : null;
     if (!r) return reply.code(404).send();
