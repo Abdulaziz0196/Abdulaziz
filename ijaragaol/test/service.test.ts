@@ -977,3 +977,11 @@ test("Yangi yil konkursi: Stars 30% ball, do'st faqat yangi va o'zi xarid qilsa 
     assert.equal(me(END + 1)!.points, 8000); assert.ok(!svc.nyContest(2, END + 1).rows.some(r => r.id === 23));
   } finally { config.adminIds.splice(0, 99, ...old); }
 });
+
+test('balans o\'zgarsa odamga botdan xabar boradi', () => {
+  const got: [number, string][] = [], svc = makeService(openDb(':memory:'), (u, t) => got.push([u, t])), last = () => got.at(-1)![1];
+  svc.upsertUser({ id: 7, first_name: 'Ali' });
+  svc.adjustBalance(7, 5000, 'ichki izoh'); assert.equal(got.at(-1)![0], 7); assert.match(last(), /5 000 so'm qo'shildi\. Balansingiz: 5 000 so'm/); assert.doesNotMatch(last(), /ichki/);
+  svc.adjustBalance(7, -1500, ''); assert.match(last(), /1 500 so'm ayirildi\. Balansingiz: 3 500/);
+  svc.createDirectOrder(7, 'Ayiqcha', 3000, '@ali_ali'); assert.match(last(), /Ayiqcha.*3 000 so'm yechildi\. Balansingiz: 500/);
+});

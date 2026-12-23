@@ -52,6 +52,10 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     run('INSERT INTO ledger(user_id,amount,kind,ref,note,created_at) VALUES(?,?,?,?,?,?)', userId, amount, kind, ref, note, now());
   }
 
+  const som = (n: number) => `${n < 0 ? '−' : ''}${String(Math.abs(Math.round(n))).replace(/\B(?=(\d{3})+$)/g, ' ')} so'm`;
+  /** Balans o'zgargani haqidagi xabarning oxiri */
+  const left = (userId: number) => `Balansingiz: ${som(user(userId)?.balance ?? 0)}.`;
+
   function upsertUser(u: TgUser, referrerId?: number, src = ''): User {
     const name = [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || String(u.id);
     const existing = get<User>('SELECT * FROM users WHERE id=?', u.id);
@@ -212,11 +216,15 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       const r = run('INSERT INTO rentals(listing_id,renter_id,owner_id,days,rent,fee,total,status,created_at,minutes,deposit) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
         l.id, renterId, l.owner_id, q.days, q.rent, q.fee, q.total, 'pending', now(), q.short ? q.minutes : 0, q.deposit);
       const id = Number(r.lastInsertRowid);
+      const last = get<{ kind: string; amount: number; created_at: number }>('SELECT kind,amount,created_at FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 1', renterId);
+      const free = last?.kind === 'bonus' && last.amount === q.total && now() - last.created_at < 5; // sovg'a: pul yechilmaydi
       ledger(renterId, -q.total, 'rent_hold', id, `Ijara #${id}: ${l.title}`);
+      const paid = free ? `🎁 «${l.title}» sizga bepul (ijara #${id}).` : `💳 «${l.title}» ijarasi (#${id}): balansdan ${som(q.total)} yechildi. ${left(renterId)}`;
       run("UPDATE listings SET status='rented' WHERE id=?", l.id);
       const auto = (() => { try { return !!JSON.parse(l.meta).auto; } catch { return false; } })();
       if (q.deposit > 0) notify(renterId, `ℹ️ Ushbu ijarada ${q.deposit} so'm garov ham olindi: narsani vaqtida qaytarsangiz, u sizga qaytariladi.`);
-      if (auto) notify(renterId, `✅ To'lov qabul qilindi (ijara #${id}). Endi ilovada «Ijaralar» bo'limini oching va «Ulash» qadamini bajaring.`);
+      notify(renterId, auto ? `${paid}\n\nEndi ilovada «Ijaralar» bo'limini oching va «Ulash» qadamini bajaring.` : paid);
+      if (auto) { /* o'zi topshiriladi */ }
       else if (heldByBot(l.meta)) for (const a of config.adminIds) notify(a, `🔔 Yangi ijara #${id}: «${l.title}» (bot hamyonida turibdi). Uni ijarachiga qo'lda topshiring va panelda «Topshirildi» ni bosing.`);
       else notify(l.owner_id, `🔔 Yangi ijara #${id}: «${l.title}» ${q.short ? q.minutes + ' daqiqaga' : q.days + ' kunga'}. Egasi sifatida uni ijarachiga topshiring va ilovada "Topshirdim" tugmasini bosing (${config.deliveryTimeoutHours} soat ichida).`);
       return get<Rental>('SELECT * FROM rentals WHERE id=?', id)!;
@@ -452,7 +460,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       const cur = get<{ sub_until: number }>('SELECT sub_until FROM users WHERE id=?', userId)!.sub_until, base = Math.max(now(), cur);
       ledger(userId, -price, 'subscription', null, `Obuna: ${SUB_DAYS} kun`);
       run('UPDATE users SET sub_until=?, sub_auto=1 WHERE id=?', base + SUB_DAYS * DAY, userId);
-      notify(userId, `⭐ Obuna faollashdi: ${new Date((base + SUB_DAYS * DAY) * 1000).toISOString().slice(0, 10)} gacha. Hamma narsa 31 kungacha, xizmat haqi −50%, coin ×2 va oyiga 2 ta bepul narsa (Obuna oynasida).`);
+      notify(userId, `⭐ Obuna faollashdi, balansdan ${som(price)} yechildi: ${new Date((base + SUB_DAYS * DAY) * 1000).toISOString().slice(0, 10)} gacha. Hamma narsa 31 kungacha, xizmat haqi −50%, coin ×2 va oyiga 2 ta bepul narsa (Obuna oynasida).`);
       return subInfo(userId);
     });
   }
@@ -704,6 +712,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       const r = run('INSERT INTO orders(user_id,product_id,title,price,target,created_at) VALUES(?,?,?,?,?,?)', userId, p.id, p.title, p.price, target.replace(/^@?/, '@'), now());
       const id = Number(r.lastInsertRowid);
       ledger(userId, -p.price, 'purchase', id, p.title);
+      notify(userId, `🛒 Buyurtma #${id} qabul qilindi: ${p.title}. Balansdan ${som(p.price)} yechildi. ${left(userId)}`);
       const o = get<any>('SELECT * FROM orders WHERE id=?', id);
       try { hooks.order?.(o); } catch { /* ignore */ }
       return o;
@@ -718,6 +727,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       const r = run('INSERT INTO orders(user_id,product_id,title,price,target,created_at) VALUES(?,?,?,?,?,?)', userId, 0, title, price, target, now());
       const id = Number(r.lastInsertRowid);
       ledger(userId, -price, 'purchase', id, title);
+      notify(userId, `🛒 Buyurtma #${id} qabul qilindi: ${title}. Balansdan ${som(price)} yechildi. ${left(userId)}`);
       return get<any>('SELECT * FROM orders WHERE id=?', id)!;
     });
   }
@@ -908,6 +918,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       run('INSERT INTO promo_uses(code_id,user_id,created_at) VALUES(?,?,?)', p.id, userId, now());
       run('UPDATE promo_codes SET used=used+1 WHERE id=?', p.id);
       ledger(userId, p.amount, 'promo', p.id, `Promokod ${p.code}`);
+      notify(userId, `🎟 Promokod ${p.code}: balansingizga ${som(p.amount)} qo'shildi. ${left(userId)}`);
       return { amount: p.amount, code: p.code };
     });
   }
@@ -936,6 +947,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       const r = run('INSERT INTO withdrawals(user_id,amount,card,holder,created_at) VALUES(?,?,?,?,?)', userId, amount, card, String(holder || '').slice(0, 60), now());
       const id = Number(r.lastInsertRowid);
       ledger(userId, -amount, 'withdraw', id, 'Pul yechish so\'rovi');
+      notify(userId, `💸 Yechish so'rovi #${id} qabul qilindi: ${som(amount)}, karta …${card.slice(-4)}. Admin o'tkazgach yozamiz. ${left(userId)}`);
       for (const a of config.adminIds) notify(a, `💸 Yechish so'rovi #${id}: ${u.first_name} — ${amount} so'm\nKarta: ${card}\nAdmin panel → Yechish`);
       return get<any>('SELECT * FROM withdrawals WHERE id=?', id);
     });
@@ -958,7 +970,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       if (!t) throw new AppError('So\'rov topilmadi', 404);
       if (t.status !== 'pending') throw new AppError('So\'rov allaqachon ko\'rilgan');
       run('UPDATE topups SET status=?, decided_at=? WHERE id=?', approve ? 'approved' : 'rejected', now(), id);
-      if (approve) { ledger(t.user_id, t.amount, 'topup', id, 'Balans to\'ldirildi'); notify(t.user_id, `✅ Balansingiz ${t.amount} so'mga to'ldirildi.`); }
+      if (approve) { ledger(t.user_id, t.amount, 'topup', id, 'Balans to\'ldirildi'); notify(t.user_id, `✅ Balansingiz ${som(t.amount)}ga to'ldirildi. ${left(t.user_id)}`); }
       else notify(t.user_id, `❌ Balans to'ldirish so'rovi #${id} rad etildi.`);
       return get<any>('SELECT * FROM topups WHERE id=?', id);
     });
@@ -972,6 +984,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       if (!u) throw new AppError('Foydalanuvchi topilmadi', 404);
       if (u.balance + amount < 0) throw new AppError('Balans manfiy bo\'lib qoladi');
       ledger(userId, amount, 'admin_adjust', null, note || 'Admin tomonidan');
+      notify(userId, amount > 0 ? `💰 Balansingizga ${som(amount)} qo'shildi. ${left(userId)}` : `ℹ️ Balansingizdan ${som(-amount)} ayirildi. ${left(userId)}`);
       return user(userId)!;
     });
   }
