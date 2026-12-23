@@ -1,5 +1,5 @@
 import type { Service } from './service.ts';
-import { knowledge, RULES, wantsAdmin, type Support } from './ai.ts';
+import { knowledge, RULES, BANTER, wantsAdmin, type Support } from './ai.ts';
 
 /**
  * Mijoz bilan telefon suhbati. Bu yerda buyruq bajarish YO'Q: AI faqat gapiradi, adminni chaqiradi va ovozini almashtiradi.
@@ -65,7 +65,7 @@ export function makePhone(svc: Service, s: Support, clock = () => Math.floor(Dat
     const want = wantsVoice(heard); if (want) { seen(); return fin(await change(uid, want)); }
     let text = '', call = wantsAdmin(heard), end = false;
     if (!call) {
-      const raw = await s.llm([{ role: 'system', content: RULES + '\n' + PHONE + '\n\n' + knowledge(svc, uid) }, ...s.history(uid)], true);
+      const raw = await s.llm([{ role: 'system', content: RULES + '\n' + BANTER + '\n' + PHONE + '\n\n' + knowledge(svc, uid) }, ...s.history(uid)], true);
       const v = raw.match(/\[\[\s*OVOZ\s+(ayol|erkak|asl|boshqa)\s*\]\]/i); if (v) { seen(); return fin(await change(uid, v[1].toLowerCase())); }
       call = /\[\[?\s*ADMIN\s*\]?\]/i.test(raw); end = /\[\[\s*TAMOM\s*\]\]/i.test(raw);
       text = raw.replace(/\[\[?[^\]]*\]\]?/g, '').replace(/\*\*|__|📞/g, '').trim();
