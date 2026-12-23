@@ -20,7 +20,7 @@ export function makeBot(svc: Service, root: string, support: () => Support | nul
     svc.upsertUser(ctx.from, m ? Number(m[1]) : undefined, sm ? sm[1] : '');
     const own = svc.user(ctx.from.id)?.lang, rus = own === 'ru' || (!own && ctx.from.language_code === 'ru');
     const ruCap = `Здравствуйте, <b>${esc(ctx.from.first_name)}</b>!\n\n<b>IjaragaOl</b>: аренда Telegram username, NFT-гифтов и анонимных номеров +888, а также Stars, Premium и донат в игры.\n\n⚡ Быстро · 🛡 Безопасно · 💳 Оплата из России картой или TON`;
-    const uzCap = `Salom, <b>${esc(ctx.from.first_name)}</b>!\n\n<b>IjaragaOl</b> — Telegram username, NFT gift va anonim +888 raqamlarni ijaraga oling yoki ijaraga bering.\n\n⚡ Tez · 🛡 Xavfsiz · 🎭 Anonim · 🤝 Ishonchli`;
+    const uzCap = `Salom, <b>${esc(ctx.from.first_name)}</b>!\n\n<b>IjaragaOl</b> — Telegram username, NFT gift va anonim +888 raqamlar ijarasi, Stars, Premium, sovg'alar va o'yinlarga donat.\n\n⚡ Tez · 🛡 Xavfsiz · 🎭 Anonim · 🤝 Ishonchli`;
     const caption = own === 'ru' ? ruCap : rus ? `${uzCap}\n\n➖➖➖\n\n${ruCap}` : uzCap; // tilni o'zi tanlamagan bo'lsa ikkalasi
     const opts = { caption, parse_mode: 'HTML' as const, reply_markup: appKb(own === 'ru' ? '🛍 Открыть рынок' : rus ? '🛍 Bozor · Рынок' : '🛍 Bozorni ochish') };
     if (existsSync(logo)) await ctx.replyWithPhoto(new InputFile(logo), opts);

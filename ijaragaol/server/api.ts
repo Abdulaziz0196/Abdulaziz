@@ -252,7 +252,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     api.get('/me', async req => {
       const u = svc.user(req.uid)!;
       const mine = svc.rentalsOf(req.uid, 'renter');
-      return { user: u, vpn: vpn.on(), rub: svc.rubRate(), fees: svc.fees(), activeRentals: mine.filter(r => ['pending', 'active', 'ended'].includes(r.status)).length, chatUnread: svc.get<{ n: number }>('SELECT COUNT(*) n FROM messages WHERE user_id=? AND from_admin=1 AND read=0', req.uid)!.n, stats: { listings: svc.get<{ n: number }>('SELECT COUNT(*) n FROM listings WHERE owner_id=?', req.uid)!.n, spent: svc.get<{ n: number }>("SELECT COALESCE(SUM(total),0) n FROM rentals WHERE renter_id=? AND status!='cancelled'", req.uid)!.n }, canWithdraw: svc.canWithdraw(req.uid), daily: svc.daily(req.uid), perk: svc.perkOf(req.uid), credit: svc.creditInfo(req.uid), sub: { ...svc.subInfo(req.uid), gifts: svc.subGifts(req.uid) }, hide: { sp: svc.setting('hide_sp', 0) === 1, pro: svc.setting('hide_pro', 0) === 1 }, ny: { on: svc.nyVisible(), gift: svc.nyVoucher(req.uid) }, isAdmin: config.adminIds.includes(req.uid), canList: config.adminIds.includes(req.uid) || (!!ton && svc.textSetting('user_listings') !== '0') };
+      return { user: u, vpn: vpn.on(), rub: svc.rubRate(), fees: svc.fees(), activeRentals: mine.filter(r => ['pending', 'active', 'ended'].includes(r.status)).length, chatUnread: svc.get<{ n: number }>('SELECT COUNT(*) n FROM messages WHERE user_id=? AND from_admin=1 AND read=0', req.uid)!.n, stats: { listings: svc.get<{ n: number }>('SELECT COUNT(*) n FROM listings WHERE owner_id=?', req.uid)!.n, spent: svc.get<{ n: number }>("SELECT COALESCE(SUM(total),0) n FROM rentals WHERE renter_id=? AND status!='cancelled'", req.uid)!.n }, canWithdraw: svc.canWithdraw(req.uid), daily: svc.daily(req.uid), perk: svc.perkOf(req.uid), credit: svc.creditInfo(req.uid), sub: { ...svc.subInfo(req.uid), gifts: svc.subGifts(req.uid) }, hide: { sp: svc.setting('hide_sp', 0) === 1, pro: svc.setting('hide_pro', 0) === 1 }, ny: { on: svc.nyVisible(), gift: svc.nyVoucher(req.uid) }, isAdmin: config.adminIds.includes(req.uid), canList: config.adminIds.includes(req.uid) || (!!ton && svc.textSetting('p2p_on') === '1') };
     });
 
     api.post('/me/lang', async req => { const l = String((req.body as any)?.lang); if (!['uz', 'ru', 'en'].includes(l)) throw new AppError("So'rov noto'g'ri"); svc.run('UPDATE users SET lang=? WHERE id=?', l, req.uid); return { ok: true }; });
@@ -404,8 +404,8 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     });
 
     api.get('/my/listings', async req => svc.all("SELECT * FROM listings WHERE owner_id=? AND meta NOT LIKE '%\"marketapp\"%' ORDER BY id DESC LIMIT 300", req.uid).map((l: any) => withMeta(l)));
-    // Users may list their own items only when the admin has switched "user_listings" on (default: admins only).
-    const canList = (uid: number) => config.adminIds.includes(uid) || (!!ton && svc.textSetting('user_listings') !== '0');
+    // Users may list their own items only when the admin has switched "p2p_on" on (default: admins only).
+    const canList = (uid: number) => config.adminIds.includes(uid) || (!!ton && svc.textSetting('p2p_on') === '1');
     // Admins add listings by hand; everybody else lists an NFT they have already sent to the bot wallet (see /my/listings/nft).
     api.post('/my/listings', async req => { if (!config.adminIds.includes(req.uid)) throw new AppError("E'lon qo'shish uchun narsani bot hamyoniga yuboring", 403); return svc.saveListing(req.uid, req.body as any); });
     api.get('/my/price-hint', async req => svc.priceHint(String((req.query as any).kind || 'username'), req.uid));
@@ -451,7 +451,11 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const cur = svc.get<any>('SELECT meta FROM listings WHERE id=?', int((req.params as any).id));
       if (cur && safeJson(cur.meta).withdrawn) throw new AppError("Bu e'lon bekor qilingan", 400);
       if (cur && safeJson(cur.meta).review) throw new AppError("E'lon hali tekshirilmoqda", 409);
-      return svc.saveListing(req.uid, req.body as any, int((req.params as any).id));
+      const b = (req.body ?? {}) as any;
+      if (config.adminIds.includes(req.uid)) return svc.saveListing(req.uid, b, int((req.params as any).id));
+      // Tasdiqlangan e'lonning nomi va rasmi o'zgarmaydi (boshqa narsaga o'xshatib qo'yilmasin); admin yashirganini egasi yoqa olmaydi
+      if (cur && b.status === 'active' && safeJson(cur.meta).admin_off) throw new AppError("Bu e'lonni admin yashirgan. Chatda yozing", 403);
+      return svc.saveListing(req.uid, { status: b.status, price_per_day: b.price_per_day } as any, int((req.params as any).id));
     });
 
     api.get('/top', async req => svc.top((req.query as any).period === 'month' ? 'month' : 'week', req.uid));
@@ -488,9 +492,8 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const id = int((req.params as any).id);
       const t = svc.get<any>("SELECT * FROM topups WHERE id=? AND user_id=? AND status='pending'", id, req.uid);
       if (!t) throw new AppError("So'rov topilmadi", 404);
-      const inv = /inv:([^;\s]+)/.exec(t.note || '')?.[1];
-      if (inv && at.enabled()) await at.cancel(inv);
-      svc.run("UPDATE topups SET status='rejected', note='bekor (foydalanuvchi)', decided_at=? WHERE id=?", Math.floor(Date.now() / 1000), id);
+      if (t.provider === 'avtotolov') { if (await at.drop(svc, t, 'bekor (foydalanuvchi)')) return { ok: true, paid: true }; }
+      else svc.run("UPDATE topups SET status='rejected', note='bekor (foydalanuvchi)', decided_at=? WHERE id=? AND status='pending'", Math.floor(Date.now() / 1000), id);
       return { ok: true };
     });
     api.get('/stargifts', async req => { if (!sg) return []; const sub = svc.perkOf(req.uid) === 'sub'; return (await sg.list()).map(g => ({ id: g.id, stars: g.stars, emoji: g.emoji, remaining: g.remaining, price: svc.regional(req.uid, sg.price(g.stars, sub)), img: !!g.thumb })); });
@@ -679,8 +682,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
         for (const o of open) {
           const m = parse(o.note || '');
           if (m.card) return { ...o, amount: o.amount, tail: 0, payUrl: null, expires_at: m.exp, card: { number: m.card, holder: '' }, reused: true, other: m.base !== want ? m.base : undefined };
-          if (m.inv) await at.cancel(m.inv);
-          svc.run("UPDATE topups SET status='rejected', note=?, decided_at=? WHERE id=? AND status='pending'", 'bekor (yangi so\'rov)', nowS, o.id);
+          await at.drop(svc, o, "bekor (yangi so'rov)");
         }
         const t = svc.requestTopup(req.uid, want, 'avtotolov');
         try {
@@ -946,10 +948,15 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     });
     adm.post('/listings/:id/hide', async req => {
       const id = int((req.params as any).id), hide = (req.body as any)?.hidden !== false;
-      const l = svc.get<any>('SELECT status FROM listings WHERE id=?', id);
+      const l = svc.get<any>('SELECT status, meta FROM listings WHERE id=?', id);
       if (!l) throw new AppError('Topilmadi', 404);
       if (l.status === 'rented') throw new AppError('Ijarada turgan e\'lonni yashirib bo\'lmaydi');
-      svc.run('UPDATE listings SET status=? WHERE id=?', hide ? 'hidden' : 'active', id);
+      const m = safeJson(l.meta);
+      if (!hide && m.withdrawn) throw new AppError("Bu narsa egasiga qaytarilgan yoki rad etilgan, bozorga chiqarib bo'lmaydi", 409);
+      if (!hide && m.review) throw new AppError("Avval e'lonni tasdiqlang (bot xabaridagi tugma)", 409);
+      if (!hide && m.marketapp?.gone) throw new AppError("Bu narsa Marketapp'da hozir yo'q. Qaytsa, o'zi chiqadi", 409);
+      if (hide) m.admin_off = 1; else delete m.admin_off;
+      svc.run('UPDATE listings SET status=?, meta=? WHERE id=?', hide ? 'hidden' : 'active', JSON.stringify(m), id);
       return { ok: true };
     });
 
@@ -1207,7 +1214,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       return { ok: true };
     });
 
-    const TEXT_KEYS = ['card_number', 'card_holder', 'cashier_ids', 'required_channels', 'user_listings', 'admin_name', 'admin_avatar', 'streak_gift_link', 'streak_number_title'];
+    const TEXT_KEYS = ['card_number', 'card_holder', 'cashier_ids', 'required_channels', 'p2p_on', 'admin_name', 'admin_avatar', 'streak_gift_link', 'streak_number_title'];
     const allSettings = () => ({ ...svc.fees(), tonBuySom: svc.setting('ton_buy_som', 0), tonNow: Math.round(lastTonRate()), tonUsed: Math.round(costRate(svc, lastTonRate())), tonPay: svc.setting('ton_pay', 1), tonPayPct: svc.setting('ton_pay_pct', 2), ...(() => { const c = svc.nyCfg(); return { nyOn: c.on ? 1 : 0, nyP1: c.cash[0], nyP2: c.cash[1], nyP3: c.cash[2], nyGifts: c.gifts, nyMin1: c.mins[0], nyMin2: c.mins[1], nyMin3: c.mins[2], nyJoin: c.join, nyJoinMax: c.joinMax, nyMinGift: c.minGift, nyGiftMax: c.giftMax, nyStarsPct: c.starsPct, nyFriend: c.friend, nyFriendMin: c.friendMin }; })(), prizePool: svc.prizeCfg().pool, prizeWinners: svc.prizeCfg().winners, prizeMin: svc.prizeCfg().min, prizePoolMonth: svc.prizeCfg('month').pool, prizeWinnersMonth: svc.prizeCfg('month').winners, prizeMinMonth: svc.prizeCfg('month').min, marketappFee: svc.setting('marketapp_fee', 0), subPrice: svc.setting('sub_price', 15000), subPromoPrice: svc.setting('sub_promo_price', 0), subPromoUntil: svc.setting('sub_promo_until', 0), laterOn: svc.setting('later_on', 1), laterPct: svc.setting('later_pct', 10), laterMinRentals: svc.setting('later_min_rentals', 2), laterStep: svc.setting('later_step', 5000), laterMax: svc.setting('later_max', 30000), laterGraceDays: svc.setting('later_grace_days', 14), hideSp: svc.setting('hide_sp', 0), hidePro: svc.setting('hide_pro', 0), loanOn: svc.setting('loan_on', 1), loanLtv: svc.setting('loan_ltv', 40), loanPct7: svc.setting('loan_pct_7', 10), loanPct14: svc.setting('loan_pct_14', 20), loanPct21: svc.setting('loan_pct_21', 25), loanPct31: svc.setting('loan_pct_31', 30), loanLatePct: svc.setting('loan_late_pct', 10), loanLateDays: svc.setting('loan_late_days', 2), loanForfeitDays: svc.setting('loan_forfeit_days', 5), loanMax: svc.setting('loan_max', 500000), loanMin: svc.setting('loan_min', 20000), subGiftUsernameId: svc.setting('subgift_username', 0), subGiftGiftId: svc.setting('subgift_gift', 0), marketappGasMton: svc.setting('marketapp_gas_mton', 100), starSom: svc.setting('star_som', 200), stars50Pro: svc.setting('stars50_pro', 9700), stars50Week: svc.setting('stars50_week', 1), giftHelp: svc.setting('gift_help', 5), ruPctGift: svc.setting('ru_pct_gift', 200), ruPct: svc.setting('ru_pct', 10), fragMarkup: svc.setting('frag_markup', 15), fragMarkupStars: svc.setting('frag_markup_stars', -1), fragMarkupPremium: svc.setting('frag_markup_premium', -1), marketappMarkupGifts: svc.setting('marketapp_markup_gifts', -1), marketappMarkupUsernames: svc.setting('marketapp_markup_usernames', -1), marketappMarkupNumbers: svc.setting('marketapp_markup_numbers', -1), coinSom: svc.setting('coin_som', 100), streakGiftCoins: svc.setting('streak_gift_coins', 15), giftMarkup: svc.setting('gift_markup', 25), marketappMarkup: svc.setting('marketapp_markup', 25), subMarkupPct: svc.setting('sub_markup_pct', 5), marketappNotifyUsers: svc.setting('marketapp_notify_users', 0), marketappNotifyAdmin: svc.setting('marketapp_notify_admin', 0), ...Object.fromEntries(TEXT_KEYS.map(k => [k, svc.textSetting(k)])) });
 
     // ---- «Keyin to'laysiz» bo'limi ----
@@ -1281,7 +1288,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       for (const k of TEXT_KEYS) {
         const v = (b as any)[k];
         if (v === undefined) continue;
-        const t = k === 'user_listings' ? (v === true || v === '1' || v === 1 ? '1' : '0') : String(v).trim().slice(0, 300);
+        const t = k === 'p2p_on' ? (v === true || v === '1' || v === 1 ? '1' : '0') : String(v).trim().slice(0, 300);
         if (k === 'card_number' && t && !/^[0-9 ]{12,25}$/.test(t)) throw new AppError('Karta raqami noto\'g\'ri');
         if (k === 'admin_avatar' && t && !imgOk(t)) throw new AppError('Rasm havolasi noto\'g\'ri');
         if (k === 'required_channels' && t && !/^[@A-Za-z0-9_,\s]+$/.test(t)) throw new AppError('Kanal nomlari noto\'g\'ri');

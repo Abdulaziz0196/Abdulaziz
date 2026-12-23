@@ -81,3 +81,26 @@ test("mijoz yozgan summa o'zgarmaydi: ustiga mayda so'm qo'shilmaydi", async () 
   const top = async (id: number) => { svc.upsertUser({ id, first_name: 'U' }); return (await app.inject({ method: 'POST', url: '/api/topup', headers: { 'x-init-data': signInitData({ id, first_name: 'U' }, config.botToken) }, payload: { amount: 14850 } })).json(); };
   assert.equal((await top(10)).amount, 14850); assert.deepEqual(asked, [14850]);
 });
+
+/** Provayder holati o'zgaruvchan */
+function late() {
+  const st = { v: 'pending' as string }, msgs: string[] = [], svc = makeService(openDb(':memory:'), (_u, t) => { msgs.push(t); }); svc.upsertUser({ id: 21, first_name: 'L' });
+  const at = makeAvtotolov({ AVTOTOLOV_KEY: KEY }, (async (u: any) => { if (st.v === 'down') throw new Error('down'); return Response.json(String(u).includes('a=status') ? { id: 5, status: st.v, amount: 20000 } : { ok: true }); }) as any);
+  const mk = (ago = 0) => { const t = svc.requestTopup(21, 20000, 'avtotolov'); svc.run('UPDATE topups SET note=?, created_at=created_at-? WHERE id=?', 'inv:5;card:1', ago, t.id); return t.id as number; };
+  return { st, svc, at, mk, msgs, bal: () => svc.user(21)!.balance, s: (id: number) => svc.get<any>('SELECT status s FROM topups WHERE id=?', id).s };
+}
+test("kechikkan to'lov yo'qolmaydi, ikki marta ham tushmaydi", async () => {
+  const a = late(), id = a.mk(400); await a.at.poll(a.svc); assert.equal(a.s(id), 'rejected');
+  assert.equal(a.at.settle(a.svc, id, 20000), true); assert.equal(a.bal(), 20000); assert.equal(a.at.settle(a.svc, id, 20000), false); assert.equal(a.bal(), 20000);
+  // admin rad etgan so'rov webhook bilan tirilmaydi
+  const b = late(), r = b.mk(); b.svc.decideTopup(r, false); assert.equal(b.at.settle(b.svc, r, 20000), false); assert.equal(b.bal(), 0);
+  // admin qo'lda qo'shib bo'lgan: qayta qo'shilmaydi
+  const c = late(), q = c.mk(400); await c.at.poll(c.svc); c.svc.adjustBalance(21, 20000, 'qolda'); assert.equal(c.at.settle(c.svc, q, 20000), false); assert.equal(c.at.settle(c.svc, q, 20000), false); assert.equal(c.bal(), 20000);
+});
+test("provayder jim bo'lsa so'rov 1 soat kutadi; bekor bosilganda pul tushgan bo'lsa balansga qo'shiladi", async () => {
+  const a = late(), id = a.mk(400); a.st.v = 'down'; await a.at.poll(a.svc); assert.equal(a.s(id), 'pending'); a.st.v = 'paid'; await a.at.poll(a.svc); assert.equal(a.bal(), 20000);
+  const o = late(), z = o.mk(4000); o.st.v = 'down'; await o.at.poll(o.svc); assert.equal(o.s(z), 'rejected');
+  config.botToken ||= '123:TEST'; const c = late(), t = c.mk(), app = buildApi(c.svc, '/nonexistent', undefined, undefined, null, undefined, undefined, c.at); c.st.v = 'paid';
+  const r = await app.inject({ method: 'POST', url: `/api/topup/${t}/cancel`, headers: { 'x-init-data': signInitData({ id: 21, first_name: 'L' }, config.botToken) }, payload: {} });
+  assert.equal(r.json().paid, true); assert.equal(c.s(t), 'approved'); assert.equal(c.bal(), 20000);
+});

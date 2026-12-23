@@ -136,12 +136,14 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     const price = Math.round(Number(d.price_per_day));
     if (!id && !(price >= 1)) throw new AppError('Narx noto\'g\'ri');
     if (!id && get('SELECT 1 FROM listings WHERE owner_id=? AND kind=? AND LOWER(title)=LOWER(?) AND status!=\'hidden\'', ownerId, kind, title)) throw new AppError('Bu e\'lon allaqachon mavjud');
-    const minDays = Math.max(1, Math.round(Number(d.min_days ?? 1)));
-    const maxDays = Math.max(minDays, Math.round(Number(d.max_days ?? 30)));
+    const old = id ? get<Listing>('SELECT * FROM listings WHERE id=?', id) : undefined; // aytilmagan muddat o'zgarmaydi
+    const minDays = Math.max(1, Math.round(Number(d.min_days ?? old?.min_days ?? 1)) || 1);
+    const maxDays = Math.max(minDays, Math.round(Number(d.max_days ?? old?.max_days ?? 30)) || 30);
     if (maxDays > 365) throw new AppError('Maksimal muddat 365 kun');
     if (id) {
-      const l = get<Listing>('SELECT * FROM listings WHERE id=?', id);
+      const l = old;
       if (!l || l.owner_id !== ownerId) throw new AppError('Topilmadi', 404);
+      if (title && (title.length < 2 || title.length > 80)) throw new AppError('Nomi 2-80 belgi bo\'lishi kerak');
       if (l.status === 'rented') throw new AppError('Ijarada turgan e\'lonni o\'zgartirib bo\'lmaydi');
       run('UPDATE listings SET title=COALESCE(?,title), subtitle=COALESCE(?,subtitle), image_url=COALESCE(?,image_url), price_per_day=COALESCE(?,price_per_day), min_days=?, max_days=?, status=COALESCE(?,status) WHERE id=?',
         title || null, d.subtitle ?? null, d.image_url ?? null, price >= 1 ? price : null, minDays, maxDays, d.status === 'hidden' || d.status === 'active' ? d.status : null, id);
@@ -1290,7 +1292,10 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   function reset(keepBalances = false, keepActive = true) {
     tx(db, () => {
       const bal = keepBalances ? all<{ id: number; balance: number }>('SELECT id, balance FROM users WHERE balance<>0') : [];
-      run(keepActive ? "DELETE FROM rentals WHERE status IN ('returned','cancelled')" : 'DELETE FROM rentals'); run('DELETE FROM ledger'); run('DELETE FROM topups'); run('DELETE FROM withdrawals'); run('DELETE FROM loans');
+      run(keepActive ? "DELETE FROM rentals WHERE status IN ('returned','cancelled')" : 'DELETE FROM rentals'); run('DELETE FROM ledger');
+      // Hal qilinmagan yechish, to'ldirish va qarz: odamning puli yoki garovi turibdi, hisobot bilan birga yo'qolmasin
+      run(keepActive ? "DELETE FROM topups WHERE status<>'pending'" : 'DELETE FROM topups'); run(keepActive ? "DELETE FROM withdrawals WHERE status<>'pending'" : 'DELETE FROM withdrawals');
+      run(keepActive ? "DELETE FROM loans WHERE status NOT IN ('requested','active','repaid')" : 'DELETE FROM loans');
       run("DELETE FROM settings WHERE key LIKE 'lrem_%' OR key LIKE 'rem_%' OR key LIKE 'later_fee_%'");
       run('UPDATE users SET balance=0, referral_paid=0');
       // Balanslar saqlansa: hisobot 0 dan boshlanadi, lekin har kimning pul qoldig'i "boshlang'ich qoldiq" yozuvi bilan qoladi

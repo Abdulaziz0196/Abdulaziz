@@ -372,7 +372,7 @@ function Settings({ s, onSave, go, focus }: { s: Row; onSave: (v: Row) => Promis
       ["Majburiy kanallar", <Field label="Majburiy kanallar" hint="Vergul bilan: @kanal1, @kanal2. Bot kanalda admin bo'lishi kerak. Bo'sh qoldirsangiz obuna so'ralmaydi."><input value={v.required_channels ?? ''} onChange={e => setV({ ...v, required_channels: e.target.value })} placeholder="@mening_kanalim" /></Field>],
     ],
   };
-  const user = <label className="chk" style={{ margin: '10px 0' }}><input type="checkbox" checked={v.user_listings !== '0'} onChange={e => setV({ ...v, user_listings: e.target.checked ? '1' : '0' })} /> Foydalanuvchilar o'z narsasini ijaraga qo'ya olsin (NFT ni bot hamyoniga yuboradi)</label>;
+  const user = <label className="chk" style={{ margin: '10px 0' }}><input type="checkbox" checked={v.p2p_on === '1'} onChange={e => setV({ ...v, p2p_on: e.target.checked ? '1' : '0' })} /> Foydalanuvchilar o'z narsasini ijaraga qo'ya olsin (NFT ni bot hamyoniga yuboradi)</label>;
   extra.p2p = [["Foydalanuvchilar o'z narsasini ijaraga qo'ya olsin", user]];
   const boxes: Record<string, React.ReactNode> = { pay: <><PayKeyBox /><SmsBox /></>, stars: <BotStarsBox /> };
   const found = words.length ? SGROUPS.map(g => ({ g, f: g.f.filter(x => hit(x[1], x[2], g.name)), e: (extra[g.id] ?? []).filter(x => hit(x[0], g.name)) })).filter(x => x.f.length + x.e.length > 0) : [];

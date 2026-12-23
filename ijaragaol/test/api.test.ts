@@ -159,6 +159,8 @@ test('users list items by sending the NFT to the bot wallet; owner can take it b
   const app = buildApi(svc, '/nonexistent', undefined, undefined, ton);
   const as = (id: number) => ({ 'x-init-data': signInitData({ id, first_name: 'U' + id }, config.botToken) });
   const post = (url: string, id: number, payload: any) => app.inject({ method: 'POST', url: '/api' + url, headers: as(id), payload });
+  assert.equal((await app.inject({ url: '/api/me', headers: as(2) })).json().canList, false); // o'zi yoqilmaguncha yo'q
+  svc.run("INSERT INTO settings(key,value) VALUES('p2p_on','1')");
   const asked: any[] = []; svc.hooks.listing = x => asked.push(x);
   assert.equal((await app.inject({ url: '/api/me', headers: as(2) })).json().canList, true);
   assert.equal((await post('/my/listings', 2, { kind: 'username', title: '@x', price_per_day: 500 })).statusCode, 403); // no manual listing for users
@@ -178,6 +180,15 @@ test('users list items by sending the NFT to the bot wallet; owner can take it b
   assert.equal((await app.inject({ method: 'PATCH', url: `/api/my/listings/${l.id}`, headers: as(2), payload: { status: 'active' } })).statusCode, 409); assert.equal(SENT.length, 0);
   svc.reviewListing(l.id, true); assert.throws(() => svc.reviewListing(l.id, true), /ko'rilgan/);
   assert.equal((await post('/my/listings/nft', 3, body)).statusCode, 409); // same NFT cannot be listed twice
+  // egasi tasdiqdan keyin nomini o'zgartira olmaydi, muddat o'z holicha qoladi, admin yashirganini yoqa olmaydi
+  const patch = (payload: any) => app.inject({ method: 'PATCH', url: `/api/my/listings/${l.id}`, headers: as(2), payload }), row = () => svc.get<any>('SELECT * FROM listings WHERE id=?', l.id);
+  svc.run('UPDATE listings SET min_days=3, max_days=9 WHERE id=?', l.id);
+  assert.equal((await patch({ title: '@durov', image_url: 'https://x.y/z.png', status: 'hidden' })).statusCode, 200);
+  assert.deepEqual([row().title, row().image_url, row().min_days, row().max_days, row().status], ['@nftuser', null, 3, 9, 'hidden']);
+  const H = { authorization: `Bearer ${(await app.inject({ method: 'POST', url: '/api/admin/login', payload: { password: 'pw123' } })).json().token}` };
+  const hide = (hidden: boolean) => app.inject({ method: 'POST', url: `/api/admin/listings/${l.id}/hide`, headers: H, payload: { hidden } });
+  assert.equal((await hide(true)).statusCode, 200); assert.equal((await patch({ status: 'active' })).statusCode, 403); assert.equal(row().status, 'hidden');
+  assert.equal((await hide(false)).statusCode, 200); assert.equal(row().status, 'active'); svc.run('UPDATE listings SET min_days=1, max_days=30 WHERE id=?', l.id);
   // cannot take it back while rented
   svc.upsertUser({ id: 3, first_name: 'R' }); svc.adjustBalance(3, 100000, 't');
   const r = svc.rent(3, l.id, 1);
@@ -192,8 +203,9 @@ test('users list items by sending the NFT to the bot wallet; owner can take it b
   assert.equal((await post(`/my/listings/${l.id}/withdraw`, 2, { to: addr })).statusCode, 200);
   assert.equal(SENT.length, 1); assert.equal(svc.get<any>('SELECT status FROM listings WHERE id=?', l.id).status, 'hidden');
   assert.equal((await app.inject({ method: 'PATCH', url: `/api/my/listings/${l.id}`, headers: as(2), payload: { status: 'active' } })).statusCode, 400);
+  assert.equal((await hide(false)).statusCode, 409); assert.equal(row().status, 'hidden'); // egasiga qaytgan narsa bozorga chiqmaydi
   // admin can switch user listings off
-  svc.run("INSERT INTO settings(key,value) VALUES('user_listings','0')");
+  svc.run("UPDATE settings SET value='0' WHERE key='p2p_on'");
   assert.equal((await app.inject({ url: '/api/me', headers: as(2) })).json().canList, false);
   assert.equal((await post('/my/listings/nft', 2, body)).statusCode, 403);
 });

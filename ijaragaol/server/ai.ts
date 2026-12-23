@@ -184,7 +184,7 @@ export function knowledge(svc: Service, uid: number, owner = false, said = ''): 
   const tops = svc.all<any>('SELECT id,amount,status,created_at FROM topups WHERE user_id=? ORDER BY id DESC LIMIT 3', uid).map(t => `- #${t.id} ${som(t.amount)}: ${({ pending: "tasdiq kutmoqda", approved: 'tushgan', rejected: 'rad etilgan yoki muddati tugagan' } as any)[t.status] || t.status}, ${when(t.created_at)}`);
   const ords = svc.all<any>('SELECT id,title,price,status FROM orders WHERE user_id=? ORDER BY id DESC LIMIT 3', uid).map(o => `- #${o.id} ${o.title} ${som(o.price)}: ${({ pending: 'kutilmoqda', done: 'bajarilgan', refunded: 'pul qaytarilgan' } as any)[o.status] || o.status}`);
   const text = `BOT HAQIDA
-- IjaragaOL: Telegram username, NFT gift va anonim +888 raqamlarni kunlik ijaraga olish va ijaraga berish. Ilova botdagi «Bozorni ochish» tugmasi bilan ochiladi. Bo'limlar: Bozor, Ijaralar, Top, Profil.
+- IjaragaOL: Telegram username, NFT gift va anonim +888 raqamlarni kunlik ijaraga olish. Ilova botdagi «Bozorni ochish» tugmasi bilan ochiladi. Bo'limlar: Bozor, Ijaralar, Top, Profil.
 - Ijaraga olish: Bozordan narsani tanlash, kunni tanlash, «Ijaraga olish». Pul balansdan yechiladi.
 - Narx: kunlik narx x kun + xizmat haqi ${som(f.serviceFee)}. Pro obunada xizmat haqi yarmi va narxlar arzonroq.
 - Gift: to'lovdan keyin avtomatik beriladi (odatda bir necha daqiqa). Keyin Ijaralar bo'limida «Profilga qo'yish» tugmasi chiqadi, undagi qadamlarni bajarish kerak (Fragment saytiga Telegram bilan kiriladi).
@@ -194,7 +194,7 @@ export function knowledge(svc: Service, uid: number, owner = false, said = ''): 
 - TON bilan to'ldirish: tepadagi + → «💎 TON», miqdor yoziladi (eng kami 0.5 TON), ko'rsatilgan manzilga izohiga KOD yozib yuboriladi. 1-2 daqiqada so'mda tushadi. Kodsiz yuborilsa avtomatik tushmaydi: admin tekshiradi.
 ${tonFacts(svc, said, owner)}- Balansdan kartaga yechish: Profil bo'limida, eng kami ${som(svc.minWithdraw())}. Admin tasdiqlaydi.
 - Pro obuna: ${som(sub.price)}, Profil bo'limida.
-- O'z narsasini ijaraga berish: bosh sahifadagi «Narsangni ijaraga ber, pul ishla». Bot ulushi ${f.p2pPct}%, Pro egaga ${f.p2pPctPro}%.
+- O'z narsasini ijaraga berish: ${svc.textSetting('p2p_on') === '1' ? `Ijaralar → Berganlarim → «E'lon qo'shish». Bot ulushi ${f.p2pPct}%, Pro egaga ${f.p2pPctPro}%` : "hozir yo'q, taklif qilma"}.
 - Do'st taklif qilish: do'stning birinchi ijarasidan ${f.referralPct}% bonus. Havola Profilda.
 ${services(svc, uid)}${svc.nyVisible() ? `- Yangi yil konkursi (23-31 dekabr, Top bo'limida): 1-o'rin ${som(ny.cash[0])}, 2-o'rin ${som(ny.cash[1])}, 3-o'rin ${som(ny.cash[2])}; o'zi kamida ${som(ny.mins[0])} / ${som(ny.mins[1])} / ${som(ny.mins[2])} savdo qilishi kerak. Yana ${ny.gifts} kishiga 30 kunlik NFT gift, kamida ${ny.minGift} ball. 1 so'm ijara 1 ball; yangi do'st kanalga obuna bo'lsa ${ny.join}, xarid qilsa ${ny.friend} ball.` : ''}
 ${svc.textSetting('ai_extra').slice(0, 4000)}

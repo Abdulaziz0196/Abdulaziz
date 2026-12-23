@@ -777,7 +777,9 @@ test('reset: hisobot tozalanadi, foydalanuvchi/e\'lon qoladi, balans ixtiyoriy s
   assert.equal(svc.user(2)!.balance, 0);
   svc.adjustBalance(2, 10000, 't');
   const r = svc.rent(2, svc.get<any>('SELECT id FROM listings LIMIT 1')!.id, 1);
+  svc.run("INSERT INTO withdrawals(user_id,amount,card,created_at) VALUES(2,1000,'8600',1)"); svc.run("INSERT INTO loans(user_id,item,amount,status,created_at) VALUES(2,'x',1000,'active',1),(2,'y',1000,'returned',1)");
   svc.reset(true); // faol ijara saqlanadi
+  assert.equal(svc.get<any>('SELECT COUNT(*) n FROM withdrawals')!.n, 1); assert.deepEqual(svc.all<any>('SELECT item FROM loans').map(x => x.item), ['x']);
   assert.equal(svc.get<any>('SELECT status FROM rentals WHERE id=?', r.id)!.status, 'pending');
 });
 

@@ -108,6 +108,7 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
     if (why) alert(`⚠️ Raqam #${r.order_id} (${appOf(r.svc).name}, ${r.name}): ${why}\nMijozga pul qaytarildi.`);
   }
   function done(r: NumRow, code: string, full: string) {
+    if (svc.get<any>('SELECT status FROM orders WHERE id=?', r.order_id)?.status === 'refunded') return refund(r); // admin pulni qaytargan: kod bepul ketmasin
     svc.run("UPDATE sms_num SET state='done', code=?, full=? WHERE order_id=?", code, full.slice(0, 300), r.order_id);
     svc.notify(r.user_id, `🔑 ${appOf(r.svc).name} kodingiz: ${code}\nRaqam: ${r.phone}\n\nKirgan zahoti:\n${r.svc === TELEGRAM ? "1. Sozlamalar → Maxfiylik → Ikki bosqichli parol qo'ying" : "1. Parol va ikki bosqichli himoyani yoqing"}\n2. Tiklash uchun email yozing\nRaqam bir martalik: keyin unga kod olib bo'lmaydi. Kodni hech kimga bermang.`);
     if (pending(r.order_id)) svc.decideOrder(r.order_id, true);
