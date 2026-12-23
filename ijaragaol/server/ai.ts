@@ -57,8 +57,18 @@ export function makeVoicelab(keySrc: () => string, fetcher: typeof fetch = fetch
     if (!r.ok || !j) throw new Error(`AI ${r.status} ${String(j?.error?.message || j?.error || "ro'yxat kelmadi").slice(0, 120)}`);
     return (j.data ?? j.models ?? []).map((m: any) => String(m.id ?? m.name ?? m)).slice(0, 100);
   }
+  /** VoiceLab'ning bitta modeli vaqtincha ishlamasa (5xx), shu zahoti boshqasi javob beradi */
+  const SPARE = ['aisha-gemma-4', 'aisha-nova', 'aisha-muon'];
   async function own(messages: { role: string; content: string }[], model: string, maxTokens: number, stop?: AbortSignal): Promise<string> {
-    const r: any = await (await call('/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, messages, max_tokens: maxTokens, ...(model === 'aisha-gemma-4' ? { reasoning_effort: 'none' } : {}) }) }, 45_000, stop)).json();
+    let err: any;
+    for (const m of [model, ...SPARE.filter(x => x !== model)]) {
+      try { return await one(messages, m, m === model ? maxTokens : Math.max(maxTokens, 1500)); } // so'rov yarmida uzilmaydi: VoiceLab uzilgan so'rovlar uchun modelni to'xtatib qo'yishi mumkin
+      catch (e) { err ??= e; if (stop?.aborted || !/^VoiceLab (5\d\d|404)\b/.test((e as Error).message)) throw err; console.error('AI', m, (e as Error).message); }
+    }
+    throw err;
+  }
+  async function one(messages: { role: string; content: string }[], model: string, maxTokens: number): Promise<string> {
+    const r: any = await (await call('/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, messages, max_tokens: maxTokens, ...(model === 'aisha-gemma-4' || model === 'aisha-nova' ? { reasoning_effort: 'none' } : {}) }) }, 45_000)).json();
     const out = String(r?.choices?.[0]?.message?.content ?? '').trim();
     if (!out) throw new Error("AI bo'sh javob qaytardi");
     return out;

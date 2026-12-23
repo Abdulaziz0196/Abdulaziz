@@ -91,6 +91,8 @@ export const wantsCall = (t: string) => { const s = t.toLowerCase().replace(/[�
 export const callsOther = (t: string) => /@|\d{5,}/.test(t) || t.toLowerCase().split(/[^\p{L}'’‘ʻ`]+/u).some(w => w.length > 3 && /(ga|ka|qa)$/.test(w) && !/^(menga|manga|akkga|akkimga|akimga|raqamimga|nomerimga|ozimga|o.zimga|bittaga)$/.test(w));
 /** «Guruhga tashlagan reklamang silkasini ber» */
 export const wantsAdLinks = (t: string) => { const s = t.toLowerCase().replace(/[‘’ʻʼ`']/g, ''); return !/t\.me\//.test(s) && /silka|link|havola|ссылк/.test(s) && /reklam|реклам|(tash|yubor)\S*gan/.test(s) && /\b(ber|bervor|yubor|korsat|qani|tasha|kor|koray)/.test(s) && !/qoshil|matn|yoz/.test(s); };
+/** «Hozir bir marta jo'nat»: reklama yoqilgan bo'lsa, AI'siz ham bajariladi */
+export const wantsAdNow = (t: string) => { const s = t.toLowerCase().replace(/[‘’ʻʼ`']/g, ''); return s.split(/\s+/).length <= 8 && /\b(hoz|xoz|srazi|darrov)/.test(s) && /\b(jonat|yubor|tashla)/.test(s) && !/(jonat|yubor|tashla)ma|[@\d]|t\.me|kerak ?mas|toxta|odam|mijoz|rasm|unga|silka|link|havola|hamma|hamsi|barcha|kanal/.test(s); };
 export function makeOwner(svc: Service, s: Support, clock = () => Math.floor(Date.now() / 1000), deps: ActDeps = {}, log: (t: string, admin: number, voice: boolean) => void = () => {}) {
   const acts = makeActs(svc, s, deps, log, clock);
   const say = (uid: number, role: string, content: string) => { svc.run('INSERT INTO ai_hist(uid,role,content,t) VALUES(?,?,?,?)', uid, role, content.slice(0, 3000), clock()); svc.run('DELETE FROM ai_hist WHERE uid=? AND (t<? OR id NOT IN (SELECT id FROM ai_hist WHERE uid=? ORDER BY id DESC LIMIT 60))', uid, clock() - 7 * 86400, uid); };
@@ -114,6 +116,7 @@ export function makeOwner(svc: Service, s: Support, clock = () => Math.floor(Dat
     const fin = (t: string, end = false) => { say(uid, 'assistant', t); return { text: t, end }; };
     const done = foreign ? null : acts.decide(uid, text, voice); if (done) return fin(done);
     if (!call && !foreign && deps.groups && wantsAdLinks(text)) return fin(await deps.groups.links().catch(e => `Havolalarni ololmadim: ${(e as Error).message}`));
+    if (!call && !voice && !foreign && !att && !reply && deps.groups && acts.on() && wantsAdNow(text) && deps.groups.list().some(z => z.ads) && /reklam/i.test(hist(uid, 7).map(m => m.content).join(' '))) { const t = acts.propose(uid, '[[AMAL {"a":"reklama","guruh":"hamma","ha":true}]]', false, text, null, []); if (t) return fin(t); }
     const sw = !call && !foreign && !att ? await deps.phone?.voice(uid, text, true, true) : null; if (sw) return fin(sw);
     const seen = hist(uid, call ? 16 : 30);
     const heard = seen.filter(m => m.role === 'user').slice(-12).map(m => m.content), links = !!deps.groups && heard.some(t => /t\.me\//.test(t));
@@ -187,7 +190,7 @@ export function registerAccount(app: FastifyInstance, svc: Service, hub: Hub, s:
         if (isOwner(id)) {
           if (wantsCall(text) && !callsOther(text)) { await hub.push('send', { uid: id, text: '📞 Hozir telefon qilaman.' }); return void callOwner(hub, id).catch(e => hub.push('send', { uid: id, text: `Telefon qila olmadim: ${(e as Error).message}.${/maxfiyligi/.test((e as Error).message) ? " Telegram → Maxfiylik → Qo'ng'iroqlar'da shu akkauntga ruxsat bering." : ''}` })); }
           if (!s.enabled()) return void await send("AI yoqilmagan: admin panel → Chat'da kalitni kiriting.");
-          return void await send((await owner.ask(id, text, false, voice, String(b.reply ?? ''), att, foreign).catch(e => ({ text: 'Hozir javob bera olmadim: ' + (e as Error).message }))).text);
+          return void await send((await owner.ask(id, text, false, voice, String(b.reply ?? ''), att, foreign).catch(e => { const m = (e as Error).message; console.error('AI', m); return { text: / 5\d\d\b|unavailable|timeout|abort/i.test(m) ? "AI xizmati hozir band, 1-2 daqiqadan keyin yana yozing. Reklama va bot ishlayapti." : 'Hozir javob bera olmadim: ' + m }; })).text);
         }
         const u = svc.upsertUser({ id, first_name: String(b.from.first_name || 'Mijoz').slice(0, 60), username: b.from.username || undefined } as any);
         if (u.banned) return;

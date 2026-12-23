@@ -138,7 +138,7 @@ export function parseAct(svc: Service, s: Support, d: ActDeps, x: any): Act {
       const p = l ? postsIn(l) : d.fwds ?? []; if (!p.length) throw new Bad("qaysi post ekanini bilmadim. Kanaldagi postni shu yerga forvard qiling yoki havolasini tashlang");
       if (p.length > 10) throw new Bad('10 tagacha post qo\'yish mumkin');
       const name = p.find(z => z.title)?.title || p.find(z => z.username)?.username;
-      return { text: `Guruhlarga ${name ? `«${name.slice(0, 60)}» ` : ''}kanalidan ${p.length} ta postni forvard qilib reklama qilish${p.length > 1 ? ' (navbat bilan)' : ''}: ${p.map(z => '#' + z.post).join(', ')}`, now: ['reklam', 'forvard', 'forward', 'farvard'], run: () => { g.setPosts(p); return g.list().some(z => z.ads) ? `keyingi reklamadan boshlab, har guruhga ${g.gap() / 60} daqiqada 1 marta` : "endi «hamma guruhga reklama tashla» deng, hozir hech bir guruhda yoqilmagan"; } };
+      return { text: `Guruhlarga ${name ? `«${name.slice(0, 60)}» ` : ''}kanalidan ${p.length} ta postni forvard qilib reklama qilish${p.length > 1 ? ' (navbat bilan)' : ''}: ${p.map(z => '#' + z.post + (z.username ? ` (t.me/${z.username}/${z.post})` : '')).join(', ')}`, now: ['reklam', 'forvard', 'forward', 'farvard'], run: () => { g.setPosts(p); return g.list().some(z => z.ads) ? `keyingi reklamadan boshlab, har guruhga ${g.gap() / 60} daqiqada 1 marta` : "endi «hamma guruhga reklama tashla» deng, hozir hech bir guruhda yoqilmagan"; } };
     }
     case 'reklama_matn': { const t = str(x.matn, 2000), asl = /^asl$/i.test(t); return { text: asl ? 'Reklama tayyor matnlarga qaytadi' : `Reklama matni: «${t}»`, run: () => { svc.run("INSERT INTO settings(key,value) VALUES('ad_text',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", asl ? '' : t); } }; }
     case 'hammaga': { const t = str(x.matn, 3000), n = svc.audience('all').length; if (!d.cast) throw new Bad("hammaga xabar yuborib bo'lmaydi"); return { text: `BARCHA ${n} ta mijozga xabar yuborish: «${t}»`, run: () => `${d.cast!(t)} kishiga yuborilyapti` }; }
@@ -185,7 +185,11 @@ export function verdict(t: string, voice: boolean): 'ha' | 'yoq' | null {
 /** Tasdiq kutayotgan takliflar: har adminniki alohida, birov boshqasinikini tasdiqlay olmaydi */
 const isAd = (x: any) => /^reklama(_post|_matn)?$/.test(String(x?.a));
 /** Ega kanal postini tashlab «shuni reklama qil» desa: matni ko'chirilmaydi, postning o'zi forvard qilinadi */
-export function adFix(xs: any[], own: string, fwds: Post[], all = false): any[] {
+export function adFix(xs: any[], own: string, fwds: Post[], all = false, seen = ''): any[] {
+  // Post havolasini AI o'ylab topmasin (begona kanal ketib qolgan): faqat ega o'zi yozgan havola olinadi, bo'lmasa u forvard qilgan post
+  const key = (p: Post) => `${p.ch ?? String(p.username).toLowerCase()}/${p.post}`, real = new Set(postsIn(own + '\n' + seen).map(key));
+  xs = xs.map(x => { if (x?.a !== 'reklama_post' || !x.link || /^asl$/i.test(String(x.link).trim())) return x; const p = postsIn(String(x.link)); return p.length && p.every(z => real.has(key(z))) ? x : { a: 'reklama_post' }; });
+  if (!fwds.length && xs.some(x => x?.a === 'reklama')) xs = xs.filter(x => x?.a !== 'reklama_post' || x.link); // post aytilmagan: turgani qoladi
   const t = own.toLowerCase(), post = (x: any) => /^reklama_(post|matn)$/.test(String(x?.a));
   if (xs.some(isAd) && /\b(hoz|xoz|srazi|darrov)/.test(t)) xs = xs.map(x => x?.a === 'reklama' && x.ha !== false ? { ...x, hozir: true } : x);
   // Bloklangan guruhlar faqat ega «hammasiga / 3 tasiga» desa qayta sinaladi
@@ -209,7 +213,7 @@ export function makeActs(svc: Service, s: Support, d: ActDeps, log: (t: string, 
     if (!found.length) return null;
     if (!on()) return "Buyruq bajarish o'chirilgan: admin panel → Chat → AI yordamchi'da yoqing.";
     if (found.length > 10) return "Bir vaqtda 10 tagacha ish qila olaman, kamroq ayting.";
-    try { const xs = adFix(found.map(j => { try { return JSON.parse(j); } catch { throw new Bad('buyruqni tushunolmadim, qaytaring'); } }), own, fwds, !!yes.get(uid)?.all && clock() - yes.get(uid)!.t < 90), ads = xs.every(isAd), acts = xs.map(x => { if (x?.a === 'xabar' && xs.length === 1 && !voice) x.matn = verbatim(own) ?? x.matn; return parseAct(svc, s, { ...d, media, me: uid, fwds }, x); });
+    try { const xs = adFix(found.map(j => { try { return JSON.parse(j); } catch { throw new Bad('buyruqni tushunolmadim, qaytaring'); } }), own, fwds, !!yes.get(uid)?.all && clock() - yes.get(uid)!.t < 90, svc.all<{ content: string }>("SELECT content FROM ai_hist WHERE uid=? AND role='user' ORDER BY id DESC LIMIT 12", uid).map(r => r.content).join('\n')), ads = xs.every(isAd), acts = xs.map(x => { if (x?.a === 'xabar' && xs.length === 1 && !voice) x.matn = verbatim(own) ?? x.matn; return parseAct(svc, s, { ...d, media, me: uid, fwds }, x); });
       const said = own.toLowerCase(); // o'zi aytgan aniq va xavfsiz ish: qayta so'ralmaydi
       const agreed = ads && !voice && clock() - (yes.get(uid)?.t ?? 0) < 90; yes.delete(uid); // «ha, lekin forvard qilib»: rozi bo'lgan, faqat tuzatgan
       if (agreed || !voice && acts.every(a => a.now?.some(w => said.includes(w.toLowerCase())))) return acts.map(a => { try { const r = a.run(uid); return `✅ ${a.text}${r ? ` (${r})` : ''}`; } catch (e) { return `❌ ${a.text}. Bo'lmadi: ${(e as Error).message}`; } }).join('\n');

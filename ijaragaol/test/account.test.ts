@@ -1,5 +1,5 @@
 import { byName, makePhone } from '../server/phone.ts';
-import { wantsAdLinks } from '../server/account.ts';
+import { wantsAdNow, wantsAdLinks } from '../server/account.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { config } from '../server/config.ts';
@@ -307,7 +307,7 @@ test("kanal postlari: forvard qilinsa bitta «ha» bilan reklama bo'ladi, navbat
   await tick(); await tick(); await tick(); assert.deepEqual(got.map(j => [j.type, j.post]), [['forward', 21], ['forward', 22], ['forward', 21]]); assert.equal(got[1].msg, 9); assert.equal(got[1].chat, -1);
   err = 'ValueError: post topilmadi'; await tick(); assert.deepEqual(g.posts().map(p => p.post), [21]); assert.match(al[0], /#22/); assert.equal(g.list()[0].ads, 1);
   err = 'ChatSendMediaForbiddenError: x'; await tick(); assert.equal(got.at(-1).type, 'post'); assert.equal(g.list()[0].ads, 1); assert.equal(g.posts().length, 1);
-  assert.match((await o.ask(1, 'shu postlarni reklama qil')).text, /^✅[^]*#12, #7/); assert.deepEqual(g.posts(), [{ username: 'kanal', post: 12 }, { ch: -100123456, post: 7 }]); assert.doesNotMatch(g.facts(['https://t.me/kanal/12']), /HAVOLALAR/);
+  assert.match((await o.ask(1, 'shu postlarni reklama qil https://t.me/kanal/12 t.me/c/123456/7')).text, /^✅[^]*#12 \(t\.me\/kanal\/12\), #7/); assert.deepEqual(g.posts(), [{ username: 'kanal', post: 12 }, { ch: -100123456, post: 7 }]); assert.doesNotMatch(g.facts(['https://t.me/kanal/12']), /HAVOLALAR/);
   out = '[[AMAL {"a":"xabar","kim":"5","matn":"salom"}]]'; assert.match((await o.ask(1, '@ali ga yoz salom', false, false, '', null, true)).text, /Tasdiqlaysizmi/, "forvard qilingan begona gap o'zi buyruq bo'lmaydi"); assert.match(sys, /REKLAMA|reklama/);
 });
 
@@ -385,4 +385,21 @@ test("«hoz jonatchi»: faqat ochiq guruhga, post saqlanadi, qayta so'ralmaydi; 
   assert.match(t, /^✅ «Forum»ga reklama hozir ketadi/); assert.doesNotMatch(t, /Garant|Tasdiqlaysizmi|oddiy matn/); assert.equal(g.posts().length, 1); assert.equal(svc.get<any>('SELECT last_at l FROM ad_groups WHERE id=-1001').l, 0);
   t = (await o.ask(1, 'prem oldim, hammasiga hozir jonat')).text; assert.match(t, /Garant: oldin yozishga/); assert.match(t, /Tasdiqlaysizmi/);
   raw = '[[AMAL {"a":"reklama_post","link":"asl"}]]'; assert.match((await o.ask(1, 'reklama postni olib tashla')).text, /oddiy matn/);
+});
+
+test("AI o'ylab topgan begona kanal havolasi reklamaga tushmaydi; «hoz bir marta jonat» AI'siz ishlaydi", async () => {
+  let raw = '', n = 0; const { svc, s, hub } = rig(() => { n++; return raw; }); const g = makeGroups(svc, hub, () => {}, () => 1_798_000_000), o = makeOwner(svc, s, () => 1_798_000_000, { groups: { ...g, fresh: async () => {} } });
+  svc.run("INSERT INTO ad_groups(id,title,ads,last_at) VALUES(-1001,'Forum',1,1797999990)");
+  raw = '[[AMAL {"a":"reklama_post","link":"https://t.me/begona/10"}]]';
+  assert.match((await o.ask(1, 'shuni reklama qil')).text, /qaysi post/); assert.equal(g.posts().length, 0);
+  o.addPost(1, { ch: -1005, post: 10, title: 'Meniki', uid: 1, msg: 3 });
+  assert.match((await o.ask(1, 'shuni reklama qil')).text, /^✅[^]*«Meniki»/); assert.equal(g.posts()[0].ch, -1005); assert.equal(g.posts()[0].username, undefined);
+  n = 0; const t = (await o.ask(1, 'Ha yaxsbi hoz bir marta jonat')).text; assert.match(t, /^✅ «Forum»ga reklama hozir/); assert.equal(n, 0); assert.equal(g.posts()[0].ch, -1005);
+  for (const q of ['hozir jonatma', 'hozir aliga rasm yubor', 'hozir @ali ga yubor']) assert.equal(wantsAdNow(q), false, q);
+});
+
+test("VoiceLab modeli 503 bersa boshqa model javob beradi, 402 da bermaydi", async () => {
+  const used: string[] = []; let st = 503; const f = (async (_u: any, i: any) => { const m = JSON.parse(i.body).model; used.push(m); return m === 'aisha-gemma-4' ? new Response('{"error":{"code":"x"}}', { status: st }) : Response.json({ choices: [{ message: { content: 'zaxira' } }] }); }) as any;
+  const vl = makeVoicelab(() => 'vlk_test_test_test_1', f); assert.equal(await vl.chat([{ role: 'user', content: 'x' }]), 'zaxira'); assert.deepEqual(used, ['aisha-gemma-4', 'aisha-nova']);
+  st = 402; used.length = 0; await assert.rejects(vl.chat([{ role: 'user', content: 'x' }]), /402/); assert.deepEqual(used, ['aisha-gemma-4']);
 });
