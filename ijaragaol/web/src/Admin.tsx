@@ -412,7 +412,8 @@ function TestSendRow({ orderId }: { orderId: number }) {
 }
 function VpnBox() {
   const [s, setS] = useState<any>(null), [u, setU] = useState(''), [pl, setPl] = useState<any[]>([]), [k, setK] = useState(''), [m, setM] = useState('');
-  const put = (r: any) => { setS(r); setU(r.url); setPl(r.plans.map((x: any) => ({ ...x }))); };
+  const [off, setOff] = useState('30');
+  const put = (r: any) => { setS(r); setU(r.url); setOff(String(r.off)); setPl(r.plans.map((x: any) => ({ ...x }))); };
   useEffect(() => { ad('/vpn').then(put).catch(e => setM(e.message)); }, []);
   const run = async (f: () => Promise<any>, ok: string) => { setM(''); try { await f(); setM(ok); } catch (e: any) { setM(e.message); } };
   const set = (i: number, f: string, v: string) => setPl(pl.map((x, j) => j === i ? { ...x, [f]: v.replace(/\D/g, '').slice(0, 8) } : x));
@@ -426,9 +427,12 @@ function VpnBox() {
       <h4 style={{ margin: '14px 0 6px' }}>2. VPN bot manzili</h4>
       <input style={{ width: '100%' }} placeholder="https://…" value={u} onChange={e => setU(e.target.value.trim())} />
       <h4 style={{ margin: '14px 0 6px' }}>3. Tariflar</h4>
-      {pl.map((x, i) => <div key={i} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1.4fr 1.4fr auto', gap: 6, marginBottom: 6, alignItems: 'end' }}>{[['days', 'Kun'], ['gb', 'GB (0=∞)'], ['price', 'Narx'], ['pro', 'Pro narx']].map(([f, l]) => <label key={f} className="muted" style={{ fontSize: 11, minWidth: 0 }}>{l}<input inputMode="numeric" style={{ width: '100%', minWidth: 0 }} value={x[f] ?? ''} onChange={e => set(i, f, e.target.value)} /></label>)}<button className="b sm r" aria-label="O'chirish" onClick={() => setPl(pl.filter((_, j) => j !== i))}>✕</button></div>)}
+      <label className="chk"><input type="checkbox" checked={!!s.auto} onChange={e => run(async () => put(await ad('/vpn', { auto: e.target.checked })), 'Saqlandi')} /> Narxlarni VPN botdan o'zi olsin</label>
+      <p className="muted" style={{ margin: '4px 0 8px' }}>{s.auto && s.pulled ? `✅ Narxlar VPN botdan olindi: ${dt(s.pulled)}` : "Hozir qo'lda yozilgan narxlar ishlaydi."}</p>
+      <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 }}>Pro chegirma, % <input inputMode="numeric" style={{ width: 70 }} value={off} onChange={e => setOff(e.target.value.replace(/\D/g, '').slice(0, 2))} /></label>
+      {pl.map((x, i) => <div key={i} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1.4fr 1.4fr auto', gap: 6, marginBottom: 6, alignItems: 'end' }}>{[['days', 'Kun'], ['gb', 'GB (0=∞)'], ['price', 'Narx'], ['pro', `Pro (−${off || 0}%)`]].map(([f, l]) => <label key={f} className="muted" style={{ fontSize: 11, minWidth: 0 }}>{l}<input inputMode="numeric" style={{ width: '100%', minWidth: 0 }} value={x[f] ?? ''} onChange={e => set(i, f, e.target.value)} /></label>)}<button className="b sm r" aria-label="O'chirish" onClick={() => setPl(pl.filter((_, j) => j !== i))}>✕</button></div>)}
       <button className="b sm g" onClick={() => setPl([...pl, { days: '30', gb: '0', price: '', pro: '' }])}>+ Tarif</button>
-      <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}><button className="b" onClick={() => run(async () => put(await ad('/vpn', { url: u, plans: pl })), 'Saqlandi')}>Saqlash</button><button className="b g" onClick={() => run(() => ad('/vpn/test', {}), 'VPN bot javob berdi ✅')}>Tekshirish</button><button className="b g" onClick={() => run(async () => put(await ad('/vpn', { on: !s.on })), 'Saqlandi')}>{s.on ? "Sotuvni to'xtatish" : 'Sotuvni yoqish'}</button></div>
+      <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}><button className="b" onClick={() => run(async () => put(await ad('/vpn', { url: u, off: Number(off), plans: pl.map(x => ({ ...x, pro: off === String(s.off) ? x.pro : '' })) })), 'Saqlandi')}>Saqlash</button><button className="b g" onClick={() => run(async () => { await ad('/vpn/test', {}); put(await ad('/vpn')); }, 'VPN bot javob berdi ✅')}>Tekshirish</button><button className="b g" onClick={() => run(async () => put(await ad('/vpn', { on: !s.on })), 'Saqlandi')}>{s.on ? "Sotuvni to'xtatish" : 'Sotuvni yoqish'}</button></div>
       <p className="muted" style={{ margin: '10px 0 0' }}>{s.seen ? `VPN bot karta haqida oxirgi yozgani: ${dt(s.seen)}` : "VPN bot karta to'lovlari haqida hali yozmagan."}</p>
     </>}
     {m && <p style={{ margin: '8px 0 0' }}>{m}</p>}

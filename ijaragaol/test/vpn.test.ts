@@ -38,3 +38,12 @@ test('card-used faqat to\'g\'ri kalit bilan', async () => {
   assert.equal((await post('x'.repeat(48), { ping: true })).statusCode, 401); assert.equal(svc.setting('card_used_seen', 0), 0);
   assert.equal((await post(key, { id: '1' })).statusCode, 400); assert.equal((await post(key, { id: '1', amount: 5000, at: Math.floor(Date.now() / 1000) })).json().ok, true); assert.ok(svc.setting('card_used_seen', 0) > 0);
 });
+
+test('narxlar VPN botdan olinadi, Pro 30% arzon; xato javobda eski narx qoladi', async () => {
+  let ans: any = { ok: true, plans: [{ days: 30, gb: 0, price: 14850 }, { days: 90, gb: 0, price: 33750 }] };
+  const x = rig(b => b.action === 'plans' ? ans : { ok: true }), P = () => x.v.admin().plans.map(p => [p.days, p.price, p.pro]);
+  assert.equal((await x.v.test()).prices, true); assert.deepEqual(P(), [[30, 14850, 10300], [90, 33750, 23600]]);
+  const id = x.v.admin().plans[0].id; ans = { ok: true, plans: [{ days: 30, gb: 0, price: 20000 }] }; await x.v.test(); assert.deepEqual(P(), [[30, 20000, 14000]]); assert.equal(x.v.admin().plans[0].id, id);
+  for (ans of [{ ok: false, error: 'action xato' }, { ok: true, plans: [] }, { ok: true, plans: [{ days: 30, price: 5 }] }]) { assert.equal((await x.v.test()).prices, false); assert.deepEqual(P(), [[30, 20000, 14000]]); }
+  x.v.save({ auto: false, off: 50, plans: [{ days: 30, gb: 0, price: 10000 }] }); ans = { ok: true, plans: [{ days: 30, gb: 0, price: 99000 }] }; await x.v.test(); assert.deepEqual(P(), [[30, 10000, 5000]]);
+});

@@ -6,6 +6,8 @@ Sozlama (.env): IJARAGAOL_KEY=<IjaragaOl admin panelidan olingan kalit>. Kalitni
 Sarlavha: X-Api-Key. IJARAGAOL_KEY bilan solishtir (timing-safe), mos kelmasa 401.
 Javob doim JSON.
 - {"action":"ping"} → {"ok":true}
+- {"action":"plans"} → {"ok":true,"plans":[{"days":30,"gb":0,"price":14850}]}
+  Botingda mijozga ko'rinadigan hozirgi narxlar (1 qurilma), butun so'mda, chegirma bo'lsa chegirmali. IjaragaOl har 10 daqiqada so'raydi, shu narxda sotadi.
 - {"action":"create","order_id":"ijaragaol-12","days":30,"gb":0,"renew":"ijaragaol-5"}
   gb 0 = cheksiz. "renew" bo'lsa yangi foydalanuvchi ochma, o'sha buyurtmadagi VPN'ni shuncha kunga uzaytir.
   → {"ok":true,"link":"https://… yoki vless://…","expires_at":<unix sekund>}
