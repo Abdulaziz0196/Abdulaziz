@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Fragment, telegramLogin } from '../server/fragment.ts';
+import { assignOptions, Fragment, telegramLogin } from '../server/fragment.ts';
 
-function site(o: { error?: string } = {}) {
+function site(o: { error?: string; taken?: boolean } = {}) {
   const st = { tg: false, wallet: '' as string, calls: [] as any[], pend: 1 };
-  const page = () => `<script>ajInit({"apiUrl":"\\/api?hash=ab","unauth":${!st.tg}});Login.init({"client_id":77,"x":1});Wallet.init({"address":${st.wallet ? `"${st.wallet}"` : 'false'},"ton_proof":"pp","version":2});</script>`;
+  const page = () => `<script>ajInit({"apiUrl":"\\/api?hash=ab","unauth":${!st.tg}});Login.init({"client_id":77,"x":1});Wallet.init({"address":${st.wallet ? `"${st.wallet}"` : 'false'},"ton_proof":"pp","version":2});</script><label class="js-assign-account-item external"><input type="radio" name="assign_to" value="begona"></label><label class="js-assign-account-item"><input name="assign_to" value="c5"></label><label class="js-assign-account-item"><input value="u99" name="assign_to"></label><input name="q" value="z">`;
   const f = (async (u: string, i: any) => {
     if (i.method === 'GET') return new Response(page(), { headers: { 'set-cookie': 'stel_ssid=s1; path=/' } });
     assert.match(i.headers.cookie, /stel_ssid=s1/); assert.match(u, /\/api\?hash=ab$/);
@@ -12,7 +12,7 @@ function site(o: { error?: string } = {}) {
     if (b.method === 'logIn') { assert.deepEqual(JSON.parse(decodeURIComponent(Buffer.from(b.auth, 'base64').toString())), { id_token: 'a.b.c' }); st.tg = true; }
     if (b.method === 'checkTonProofAuth') { if (st.pend-- > 0) return Response.json({ pending: true }); assert.equal(JSON.parse(b.proof), 'pp'); st.wallet = 'w'; return Response.json({ verified: true }); }
     if (b.method === 'tonLogOut') st.wallet = '';
-    if (b.method === 'assignToTgAccount') { assert.ok(st.tg && st.wallet); if (o.error) return Response.json({ error: o.error }); }
+    if (b.method === 'assignToTgAccount') { assert.ok(st.tg && st.wallet); if (o.error) return Response.json({ error: o.error }); if (o.taken) { if (!b.assign_to) return Response.json({ error: 'Sorry, you can&#39;t assign' }); o.taken = false; } }
     return Response.json({ ok: true });
   }) as any;
   return { st, fr: new Fragment(f, 1) };
@@ -35,4 +35,10 @@ test('telegram kirish: faqat rasmiy havola qabul qilinadi', async () => {
   assert.deepEqual(await telegramLogin(77, async () => 'https://oauth.telegram.org/x?token=T', mk('tg://resolve?domain=oauth&startapp=1')), { id_token: tok, user: { id: 9 } });
   await assert.rejects(telegramLogin(77, async () => assert.fail(), mk('https://evil.example')), /kelmadi/);
   await assert.rejects(telegramLogin(77, async () => 'https://oauth.telegram.org/x', mk('tg://resolve?domain=oauth&startapp=1')), /tasdiqlanmadi/);
+});
+
+test("fragment: username boshqa odamda bo'lsa avval support akkauntga o'tkaziladi, keyin yechiladi", async () => {
+  const { st, fr } = site({ taken: true }); await fr.unassign('vip', sign, async () => ({ id_token: 'a.b.c' }), () => true, 99);
+  assert.deepEqual(st.calls.filter(c => c.method === 'assignToTgAccount').map(c => c.assign_to), ['', 'u99', '']);
+  assert.deepEqual(assignOptions('<a class="js-assign-account-item external"><input name="assign_to" value="begona"></a><a class="js-assign-account-item"><input name="assign_to" value="1"></a>'), ['1'], 'begona akkaunt tanlanmaydi');
 });

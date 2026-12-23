@@ -3,6 +3,14 @@
 export interface WalletProof { account: unknown; device: unknown; proof: unknown }
 const SITE = process.env.FRAGMENT_URL || 'https://fragment.com';
 
+const plain = (t: unknown) => String(t).replace(/<[^>]+>/g, '').replace(/&#0?39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').slice(0, 200);
+/** «Assign» oynasidagi tanlovlar: kirgan akkauntning o'zi va kanallari (tashqi akkauntlar olinmaydi) */
+export function assignOptions(html: string): string[] {
+  const items = html.split('js-assign-account-item').slice(1).filter(x => !/^[^">]*external/.test(x));
+  const tags = [...items.join('\n').matchAll(/<input\b[^>]*>/g)].map(m => m[0]).filter(t => /name="assign_to"/.test(t));
+  return [...new Set(tags.map(t => t.match(/value="([^"]*)"/)?.[1] ?? '').filter(Boolean))];
+}
+
 export class Fragment {
   private jar = new Map<string, string>();
   private api = '';
@@ -18,23 +26,26 @@ export class Fragment {
     return r;
   }
   /** Sahifadagi holat: Telegram'ga kirilganmi, qaysi hamyon ulangan */
-  private async page(path: string) {
-    const h = await (await this.req(path)).text();
+  private async page<T = { tg: boolean; wallet: { address: string | false; ton_proof?: string }; client: number }>(path: string, pick?: (p: { html: string }) => T): Promise<T> {
+    let r = await this.req(path);
+    for (let i = 0; i < 3 && r.status >= 300; i++) { const to = new URL(r.headers.get('location') || '/', SITE); if (to.origin !== new URL(SITE).origin) break; r = await this.req(to.pathname + to.search); }
+    const h = await r.text();
     const api = h.match(/"apiUrl":"([^"]+)"/)?.[1], w = h.match(/Wallet\.init\((\{.*?\})\)/)?.[1];
     if (!api || !w) throw new Error("Fragment sahifasi o'zgargan");
     this.api = JSON.parse(`"${api}"`);
     const wallet = JSON.parse(w) as { address: string | false; ton_proof?: string };
-    return { tg: !/"unauth":true/.test(h), wallet, client: Number(h.match(/"client_id":(\d+)/)?.[1] || 0) };
+    if (pick) return pick({ html: h });
+    return { tg: !/"unauth":true/.test(h), wallet, client: Number(h.match(/"client_id":(\d+)/)?.[1] || 0) } as T;
   }
   async call(method: string, data: Record<string, string> = {}): Promise<any> { return (await this.req(this.api, { ...data, method })).json(); }
 
   /** login: Telegram'ga kirish ma'lumotini beradi (support akkaunt orqali); sign: username turgan hamyon imzosi */
-  async unassign(username: string, sign: (payload: string) => WalletProof, login: (clientId: number) => Promise<unknown>, still: () => boolean = () => true) {
+  async unassign(username: string, sign: (payload: string) => WalletProof, login: (clientId: number) => Promise<unknown>, still: () => boolean = () => true, me = 0) {
     const path = '/username/' + encodeURIComponent(username.toLowerCase());
     let p = await this.page(path);
     if (!p.tg) {
       const r = await this.call('logIn', { auth: Buffer.from(encodeURIComponent(JSON.stringify(await login(p.client)))).toString('base64') });
-      if (r.error) throw new Error('Fragment kirish: ' + r.error);
+      if (r.error) throw new Error('Fragment kirish: ' + plain(r.error));
       p = await this.page(path); if (!p.tg) throw new Error("Fragment'ga Telegram bilan kirilmadi");
     }
     if (p.wallet.address) { await this.call('tonLogOut'); p = await this.page(path); }
@@ -42,20 +53,29 @@ export class Fragment {
     for (let i = 0; ; i++) {
       const r = await this.call('checkTonProofAuth', body);
       if (r.verified) break;
-      if (!r.pending || i >= 8) throw new Error('Fragment hamyon: ' + (r.error || 'tasdiqlanmadi'));
+      if (!r.pending || i >= 8) throw new Error('Fragment hamyon: ' + plain(r.error || 'tasdiqlanmadi'));
       await new Promise(x => setTimeout(x, this.pause));
     }
-    try {
-      await this.page(path);
+    const assign = async (to: string): Promise<string | null> => {
       for (let i = 0; ; i++) {
         if (!still()) throw new Error('username qayta ijaraga olindi'); // yangi ijarachinikiga tegilmaydi
-        const r = await this.call('assignToTgAccount', { type: '1', username: username.toLowerCase(), assign_to: '' });
-        if (r.error) throw new Error('Fragment: ' + r.error);
-        if (r.need_pay) throw new Error("Fragment to'lov so'radi, bajarilmadi");
-        if (!r.waiting) return;
-        if (i >= 15) throw new Error('Fragment javobi cho\'zildi');
+        const r = await this.call('assignToTgAccount', { type: '1', username: username.toLowerCase(), assign_to: to });
+        if (r.error) return plain(r.error);
+        if (r.need_pay) return "to'lov so'radi, bajarilmadi";
+        if (!r.waiting) return null;
+        if (i >= 15) return "javobi cho'zildi";
         await new Promise(x => setTimeout(x, this.pause));
       }
+    };
+    try {
+      // Username boshqa odamda tursa Fragment bo'sh yechishni rad etadi: avval o'zimizning support akkauntga o'tkazamiz, keyin yechamiz
+      const html = await this.page('/my/assets', p => p.html), own = assignOptions(html);
+      const first = await assign('');
+      if (!first) return;
+      if (!own.length) throw new Error(`Fragment: ${first} (akkauntlar ro'yxati bo'sh)`);
+      const to = own.find(v => v.includes(String(me))) ?? own[0], second = await assign(to);
+      if (second) throw new Error(`Fragment: ${second} (akkauntga o'tkazishda, ${own.length} ta variant)`);
+      await assign('').catch(() => {}); // support akkauntda qolsa ham zarari yo'q: eski ijarachidan ketdi
     } finally { await this.call('tonLogOut').catch(() => {}); }
   }
 }

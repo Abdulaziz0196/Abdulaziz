@@ -13,7 +13,9 @@ export function makeReclaim(svc: Service, hub: Hub, unassign: Unassign | null, n
   const due = () => svc.all<Due>(`SELECT r.id, r.listing_id, l.title, r.renter_id, COALESCE(r.closed_at, r.ends_at) closed_at FROM rentals r JOIN listings l ON l.id=r.listing_id
     WHERE l.kind='username' AND l.status='active' AND r.status IN ('ended','returned') AND r.starts_at IS NOT NULL AND COALESCE(r.closed_at, r.ends_at) > ? AND l.meta LIKE '%"auto":true%' AND l.meta NOT LIKE '%"marketapp"%'
       AND NOT EXISTS (SELECT 1 FROM rentals n WHERE n.listing_id=r.listing_id AND n.id<>r.id AND (n.id>r.id OR n.status IN ('pending','active')) AND n.status<>'cancelled') ORDER BY r.id`, clock() - 14 * 86400);
-  const holder = async (name: string) => (await hub.push('holder', { username: name }) as { holder: number }).holder;
+  /** 0 = hech kimda yo'q yoki o'zimizning support akkauntda */
+  const holder = async (name: string) => { const h = (await hub.push('holder', { username: name }) as { holder: number }).holder; return h === hub.info().id ? 0 : h; };
+  const tried = new Set<number>(); // server yangilansa darhol qayta uriniladi
   let busy = false;
   async function tick() {
     if (busy || !hub.online()) return; busy = true;
@@ -21,7 +23,8 @@ export function makeReclaim(svc: Service, hub: Hub, unassign: Unassign | null, n
   }
   async function one(r: Due) {
     const [st, at] = get(r.id).split(':'), told = st === 'asked';
-    if (st === 'done' || (told && clock() - Number(at) < 6 * 3600)) return;
+    if (st === 'done' || (told && clock() - Number(at) < 6 * 3600 && tried.has(r.id))) return;
+    const quiet = told && clock() - Number(at) < 6 * 3600;
     const name = r.title.replace(/^@/, ''), h = await holder(name);
     if (!h) { put(r.id, 'done'); if (told) alert(`✅ @${name} bo'shadi: eski ijarachining profilida endi yo'q.`); return; }
     let why = "avtomatik yechish o'chirilgan";
@@ -38,9 +41,9 @@ export function makeReclaim(svc: Service, hub: Hub, unassign: Unassign | null, n
       } catch (e) { why = (e as Error).message; console.error('username yechish', why); }
       if (!due().some(x => x.id === r.id)) return; // shu orada qayta ijaraga olindi
     }
-    put(r.id, `asked:${clock()}`);
-    if (h === r.renter_id) notify(r.renter_id, `⏰ @${name} ijarangiz tugadi, lekin username hali profilingizda turibdi.\n\nTelegram → Sozlamalar → Username bo'limida uni o'chirib qo'ying.`);
-    if (!told) alert(`⚠️ @${name} ijarasi tugadi (#${r.id}), lekin hali ${h === r.renter_id ? 'ijarachining profilida' : 'boshqa profil yoki kanalda'} turibdi.\nSabab: ${why}\n\n6 soatdan keyin yana urinaman.`);
+    tried.add(r.id); if (!quiet) put(r.id, `asked:${clock()}`);
+    if (h === r.renter_id && !quiet) notify(r.renter_id, `⏰ @${name} ijarangiz tugadi, lekin username hali profilingizda turibdi.\n\nTelegram → Sozlamalar → Username bo'limida uni o'chirib qo'ying.`);
+    if (!told || quiet) alert(`⚠️ @${name} ijarasi tugadi (#${r.id}), lekin hali ${h === r.renter_id ? 'ijarachining profilida' : 'boshqa profil yoki kanalda'} turibdi.\nSabab: ${why}\n\n6 soatdan keyin yana urinaman.`);
   }
   return { tick, due };
 }

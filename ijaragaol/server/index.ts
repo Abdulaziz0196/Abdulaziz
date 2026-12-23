@@ -77,7 +77,7 @@ setInterval(async () => {
 const fragment = new Fragment();
 const reclaim = makeReclaim(svc, hub, ton ? async (listingId, name, still) => {
   const sign = await ton.proofFor(listingId); if (!sign) return false;
-  await fragment.unassign(name, sign, id => telegramLogin(id, async (url, client) => (await hub.push('fraglogin', { url, client })).url), still); return true;
+  await fragment.unassign(name, sign, id => telegramLogin(id, async (url, client) => (await hub.push('fraglogin', { url, client })).url), still, hub.info().id); return true;
 } : null, (u, t) => notify(u, t), t => config.adminIds.forEach(a => notify(a, t)));
 setInterval(() => { reclaim.tick().catch(e => console.error('username qaytarish', (e as Error).message)); }, 60_000).unref();
 await app.listen({ port: config.port, host: '0.0.0.0' });
