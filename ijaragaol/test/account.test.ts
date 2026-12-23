@@ -375,3 +375,14 @@ test("kanal postini reklama qilish: matni ko'chirilmaydi, «ha, forvard qilib» 
   raw = '[[AMAL {"a":"balans","kim":"1","summa":5000}]]'; await o.ask(1, 'menga 5000 qosh'); t = (await o.ask(1, 'ha lekin forvard qilib')).text; assert.match(t, /Tasdiqlaysizmi/); assert.equal(svc.user(1)!.balance, 0, 'pulda tuzatish rozilik emas');
   raw = '[[AMAL {"a":"reklama_matn","matn":"Yangi"}]]'; assert.match((await o.ask(1, 'reklama matnini Yangi qil')).text, /Reklama matni/);
 });
+
+test("«hoz jonatchi»: faqat ochiq guruhga, post saqlanadi, qayta so'ralmaydi; «hammasiga» desa bloklangani ham sinaladi", async () => {
+  let raw = ''; const { svc, s, hub } = rig(() => raw); const g = makeGroups(svc, hub, () => {}, () => 1_798_000_000), o = makeOwner(svc, s, () => 1_798_000_000, { groups: g });
+  svc.run("INSERT INTO ad_groups(id,title,ads,last_at,err) VALUES(-1001,'Forum',1,1797999990,''),(-1002,'Garant',0,1797999000,'ChatWriteForbiddenError: x')");
+  g.setPosts([{ ch: -1005, post: 10, title: 'Kanal', uid: 1, msg: 3 } as any]); g.setGap(10);
+  raw = '[[AMAL {"a":"reklama","guruh":"hamma","ha":true,"daqiqa":10}]]\n[[AMAL {"a":"reklama_post","link":"asl"}]]';
+  let t = (await o.ask(1, 'Hulas hoz jonatchi korichi')).text;
+  assert.match(t, /^✅ «Forum»ga reklama hozir ketadi/); assert.doesNotMatch(t, /Garant|Tasdiqlaysizmi|oddiy matn/); assert.equal(g.posts().length, 1); assert.equal(svc.get<any>('SELECT last_at l FROM ad_groups WHERE id=-1001').l, 0);
+  t = (await o.ask(1, 'prem oldim, hammasiga hozir jonat')).text; assert.match(t, /Garant: oldin yozishga/); assert.match(t, /Tasdiqlaysizmi/);
+  raw = '[[AMAL {"a":"reklama_post","link":"asl"}]]'; assert.match((await o.ask(1, 'reklama postni olib tashla')).text, /oddiy matn/);
+});

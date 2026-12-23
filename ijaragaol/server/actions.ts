@@ -123,11 +123,13 @@ export function parseAct(svc: Service, s: Support, d: ActDeps, x: any): Act {
       const ok = yes(), g = G(), url = String(x.guruh ?? '').match(LINK)?.[0];
       const m = ok && x.daqiqa !== undefined ? num(x.daqiqa, "daqiqa (5 dan 1440 gacha)", GAP_MIN, 1440) : 0, every = m || g.gap() / 60, risk = every < 30 ? '\n⚠️ Tez-tez reklama: guruh shikoyat qilsa, Telegram support akkauntni cheklashi mumkin' : '';
       if (ok && url && !g.byLink(url)) return { text: `${url} guruhiga qo'shilib, reklama YOQISH: har guruhga ${every} daqiqada 1 marta${risk}`, run: a => { if (m) g.setGap(m); g.join(url, a, true).then(t => d.later?.(a, (/qo'shildim$/.test(t) ? '✅ ' : '⏳ ') + t), e => d.later?.(a, `❌ Qo'shila olmadim: ${(e as Error).message}`)); return 'natijasini yozaman'; } };
-      const all = /^(hamma|barcha)/i.test(String(x.guruh ?? '')), l = all ? g.list() : [group()]; if (!l.length) throw new Bad("hali guruh yo'q. Havolasini tashlang, qo'shilaman");
-      const name = all ? `BARCHA ${l.length} ta guruh (${l.slice(0, 10).map(z => z.title).join(', ')}${l.length > 10 ? '...' : ''})` : `«${l[0].title}»`;
-      const shut = ok ? l.filter(z => !z.ads && /Forbidden|Banned|Private|AdminRequired|Kicked|Restricted/i.test(z.err)).map(z => z.title) : [], now = ok && !!x.hozir;
+      const all = /^(hamma|barcha)/i.test(String(x.guruh ?? '')), shutG = (z: { ads: number; err: string }) => !z.ads && /Forbidden|Banned|Private|AdminRequired|Kicked|Restricted/i.test(z.err), every0 = all ? g.list() : [group()], open = every0.filter(z => !shutG(z));
+      const l = ok && all && x.ochiq && open.length ? open : every0; if (!l.length) throw new Bad("hali guruh yo'q. Havolasini tashlang, qo'shilaman");
+      const name = all && l.length > 1 ? `BARCHA ${l.length} ta guruh (${l.slice(0, 10).map(z => z.title).join(', ')}${l.length > 10 ? '...' : ''})` : `«${l[0].title}»`;
+      const shut = ok ? l.filter(shutG).map(z => z.title) : [], now = ok && !!x.hozir;
       const more = (now ? ', birinchisi hozir ketadi' : '') + (shut.length ? `\nℹ️ ${shut.join(', ')}: oldin yozishga ruhsat bo'lmagan, yana urinib ko'raman` : '') + risk;
-      return { text: ok ? `${name}da reklama YOQISH: har guruhga ${every} daqiqada 1 marta${more}` : `${name}da reklamani to'xtatish`, now: ok ? undefined : [''], run: () => { if (m) g.setGap(m); l.forEach(z => g.setAds(z.id, ok)); if (now) g.soon(l.map(z => z.id)); } };
+      const live = ok && now && l.every(z => z.ads) && (!m || m * 60 === g.gap()); // allaqachon yoqilgan: «hozir jo'nat» qayta so'ralmaydi
+      return { text: live ? `${name}ga reklama hozir ketadi (1 daqiqa ichida), keyin har ${every} daqiqada 1 marta` : ok ? `${name}da reklama YOQISH: har guruhga ${every} daqiqada 1 marta${more}` : `${name}da reklamani to'xtatish`, now: live ? ['jonat', "jo'nat", 'jo‘nat', 'jo’nat', 'yubor', 'tashla'] : ok ? undefined : [''], run: () => { if (m) g.setGap(m); l.forEach(z => g.setAds(z.id, ok)); if (now) g.soon(l.map(z => z.id)); } };
     }
     case 'reklama_havola': { const g = G(); return { text: 'guruhlardagi reklama havolalari', now: [''], run: a => { g.links().then(t => d.later?.(a, t), e => d.later?.(a, `❌ Havolalarni ololmadim: ${(e as Error).message}`)); return 'hozir yuboraman'; } }; }
     case 'reklama_post': {
@@ -185,7 +187,12 @@ const isAd = (x: any) => /^reklama(_post|_matn)?$/.test(String(x?.a));
 /** Ega kanal postini tashlab «shuni reklama qil» desa: matni ko'chirilmaydi, postning o'zi forvard qilinadi */
 export function adFix(xs: any[], own: string, fwds: Post[]): any[] {
   const t = own.toLowerCase(), post = (x: any) => /^reklama_(post|matn)$/.test(String(x?.a));
-  if (xs.some(isAd) && /\b(hozir|xozir|srazi|darrov)/.test(t)) xs = xs.map(x => x?.a === 'reklama' && x.ha !== false ? { ...x, hozir: true } : x);
+  if (xs.some(isAd) && /\b(hoz|xoz|srazi|darrov)/.test(t)) xs = xs.map(x => x?.a === 'reklama' && x.ha !== false ? { ...x, hozir: true } : x);
+  // Bloklangan guruhlar faqat ega «hammasiga / 3 tasiga» desa qayta sinaladi
+  if (!/(hamma|hamsi|barcha|barxa|qogan|qolgan|\d\s*ta)/.test(t)) xs = xs.map(x => x?.a === 'reklama' && x.ha !== false ? { ...x, ochiq: true } : x);
+  // Kanal postini olib tashlash faqat ega o'zi aytsa: AI o'zidan qo'shmaydi
+  const asl = (x: any) => x?.a === 'reklama_post' && /^asl$/i.test(String(x.link ?? '').trim());
+  if (!/(matn|tekst|text|\basl|post.*(ol|och|kerak|kk)|forvard.*(ol|och|kerak|kk))/.test(t)) { const r = xs.filter(x => !asl(x)); if (r.length) xs = r; }
   if (!fwds.length || !xs.some(isAd) || xs.some(x => x?.a === 'reklama' && x.ha === false)) return xs;
   if (!/\b(shu|forvard|forward|farvard|post|rasm|rams|kanal)/.test(t) || /\b(matn|tekst|text|asl)/.test(t) || xs.some(x => x?.a === 'reklama_post' && x.link && !/^asl$/i.test(String(x.link).trim()))) return xs;
   return [{ a: 'reklama_post' }, ...xs.filter(x => !post(x))];
