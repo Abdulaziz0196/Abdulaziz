@@ -185,11 +185,11 @@ export function verdict(t: string, voice: boolean): 'ha' | 'yoq' | null {
 /** Tasdiq kutayotgan takliflar: har adminniki alohida, birov boshqasinikini tasdiqlay olmaydi */
 const isAd = (x: any) => /^reklama(_post|_matn)?$/.test(String(x?.a));
 /** Ega kanal postini tashlab «shuni reklama qil» desa: matni ko'chirilmaydi, postning o'zi forvard qilinadi */
-export function adFix(xs: any[], own: string, fwds: Post[]): any[] {
+export function adFix(xs: any[], own: string, fwds: Post[], all = false): any[] {
   const t = own.toLowerCase(), post = (x: any) => /^reklama_(post|matn)$/.test(String(x?.a));
   if (xs.some(isAd) && /\b(hoz|xoz|srazi|darrov)/.test(t)) xs = xs.map(x => x?.a === 'reklama' && x.ha !== false ? { ...x, hozir: true } : x);
   // Bloklangan guruhlar faqat ega «hammasiga / 3 tasiga» desa qayta sinaladi
-  if (!/(hamma|hamsi|barcha|barxa|qogan|qolgan|\d\s*ta)/.test(t)) xs = xs.map(x => x?.a === 'reklama' && x.ha !== false ? { ...x, ochiq: true } : x);
+  if (!all && !/(hamma|hamsi|barcha|barxa|qogan|qolgan|\d\s*ta)/.test(t)) xs = xs.map(x => x?.a === 'reklama' && x.ha !== false ? { ...x, ochiq: true } : x);
   // Kanal postini olib tashlash faqat ega o'zi aytsa: AI o'zidan qo'shmaydi
   const asl = (x: any) => x?.a === 'reklama_post' && /^asl$/i.test(String(x.link ?? '').trim());
   if (!/(matn|tekst|text|\basl|post.*(ol|och|kerak|kk)|forvard.*(ol|och|kerak|kk))/.test(t)) { const r = xs.filter(x => !asl(x)); if (r.length) xs = r; }
@@ -199,8 +199,8 @@ export function adFix(xs: any[], own: string, fwds: Post[]): any[] {
 }
 
 export function makeActs(svc: Service, s: Support, d: ActDeps, log: (t: string, admin: number, voice: boolean) => void, clock: () => number) {
-  const wait = new Map<number, { t: number; ads?: boolean; acts: Act[] }>();
-  const yes = new Map<number, number>();
+  const wait = new Map<number, { t: number; ads?: boolean; all?: boolean; acts: Act[] }>();
+  const yes = new Map<number, { t: number; all: boolean }>();
   const on = () => svc.setting('ai_act', 1) === 1;
   const ask = (voice: boolean) => (voice ? 'Tasdiqlaysizmi? Rozi bo\'lsangiz, «tasdiqlayman» deng.' : 'Tasdiqlaysizmi? («ha» yoki «yo\'q»)');
   /** AI javobidagi [[AMAL …]] larni taklifga aylantiradi; yo'q bo'lsa null */
@@ -209,11 +209,11 @@ export function makeActs(svc: Service, s: Support, d: ActDeps, log: (t: string, 
     if (!found.length) return null;
     if (!on()) return "Buyruq bajarish o'chirilgan: admin panel → Chat → AI yordamchi'da yoqing.";
     if (found.length > 10) return "Bir vaqtda 10 tagacha ish qila olaman, kamroq ayting.";
-    try { const xs = adFix(found.map(j => { try { return JSON.parse(j); } catch { throw new Bad('buyruqni tushunolmadim, qaytaring'); } }), own, fwds), ads = xs.every(isAd), acts = xs.map(x => { if (x?.a === 'xabar' && xs.length === 1 && !voice) x.matn = verbatim(own) ?? x.matn; return parseAct(svc, s, { ...d, media, me: uid, fwds }, x); });
+    try { const xs = adFix(found.map(j => { try { return JSON.parse(j); } catch { throw new Bad('buyruqni tushunolmadim, qaytaring'); } }), own, fwds, !!yes.get(uid)?.all && clock() - yes.get(uid)!.t < 90), ads = xs.every(isAd), acts = xs.map(x => { if (x?.a === 'xabar' && xs.length === 1 && !voice) x.matn = verbatim(own) ?? x.matn; return parseAct(svc, s, { ...d, media, me: uid, fwds }, x); });
       const said = own.toLowerCase(); // o'zi aytgan aniq va xavfsiz ish: qayta so'ralmaydi
-      const agreed = ads && !voice && clock() - (yes.get(uid) ?? 0) < 90; yes.delete(uid); // «ha, lekin forvard qilib»: rozi bo'lgan, faqat tuzatgan
+      const agreed = ads && !voice && clock() - (yes.get(uid)?.t ?? 0) < 90; yes.delete(uid); // «ha, lekin forvard qilib»: rozi bo'lgan, faqat tuzatgan
       if (agreed || !voice && acts.every(a => a.now?.some(w => said.includes(w.toLowerCase())))) return acts.map(a => { try { const r = a.run(uid); return `✅ ${a.text}${r ? ` (${r})` : ''}`; } catch (e) { return `❌ ${a.text}. Bo'lmadi: ${(e as Error).message}`; } }).join('\n');
-      wait.set(uid, { t: clock(), acts, ads });
+      wait.set(uid, { t: clock(), acts, ads, all: xs.some(x => x?.a === 'reklama' && !x.ochiq) });
       return `Men shunday tushundim:\n${acts.map((a, i) => (acts.length > 1 ? `${i + 1}) ` : '') + a.text).join('\n')}\n\n${ask(voice)}`;
     } catch (e) { if (e instanceof Bad) return `Bajara olmayman: ${e.message}.`; throw e; }
   }
@@ -222,7 +222,7 @@ export function makeActs(svc: Service, s: Support, d: ActDeps, log: (t: string, 
     const p = wait.get(uid); if (!p) return null;
     if (!voice && MEDIA.test(text) && !p.acts.some(a => a.media)) { wait.delete(uid); return null; } // «ha, rasm bilan», lekin rasm qo'shilmagan: qayta tuziladi
     const v = verdict(text, voice); wait.delete(uid); // bir marta: ikkinchi «ha» qayta bajarmaydi
-    if (v !== 'ha' && p.ads && !voice && /^\s*(ha|xa)(?=[\s,.!])/i.test(text) && !/(yo['‘’ʻ`]?q|kerak ?mas|shart ?mas|to['‘’ʻ`]?xta|bekor)/i.test(text) && clock() - p.t < 300) { yes.set(uid, clock()); return null; }
+    if (v !== 'ha' && p.ads && !voice && /^\s*(ha|xa)(?=[\s,.!])/i.test(text) && !/(yo['‘’ʻ`]?q|kerak ?mas|shart ?mas|to['‘’ʻ`]?xta|bekor)/i.test(text) && clock() - p.t < 300) { yes.set(uid, { t: clock(), all: !!p.all }); return null; }
     if (v === 'yoq') return 'Xo\'p, bekor qildim, hech narsa o\'zgarmadi.';
     if (v !== 'ha') { if (voice && words(text).length <= 4 && clock() - p.t < 300) { wait.set(uid, p); return ask(true); } return null; }
     if (clock() - p.t >= 300) return "5 daqiqadan oshib ketdi, xavfsizlik uchun bajarmadim. Qaytadan ayting.";
