@@ -1,6 +1,6 @@
 """IjaragaOL support akkaunti. `python main.py login` — bir martalik kirish; `python main.py` — ishlash."""
 import asyncio, base64, io, json, os, random, sys, time, urllib.error, urllib.request
-from telethon import TelegramClient, events, functions, types, errors
+from telethon import TelegramClient, events, functions, types, errors, utils
 
 DIR = os.environ.get("UA_DIR", "/support")
 URL = os.environ.get("APP_URL", "http://app:3000").rstrip("/") + "/api/ua"
@@ -89,6 +89,8 @@ class Support:
                 body["audio"], body["mime"] = base64.b64encode(await e.download_media(bytes)).decode(), "audio/ogg"
             elif not body["text"]:
                 return
+            if e.is_reply:
+                q = await e.get_reply_message(); body["reply"] = (q.raw_text or "")[:300] if q else ""
             await asyncio.sleep(random.uniform(0.6, 1.6))
             await e.mark_read()
             await self.tg(functions.messages.SetTypingRequest(await e.get_input_chat(), types.SendMessageRecordAudioAction() if e.voice else types.SendMessageTypingAction()))
@@ -125,6 +127,35 @@ class Support:
         if len(self.mine) > 5000:
             self.mine = set(sorted(self.mine)[-1000:])
         return {}
+
+    # ---------- guruhlar ----------
+    async def groups(self, job):
+        return {"groups": [{"id": d.id, "title": d.name} async for d in self.tg.iter_dialogs(limit=300) if d.is_group and not getattr(d.entity, "left", False)]}
+
+    async def join(self, job):
+        link = str(job["link"]).rstrip("/"); tail = link.split("/")[-1].lstrip("@")
+        try:
+            if tail.startswith("+") or "/joinchat/" in link:
+                h = tail.lstrip("+")
+                try:
+                    c = (await self.tg(functions.messages.ImportChatInviteRequest(h))).chats[0]
+                except errors.UserAlreadyParticipantError:
+                    c = (await self.tg(functions.messages.CheckChatInviteRequest(h))).chat
+            else:
+                c = await self.tg.get_entity(tail)
+                if isinstance(c, types.User):
+                    raise ValueError("bu guruh emas, odam yoki bot")
+                if isinstance(c, types.Channel):
+                    await self.tg(functions.channels.JoinChannelRequest(c))
+        except errors.InviteRequestSentError:
+            return {"wait": True}
+        if getattr(c, "broadcast", False):
+            raise ValueError("bu kanal, guruh emas (kanalga a'zo bo'ldim, lekin yoza olmayman)")
+        return {"id": utils.get_peer_id(c), "title": c.title}
+
+    async def post(self, job):
+        m = await self.tg.send_message(int(job["chat"]), job["text"][:4000], parse_mode=None, link_preview=False)
+        self.mine.add(m.id); return {}
 
     # ---------- username hozir kimda ----------
     async def holder(self, job):
@@ -277,10 +308,10 @@ class Support:
     # ---------- serverdan ish olish ----------
     async def do(self, job):
         try:
-            r = await {"send": self.send, "gift": self.gift, "call": self.call, "holder": self.holder, "fraglogin": self.fraglogin}[job["type"]](job)
+            r = await {"send": self.send, "gift": self.gift, "call": self.call, "holder": self.holder, "fraglogin": self.fraglogin, "groups": self.groups, "join": self.join, "post": self.post}[job["type"]](job)
         except Exception as x:
             name = type(x).__name__
-            txt = "javob bermadi (go'shak ko'tarilmadi)" if name == "TimedOutAnswer" else "Telegram maxfiyligi qo'ng'iroqqa ruxsat bermadi" if "PRIVACY" in str(x).upper() and job["type"] == "call" else f"{name}: {x}"
+            txt = "go'shakni qo'yib yubordi (rad etdi)" if name == "CallDeclined" else "javob bermadi (go'shak ko'tarilmadi)" if name == "TimedOutAnswer" else "Telegram maxfiyligi qo'ng'iroqqa ruxsat bermadi" if "PRIVACY" in str(x).upper() and job["type"] == "call" else f"{name}: {x}"
             log(job["type"], txt)
             r = {"error": txt}
         for _ in range(5):  # natija yo'qolmasin

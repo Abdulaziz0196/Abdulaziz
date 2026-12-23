@@ -705,7 +705,18 @@ function AiBox({ toast }: { toast: (t: string) => void }) {
           {s.lat && <div className="muted" style={{ marginTop: 6 }}>Oxirgi javob tezligi: {s.lat}</div>}
         </> : <div className="muted">Serverda bir marta: bash /opt/ijaragaol-src/ijaragaol/deploy/akkaunt.sh</div>}
       </div>
-      <label className="chk"><input type="checkbox" checked={!!s.act} onChange={e => save({ act: e.target.checked })} /> Mening buyruqlarimni bajarsin (faqat admin, har safar tasdiq so'rab)</label>
+      <label className="chk"><input type="checkbox" checked={!!s.act} onChange={e => save({ act: e.target.checked })} /> Mening buyruqlarimni bajarsin (faqat admin; pul va narxda tasdiq so'raydi)</label>
+      <details style={{ margin: '12px 0' }}><summary>📣 Guruhlarda reklama ({s.groups.filter((g: any) => g.ads).length} ta yoqilgan)</summary>
+        <p className="muted">Support akkauntga guruh havolasini tashlab «qo'shil» deng, guruh shu yerda chiqadi. Faqat reklamaga ruxsat berilgan guruhlarni yoqing. Har 5 daqiqada 2 ta guruhga ketadi.</p>
+        {s.groups.map((g: any) => <label key={g.id} className="chk"><input type="checkbox" checked={!!g.ads} onChange={e => save({ group: g.id, ads: e.target.checked })} /> {g.title} <span className="muted">· {g.sent} marta{g.err ? ' · ' + g.err : ''}</span></label>)}
+        {!s.groups.length && <p className="muted">Hali guruh yo'q (yangilanishi 10 daqiqagacha).</p>}
+        <Field label="Bitta guruhga necha daqiqada bir marta (eng kami 30)"><input type="number" min={30} defaultValue={s.adGap} onBlur={e => { if (Number(e.target.value) !== s.adGap) save({ adGap: Number(e.target.value) }); }} /></Field>
+        <Field label="Reklama matni (bo'sh = tayyor matnlar: bot va konkurs navbat bilan)"><textarea rows={4} maxLength={2000} defaultValue={s.adText} onBlur={e => { if (e.target.value !== s.adText) save({ adText: e.target.value }); }} /></Field>
+      </details>
+      <details style={{ margin: '12px 0' }}><summary>🧠 AI xotirasi ({s.mem.length} ta)</summary>
+        <p className="muted">Support akkauntga «eslab qol: …» deb yozing.</p>
+        {s.mem.map((m: any) => <div key={m.id} className="acts" style={{ margin: '6px 0' }}><span>{m.text}</span><B cls="r" onClick={() => save({ memDel: m.id }, "O'chirildi")}>O'chirish</B></div>)}
+      </details>
       <label className="chk"><input type="checkbox" checked={!!s.watch} onChange={e => save({ watch: e.target.checked })} /> Muammo chiqsa (kutayotgan to'lov, buyurtma, zarar) menga yozsin</label>
       <details open={!s.canChat} style={{ margin: '12px 0' }}><summary>Boshqa AI ulash {s.llmUrl ? `(ulangan: ${s.llmModel})` : '(ixtiyoriy)'}</summary>
         <p className="muted">Sotib olgan AI'ngizda API bo'lsa (manzil, kalit, model nomi) shu yerga yozing. Ovoz baribir VoiceLab'dan. O'chirish: manzilni bo'shatib saqlang.</p>

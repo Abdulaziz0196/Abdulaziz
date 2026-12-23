@@ -8,6 +8,7 @@ import { unlinkSync } from 'node:fs';
 import { config } from './config.ts';
 import type { Support } from './ai.ts';
 import { makePhone } from './phone.ts';
+import { makeGroups } from './groups.ts';
 import { callCustomer, callOwner, makeOwner, registerAccount, type AccError, type Hub } from './account.ts';
 import { validateInitData, signToken, verifyToken, type TgUser } from './auth.ts';
 import { AppError, type Service } from './service.ts';
@@ -145,9 +146,25 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
 
   const phone = support ? makePhone(svc, support) : null;
   const tellAdmins = (t: string) => { console.log(t); config.adminIds.forEach(a => svc.notify(a, t)); };
-  if (hub && support && phone) registerAccount(app, svc, hub, support, makeOwner(svc, support, undefined,
+  const groups = hub ? makeGroups(svc, hub, tellAdmins) : null;
+  if (hub && support && phone) {
+  /** Buyruq natijasi: egaga support akkauntdan yoziladi va AI xotirasiga tushadi («nima bo'ldi?» desa biladi) */
+  const later = (admin: number, t: string) => { owner.note(admin, t); hub.push('send', { uid: admin, text: t }).catch(() => svc.notify(admin, t)); };
+  const ordered = new Map<number, { admin: number; from: number }>();
+  const ended = (uid: number) => {
+    const o = ordered.get(uid); if (!o) return; ordered.delete(uid);
+    const said = svc.all<any>("SELECT body FROM messages WHERE user_id=? AND from_admin=0 AND id>? AND body LIKE '📞%' ORDER BY id", uid, o.from).map(m => m.body.replace('📞', '').trim()).join(' / ').slice(0, 600);
+    later(o.admin, `📞 ${svc.user(uid)?.first_name ?? uid} bilan gaplashdim.${said ? ` U shunday dedi: «${said}»` : " Gapingizni aytdim, u hech narsa demadi."}`);
+  };
+  const owner = makeOwner(svc, support, undefined,
     { cast: t => cast(svc.audience('all'), t, true), resync: () => { mk?.sync.sync().catch(() => {}); },
-      call: (uid, t) => { if (!hub.online()) throw new AppError('support akkaunt ulanmagan'); phone.topic(uid, t); callCustomer(hub, svc, uid).catch(e => { phone.drop(uid); tellAdmins(`📞 Mijozga (ID ${uid}) telefon bo'lmadi: ${(e as Error).message}`); }); } }, tellAdmins), phone, t => alertAdmins?.(t));
+      groups: groups!, later,
+      call: (uid, t, admin) => { if (!hub.online()) throw new AppError('support akkaunt ulanmagan'); phone.topic(uid, t); ordered.set(uid, { admin, from: svc.get<any>('SELECT COALESCE(MAX(id),0) m FROM messages').m }); callCustomer(hub, svc, uid).catch(e => { phone.drop(uid); ordered.delete(uid); later(admin, `📞 ${svc.user(uid)?.first_name ?? 'Mijoz'} (ID ${uid}) ga telefon bo'lmadi: ${(e as Error).message}. Xohlasangiz, yozib yuboraman.`); }); } }, tellAdmins);
+  registerAccount(app, svc, hub, support, owner, phone, t => alertAdmins?.(t), ended);
+  setInterval(() => { groups!.tick().catch(e => console.error('reklama', (e as Error).message)); }, 60_000).unref();
+  setInterval(() => { groups!.sync().catch(() => {}); }, 600_000).unref();
+  setTimeout(() => { groups!.sync().catch(() => {}); }, 45_000).unref();
+  }
   app.register(async api => {
     api.addHook('preHandler', userAuth);
 
@@ -647,7 +664,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.get('/ai', async () => {
       const [at0, ...err] = svc.textSetting('ai_err').split('|');
       const day = Math.floor((Date.now() / 1000 + 5 * 3600) / 86400), [d, c] = svc.textSetting('aiuse_all').split('|').map(Number);
-      return { hasKey: !!support?.vl.enabled(), tail: support?.vl.tail() ?? '', on: svc.setting('ai_on', 1), voice: svc.setting('ai_voice', 1), voiceId: svc.textSetting('ai_voice_id'), extra: svc.textSetting('ai_extra'), watch: svc.setting('ai_watch', 1), act: svc.setting('ai_act', 1), cust: svc.setting('ua_cust', 1), lat: svc.textSetting('ai_lat'), llmUrl: svc.textSetting('llm_url'), llmModel: svc.textSetting('llm_model'), llmTail: svc.textSetting('llm_key').slice(-4), acc: hub?.info() ?? { online: false }, accGift: svc.setting('ua_gift', 1), accRing: svc.setting('ua_ring', 1), canChat: !!support?.vl.canChat(), today: d === day ? c : 0, err: Number(at0) > Date.now() / 1000 - 86400 ? err.join('|') : '' };
+      return { hasKey: !!support?.vl.enabled(), tail: support?.vl.tail() ?? '', on: svc.setting('ai_on', 1), voice: svc.setting('ai_voice', 1), voiceId: svc.textSetting('ai_voice_id'), extra: svc.textSetting('ai_extra'), watch: svc.setting('ai_watch', 1), act: svc.setting('ai_act', 1), cust: svc.setting('ua_cust', 1), lat: svc.textSetting('ai_lat'), llmUrl: svc.textSetting('llm_url'), llmModel: svc.textSetting('llm_model'), llmTail: svc.textSetting('llm_key').slice(-4), acc: hub?.info() ?? { online: false }, accGift: svc.setting('ua_gift', 1), accRing: svc.setting('ua_ring', 1), mem: svc.all('SELECT id,text FROM ai_mem ORDER BY id'), groups: groups?.list() ?? [], adText: svc.textSetting('ad_text'), adGap: svc.setting('ad_gap', 60), canChat: !!support?.vl.canChat(), today: d === day ? c : 0, err: Number(at0) > Date.now() / 1000 - 86400 ? err.join('|') : '' };
     });
     adm.get('/ai/voices', async () => support ? support.vl.voices('uz').catch((e: Error) => { throw new AppError(e.message, 502); }) : []);
     adm.post('/ai', async req => {
@@ -664,6 +681,10 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
         } else put('llm_key', '');
         put('llm_url', u); put('llm_model', m);
       }
+      if (b.memDel !== undefined) svc.run('DELETE FROM ai_mem WHERE id=?', int(b.memDel));
+      if (b.group !== undefined) groups?.setAds(Number(b.group), !!b.ads);
+      if (b.adText !== undefined) put('ad_text', String(b.adText).trim().slice(0, 2000));
+      if (b.adGap !== undefined) put('ad_gap', String(Math.min(1440, Math.max(30, int(b.adGap) || 60))));
       if (b.act !== undefined) put('ai_act', b.act ? '1' : '0');
       if (b.watch !== undefined) put('ai_watch', b.watch ? '1' : '0');
       if (b.accGift !== undefined) put('ua_gift', b.accGift ? '1' : '0');

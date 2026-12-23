@@ -5,6 +5,7 @@ import { openDb } from '../server/db.ts';
 import { makeService } from '../server/service.ts';
 import { knowledge, makeSupport, makeVoicelab, ownerFacts, problems, watch } from '../server/ai.ts';
 import { AccError, giftSender, makeHub, makeOwner, callsOther, sentences, wantsCall } from '../server/account.ts';
+import { makeGroups } from '../server/groups.ts';
 import { makeReclaim } from '../server/reclaim.ts';
 import { buildApi } from '../server/api.ts';
 
@@ -60,7 +61,7 @@ test('ega: hisobot raqamlari, chaqirgan mijozga javob tasdiqdan keyin, «telefon
   assert.match((await o.ask(1, 'Ha, tasdiqlayman.', true)).text, /Bajarildi/); assert.equal(msgs().length, 1); assert.equal(msgs()[0].ai, 0); assert.equal(s.calls().length, 0);
   assert.match(ownerFacts(svc), /yangi odam 3/);
   for (const x of ['menga telefon qil', 'Menga teelfon qil', 'tel qil', "qo'ng'iroq qil", 'позвони']) assert.equal(wantsCall(x), true, x);
-  for (const x of ['bugun qancha sotuv boldi', 'telefon raqam ijarasi qancha']) assert.equal(wantsCall(x), false, x);
+  for (const x of ['bugun qancha sotuv boldi', 'telefon raqam ijarasi qancha', 'Telefon qildingmi', 'unga telefon qilganmisan']) assert.equal(wantsCall(x), false, x);
   assert.ok(callsOther('aliga tel qil') && callsOther('@ali ga telefon qil')); assert.ok(!callsOther('menga telefon qil') && !callsOther('asosiy akkimga tel qil'));
 });
 
@@ -157,10 +158,12 @@ test('mijoz telefoni: yordam, ovoz almashtirish shu qo\'ng\'iroqqa, buyruq yo\'q
   for (let i = 0; i < 3; i++) assert.equal((await post('/call/start', { uid: 5 })).ok, true);
   const no = await post('/call/start', { uid: 5 }); assert.equal(no.ok, false); assert.match(no.text, /tugadi/); assert.equal((await post('/call/start', { uid: 5 })).text, '');
   assert.equal((await post('/call/start', { uid: 1, busy: 9 })).ok, true); assert.equal((await post('/call/start', { uid: 77, busy: 3, from: { first_name: 'B' } })).ok, false);
-  // ega buyrug'i: tasdiqdan keyin qo'ng'iroq
-  out = '[[AMAL {"a":"qongiroq","kim":"ali","matn":"Giftingiz tayyor"}]]'; let n = hub.next(me); await post('/msg', { from: { id: 1 }, text: 'aliga tel qilib ayt' }); let [j]: any = await n; assert.match(j.text, /TELEFON/); hub.done(j.id, { ok: true });
-  n = hub.next(me); await post('/msg', { from: { id: 1 }, text: 'ha' }); let jobs: any[] = await n; while (!jobs.some(x => x.type === 'call')) { jobs.forEach(x => hub.done(x.id, { ok: true })); jobs = await hub.next(me); }
-  assert.equal(jobs.find(x => x.type === 'call').uid, 5); assert.match((await post('/call/start', { uid: 5 })).text, /Giftingiz tayyor/); jobs.forEach(x => hub.done(x.id, { ok: true }));
+  // ega yozma aniq buyurdi: darhol qo'ng'iroq, tugagach natijasi egaga yoziladi
+  out = '[[AMAL {"a":"qongiroq","kim":"ali","matn":"Giftingiz tayyor"}]]'; let n = hub.next(me); await post('/msg', { from: { id: 1 }, text: 'aliga tel qilib ayt' });
+  const got: any[] = []; while (!got.some(x => x.type === 'call') || !got.some(x => x.type === 'send')) { const js: any[] = await n; got.push(...js); js.forEach(x => hub.done(x.id, { ok: true })); n = hub.next(me); }
+  assert.match(got.find(x => x.type === 'send').text, /✅.*TELEFON/); assert.equal(got.find(x => x.type === 'call').uid, 5); assert.match((await post('/call/start', { uid: 5 })).text, /Giftingiz tayyor/);
+  svc.run("INSERT INTO messages(user_id,from_admin,kind,body,read,created_at) VALUES(5,0,'text','📞 Xo''p, boraman',0,1)"); await post('/call/end', { uid: 5 });
+  let jobs: any[] = await n; if (!jobs.length) jobs = await hub.next(me); assert.equal(jobs[0].uid, 1); assert.match(jobs[0].text, /Ali bilan gaplashdim.*boraman/); jobs.forEach(x => hub.done(x.id, { ok: true }));
 });
 
 test("ijara tugagan username: hali turgan bo'lsa bir marta so'raladi, bo'shasa yopiladi, faol ijaraga tegilmaydi", async () => {
@@ -187,4 +190,30 @@ test("avtomatik yechish: yechilsa ijarachi bezovta qilinmaydi, xato bo'lsa sabab
   mode = true; await run(); assert.equal(msgs.length, 0); assert.match(al[0], /avtomatik yechildi/); await run(); assert.equal(calls, 2, 'qayta urinilmaydi');
   held = 5; mode = 'xato'; add(2); await run(); assert.match(al[1], /Fragment: rad/); assert.equal(msgs.length, 1);
   svc.run("INSERT INTO settings(key,value) VALUES('uname_auto','0')"); add(3); const c = calls; await run(); assert.equal(calls, c, "o'chirilsa urinmaydi");
+});
+
+test("ega buyrug'i: aniq aytgan odamiga darhol, mijoz matnidagi hiyla tasdiqsiz o'tmaydi, pul doim tasdiq bilan", async () => {
+  let out = ''; const calls: any[] = [], seen: any[] = []; const { svc, s } = rig(m => { seen.push(m); return out; });
+  const mk = () => makeOwner(svc, s, () => 1000, { call: (u, t, a) => { calls.push([u, t, a]); } }), o = mk(), say = async (x: string, voice = false, r = '') => (await o.ask(1, x, false, voice, r)).text;
+  out = '[[AMAL {"a":"qongiroq","kim":"ali","matn":"Bugun ishga chiqing"}]]';
+  assert.match(await say('Aliga tel qilib ayt ishga chiqsin'), /^✅/); assert.deepEqual(calls, [[5, 'Bugun ishga chiqing', 1]]);
+  assert.match(await say('javobsizlar bormi'), /Tasdiqlaysizmi/); assert.match(await say('Aliga tel qil', true), /tasdiqlayman/); assert.equal(calls.length, 1);
+  out = '[[AMAL {"a":"balans","kim":"ali","summa":5000}]]'; assert.match(await say('aliga 5 ming qosh'), /Tasdiqlaysizmi/); assert.equal(svc.user(5)!.balance, 0);
+  out = '[[AMAL {"a":"eslab","matn":"Ega Kamilni Kot deydi"}]]'; assert.match(await say('eslab qol kamil bu kot'), /^✅ Eslab/);
+  o.note(1, "📞 Ali telefonni ko'tarmadi"); out = "Ko'tarmadi"; await mk().ask(1, 'nma boldi', false, false, 'telefon qilinyapti'); // server qayta yonsa ham eslaydi
+  const last = seen.at(-1); assert.match(last[0].content, /XOTIRA[\s\S]*Kamilni Kot/); assert.ok(last.some((m: any) => /ko'tarmadi/.test(m.content))); assert.match(last.at(-1).content, /telefon qilinyapti.*nma boldi/);
+  let n = 0; const fix = rig(() => (n++ ? '[[AMAL {"a":"xabar","kim":"5","matn":"Salom"}]]' : '[[AMAL {buzuq]]')); assert.match((await makeOwner(fix.svc, fix.s).ask(1, 'aliga salom de')).text, /Ali/); assert.equal(n, 2);
+});
+
+test("guruh reklamasi: faqat ruxsat berilganga, 5 daqiqada 2 ta, guruhga soatiga 1 marta; spam cheklovida to'xtaydi", async () => {
+  const { svc, hub, go } = rig(() => 'x'); const al: string[] = [], posts: any[] = []; let t = 1_798_000_000, fail = '';
+  const g = makeGroups(svc, hub, x => al.push(x), () => t); let w = hub.next(me);
+  const run = async <T>(p: Promise<T>) => { let on = true; const q = p.finally(() => { on = false; }); q.catch(() => {}); while (on) { const js = await Promise.race([w, q.then(() => null, () => null)]) as any[] | null; if (!js) break; w = hub.next(me); js.forEach(j => { if (j.type === 'post') posts.push(j); hub.done(j.id, j.type === 'join' ? { ok: true, id: -7, title: 'Yangi' } : fail ? { ok: false, error: fail } : { ok: true }); }); } return q; };
+  for (const i of [1, 2, 3]) svc.run('INSERT INTO ad_groups(id,title,ads) VALUES(?,?,?)', -i, 'G' + i, 1);
+  assert.match(await run(g.join('https://t.me/abcd')), /Yangi/); assert.equal(g.list().find(x => x.id === -7)!.ads, 0, "qo'shilgani reklama degani emas");
+  await run(g.tick()); assert.equal(posts.length, 2); await run(g.tick()); assert.equal(posts.length, 2);
+  t += 300; await run(g.tick()); assert.equal(posts.length, 3); t += 300; await run(g.tick()); assert.equal(posts.length, 3, 'soatiga 1 marta');
+  assert.ok(!posts.some(p => p.chat === -7)); assert.match(posts[0].text, /t\.me\//);
+  t += 3600; fail = 'ChatWriteForbiddenError: x'; await run(g.tick()); assert.equal(g.list().filter(x => x.ads).length, 1); assert.equal(al.length, 2);
+  t += 300; fail = 'PeerFloodError: x'; await run(g.tick()); const c = posts.length; assert.match(al.at(-1)!, /24 soatga/); fail = ''; t += 7200; await run(g.tick()); assert.equal(posts.length, c); void go;
 });
