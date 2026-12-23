@@ -86,10 +86,33 @@ class Support:
     def __init__(self, tg, calls=None):
         self.tg, self.calls, self.me, self.stars, self.mine = tg, calls, {}, 0, set()
         self.talks, self.tasks = {}, set()  # talks: uid -> Talk (None = ulanyapti)
+        self.used, self.shown = time.monotonic(), None  # oxirgi ish vaqti; ko'rinib turgan holat
 
     def spawn(self, co):
         t = asyncio.ensure_future(co); self.tasks.add(t); t.add_done_callback(self.tasks.discard)
         return t
+
+    # ---------- onlayn holati ----------
+    async def status(self, online):
+        if online:
+            self.used = time.monotonic()
+            if self.shown is True:
+                return
+        self.shown = online
+        try:
+            await self.tg(functions.account.UpdateStatusRequest(offline=not online))
+        except Exception as x:
+            log("holat:", type(x).__name__, x)
+
+    async def rest(self, after=30, again=300, step=5):
+        """Doim onlayn turmaydi: ish tugagach yarim daqiqada oflayn bo'ladi. Guruhlardagi yozishma onlayn qilmaydi"""
+        t = 0.0
+        while True:
+            now = time.monotonic()
+            if not self.talks and now - self.used >= after and (self.shown is not False or now - t >= again):
+                t = now
+                await self.status(False)
+            await asyncio.sleep(step)
 
     # ---------- xabarlar ----------
     async def deliver(self, body):
@@ -136,6 +159,7 @@ class Support:
                 if any(x.raw_text for x in near) or any(x.id < e.id for x in near):
                     return
             await asyncio.sleep(random.uniform(0.6, 1.6))
+            await self.status(True)
             await e.mark_read()
             await self.tg(functions.messages.SetTypingRequest(await e.get_input_chat(), types.SendMessageRecordAudioAction() if e.voice else types.SendMessageTypingAction()))
             await self.deliver(body)
@@ -442,6 +466,8 @@ class Support:
     # ---------- serverdan ish olish ----------
     async def do(self, job):
         try:
+            if job["type"] in ("send", "post", "forward", "media", "fun", "gift", "call"):
+                await self.status(True)
             r = await {"send": self.send, "gift": self.gift, "call": self.call, "holder": self.holder, "fraglogin": self.fraglogin, "groups": self.groups, "join": self.join, "post": self.post, "forward": self.forward, "fun": self.fun, "sent": self.sent, "media": self.media}[job["type"]](job)
         except Exception as x:
             name = type(x).__name__
@@ -488,6 +514,7 @@ async def main():
     tg.add_event_handler(s.on_message, events.NewMessage())
     await s.refresh()
     log("ISHLAYAPTI:", s.me, "stars", s.stars)
+    s.spawn(s.rest())
     await s.loop()
 
 
