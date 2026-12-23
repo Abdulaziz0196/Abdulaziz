@@ -239,6 +239,24 @@ class Support:
             raise ValueError("bu kanal, guruh emas (kanalga a'zo bo'ldim, lekin yoza olmayman)")
         return {"id": utils.get_peer_id(c), "title": c.title}
 
+    async def sent(self, job):
+        """Guruhlarga oxirgi ketgan o'z xabarlarimiz (o'chirilgani ko'rinmaydi)"""
+        out = []
+        for c in job["chats"][:15]:
+            r, seen = {"chat": c, "msgs": []}, set()
+            try:
+                async for m in self.tg.iter_messages(int(c), from_user="me", limit=12):
+                    if isinstance(m, types.MessageService) or (m.grouped_id and m.grouped_id in seen):
+                        continue
+                    seen.add(m.grouped_id)
+                    r["msgs"].append({"id": m.id, "t": int(m.date.timestamp())})
+                    if len(r["msgs"]) >= int(job.get("n") or 3):
+                        break
+            except Exception as x:
+                r["error"] = type(x).__name__
+            out.append(r)
+        return {"sent": out}
+
     async def post(self, job):
         m = await self.tg.send_message(int(job["chat"]), job["text"][:4000], parse_mode=None, link_preview=False)
         self.mine.add(m.id); return {}
@@ -419,7 +437,7 @@ class Support:
     # ---------- serverdan ish olish ----------
     async def do(self, job):
         try:
-            r = await {"send": self.send, "gift": self.gift, "call": self.call, "holder": self.holder, "fraglogin": self.fraglogin, "groups": self.groups, "join": self.join, "post": self.post, "forward": self.forward, "fun": self.fun, "media": self.media}[job["type"]](job)
+            r = await {"send": self.send, "gift": self.gift, "call": self.call, "holder": self.holder, "fraglogin": self.fraglogin, "groups": self.groups, "join": self.join, "post": self.post, "forward": self.forward, "fun": self.fun, "sent": self.sent, "media": self.media}[job["type"]](job)
         except Exception as x:
             name = type(x).__name__
             txt = "go'shakni qo'yib yubordi (rad etdi)" if name == "CallDeclined" else "javob bermadi (go'shak ko'tarilmadi)" if name == "TimedOutAnswer" else "Telegram maxfiyligi qo'ng'iroqqa ruxsat bermadi" if "PRIVACY" in str(x).upper() and job["type"] == "call" else f"{name}: {x}"

@@ -102,6 +102,16 @@ export function makeGroups(svc: Service, hub: Hub, alert: (t: string) => void, c
     busy = true; put('ad_last', clock());
     try { for (const g of gs) { if (svc.setting('ad_pause', 0) > clock()) break; const t = texts(), p = posts(); await (p.length ? forward(g, p[g.sent % p.length]) : post(g, t[g.sent % t.length])).catch(e => console.error('reklama', g.title, (e as Error).message)); } } finally { busy = false; }
   }
+  /** Guruhlarga ketgan oxirgi reklamalar havolalari, Telegram'ning o'zidan olinadi */
+  async function links(): Promise<string> {
+    const l = list().filter(g => g.ads || g.sent).slice(0, 15); if (!l.length) return "Hali hech bir guruhga reklama ketmagan.";
+    const r = await hub.push('sent', { chats: l.map(g => g.id), n: 3 }), hm = (t: number) => new Date((t + 5 * 3600) * 1000).toISOString().slice(11, 16), now = clock();
+    return 'Oxirgi reklamalar:\n\n' + l.map(g => {
+      const x = (r.sent ?? []).find((z: any) => z.chat === g.id), base = g.username ? `https://t.me/${g.username}/` : `https://t.me/c/${String(g.id).replace(/^-100/, '')}/`, next = Math.max(0, Math.ceil((g.last_at + gap() - now) / 60));
+      const m = (x?.msgs ?? []).map((z: any) => `${hm(z.t)}${now - z.t > 86400 ? ' (eski)' : ''} ${base}${z.id}`).join('\n');
+      return `📣 ${g.title}\n${m || (x?.error ? `ko'ra olmadim (${x.error})` : "xabar topilmadi: hali ketmagan yoki guruhda o'chirilgan")}${g.err ? `\n⚠️ oxirgi xato: ${g.err}` : ''}\n${g.ads ? `keyingisi: ${next ? `taxminan ${next} daqiqadan keyin` : 'hozir navbatda'}` : "reklama o'chiq"}`;
+    }).join('\n\n');
+  }
   const setAds = (id: number, on: boolean) => svc.run('UPDATE ad_groups SET ads=? WHERE id=?', on ? 1 : 0, id);
   /** Gapda ko'ringan havolalar: qo'shilganmi, navbatdami */
   const linkState = (texts: string[]) => {
@@ -109,6 +119,6 @@ export function makeGroups(svc: Service, hub: Hub, alert: (t: string) => void, c
     return ls.length ? '\nGAPDAGI HAVOLALAR (qayta so\'rama, shularni ishlat): ' + ls.map(l => { const g = byLink(l); return `${l} = ${g ? `«${g.title}», a'zoman` : q.some(x => same(x.link, l)) ? "navbatda, o'zim qo'shilaman" : "hali ro'yxatda yo'q, qoshil amali bilan qo'shilsa bo'ladi"}`; }).join('; ') : '';
   };
   const facts = (texts: string[] = []) => { const l = list(); return `Reklama oralig'i: bitta guruhga ${gap() / 60} daqiqada 1 marta. Reklama turi: ${posts().length ? `kanaldan forvard, ${posts().length} ta post navbat bilan` : 'oddiy matn'}. GURUHLAR (support akkaunt a'zo): ${l.slice(0, 40).map((g, i) => `${i + 1}) «${g.title}»${g.username ? ' t.me/' + g.username : ''} reklama ${g.ads ? `yoqilgan, ${g.sent} marta ketgan` : "o'chiq"}`).join('; ') || "yo'q"}${svc.setting('ad_pause', 0) > clock() ? '\nReklama vaqtincha to\'xtagan: Telegram spam uchun chekladi' : ''}${linkState(texts)}`; };
-  return { list, texts, posts, setPosts, sync, fresh, byLink, join, flush, post, tick, setAds, facts, gap, setGap };
+  return { list, links, texts, posts, setPosts, sync, fresh, byLink, join, flush, post, tick, setAds, facts, gap, setGap };
 }
 export type Groups = ReturnType<typeof makeGroups>;

@@ -1,3 +1,4 @@
+import { wantsAdLinks } from '../server/account.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { config } from '../server/config.ts';
@@ -324,4 +325,14 @@ test('hazil: stiker va GIF, ketma-ket yozilsa bitta javob, botda stiker belgisi 
   try { s.add(5, 'xaxa'); await s.answer(5, 'acc'); assert.deepEqual(fun[1], { gif: 'laughing' }); assert.equal(sent.length, 1); s.add(5, 'a'); await s.answer(5, 'acc'); assert.equal(fun.length, 2); assert.equal(sent.at(-1), '😂'); s.add(5, 'b'); await s.answer(5, 'acc'); assert.equal(sent.at(-1), 'ok'); assert.equal(fun.length, 2, 'tez-tez emas'); }
   finally { Date.now = T; }
   s.add(5, 'salom'); await s.answer(5, 'bot'); assert.equal(sent.at(-1), 'bot:Salom'); assert.doesNotMatch(sys, /HAZIL REJIMI/); assert.equal(fun.length, 2);
+});
+
+test("reklama havolalari: ega so'rasa guruhdagi xabarlar havolasi keladi", async () => {
+  for (const x of ['Tashagan reklamalaringni  silkalarin ber kori', 'Nma devasan suka men grga tashagan reklamani habar silkasini ber koraman diman xz yaqindahisini']) assert.ok(wantsAdLinks(x), x);
+  for (const x of ['hamma guruhga reklama tashla', 't.me/abc shu linkda reklama qil', 'reklama matniga link qosh', 'guruhga qoshil']) assert.ok(!wantsAdLinks(x), x);
+  let n = 0; const { svc, s, hub } = rig(() => { n++; return 'x'; }); let w = hub.next(me); const g = makeGroups(svc, hub, () => {}, () => 1_798_000_000), o = makeOwner(svc, s, () => 1000, { groups: g });
+  assert.match((await o.ask(1, 'reklama silkasini ber')).text, /ketmagan/);
+  svc.run("INSERT INTO ad_groups(id,title,username,ads,last_at) VALUES(-1001,'Forum','forumsavdo',1,1797999400),(-100555,'Yopiq','',1,0)");
+  const p = o.ask(1, 'tashagan reklamani silkasini ber'), [j] = await w as any[]; assert.equal(j.type, 'sent'); hub.done(j.id, { ok: true, sent: [{ chat: -1001, msgs: [{ id: 77, t: 1797999400 }] }, { chat: -100555, msgs: [{ id: 8, t: 1797999400 }] }] });
+  const t = (await p).text; assert.match(t, /https:\/\/t\.me\/forumsavdo\/77/); assert.match(t, /https:\/\/t\.me\/c\/555\/8/); assert.match(t, /50 daqiqadan keyin/); assert.equal(n, 0);
 });

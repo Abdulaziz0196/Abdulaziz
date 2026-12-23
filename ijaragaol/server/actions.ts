@@ -63,6 +63,7 @@ Faqat shu amallar bor ("kim" = mijoz ID yoki @username yoki ismi, "nomer" = past
 {"a":"eslab","matn":"..."} doimiy xotiraga yozish (ega "eslab qol", "bilib qo'y", "bundan keyin shunday qil" desa); {"a":"unut","nomer":3} xotiradan o'chirish
 {"a":"qoshil","link":"https://t.me/..."} support akkauntni guruhga qo'shish; {"a":"guruhga","guruh":1,"matn":"..."} guruhga BIR marta yozish
 {"a":"reklama","guruh":1,"ha":true} guruhda botni avtomatik reklama qilish (false = to'xtatish; "guruh":"hamma" barchasi; "guruh"ga raqam o'rniga havola ham bo'ladi, a'zo bo'lmasa dastur o'zi qo'shiladi; ega oraliq aytsa "daqiqa":5 qo'sh, eng kami 5); {"a":"reklama_matn","matn":"..."} reklama matni ("matn":"asl" = tayyor matnlarga qaytish)
+{"a":"reklama_havola"} guruhlarga ketgan reklama xabarlarining havolasini berish ("tashagan reklamani silkasini ber", "qani reklama", "reklama ketdimi" desa)
 {"a":"reklama_post"} ega shu yerga forvard qilgan kanal postlarini guruhlarga forvard qilib reklama qilish; havola bo'lsa "link":"https://t.me/kanal/12 https://t.me/kanal/15"; "link":"asl" = postlarni olib tashlab oddiy matnga qaytish
 Misollar:
 Ega: "kamilga tel qlb ayt bugun ishga chiqsin" → [[AMAL {"a":"qongiroq","kim":"kamil","matn":"Bugun ishga chiqar ekansiz"}]]
@@ -126,6 +127,7 @@ export function parseAct(svc: Service, s: Support, d: ActDeps, x: any): Act {
       const name = all ? `BARCHA ${l.length} ta guruh (${l.slice(0, 10).map(z => z.title).join(', ')}${l.length > 10 ? '...' : ''})` : `«${l[0].title}»`;
       return { text: ok ? `${name}da reklama YOQISH: har guruhga ${every} daqiqada 1 marta${risk}` : `${name}da reklamani to'xtatish`, now: ok ? undefined : [''], run: () => { if (m) g.setGap(m); l.forEach(z => g.setAds(z.id, ok)); } };
     }
+    case 'reklama_havola': { const g = G(); return { text: 'guruhlardagi reklama havolalari', now: [''], run: a => { g.links().then(t => d.later?.(a, t), e => d.later?.(a, `❌ Havolalarni ololmadim: ${(e as Error).message}`)); return 'hozir yuboraman'; } }; }
     case 'reklama_post': {
       const g = G(), l = String(x.link ?? '');
       if (/^asl$/i.test(l.trim())) return { text: "Kanal postlari reklamadan olinadi, oddiy matn ketadi", now: ['reklam', 'post', 'matn'], run: () => { g.setPosts([]); } };
