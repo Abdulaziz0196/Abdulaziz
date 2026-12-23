@@ -65,7 +65,7 @@ def kind_of(m):
     if not isinstance(m.media, (types.MessageMediaPhoto, types.MessageMediaDocument)):
         return None
     k = "rasm" if m.photo else "stiker" if m.sticker else "gif" if m.gif else "ovozli xabar" if m.voice else "video" if m.video or m.video_note else "musiqa" if m.audio else "fayl"
-    return {"id": m.id, "kind": k}
+    return {"id": m.id, "kind": k, "emoji": (m.file.emoji or "") if m.sticker else ""}
 
 
 async def fwd_of(m):
@@ -170,6 +170,28 @@ class Support:
         self.mine.add(m.id)
         if len(self.mine) > 5000:
             self.mine = set(sorted(self.mine)[-1000:])
+        return {}
+
+    async def fun(self, job):
+        """Stiker (avval akkauntning sevimlilaridan) yoki GIF (@gif, tayyor so'z bilan)"""
+        p = await self.peer(job)
+        if job.get("gif"):
+            r = await self.tg.inline_query("gif", str(job["gif"]), entity=p)
+            if not r:
+                raise ValueError("GIF topilmadi")
+            m = await random.choice(r[:12]).click(p, hide_via=True)
+        else:
+            e = str(job["emoji"]).replace("\ufe0f", "")
+            f = await self.tg(functions.messages.GetFavedStickersRequest(hash=0))
+            ids = {i for k in getattr(f, "packs", []) if k.emoticon.replace("\ufe0f", "") == e for i in k.documents}
+            docs = [d for d in getattr(f, "stickers", []) if d.id in ids]
+            if not docs:
+                docs = list(getattr(await self.tg(functions.messages.GetStickersRequest(emoticon=e, hash=0)), "stickers", []))[:10]
+            if not docs:
+                raise ValueError("stiker topilmadi")
+            m = await self.tg.send_file(p, random.choice(docs))
+        if m:
+            self.mine.add(m.id)
         return {}
 
     async def media(self, job):
@@ -397,7 +419,7 @@ class Support:
     # ---------- serverdan ish olish ----------
     async def do(self, job):
         try:
-            r = await {"send": self.send, "gift": self.gift, "call": self.call, "holder": self.holder, "fraglogin": self.fraglogin, "groups": self.groups, "join": self.join, "post": self.post, "forward": self.forward, "media": self.media}[job["type"]](job)
+            r = await {"send": self.send, "gift": self.gift, "call": self.call, "holder": self.holder, "fraglogin": self.fraglogin, "groups": self.groups, "join": self.join, "post": self.post, "forward": self.forward, "fun": self.fun, "media": self.media}[job["type"]](job)
         except Exception as x:
             name = type(x).__name__
             txt = "go'shakni qo'yib yubordi (rad etdi)" if name == "CallDeclined" else "javob bermadi (go'shak ko'tarilmadi)" if name == "TimedOutAnswer" else "Telegram maxfiyligi qo'ng'iroqqa ruxsat bermadi" if "PRIVACY" in str(x).upper() and job["type"] == "call" else f"{name}: {x}"

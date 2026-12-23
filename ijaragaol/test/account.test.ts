@@ -313,3 +313,15 @@ test("ega yozib qo'yib jim qolsa, AI suhbatni o'zi davom ettiradi; ega buyrug'i 
   s.adminReplied(5); s.add(5, 'gapir'); await s.answer(5, 'acc'); s.add(5, 'ozim yozdim', { admin: true, human: true }); t.mock.timers.tick(200_000); await flush(); assert.equal(n(), 1, 'admin javob bergan bo\'lsa aralashmaydi');
   s.reply(5, 'dnx'); assert.equal(s.humanNow(5), false);
 });
+
+test('hazil: stiker va GIF, ketma-ket yozilsa bitta javob, botda stiker belgisi ko\'rinmaydi', async () => {
+  const outs = ['Eski javob', 'Pashol mazgi [[STIKER 🗿]]', '[[GIF kulgi]]', '[[GIF yomon narsa]]', '[[STIKER 😂]] ok', 'Salom [[STIKER 😂]]']; let first = true, sys = ''; const sent: string[] = [], fun: any[] = [];
+  config.adminIds = [1]; const svc = makeService(openDb(':memory:')); svc.upsertUser({ id: 5, first_name: 'Kamil' });
+  const s: any = makeSupport(svc, makeVoicelab(() => 'vlk_test_test_test_1', (async (_u: any, i: any) => { sys = JSON.parse(i.body).messages[0].content; if (first) { first = false; s.add(5, 'Kot'); void s.answer(5, 'acc'); } return Response.json({ choices: [{ message: { content: outs.shift() } }] }); }) as any),
+    { text: (_u, t) => sent.push('bot:' + t), ring: () => {}, acc: async (_u, t) => { sent.push(t); return true; }, fun: (_u, x) => fun.push(x) });
+  s.add(5, 'Dnx'); await s.answer(5, 'acc'); await wait(); assert.deepEqual(sent, ['Pashol mazgi']); assert.deepEqual(fun, [{ emoji: '🗿' }]); assert.equal(outs.length, 4, 'ikkinchi marta javob berilmaydi'); assert.match(sys, /HAZIL REJIMI/);
+  await new Promise(r => setTimeout(r, 5)); const T = Date.now; Date.now = () => T() + 60_000;
+  try { s.add(5, 'xaxa'); await s.answer(5, 'acc'); assert.deepEqual(fun[1], { gif: 'laughing' }); assert.equal(sent.length, 1); s.add(5, 'a'); await s.answer(5, 'acc'); assert.equal(fun.length, 2); assert.equal(sent.at(-1), '😂'); s.add(5, 'b'); await s.answer(5, 'acc'); assert.equal(sent.at(-1), 'ok'); assert.equal(fun.length, 2, 'tez-tez emas'); }
+  finally { Date.now = T; }
+  s.add(5, 'salom'); await s.answer(5, 'bot'); assert.equal(sent.at(-1), 'bot:Salom'); assert.doesNotMatch(sys, /HAZIL REJIMI/); assert.equal(fun.length, 2);
+});

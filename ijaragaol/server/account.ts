@@ -15,7 +15,7 @@ import { config } from './config.ts';
  * xabar yuborish, sovg'a yuborish, egaga qo'ng'iroq. Aql va ma'lumot shu yerda, akkaunt sessiyasi esa faqat o'sha konteynerda.
  */
 export class AccError extends Error { constructor(msg: string, public unknown = false) { super(msg); } }
-interface Job { id: number; type: 'send' | 'gift' | 'call' | 'holder' | 'fraglogin' | 'groups' | 'join' | 'post' | 'forward' | 'media'; [k: string]: unknown }
+interface Job { id: number; type: 'send' | 'gift' | 'call' | 'holder' | 'fraglogin' | 'groups' | 'join' | 'post' | 'forward' | 'media' | 'fun'; [k: string]: unknown }
 interface Wait { job: Job; taken: boolean; ok: (v: any) => void; no: (e: Error) => void; timer: NodeJS.Timeout }
 
 export function makeHub(dir = process.env.UA_DIR || '', clock = () => Date.now()) {
@@ -162,7 +162,8 @@ export function registerAccount(app: FastifyInstance, svc: Service, hub: Hub, s:
         let text = String(b.text ?? '').trim().slice(0, 1500);
         if (voice) try { text = await hear(b); } catch (e) { console.error('ovoz', (e as Error).message); }
         const send = async (t: string) => hub.push('send', { uid: id, text: t, wav: voice && svc.setting('ai_voice', 1) === 1 ? await wav(t) : null });
-        const k = b.media, att: Media | null = Number.isSafeInteger(k?.id) ? { id: k.id, kind: String(k.kind || 'fayl').slice(0, 20) } : null;
+        const k = b.media, joke = /^(stiker|gif)$/.test(String(k?.kind)); if (joke && !text && !voice && !isOwner(id)) text = `[${k.kind}${k.emoji ? ' ' + String(k.emoji).slice(0, 8) : ''}]`;
+        const att: Media | null = Number.isSafeInteger(k?.id) ? { id: k.id, kind: String(k.kind || 'fayl').slice(0, 20) } : null;
         const f = b.fwd, foreign = !!f && isOwner(id);
         if (foreign && Number.isSafeInteger(f.ch) && Number.isSafeInteger(f.post) && f.post > 0) { // kanal posti: ichidagi matn buyruq emas
           const l = owner.addPost(id, { ch: f.ch, post: f.post, username: String(f.username || '').slice(0, 40), title: String(f.title || '').replace(/\s+/g, ' ').slice(0, 80), uid: id, msg: Number(f.msg) || 0 });

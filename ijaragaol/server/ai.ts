@@ -257,11 +257,21 @@ Qoidalar:
 - Tarixda "(admin yozgan)" deb turgan gaplar shu akkaunt egasiniki: suhbatni o'sha joyidan davom ettir, bu belgini o'zing yozma.
 - Mijoz odam/admin so'rasa, pul yo'qolgan yoki ikki marta yechilgan bo'lsa, yoki muammoni ma'lumot bilan hal qilib bo'lmasa: javob oxiriga alohida qatorda [[ADMIN]] yoz. Oddiy savolda yozma.`;
 
+/** GIF qidiruvi faqat shu tayyor so'zlar bilan: tasodifiy yomon narsa chiqmasin */
+export const GIFS: Record<string, string> = { kulgi: 'laughing', salom: 'hello wave', hayron: 'confused', zor: 'thumbs up', raqs: 'happy dance', yigi: 'crying funny', charchadim: 'facepalm', olov: 'fire cool', xayr: 'bye' };
+/** Faqat support akkauntdagi yozishma uchun */
+const FUN = `
+HAZIL REJIMI
+- Suhbatdosh o'zi so'kinib hazillashayotgan bo'lsa, sen ham o'sha uslubda "sen"lab, so'kinib javob qaytaraver (dnx, pashol, yoqol, blya, poxuy, mazgi kabi), qisqa va kulgili. Birinchi bo'lib so'kinma. Ona-ota, oila, millat, din va jinsiy zo'ravonlikka oid gap, tahdid yozma.
+- Pul, to'lov, buyurtma yoki shikoyat haqida gapirsa, jahl bilan so'kinsa ham: hazilsiz, odobli va aniq yordam ber.
+- Hazil yoki kayfiyatga mos kelsa, javob oxiriga alohida qatorda BITTA stiker yoki GIF qo'sh: [[STIKER 😂]] (bitta emoji) yoki [[GIF kulgi]] (faqat: ${Object.keys(GIFS).join(', ')}). Har xabarda emas, taxminan 3 tadan birida. Matnsiz faqat stiker bilan ham javob bersang bo'ladi. Jiddiy savolda ishlatma.
+- Suhbatdosh stiker yoki GIF tashlasa, "[stiker 😂]" ko'rinishida ko'rasan: emojisiga qarab javob ber. Bir xil javobni takrorlama.`;
 /** Admin o'zi yozgach AI shuncha soniya jim turadi */
 const HUMAN = 120;
 export interface SupportIO {
   /** Mijozga bot orqali matn */ text: (uid: number, text: string) => void;
   /** Support akkaunt orqali; false = ketmadi */ acc?: (uid: number, text: string, wav: Buffer | null) => Promise<boolean>;
+  /** Support akkauntdan stiker (emoji) yoki GIF (qidiruv so'zi) */ fun?: (uid: number, x: { emoji?: string; gif?: string }) => void;
   /** Mijozga ovoz (WAV); true = ketdi */ voice?: (uid: number, wav: Buffer, caption: string) => Promise<boolean>;
   /** Adminlarga jiringlaydigan chaqiruv, xabar tugma bilan boradi */ ring: (uid: number, text: string, n: number) => void;
 }
@@ -313,7 +323,7 @@ export function makeSupport(svc: Service, vl: Voicelab, io: SupportIO, clock = (
   }
   const history = (uid: number) => svc.all<any>('SELECT from_admin,ai,kind,body FROM messages WHERE user_id=? ORDER BY id DESC LIMIT 14', uid).reverse()
     .map(m => ({ role: m.from_admin ? 'assistant' : 'user', content: (m.from_admin && !m.ai ? '(admin yozgan) ' : '') + (m.kind === 'image' ? '[mijoz rasm yubordi, sen uni ko\'ra olmaysan] ' : m.kind === 'video' ? '[video] ' : m.kind === 'voice' && !m.body ? '[ovozli xabar] ' : '') + m.body }));
-  const clean = (s: string) => s.replace(/\[\[?\s*ADMIN\s*\]?\]/gi, '').replace(/\*\*|__|^#+\s*/gm, '').trim();
+  const clean = (s: string) => s.replace(/\[\[?\s*(ADMIN|(STIKER|GIF)\b[^\]]*)\s*\]?\]/gi, '').replace(/^\s*\[(stiker|gif)[^\]]*\]\s*/i, '').replace(/\*\*|__|^#+\s*/gm, '').trim();
   const waits = new Map<number, NodeJS.Timeout>();
   /** Admin jim qoldi: oxirgi gap mijozniki bo'lsa, AI davom ettiradi */
   function resume(uid: number, via: '' | 'bot' | 'acc', asVoice: boolean) {
@@ -323,19 +333,29 @@ export function makeSupport(svc: Service, vl: Voicelab, io: SupportIO, clock = (
       if (svc.get<any>('SELECT from_admin f FROM messages WHERE user_id=? ORDER BY id DESC LIMIT 1', uid)?.f === 0) void answer(uid, via, asVoice);
     }, Math.max(1, HUMAN + 1 - (clock() - svc.setting(`ahuman_${uid}`, 0))) * 1000).unref());
   }
+  const funAt = new Map<number, number>();
+  /** AI so'ragan stiker yoki GIF; bir odamga 30 soniyada ko'pi bilan 1 ta */
+  function funOf(uid: number, raw: string): { emoji?: string; gif?: string } | null {
+    const m = raw.match(/\[\[\s*(STIKER|GIF)\s+([^\]]{1,20}?)\s*\]\]/i); if (!m || clock() - (funAt.get(uid) ?? 0) < 30) return null;
+    const gif = /gif/i.test(m[1]) ? GIFS[m[2].toLowerCase().replace(/['’‘ʻ`]/g, '')] : undefined, emoji = m[2].match(/\p{Extended_Pictographic}/u)?.[0];
+    return gif ? { gif } : emoji && !/gif/i.test(m[1]) ? { emoji } : null;
+  }
+  const lastId = (uid: number) => svc.get<any>('SELECT MAX(id) i FROM messages WHERE user_id=? AND from_admin=0', uid)?.i ?? 0;
   /** Mijoz xabari bazaga yozilgandan keyin chaqiriladi. true = AI (yoki chaqiruv) shug'ullandi, false = eski tartibda adminga boring. */
   async function answer(uid: number, via: '' | 'bot' | 'acc' = '', asVoice = false): Promise<boolean> {
     if (!enabled()) return false;
     if (humanNow(uid)) { resume(uid, via, asVoice); return false; } // hozir odam gaplashyapti
     if (busy.has(uid)) { busy.set(uid, true); return true; }
-    busy.set(uid, false);
+    busy.set(uid, false); let upTo = 0, funOnly = false;
     try {
       const q = last(uid)?.body ?? '', asked = wantsAdmin(q);
-      let text = '', call = asked;
+      let text = '', call = asked, fun: ReturnType<typeof funOf> = null; upTo = lastId(uid);
       if (!asked) {
         if (limited(uid)) { return false; }
-        const raw = await vl.chat([{ role: 'system', content: RULES + '\n\n' + knowledge(svc, uid) }, ...history(uid)], svc.textSetting('ai_model') || 'aisha-gemma-4');
-        call = /\[\[?\s*ADMIN\s*\]?\]/i.test(raw); text = clean(raw);
+        const gen = () => { upTo = lastId(uid); return vl.chat([{ role: 'system', content: RULES + (via === 'acc' ? FUN : '') + '\n\n' + knowledge(svc, uid) }, ...history(uid)], svc.textSetting('ai_model') || 'aisha-gemma-4'); };
+        let raw = await gen();
+        for (let i = 0; i < 2 && lastId(uid) > upTo && !humanNow(uid); i++) raw = await gen(); // o'ylab turganda yana yozdi: hammasiga bitta javob
+        call = /\[\[?\s*ADMIN\s*\]?\]/i.test(raw); text = clean(raw); if (via === 'acc' && !asVoice && !call) fun = funOf(uid, raw); if (!text && !call) { text = fun?.emoji ?? '😂'; if (fun) funOnly = true; }
         if (humanNow(uid)) return true; // javob yozilguncha admin o'zi yozdi
       }
       if (call) {
@@ -343,14 +363,16 @@ export function makeSupport(svc: Service, vl: Voicelab, io: SupportIO, clock = (
         text = (text ? text + '\n\n' : '') + (r === 'limit' ? "Bugun admin ko'p chaqirildi. Xabaringiz saqlandi, admin ko'rib javob beradi." : r === 'active' ? "🔔 Admin chaqirilgan, birozdan keyin shu yerda javob beradi." : "🔔 Adminni chaqirdim. Tez orada shu yerda javob beradi, kutib turing.");
       } else svc.run('UPDATE messages SET read=1 WHERE user_id=? AND from_admin=0 AND read=0', uid);
       add(uid, text, { admin: true });
-      if (via) {
+      if (fun) funAt.set(uid, clock());
+      if (via && !funOnly) {
         const wav = asVoice && svc.setting('ai_voice', 1) === 1 ? await speech(text).catch(e => { console.error('ai ovoz', (e as Error).message); return null; }) : null;
         if (via === 'acc') { if (!(await io.acc?.(uid, text, wav))) io.text(uid, text); }
         else if (!(wav && io.voice && await io.voice(uid, wav, text))) io.text(uid, text);
       }
+      if (fun) io.fun?.(uid, fun);
       return true;
     } catch (e) { console.error('ai', (e as Error).message); set('ai_err', `${clock()}|${(e as Error).message.slice(0, 160)}`); return false; }
-    finally { const again = busy.get(uid); busy.delete(uid); if (again) void answer(uid, via, asVoice).then(ok => { if (!ok && !humanNow(uid)) io.ring(uid, ringText(uid, 1), 0); }); }
+    finally { const again = busy.get(uid); busy.delete(uid); if (again && lastId(uid) > upTo) void answer(uid, via, asVoice).then(ok => { if (!ok && !humanNow(uid)) io.ring(uid, ringText(uid, 1), 0); }); }
   }
   /** Admin panelidagi sinov: hech qayerga yozilmaydi */
   const test = async (q: string) => clean(await vl.chat([{ role: 'system', content: RULES + '\n\n' + knowledge(svc, 0) }, { role: 'user', content: q }], svc.textSetting('ai_model') || 'aisha-gemma-4'));
