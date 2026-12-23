@@ -5,6 +5,7 @@ import { openDb } from '../server/db.ts';
 import { makeService } from '../server/service.ts';
 import { knowledge, makeSupport, makeVoicelab, ownerFacts, problems, watch } from '../server/ai.ts';
 import { AccError, giftSender, makeHub, makeOwner, callsOther, sentences, wantsCall } from '../server/account.ts';
+import { verbatim } from '../server/actions.ts';
 import { makeGroups } from '../server/groups.ts';
 import { makeReclaim } from '../server/reclaim.ts';
 import { buildApi } from '../server/api.ts';
@@ -216,4 +217,11 @@ test("guruh reklamasi: faqat ruxsat berilganga, 5 daqiqada 2 ta, guruhga soatiga
   assert.ok(!posts.some(p => p.chat === -7)); assert.match(posts[0].text, /t\.me\//);
   t += 3600; fail = 'ChatWriteForbiddenError: x'; await run(g.tick()); assert.equal(g.list().filter(x => x.ads).length, 1); assert.equal(al.length, 2);
   t += 300; fail = 'PeerFloodError: x'; await run(g.tick()); const c = posts.length; assert.match(al.at(-1)!, /24 soatga/); fail = ''; t += 7200; await run(g.tick()); assert.equal(posts.length, c); void go;
+});
+
+test("ega «… dep yoz» desa, gapi harfma-harf ketadi, AI tuzatgani emas", async () => {
+  for (const [a, b] of [['Karoch emel3 ga yoz ne qvosan ne gap dep', 'ne qvosan ne gap'], ['aliga ertaga kelaman dep yoz', 'ertaga kelaman'], ['@ali ga yoz: Bopti, kutaman', 'Bopti, kutaman'],
+    ['aliga yozib yubor pul tushdi deb', 'pul tushdi'], ['aliga yoz suka qayerdasan dep', null], ['aliga javob ber', null], ['aliga yozma hech narsa dep', null]] as const) assert.equal(verbatim(a), b, a);
+  const { svc, s } = rig(() => '[[AMAL {"a":"xabar","kim":"ali","matn":"Nima qilyapsan, nima gap?"}]]');
+  assert.match((await makeOwner(svc, s).ask(1, 'Karoch ali ga yoz ne qvosan ne gap dep')).text, /^✅.*«ne qvosan ne gap»/);
 });
