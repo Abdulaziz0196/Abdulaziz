@@ -12,7 +12,7 @@ const API = process.env.TON_API_ENDPOINT || 'https://toncenter.com/api/v2/jsonRP
 const BASE = process.env.MARKETAPP_BASE || 'https://api.marketapp.org';
 const meta = (s: string | null | undefined): any => { try { return JSON.parse(s || '{}'); } catch { return {}; } };
 
-export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t: string) => void, adminIds: number[], env = process.env, fetcher: typeof fetch = fetch, getToken: () => string = () => '') {
+export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t: string) => void, adminIds: number[], env = process.env, fetcher: typeof fetch = fetch, getToken: () => string = () => '', sendLink?: (u: number, t: string, url: string) => Promise<unknown>, tick = 4000) {
   // Seed bo'lsa va MARKETAPP_DRY_RUN=1 deb majburlanmagan bo'lsa — haqiqiy to'lov (seed qo'yish = rozilik).
   const dry = () => env.MARKETAPP_DRY_RUN === '1' || !(env.MARKETAPP_MNEMONIC || '').trim();
   const maxTon = () => Number(env.MARKETAPP_MAX_TON || 5);
@@ -194,7 +194,7 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
       svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_paid_${rentalId}`, '1');
       svc.confirmDelivered(rentalId, 'admin');
       tell(`✅ Ijara #${rentalId} «${r.title}»: Marketapp'ga ${ton.toFixed(3)} TON (narx) / haqiqatda ${real.toFixed(3)} TON yuborildi (gaz bilan).`);
-      notify(r.renter_id, `✅ «${r.title}» tayyor! Ilovada «Ijaralar» bo'limini oching va «Kirish ma'lumotini olish» tugmasini bosing.`);
+      notify(r.renter_id, `✅ «${r.title}» tayyor! Ilovada «Ijaralar» bo'limini oching va «${meta(r.lmeta).marketapp?.kind === 'gifts' ? 'Boshlash' : meta(r.lmeta).marketapp?.kind === 'numbers' ? 'Kodni olish' : 'Ulash'}» tugmasini bosing.`);
     } catch (e: any) {
       const msg = String(e?.message || e);
       if (paid) { tell(`🚨 DIQQAT: ijara #${rentalId} «${r.title}» uchun TON yuborilgan (yoki yuborilgan bo'lishi mumkin), lekin keyin xato: ${msg}\nMijoz puli AVTOMATIK QAYTARILMADI (zarar bo'lmasligi uchun). Hamyoningizdagi tranzaksiyani tekshiring: agar ketgan bo'lsa Marketapp'da narsani qo'lda bering va «Berdim» bosing; ketmagan bo'lsa ijarani bekor qiling.`); return; }
@@ -227,9 +227,23 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     return true;
   }
 
+  const following = new Set<number>();
+  /** Mijoz ilovani yopib, chatdan tasdiqlasa ham gift profilga chiqsin: holatni server kuzatadi */
+  async function follow(userId: number, rentalId: number) {
+    if (following.has(rentalId)) return; following.add(rentalId);
+    try {
+      for (let i = 0; i < 60; i++) {
+        await new Promise(r => setTimeout(r, tick).unref());
+        const st = await access(userId, rentalId, { poll: true });
+        if (st?.status === 'expired') return void notify(userId, `⏳ ${st.message}`);
+        if (st?.status !== 'confirmed' && st?.status !== 'ready') continue;
+        return void notify(userId, st.display_error ? `⚠️ Akkauntingiz ulandi, lekin gift profilga chiqmadi: ${String(st.display_error).slice(0, 150)}\nIlovada «Ijaralar» → «Qayta urinish» ni bosing.` : "✅ Gift profilingizga ulandi. Bir necha daqiqada ko'rinadi.");
+      }
+    } catch (e) { console.error('gift ulanishi', rentalId, (e as Error).message); } finally { following.delete(rentalId); }
+  }
   /** Access data for the renter: numbers -> login code, gifts -> Telegram login link, usernames -> TonConnect. */
-  async function access(userId: number, rentalId: number, body: { link?: string; poll?: boolean; display?: boolean } = {}) {
-    const r = svc.get<any>('SELECT r.*, l.meta lmeta, l.kind FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=?', rentalId);
+  async function access(userId: number, rentalId: number, body: { link?: string; poll?: boolean; display?: boolean; chat?: boolean } = {}): Promise<any> {
+    const r = svc.get<any>('SELECT r.*, l.meta lmeta, l.kind, l.title FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=?', rentalId);
     const m = meta(r?.lmeta).marketapp;
     if (!r || r.renter_id !== userId || !m) throw new AppError('Ijara topilmadi', 404);
     if (r.status !== 'active' || svc.setting(`ma_paid_${rentalId}`, 0) !== 1) throw new AppError('Ijara hali tayyor emas, birozdan keyin urinib ko\'ring');
@@ -240,10 +254,10 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     if (m.kind === 'gifts') {
       const cid = String(userId);
       // Marketapp umumiy (barcha mijozlar uchun bitta) tokenida 429 chiqib qolishining oldini olish uchun:
-      // har bir ijara uchun so'rovlar orasida minimal tanaffus (poll — 10s, tugma bosish — 3s) qo'yamiz,
+      // har bir ijara uchun so'rovlar orasida minimal tanaffus (3s, poll va tugma alohida) qo'yamiz,
       // tez-tez kelgan so'rovlarga esa Marketapp'ga yangi murojaat qilmay, saqlangan oxirgi holatni qaytaramiz.
-      const nowSec = Math.floor(Date.now() / 1000), minGap = body.poll ? 10 : 3;
-      const cacheKey = `ma_laststatus_${rentalId}`, lastKey = `ma_lastcall_${rentalId}`;
+      const nowSec = Math.floor(Date.now() / 1000), minGap = 3;
+      const cacheKey = `ma_laststatus_${rentalId}`, lastKey = `ma_last${body.poll ? 'poll' : 'call'}_${rentalId}`;
       if (nowSec - svc.setting(lastKey, 0) < minGap) {
         const cached = svc.textSetting(cacheKey);
         if (cached) { try { return JSON.parse(cached); } catch { /* ignore, fall through */ } }
@@ -254,7 +268,10 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
         st = body.poll ? await raw(`/v1/rent/tg/status/?customer_id=${encodeURIComponent(cid)}`) : await raw('/v1/rent/tg/connect/', { customer_id: cid });
       } catch (e: any) {
         // Marketapp'ning o'zi vaqtincha cheklab qo'yganini "xatolik" emas, "biroz kuting" deb ko'rsatamiz.
+        const m = String(e?.message || ''), w = /Confirmation timed out|login expired/i.test(m) ? "Havolaning vaqti o'tdi (2 daqiqa). «Yangi havola olish» ni bosing." : /declined/i.test(m) ? "Telegram'da rad etildi. «Yangi havola olish» ni bosib, bu safar tasdiqlang." : '';
         if (e instanceof AppError && e.status === 429) st = { status: 'rate_limited' };
+        else if (w) st = { status: 'expired', message: w };
+        else if (/limiting new connections/i.test(m)) throw new AppError("Telegram hozir yangi ulanishlarni cheklab turibdi. 2-3 daqiqadan keyin qayta bosing.", 503);
         else throw e;
       }
       // Marketapp 4-qadam: Telegram ulangach, giftni mijoz profilida ko'rsatish (display). Soatiga 3 martadan oshmasin.
@@ -266,6 +283,12 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
         } catch (e: any) { st = { ...st, display_error: e instanceof AppError && e.status === 429 ? "Juda ko'p urinish bo'ldi, biroz kuting" : String(e?.message || e) }; }
       }
       svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', cacheKey, JSON.stringify(st).slice(0, 2000));
+      // Ba'zi Android'larda t.me/oauth havolasi ilova ichidan ochilmaydi: uni bot chatiga ham yuboramiz va natijani o'zimiz kuzatamiz
+      if (sendLink && st?.link && (body.chat || svc.textSetting(`ma_sent_${rentalId}`) !== st.link)) {
+        svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_sent_${rentalId}`, st.link);
+        await sendLink(userId, `🎁 «${r.title}» ni profilingizga ulash\n\nPastdagi tugmani bosing va Telegram so'ragan kirishni tasdiqlang. Havola 2 daqiqa ishlaydi.`, st.link).then(() => { st.in_chat = true; }, () => {});
+        if (!body.poll) void follow(userId, rentalId);
+      }
       return st;
     }
     const link = String(body.link ?? '').trim();

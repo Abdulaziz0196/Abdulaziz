@@ -533,18 +533,21 @@ function ConnectPanel({ id, onDone }: { id: number; onDone: () => void }) {
 function MaAccess({ id, kind }: { id: number; kind: string }) {
   const [res, setRes] = useState<any>(null), [busy, setBusy] = useState(false), [link, setLink] = useState('');
   const [stop, setStop] = useState(false), triesRef = useRef(0);
-  const go = async (quiet = false) => { if (!quiet) setBusy(true); try { const r: any = await api(`/rentals/${id}/access`, { body: { link, poll: quiet, display: !quiet && !!res?.display_error } }); setRes((o: any) => ({ ...r, link: r?.link ?? o?.link })); if (r?.status !== 'rate_limited') setStop(false); } catch (e) { if (quiet) setStop(true); else fail(e); } finally { setBusy(false); } };
+  const go = async (quiet = false, chat = false) => { if (!quiet) setBusy(true); try { const r: any = await api(`/rentals/${id}/access`, { body: { link, poll: quiet, chat, display: !quiet && !!res?.display_error } }); setRes((o: any) => ({ ...r, in_chat: r?.in_chat || o?.in_chat, link: r?.status === 'expired' ? '' : r?.link ?? o?.link })); if (r?.status === 'expired') setStop(true); else if (r?.status !== 'rate_limited') setStop(false); return r; } catch (e) { if (quiet) setStop(true); else fail(e); } finally { setBusy(false); } };
   const done = res && (res.status === 'confirmed' || res.status === 'ready');
   // gift: Marketapp Telegram login holati o'zgarishini kuzatamiz (waiting -> consumed -> confirmed).
-  // Ko'p mijoz bir vaqtda ulanganda Marketapp'ning umumiy limitiga tegib qolmaslik uchun kam-kam (15s) so'raymiz
-  // va 5 daqiqadan (20 marta) keyin avtomatik to'xtab, mijozga tugmani qo'lda bosishni taklif qilamiz.
+  // Ko'p mijoz bir vaqtda ulanganda Marketapp'ning umumiy limitiga tegib qolmaslik uchun kam-kam (5s) so'raymiz
+  // va 5 daqiqadan (60 marta) keyin avtomatik to'xtab, mijozga tugmani qo'lda bosishni taklif qilamiz.
   useEffect(() => {
     if (kind !== 'gift' || !res || done || stop) return;
     triesRef.current = 0;
-    const t = setInterval(() => { triesRef.current++; if (triesRef.current > 20) { setStop(true); return; } go(true); }, 15000);
+    const t = setInterval(() => { triesRef.current++; if (triesRef.current > 60) { setStop(true); return; } go(true); }, 5000);
     return () => clearInterval(t);
   }, [kind, !!res, done, stop]);
   const openTg = (url: string) => { try { if (/^https:\/\/t\.me\//.test(url) && (tg as any)?.openTelegramLink) (tg as any).openTelegramLink(url); else if (tg?.openLink) tg.openLink(url); else window.open(url); } catch { window.open(url); } };
+  const android = /android/i.test((tg as any)?.platform || '') || /android/i.test(navigator.userAgent);
+  // Android ilova ichidan t.me/oauth havolasini ochmasligi mumkin: bot chatida tugma bo'lib turadi
+  const viaChat = async () => { const r: any = await go(false, true); if (r?.status === 'confirmed' || r?.status === 'ready' || !r?.link) return; if (r.in_chat) { toast("Bot chatiga yubordik: «Tasdiqlash» ni bosing"); setTimeout(() => (tg as any)?.close?.(), 900); } else toast("Botga yozib bo'lmadi: chatda /start bosing"); };
   const val = res && (res.code ?? res.login_code);
   return (<div className="conn">
     <h3>{kind === 'number' ? 'Kirish kodi' : kind === 'gift' ? 'Giftga kirish' : 'Usernameni ulash'}</h3>
@@ -552,10 +555,18 @@ function MaAccess({ id, kind }: { id: number; kind: string }) {
     {kind === 'gift' && !res && <p className="sub">Tugmani bosing, Telegram'da kirishni tasdiqlaysiz va gift profilingizga ulanadi.</p>}
     {!(kind === 'gift' && res) && <button className="btn full" disabled={busy || (kind === 'username' && link.length < 20)} onClick={() => go()}>{kind === 'number' ? 'Kodni olish' : kind === 'gift' ? 'Boshlash' : 'Ulash'}</button>}
     {kind === 'gift' && res && !done && res.link && <>
-      <button className="btn full" onClick={() => openTg(res.link)}>Telegram'da tasdiqlash</button>
-      <button className="btn sm alt" disabled={busy} onClick={() => go()}>Yangi havola olish</button>
-      <p className="sub">{res.status === 'rate_limited' ? "Hozir juda ko'p so'rov ketyapti, biroz kuting — avtomatik qayta tekshiramiz…" : res.status === 'consumed' ? 'Tasdiq kutilmoqda… Telegram so\'rovini «Tasdiqlash» (Confirm) qiling.' : 'Havola Telegram ichida ochiladi. Bu sahifa o\'zi yangilanadi.'}</p></>}
-    {kind === 'gift' && res && !done && stop && <p className="sub">⏳ Hali tasdiqlanmadi. Telegram'dagi so'rovni tasdiqlang yoki pastdagi tugmani bosib qayta urining.</p>}
+      {android && <button className="btn full" disabled={busy} onClick={viaChat}>Bot chatida tasdiqlash</button>}
+      <button className={'btn full' + (android ? ' alt' : '')} style={{ marginTop: 8 }} onClick={() => openTg(res.link)}>Telegram'da tasdiqlash</button>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '10px 0' }}>
+        {!android && <button className="btn sm alt" disabled={busy} onClick={viaChat}>Ochilmadimi? Bot chatida</button>}
+        <button className="btn sm alt" onClick={async () => toast(await copyText(res.link) ? "Nusxalandi. Istalgan chatga yuborib, ustiga bosing" : "Nusxalab bo'lmadi")}>Nusxalash</button>
+        <button className="btn sm alt" disabled={busy} onClick={() => go()}>Yangi havola olish</button>
+      </div>
+      <p className="sub">{res.status === 'rate_limited' ? "Hozir juda ko'p so'rov ketyapti, biroz kuting — avtomatik qayta tekshiramiz…" : res.status === 'consumed' ? 'Tasdiq kutilmoqda… Telegram so\'rovini «Tasdiqlash» (Confirm) qiling.' : (res.in_chat ? 'Havolani bot chatiga ham yubordik. ' : '') + 'Havola 2 daqiqa ishlaydi. Bu sahifa o\'zi yangilanadi.'}</p></>}
+    {kind === 'gift' && res && !done && !res.link && <>
+      <p className="sub">{res.message ? '⏳ ' + res.message : "Hozir juda ko'p so'rov ketyapti. Bir necha daqiqadan keyin qayta bosing."}</p>
+      <button className="btn full" disabled={busy} onClick={() => go()}>Yangi havola olish</button></>}
+    {kind === 'gift' && res && !done && res.link && stop && <p className="sub">⏳ Hali tasdiqlanmadi. «Yangi havola olish» ni bosib qayta urining.</p>}
     {kind === 'gift' && done && res.displayed && <p className="sub">✅ Gift «{typeof res.displayed === 'string' ? res.displayed : 'profilingiz'}» akkauntida ko'rsatildi. Telegram profilingizni yangilab qarang (bir necha daqiqa ketishi mumkin).</p>}
     {kind === 'gift' && done && !res.displayed && !res.display_error && <p className="sub">⏳ Akkaunt ulandi, gift profilga chiqarilmoqda…</p>}
     {kind === 'gift' && done && res.display_error && <><p className="sub">⚠️ {res.display_error}</p><button className="btn sm alt" disabled={busy} onClick={() => go()}>Qayta urinish</button></>}

@@ -151,3 +151,17 @@ test("markupPct: tur bo'yicha alohida foiz, bo'sh bo'lsa umumiy", () => {
   assert.equal(markupPct(svc, 'numbers'), 40);
   assert.equal(markupPct(svc), 25);
 });
+
+test("gift ulanishi: havola bot chatiga ham boradi, chatdan tasdiqlansa server o'zi profilga chiqaradi; vaqti o'tsa aytadi", async () => {
+  const { svc, sync, msgs, ma } = setup(() => [item('A', 1)]); await sync.sync(); svc.adjustBalance(2, 1_000_000, 't');
+  const rental = svc.rent(2, svc.get<any>('SELECT id FROM listings LIMIT 1')!.id, 2); svc.run("UPDATE rentals SET status='active' WHERE id=?", rental.id);
+  svc.run("INSERT INTO settings(key,value) VALUES(?,'1') ON CONFLICT(key) DO UPDATE SET value='1'", `ma_paid_${rental.id}`);
+  let st: any = { status: 'waiting', link: 'https://t.me/oauth?startapp=a' }, code = 200, shown = 0; const sent: any[] = [];
+  const f = (async (u: string) => { if (/display/.test(u)) { shown++; return new Response('{"displayed":"@ali"}'); } return /status/.test(u) ? new Response(JSON.stringify(st), { status: code }) : new Response('{"status":"waiting","link":"https://t.me/oauth?startapp=a"}'); }) as any;
+  const pay = makeMarketPay(svc, ma, (u, t) => msgs.push([u, t]), [1], { MARKETAPP_TOKEN: 'tok' } as any, f, undefined, async (u, t, url) => { sent.push([u, url]); }, 20);
+  const gap = () => svc.run("DELETE FROM settings WHERE key LIKE 'ma_lastpoll%' OR key LIKE 'ma_lastcall%'"), until = async (ok: () => boolean) => { for (let i = 0; i < 100 && !ok(); i++) { gap(); await new Promise(r => setTimeout(r, 15)); } };
+  assert.equal((await pay.access(2, rental.id)).in_chat, true); assert.deepEqual(sent, [[2, 'https://t.me/oauth?startapp=a']]);
+  gap(); await pay.access(2, rental.id); assert.equal(sent.length, 1, 'shu havola ikki marta yuborilmaydi'); gap(); await pay.access(2, rental.id, { chat: true }); assert.equal(sent.length, 2);
+  st = { detail: 'Confirmation timed out. Connect again.' }; code = 400; await until(() => /vaqti o'tdi/.test(msgs.at(-1)![1])); assert.match(msgs.at(-1)![1], /vaqti o'tdi/);
+  st = { status: 'confirmed' }; code = 200; gap(); await new Promise(r => setTimeout(r, 30)); await pay.access(2, rental.id, { chat: true }); await until(() => /profilingizga ulandi/.test(msgs.at(-1)![1])); assert.equal(shown, 1); assert.match(msgs.at(-1)![1], /ulandi/);
+});
