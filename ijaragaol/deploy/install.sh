@@ -66,6 +66,13 @@ for i in $(seq 1 40); do
 done
 echo "Ilova ishlayapti."
 
+# Support akkaunt ulangan bo'lsa, u ham shu yerda yangilanadi (alohida buyruq kerak emas)
+if [ -n "$(docker ps -aq -f 'name=^/?deploy-support-1$')" ]; then
+  echo "Support akkaunt yangilanmoqda..."
+  if COMPOSE_PROFILES=support docker compose -f deploy/docker-compose.nginx.yml up -d --build; then echo "Support akkaunt yangilandi ✅"
+  else echo "DIQQAT: support akkaunt yangilanmadi, bot esa ishlayapti. Shu yozuvni rasmga oling."; fi
+fi
+
 say "4/6 nginx"
 command -v nginx >/dev/null 2>&1 || die "nginx topilmadi"
 CONF="/etc/nginx/sites-available/${DOMAIN}"
