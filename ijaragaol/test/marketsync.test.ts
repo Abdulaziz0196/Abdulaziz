@@ -181,6 +181,7 @@ test("ega TON'ni bozordan qimmat olsa, ijara narxi o'sha kursdan; arzon yoki 0 b
   const { costRate } = await import('../server/marketapp.ts');
   const svc = makeService(openDb(':memory:')), put = (v: number) => svc.run("INSERT INTO settings(key,value) VALUES('ton_buy_som',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", String(v));
   assert.equal(costRate(svc, 8600), 8600); put(10000); assert.equal(costRate(svc, 8600), 10000); assert.equal(costRate(svc, 0), 0); put(5000); assert.equal(costRate(svc, 8600), 8600);
+  put(10000); svc.run("INSERT INTO settings(key,value) VALUES('ton_buy_at','8000')"); assert.equal(costRate(svc, 8800), 11000, "bozor 10% ko'tarildi"); assert.equal(costRate(svc, 7000), 10000, 'olingan narxdan pastga tushmaydi'); svc.run("DELETE FROM settings WHERE key='ton_buy_at'"); put(5000);
   // 0.2 TON/kun, ustama 25%: bozorda 8600 -> 2200, o'z kursi 10000 -> 2500
   svc.upsertUser({ id: 1, first_name: 'A' });
   const item = { nft_address: 'EQx', nft_name: 'Gift #1', price_per_day: '200000000', min_duration: 86400, max_duration: 30 * 86400, attributes: [] };

@@ -40,7 +40,11 @@ export type Marketapp = ReturnType<typeof makeMarketapp>;
 let rateCache: { v: number; t: number } | null = null;
 export const resetRateCache = () => { rateCache = null; };
 /** Tannarx kursi: ega TON'ni bozordan qimmatroq olgan bo'lsa (ton_buy_som), narxlar o'sha kurs bilan hisoblanadi. Kurs noma'lum (0) bo'lsa 0 */
-export const costRate = (svc: { setting(k: string, d: number): number }, market: number) => market > 0 ? Math.max(market, svc.setting('ton_buy_som', 0)) : 0;
+export const costRate = (svc: { setting(k: string, d: number): number }, market: number) => {
+  if (!(market > 0)) return 0;
+  const own = svc.setting('ton_buy_som', 0), at = svc.setting('ton_buy_at', 0); // at: ega narxini yozgan paytdagi bozor kursi
+  return Math.max(market, own, own > 0 && at > 0 ? Math.round(own * market / at) : 0); // bozor ko'tarilsa ega sotuvchisi ham shuncha ko'taradi; tushsa olingan narxdan pastga tushmaydi
+};
 /** Oxirgi kurs necha ms oldin olingan */
 export const tonRateAge = () => rateCache ? Date.now() - rateCache.t : Infinity;
 /** Oxirgi ma'lum kurs (30 daqiqagacha), so'rov yubormaydi */

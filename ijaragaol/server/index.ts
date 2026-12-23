@@ -84,7 +84,7 @@ const app = buildApi(svc, join(root, 'web', 'dist'), join(dirname(config.dbFile)
   realBot ? async (uid, result) => (await realBot.api.savePreparedInlineMessage(uid, result, { allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true })).id : undefined, support, hub, tonpay, realBot ? makeProfileSender(realBot, svc, config.adminIds) : undefined, sp, journal ?? undefined);
 // Kurslar: TON har daqiqada, dollar/yevro/rubl/tenge Markaziy bankdan (u kuniga bir marta o'zgaradi, 10 daqiqada tekshiriladi)
 const stale = rateWatch(t => config.adminIds.forEach(a => notify(a, t))), started = Date.now();
-const tonTick = () => tonRate().catch(() => 0).then(() => stale('TON kursi', Math.min(tonRateAge(), Date.now() - started)));
+const tonTick = () => tonRate().catch(() => 0).then(v => { if (v > 0 && svc.setting('ton_buy_som', 0) > 0 && !svc.setting('ton_buy_at', 0)) svc.run("INSERT INTO settings(key,value) VALUES('ton_buy_at',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", String(v)); stale('TON kursi', Math.min(tonRateAge(), Date.now() - started)); });
 void tonTick(); setInterval(tonTick, 30_000).unref(); // kesh 1 daqiqa
 const bank = makeRates(svc), bankTick = () => bank().catch(e => { console.error('bank kursi', (e as Error).message); });
 void bankTick(); setInterval(bankTick, 10 * 60_000).unref();
