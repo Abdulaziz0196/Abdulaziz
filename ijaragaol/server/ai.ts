@@ -186,7 +186,8 @@ Ismi: ${String(u?.first_name ?? '').slice(0, 40)}. Balans: ${som(u?.balance ?? 0
 Ijaralari:\n${rents.join('\n') || "- yo'q"}
 To'ldirishlari:\n${tops.join('\n') || "- yo'q"}
 Buyurtmalari:\n${ords.join('\n') || "- yo'q"}`;
-  return owner ? text.split('\nSHU MIJOZ (')[0] + PANEL : text; // egasiga mijoz qismi emas, panel yo'riqnomasi kerak
+  const ru = u?.lang === 'ru' ? `\nTIL: bu mijoz ruscha gaplashadi. Unga faqat ruscha javob yozing, narxni so'm va taxminan rublda ayting (1 ₽ ≈ ${Math.round(svc.rubRate())} so'm). Rossiyadan to'ldirish: + tugmasi → Карта: bank ilovasidan O'zbekiston kartasiga o'tkazadi, summa boshqacha tushsa «Сумма пришла другая» orqali chek yuboradi, admin tasdiqlaydi; yoki TON bilan avtomatik.` : '';
+  return owner ? text.split('\nSHU MIJOZ (')[0] + PANEL : text + ru; // egasiga mijoz qismi emas, panel yo'riqnomasi kerak
 }
 /** Hozirgi muammolar (faqat o'qiydi, hech narsani o'zgartirmaydi) */
 export function problems(svc: Service): { k: string; t: string }[] {

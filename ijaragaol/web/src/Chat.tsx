@@ -9,7 +9,7 @@ type Payload = { text?: string; mime?: string; data?: string };
 const hm = (t: number) => { const d = new Date(t * 1000); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 const ago = (sec: number) => { const m = Math.max(1, Math.round((Date.now() / 1000 - sec) / 60)); if (m < 60) return `${m} daqiqa oldin`; const h = Math.round(m / 60); return h < 24 ? `${h} soat oldin` : `${Math.round(h / 24)} kun oldin`; };
 const toB64 = (b: Blob) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => no(new Error('Fayl o\'qilmadi')); r.readAsDataURL(b); });
-async function shrink(f: File): Promise<{ mime: string; data: string }> {
+export async function shrink(f: File): Promise<{ mime: string; data: string }> {
   const url = URL.createObjectURL(f);
   try {
     const img = await new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('Rasm ochilmadi')); i.src = url; });
@@ -65,7 +65,7 @@ export function ChatView({ load, send, mine, title, online, toast, onBack, warn 
     {m.kind === 'image' && m.media_url && <a href={m.media_url} target="_blank" rel="noreferrer"><img src={m.media_url} loading="lazy" alt="" /></a>}
     {m.kind === 'voice' && m.media_url && <audio controls preload="metadata" src={m.media_url} />}
     {m.kind === 'video' && m.media_url && <video controls playsInline preload="metadata" src={m.media_url} />}
-    {m.body && <p>{m.body}</p>}<small>{m.from_admin && m.ai ? '🤖 AI yordamchi · ' : ''}{hm(m.created_at)}</small></div>);
+    {m.body && <p data-raw="1">{m.body}</p>}<small>{m.from_admin && m.ai ? '🤖 AI yordamchi · ' : ''}{hm(m.created_at)}</small></div>);
 
   return (<div className="chat">
     {online === undefined ? <div className="chead">

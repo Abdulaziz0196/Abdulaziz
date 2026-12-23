@@ -1,3 +1,4 @@
+import { money, rubText, ruText } from '../../server/ru';
 export type Lang = 'uz' | 'ru' | 'en';
 export const LANGS: [Lang, string][] = [['uz', "O'zbekcha"], ['en', 'English'], ['ru', 'Русский']];
 let cur: Lang = (() => { try { const v = localStorage.getItem('lang'); return v === 'ru' || v === 'en' ? v : 'uz'; } catch { return 'uz'; } })();
@@ -37,3 +38,21 @@ const D: Record<string, [string, string]> = {
   'Aniq summa': ['Точная сумма', 'Exact amount'], 'Karta': ['Карта', 'Card'], 'Egasi': ['Владелец', 'Owner'], 'Ijarachi': ['Арендатор', 'Renter'],
 };
 export const t = (s: string): string => { if (cur === 'uz') return s; const v = D[s]; return v ? v[cur === 'ru' ? 0 : 1] : s; };
+
+// ---- rus tili: ekranga chiqadigan har matn (server xabarlari ham) shu yerdan o'tadi ----
+let rate = 155, rub = (() => { try { return localStorage.getItem('cur') !== 'uzs'; } catch { return true; } })();
+export const setRate = (v: unknown) => { const n = Number(v); if (n > 0 && n !== rate) { rate = n; memo.clear(); } };
+export const isRub = () => cur === 'ru' && rub;
+export const setRub = (on: boolean) => { rub = on; memo.clear(); try { localStorage.setItem('cur', on ? 'rub' : 'uzs'); } catch { /* ignore */ } };
+export const rubToSom = (v: number) => Math.ceil(v * rate / 100) * 100;
+export const inRub = (som: number) => rubText(som, rate);
+const memo = new Map<string, string>(), admin = location.pathname.startsWith('/admin');
+const own = (k: string) => (D[k]?.[0] || undefined);
+export function tr(s: string): string {
+  if (cur !== 'ru' || admin || !/[A-Za-z]/.test(s)) return s;
+  let r = memo.get(s);
+  if (r === undefined) { r = money(ruText(s, own) ?? s, (n, raw) => rub ? rubText(n, rate) : raw + ' сум'); if (memo.size > 4000) memo.clear(); memo.set(s, r); }
+  return r;
+}
+/** O'zbekcha qoldiqmi: butun gap topilganmi (bo'laklab tarjima qilishdan oldin) */
+export const trWhole = (s: string) => { const r = tr(s); return r === s ? null : r; };

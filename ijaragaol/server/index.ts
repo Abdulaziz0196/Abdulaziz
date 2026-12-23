@@ -9,7 +9,7 @@ import { buildApi } from './api.ts';
 import { makeAvtotolov } from './avtotolov.ts';
 import { makeStarGifts } from './stargifts.ts';
 import { makeGamesDrop, gdPoll, gdRefresh } from './gamesdrop.ts';
-import { makeBot, makeNotifier, makeMediaSender, makeTopupAlert, makeOrderAlert, makeListingAlert, makeRing, makeVoiceSender } from './bot.ts';
+import { makeBot, makeNotifier, makeMediaSender, makeTopupAlert, makeOrderAlert, makeListingAlert, makeClaimAlert, makeRing, makeVoiceSender } from './bot.ts';
 import { callOwner, giftSender, makeHub } from './account.ts';
 import { watch, makeSupport, makeVoicelab, type Support } from './ai.ts';
 import { makeTon } from './ton.ts';
@@ -22,6 +22,7 @@ import { makeSmspool } from './smspool.ts';
 import { makeTonpay } from './tonpay.ts';
 import { makeJournal, type Journal } from './journal.ts';
 import { InputFile } from 'grammy';
+import { ruBot } from './ru.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const db = openDb(config.dbFile);
@@ -38,7 +39,7 @@ let support: Support | null = null;
 const hub = makeHub();
 const realBot = config.botToken ? makeBot(svc, root, () => support) : null;
 let journal: Journal | null = null; // maxfiy kanal
-{ const send = makeNotifier(realBot); notify = (u, t) => { send(u, t); if (u === config.adminIds[0] && !t.startsWith('🔐')) journal?.note(t); }; }
+{ const send = makeNotifier(realBot); notify = (u, t) => { send(u, svc.user(u)?.lang === 'ru' ? ruBot(t, svc.rubRate()) : t); if (u === config.adminIds[0] && !t.startsWith('🔐')) journal?.note(t); }; }
 const botRing = makeRing(realBot);
 support = makeSupport(svc, makeVoicelab(() => svc.textSetting('vl_key'), fetch, undefined, () => { const url = svc.textSetting('llm_url'); return url ? { url, key: svc.textSetting('llm_key'), model: svc.textSetting('llm_model') } : null; }), { text: (u, t) => notify(u, t), voice: makeVoiceSender(realBot), fun: (uid, x) => { hub.push('fun', { uid, username: svc.user(uid)?.username ?? '', ...x }).catch(e => console.error('stiker', (e as Error).message)); }, acc: (uid, text, wav) => hub.push('send', { uid, text, wav: wav?.toString('base64') ?? null }).then(() => true, e => { console.error('akkaunt', (e as Error).message); return false; }),
   ring: (uid, text, n) => { botRing(uid, text); if (hub.online() && svc.setting('ua_ring', 1) === 1 && [1, 4, 8].includes(n) && config.adminIds[0]) callOwner(hub, config.adminIds[0], uid).catch(e => console.error('telefon', (e as Error).message)); } });
@@ -46,6 +47,7 @@ setInterval(() => { try { support!.tick(); } catch (e) { console.error('chaqiruv
 setInterval(() => { try { watch(svc, t => config.adminIds.forEach(a => notify(a, t))); } catch (e) { console.error('kuzatuvchi', e); } }, 10 * 60_000).unref();
 svc.hooks.topup = makeTopupAlert(realBot, svc);
 svc.hooks.order = makeOrderAlert(realBot, svc);
+svc.hooks.claim = makeClaimAlert(realBot, svc);
 svc.hooks.listing = makeListingAlert(realBot, config.adminIds);
 
 const dataDir = dirname(config.dbFile);
@@ -64,7 +66,7 @@ const ma = makeMarketapp(tokenOf);
 if (!svc.get('SELECT 1 FROM settings WHERE key=?', 'prize_v2')) {
   for (const [k, v] of Object.entries({ prize_pool: 50000, prize_winners: 3, prize_min: 70000, prize_pool_month: 100000, prize_winners_month: 3, prize_min_month: 150000, prize_v2: 1 })) svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, String(v));
 }
-const mk = { sync: makeMarketSync(svc, ma, (u, t) => notify(u, t)), pay: makeMarketPay(svc, ma, (u, t) => notify(u, t), config.adminIds, process.env, fetch, tokenOf, realBot ? (u, t, url) => realBot!.api.sendMessage(u, t, { reply_markup: { inline_keyboard: [[{ text: '✅ Tasdiqlash', url }]] } }) : undefined) };
+const mk = { sync: makeMarketSync(svc, ma, (u, t) => notify(u, t)), pay: makeMarketPay(svc, ma, (u, t) => notify(u, t), config.adminIds, process.env, fetch, tokenOf, realBot ? (u, t, url) => realBot!.api.sendMessage(u, svc.user(u)?.lang === 'ru' ? ruBot(t, svc.rubRate()) : t, { reply_markup: { inline_keyboard: [[{ text: svc.user(u)?.lang === 'ru' ? '✅ Подтвердить' : '✅ Tasdiqlash', url }]] } }) : undefined) };
 mk.pay.onRateShift(() => { mk.sync.sync().catch(() => {}); }); // kurs keskin o'zgarsa narxlar darhol yangilanadi
 const tonpay = makeTonpay(svc, () => mk.pay.address(), t => config.adminIds.forEach(a => notify(a, t)));
 setInterval(() => { tonpay.tick().catch(e => console.error('ton to\'lov', (e as Error).message)); }, 15_000).unref();
@@ -83,6 +85,9 @@ const app = buildApi(svc, join(root, 'web', 'dist'), join(dirname(config.dbFile)
     if (!r.some(x => x.status === 'fulfilled')) throw new Error('yuborilmadi');
   } : undefined, sp, journal ?? undefined);
 setInterval(() => { tonRate().catch(() => {}); }, 120_000).unref(); tonRate().catch(() => {}); // AI va to'ldirish oynasi uchun kurs doim yangi
+// Rubl kursi (faqat ruscha ilovada narxni ko'rsatish uchun): Markaziy bankdan
+const rubTick = async () => { const j: any = await (await fetch('https://cbu.uz/uz/arkhiv-kursov-valyut/json/RUB/', { signal: AbortSignal.timeout(10_000) })).json(), v = Number(j?.[0]?.Rate) / (Number(j?.[0]?.Nominal) || 1); if (v > 20 && v < 2000) svc.run("INSERT INTO settings(key,value) VALUES('rub_som_auto',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", String(v)); };
+rubTick().catch(e => console.error('rubl kursi', (e as Error).message)); setInterval(() => { rubTick().catch(() => {}); }, 3 * 3600_000).unref();
 const gdAlert = (t: string) => config.adminIds.forEach(a => notify(a, t));
 setInterval(() => { gdPoll(svc, gd, gdAlert).catch(() => {}); }, 20_000).unref();
 setInterval(() => { gdRefresh(svc, gd).catch(() => {}); }, 15 * 60_000).unref();

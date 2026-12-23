@@ -3,8 +3,14 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { api, fmtDate, som, tg } from './api';
 import { Icon, IconName, giftIcon } from './Icon';
 import { Carousel, BannerT, fillBanners } from './Banner';
-import { ChatView, ChatData } from './Chat';
-import { t, getLang, setLang, LANGS, type Lang } from './i18n';
+import { ChatView, ChatData, shrink } from './Chat';
+import { t, tr, getLang, setLang, setRate, setRub, isRub, inRub, rubToSom, LANGS, type Lang } from './i18n';
+
+const confirm = (m: string) => window.confirm(tr(m)), prompt = (m: string) => window.prompt(tr(m));
+/** Valyuta belgisisiz son (chizilgan eski narxlar) */
+const bare = (n: number) => isRub() ? inRub(n).replace(' ₽', '') : som(n).replace(" so'm", '');
+/** Aniq to'lanadigan summa: rublga aylantirilmaydi */
+const exactSom = (n: number) => getLang() === 'ru' ? som(n).replace("so'm", 'сум') : som(n);
 
 type Kind = 'gift' | 'username' | 'number' | 'other';
 interface Listing { id: number; owner_id: number; kind: Kind; title: string; subtitle: string; image_url: string | null; price_per_day: number; min_days: number; max_days: number; status: string; meta: Record<string, any>; created_at: number; free_at: number | null }
@@ -25,7 +31,7 @@ async function copyText(text: string): Promise<boolean> {
 }
 function toast(msg: string, err = false) {
   const el = document.getElementById('toast')!;
-  el.textContent = msg; el.className = 'on' + (err ? ' err' : '');
+  el.textContent = tr(msg); el.className = 'on' + (err ? ' err' : '');
   clearTimeout(toastTimer); toastTimer = window.setTimeout(() => (el.className = ''), 3200);
   tg?.HapticFeedback?.notificationOccurred?.(err ? 'error' : 'success');
 }
@@ -172,7 +178,7 @@ function Market({ onOpen, onService, avail, onDaily, dailyDone, onEarn, earnPct,
         <div key={l.id} className={'card' + (l.status !== 'active' ? ' off' : '')} style={{ ['--i' as any]: i }}>
           <Art l={l} cheap={cheapIds.has(l.id)} />{offPct(l) > 0 && <span className="disc">-{offPct(l)}%</span>}{(l.meta as any).hot && l.status === 'active' ? <span className="firebadge">🔥</span> : null}<h4>{l.title}</h4><small>{l.subtitle}</small>
           {l.status !== 'active' && l.free_at && <small className="muted">{t("Bo'shaydi:")} {fmtDate(l.free_at)}</small>}
-          <button className="buy" disabled={l.status !== 'active'} onClick={() => onOpen(l)}>{l.status === 'active' ? <>{offPct(l) > 0 ? <s className="old">{som((l.meta as any).base).replace(" so'm", '')}</s> : null}{som(l.price_per_day)}</> : t('Ijarada')}</button>
+          <button className="buy" disabled={l.status !== 'active'} onClick={() => onOpen(l)}>{l.status === 'active' ? <>{offPct(l) > 0 ? <s className="old">{bare((l.meta as any).base)}</s> : null}{som(l.price_per_day)}</> : t('Ijarada')}</button>
           {(l as any).pro?.save > 0 && <small className="psave">💎 Pro: {(l as any).pro.days} kunda {som((l as any).pro.save)} tejaysiz</small>}
         </div>))}</div>}
     {items && more && items.length > 0 && <button className="btn full alt" style={{ margin: '14px 0' }} disabled={loadingMore} onClick={async () => { setLoadingMore(true); try { const r = await api<Listing[]>('/listings?' + lq() + '&offset=' + items.length); setItems(prev => [...(prev || []), ...r.filter(x => !(prev || []).some(p => p.id === x.id))]); setMore(r.length >= 40); } catch (e) { fail(e); } finally { setLoadingMore(false); } }}>{loadingMore ? t('Yuklanmoqda…') : t("Yana ko'rsatish")}</button>}
@@ -214,7 +220,7 @@ function ListingSheet({ l, me, onClose, onTopup, onDone, onPro }: { l: Listing; 
   const props = Object.entries({ Model: l.meta.model, Fon: l.meta.backdrop, Belgi: l.meta.symbol }).filter(([, v]) => v);
   return (<Sheet onClose={onClose}>
     <Art l={l} animate /><h2>{l.title}</h2><p className="sub">{l.subtitle}</p>
-    <div className="price">{offPct(l) > 0 && !short ? <s className="old">{som((l.meta as any).base).replace(" so'm", '')}</s> : null}{som(short && !tm0 ? Number(me.fees.shortPrice) : l.price_per_day).replace(" so'm", '')} <small>{tm ? "so'm / " + tm + ' daqiqa' : "so'm / kun"}</small></div>
+    <div className="price">{offPct(l) > 0 && !short ? <s className="old">{bare((l.meta as any).base)}</s> : null}{bare(short && !tm0 ? Number(me.fees.shortPrice) : l.price_per_day)} <small>{isRub() ? (tm ? `₽ / ${tm} мин` : '₽ / день') : tm ? "so'm / " + tm + ' daqiqa' : "so'm / kun"}</small></div>
     {sm > 0 && !tm0 && <div className="chips"><button className={'chip' + (!short ? ' on' : '')} onClick={() => setShort(false)}>Kunlik</button><button className={'chip' + (short ? ' on' : '')} onClick={() => setShort(true)}>⚡ {sm} daqiqa · {som(me.fees.shortPrice || 0)}</button></div>}
     {!tm && <p className="sub">Muddat: {Math.min(minD, maxD)}–{maxD} kun{proD > maxD && <> · {t('Pro bilan')} <b className="pro-d">{proD} {t('kungacha')}</b></>}{me.perk === 'first' && maxD > 7 && <> · 🎁 {t('birinchi buyurtma')}</>}</p>}
     {props.length > 0 && <div className="props">{props.map(([k, v]) => <div key={k}><small>{k}</small><b>{v}</b></div>)}</div>}
@@ -223,11 +229,11 @@ function ListingSheet({ l, me, onClose, onTopup, onDone, onPro }: { l: Listing; 
     {!tm && <label className="sub">Necha kunga? ({minD}–{maxD})</label>}
     {!tm && <div className="stepper"><button disabled={Number(days) <= minD} onClick={() => setDays(String(Math.max(minD, Number(days) - 1)))}><Icon n="minus" size={20} sw={2.4} /></button><div><b>{days || '–'}</b><small>kun</small></div><button disabled={Number(days) >= maxD} onClick={() => setDays(String(Math.min(maxD, Number(days) + 1)))}><Icon n="plus" size={20} sw={2.4} /></button></div>}
     {!tm && <div className="chips dd">{[1, 3, 7, 14, 30].filter(d => d >= minD && d <= maxD).map(d => <button key={d} className={'chip' + (Number(days) === d ? ' on' : '')} onClick={() => setDays(String(d))}>{d} kun</button>)}{!mine && locked.map(d => <button key={d} className="chip lock" aria-label={`${d} kun, Pro bilan ochiladi`} onClick={onPro}><Icon n="crown" size={14} /><s>{d} kun</s></button>)}</div>}
-    {!tm && !mine && proD > maxD && <button className="nm-up" onClick={onPro}><Icon n="crown" size={22} /><p><b>{proD} kungacha Pro'da ochiladi</b>{q?.pro_total > 0 ? <>Shu ijara ham {som(q.total - q.pro_total)} arzon: <s>{som(q.total).replace(" so'm", '')}</s> {som(q.pro_total)}</> : <>Xizmat haqi ham 50% arzon</>}</p><i>Pro olish</i></button>}
+    {!tm && !mine && proD > maxD && <button className="nm-up" onClick={onPro}><Icon n="crown" size={22} /><p><b>{proD} kungacha Pro'da ochiladi</b>{q?.pro_total > 0 ? <>Shu ijara ham {som(q.total - q.pro_total)} arzon: <s>{bare(q.total)}</s> {som(q.pro_total)}</> : <>Xizmat haqi ham 50% arzon</>}</p><i>Pro olish</i></button>}
     {err && <p className="sub" style={{ color: 'var(--red)' }}>{err}</p>}
     {q && <div className="sum">
-      <div>{tm ? `Ijara: ${tm} daqiqa` : q.extra > 0 ? `Ijara: ${q.days} kun` : `Ijara: ${som(q.price_per_day).replace(" so'm", '')} × ${q.days} kun`}<b>{som(q.rent)}</b></div>
-      {q.fee > 0 && <div>Xizmat haqi<b>{me.perk === 'sub' && q.fee_full > q.fee && <s className="old">{som(q.fee_full).replace(" so'm", '')}</s>}{som(q.fee)}</b></div>}
+      <div>{tm ? `Ijara: ${tm} daqiqa` : q.extra > 0 ? `Ijara: ${q.days} kun` : `Ijara: ${bare(q.price_per_day)} × ${q.days} kun`}<b>{som(q.rent)}</b></div>
+      {q.fee > 0 && <div>Xizmat haqi<b>{me.perk === 'sub' && q.fee_full > q.fee && <s className="old">{bare(q.fee_full)}</s>}{som(q.fee)}</b></div>}
       {q.deposit > 0 && <div>Garov <small className="muted">(qaytariladi)</small><b>{som(q.deposit)}</b></div>}
       <div className="tot">Jami<b>{som(q.total)}</b></div>
       <div>Balansingiz<b>{som(q.balance)}</b></div>
@@ -320,7 +326,7 @@ function DonatSheet({ games, me, onClose, onTopup, onDone, onPro }: { games: any
   </Sheet>);
   return (<Sheet onClose={onClose}>
     <div className="dn-top"><div className="dn-blur">{gameArt(g.slug)}</div><button className="dn-back" aria-label="Orqaga" onClick={() => setSlug('')}><Icon n="chev" size={20} sw={2.4} /></button><span className="dn-ic">{gameArt(g.slug)}</span><h2>{gameName(g)}</h2>{g.slug === 'pubgm' && <small>Global versiya</small>}</div>
-    <div className="dn-packs" role="radiogroup">{g.packs.map((p: any) => <button key={p.id} role="radio" aria-checked={pack?.id === p.id} className={pack?.id === p.id ? 'on' : ''} onClick={() => setPi(p.id)}><b>{p.title}</b><span>{p.price < p.full && <s>{som(p.full).replace(" so'm", '')}</s>}{som(p.price)}</span>{cheaper(p) && <em><Icon n="crown" size={12} /> {som(p.pro)}</em>}</button>)}</div>
+    <div className="dn-packs" role="radiogroup">{g.packs.map((p: any) => <button key={p.id} role="radio" aria-checked={pack?.id === p.id} className={pack?.id === p.id ? 'on' : ''} onClick={() => setPi(p.id)}><b>{p.title}</b><span>{p.price < p.full && <s>{bare(p.full)}</s>}{som(p.price)}</span>{cheaper(p) && <em><Icon n="crown" size={12} /> {som(p.pro)}</em>}</button>)}</div>
     {pack && cheaper(pack) && <button className="nm-up" onClick={onPro}><Icon n="crown" size={22} /><p><b>Pro bilan {som(pack.pro)}</b>Shu paketda {som(save(pack))} tejaysiz</p><i>Pro olish</i></button>}
     {needId ? <><label className="sub">O'yindagi ID</label>
     <input className="field dn-id" inputMode={pack?.auto ? 'text' : 'numeric'} placeholder="5123456789" value={uid} onChange={e => setUid(e.target.value.replace(pack?.auto ? /[^A-Za-z0-9_-]/g : /\D/g, '').slice(0, pack?.auto ? 24 : 20))} />{NO_ID[g.slug] && <p className="sub dn-hint">{NO_ID[g.slug]}</p>}</> : <p className="sub">Siz kod olasiz: u shu bot orqali yuboriladi. O'yinda «Kodni faollashtirish» ga kiriting.</p>}
@@ -388,13 +394,13 @@ function NumberSheet({ me, onClose, onTopup, onRefresh, onPro }: { onPro: () => 
       <button className="btn full" disabled={busy} onClick={buy}>{busy ? 'Kuting…' : short > 0 ? `${t("Balansni to'ldirish")}: ${som(short)}` : `${pick.queue ? 'Navbatga turish' : 'Raqam olish'} · ${som(pick.price)}`}</button>
     </Sheet>);
   }
-  const s = q.trim().toLowerCase(), all = d?.items ?? [], vis = s ? all.filter(x => (x.name + ' ' + x.cc).toLowerCase().includes(s)) : seg === 'top' ? all.filter(x => x.top).sort((a, b) => a.rank - b.rank || a.price - b.price) : all, best = all.filter(x => x.top && upsell(x)).sort((a, b) => a.rank - b.rank)[0] ?? all.find(upsell);
+  const s = q.trim().toLowerCase(), all = d?.items ?? [], vis = s ? all.filter(x => (x.name + ' ' + tr(x.name) + ' ' + x.cc).toLowerCase().includes(s)) : seg === 'top' ? all.filter(x => x.top).sort((a, b) => a.rank - b.rank || a.price - b.price) : all, best = all.filter(x => x.top && upsell(x)).sort((a, b) => a.rank - b.rank)[0] ?? all.find(upsell);
   return (<Sheet onClose={onClose}>
     <div className="nm-hero"><img src="/svc/numbers.svg" alt="" /><div><h2>Raqamlar</h2><p>Yangi akkaunt ochish uchun. Kod kelmasa pul qaytadi.</p></div></div>
     {err ? <div className="empty"><b>{err}</b><button className="btn sm" style={{ marginTop: 12 }} onClick={load}>Qayta urinish</button></div> : !d ? <div className="nm-list">{[0, 1, 2, 3, 4].map(i => <div key={i} className="nm-sk" />)}</div> : <>
       {d.mine.filter(m => ['wait', 'buying', 'queue', 'manual'].includes(m.state)).map(m => <button key={m.id} className="nm-open" onClick={() => show(m)}><AppIco a={m.app} /><p><b>{m.phone || (m.state === 'queue' ? 'Navbatda' : 'Raqam olinmoqda')}</b>{m.phone ? 'Kod kutilmoqda' : `${m.app.name}, ${m.name}`}</p><Icon n="chev" size={18} /></button>)}
-      {d.apps.length > 0 && <div className="nm-apps">{d.apps.map(a => <button key={a.id} className={a.id === app ? 'on' : ''} aria-pressed={a.id === app} onClick={() => choose(a.id)}><AppIco a={a} /><b>{a.name}</b><small>{a.from ? som(a.from).replace(" so'm", '') + ' dan' : ' '}</small></button>)}</div>}
-      {best && <button className="nm-up" onClick={onPro}><Icon n="crown" size={22} /><p><b>Pro bilan arzonroq</b>{best.name}: <s>{som(best.price).replace(" so'm", '')}</s> {som(best.pro)}</p><i>Pro olish</i></button>}
+      {d.apps.length > 0 && <div className="nm-apps">{d.apps.map(a => <button key={a.id} className={a.id === app ? 'on' : ''} aria-pressed={a.id === app} onClick={() => choose(a.id)}><AppIco a={a} /><b>{a.name}</b><small>{a.from ? (isRub() ? 'от ' + inRub(a.from) : som(a.from).replace(" so'm", '') + ' dan') : ' '}</small></button>)}</div>}
+      {best && <button className="nm-up" onClick={onPro}><Icon n="crown" size={22} /><p><b>Pro bilan arzonroq</b>{best.name}: <s>{bare(best.price)}</s> {som(best.pro)}</p><i>Pro olish</i></button>}
       <label className="search nm-q"><Icon n="search" size={18} /><input placeholder="Davlat nomi" value={q} onChange={e => setQ(e.target.value)} /></label>
       {!s && <div className="seg nm-seg"><button className={seg === 'cheap' ? 'on' : ''} onClick={() => setSeg('cheap')}>Eng arzoni</button><button className={seg === 'top' ? 'on' : ''} onClick={() => setSeg('top')}>Ommabop davlatlar</button></div>}
       {all.some(x => x.full > x.price) && <p className="nm-pro"><Icon n="crown" size={16} /> Sizda Pro bor: narxlar arzonroq. Chizilgani oddiy narx.</p>}
@@ -478,7 +484,7 @@ function ServicesSheet({ title, products, cat, me, onClose, onTopup, onDone }: {
         <span className={'radio' + (p.id === sel?.id ? ' on' : '')} />
         <span className="ot"><b>{p.title}</b>{isPrem && num(p) > 1 && <small>{som(Math.round(per(p)))} / {t('oy')}</small>}</span>
         {isPrem && disc(p) > 0 && <span className="pct2">-{disc(p)}%</span>}
-        <b className="op">{p.full > p.price && <s className="old">{som(p.full).replace(" so'm", '')}</s>}{som(p.price)}</b>
+        <b className="op">{p.full > p.price && <s className="old">{bare(p.full)}</s>}{som(p.price)}</b>
       </button>))}
     {!isPrem && list.length > 3 && <button className="more" onClick={() => setAll(v => !v)}>{all ? t('Kamroq') : t("Barcha to'plamlar")} {all ? '▴' : '▾'}</button>}
     {!isPrem && auto.length > 0 && <>
@@ -542,6 +548,8 @@ function TonTopup({ info, onClose }: { info: { rate: number; min: number; max: n
 }
 function TopupSheet({ preset, onClose }: { preset: number; onClose: () => void }) {
   const [amount, setAmount] = useState(String(Math.max(5000, Math.ceil(preset / 1000) * 1000))), [res, setRes] = useState<any>(null), [busy, setBusy] = useState(false);
+  const ru = getLang() === 'ru', [rub, setRubl] = useState(() => String(Math.max(50, Math.ceil(preset / rubToSom(100) * 100)))), [claim, setClaim] = useState(false);
+  useEffect(() => { if (isRub()) setAmount(String(Math.max(5000, rubToSom(Number(rub))))); }, [rub]);
   const [ti, setTi] = useState<any>(null), [way, setWay] = useState<'card' | 'ton'>('card');
   useEffect(() => { api<any>('/topup/ton').then(setTi).catch(() => {}); }, []);
   useEffect(() => { api<any>('/topup/open').then(r => r && setRes(r)).catch(() => {}); }, []);
@@ -552,22 +560,42 @@ function TopupSheet({ preset, onClose }: { preset: number; onClose: () => void }
   return (<Sheet onClose={onClose}>
     <h2>{t("Balansni to'ldirish")}</h2>
     {ti?.on && <div className="chips" style={{ marginTop: 12 }}><button className={'chip' + (way === 'card' ? ' on' : '')} onClick={() => setWay('card')}>💳 Karta</button><button className={'chip' + (way === 'ton' ? ' on' : '')} onClick={() => setWay('ton')}>💎 TON</button></div>}
-    {way === 'ton' && ti?.on ? ti.why ? <p className="note">TON bilan to'lov hozir vaqtincha ishlamayapti ({ti.why === 'wallet' ? "bot hamyoni ulanmagan" : "kurs olinmadi"}). Karta bilan to'ldiring yoki birozdan keyin kiring.</p> : <TonTopup info={ti} onClose={onClose} /> : res ? <><div className="note" style={{ margin: '16px 0' }}><b>So'rov #{res.id}</b></div>
+    {way === 'ton' && ti?.on ? ti.why ? <p className="note">TON bilan to'lov hozir vaqtincha ishlamayapti ({ti.why === 'wallet' ? "bot hamyoni ulanmagan" : "kurs olinmadi"}). Karta bilan to'ldiring yoki birozdan keyin kiring.</p> : <TonTopup info={ti} onClose={onClose} /> : claim ? <ClaimForm amount={res?.amount} onClose={onClose} /> : res ? <><div className="note" style={{ margin: '16px 0' }}><b>So'rov #{res.id}</b></div>
       {res.other ? <div className="note" style={{ marginBottom: 12, borderColor: '#f5a524' }}>Sizda to'lanmagan <b>{som(res.other)}</b> lik to'lov bor. Avval uni to'lang yoki «Bekor qilish» ni bosing, keyin boshqa summa yozing.</div> : null}
       {res.card ? <div className="sum">
         <div>Karta<b className="copy" onClick={() => { navigator.clipboard?.writeText(res.card.number.replace(/\s/g, '')); toast('Karta raqami nusxalandi'); }}>{res.card.number} <Icon n="copy" size={15} /></b></div>
         {res.card.holder && <div>Egasi<b>{res.card.holder}</b></div>}
-        <div>Aniq summa<b className="copy" onClick={() => { navigator.clipboard?.writeText(String(res.amount)); toast('Summa nusxalandi'); }}>{som(res.amount)} <Icon n="copy" size={15} /></b></div>
+        <div>Aniq summa<b className="copy" onClick={() => { navigator.clipboard?.writeText(String(res.amount)); toast('Summa nusxalandi'); }}>{exactSom(res.amount)} <Icon n="copy" size={15} /></b></div>
       </div> : <p className="sub">To'lov rekvizitlari hali kiritilmagan, administrator siz bilan bog'lanadi.</p>}
-      <div className="note" style={{ marginBottom: 14 }}>Kartaga aynan <b>{som(res.amount)}</b> o'tkazing, summa to'liq balansingizga tushadi. Bu summa <b>5 daqiqa</b> faqat sizga ajratilgan: shu vaqt ichida o'tkazing. To'lov tasdiqlangach xabar keladi.</div>
-      <button className="btn full" onClick={onClose}>Tushunarli</button>
+      {ru ? <div className="note" style={{ marginBottom: 14 }}><b>Как оплатить из России</b><ol style={{ margin: '6px 0 0', paddingLeft: 18, lineHeight: 1.5 }}><li>В приложении банка: переводы за границу → Узбекистан → по номеру карты.</li><li>Вставьте номер карты. Получатель должен получить <b>{exactSom(res.amount)}</b> (≈{inRub(res.amount)}, плюс комиссия банка).</li><li>Пришла точная сумма за 5 минут? Баланс пополнится сам.</li><li>Банк перевёл другую сумму или не успели? Нажмите кнопку ниже и пришлите чек.</li></ol></div>
+      : <div className="note" style={{ marginBottom: 14 }}>Kartaga aynan <b>{som(res.amount)}</b> o'tkazing, summa to'liq balansingizga tushadi. Bu summa <b>5 daqiqa</b> faqat sizga ajratilgan: shu vaqt ichida o'tkazing. To'lov tasdiqlangach xabar keladi.</div>}
+      {ru && <button className="btn full" style={{ marginBottom: 8 }} onClick={() => setClaim(true)}>Сумма пришла другая, отправить чек</button>}
+      <button className={ru ? 'btn full alt' : 'btn full'} onClick={onClose}>Tushunarli</button>
       <button className="btn sm alt" style={{ marginTop: 8 }} onClick={async () => { try { await api(`/topup/${res.id}/cancel`, { body: {} }); toast("To'lov bekor qilindi"); onClose(); } catch (e) { fail(e); } }}>Bekor qilish</button></> : <>
       <p className="sub">Summani kiriting</p>
-      <input className="field" inputMode="numeric" value={amount} onChange={e => setAmount(e.target.value.replace(/\D/g, '').slice(0, 8))} />
-      <div className="chips">{[5000, 10000, 25000, 50000, 100000].map(a => <button key={a} className="chip" onClick={() => setAmount(String(a))}>{som(a)}</button>)}</div>
+      {isRub() ? <><input className="field" inputMode="numeric" value={rub} onChange={e => setRubl(e.target.value.replace(/\D/g, '').slice(0, 6))} />
+        <p className="sub" style={{ marginTop: -6 }}>{rub || 0} ₽ ≈ {exactSom(Number(amount))}. Курс ЦБ Узбекистана, у банка может немного отличаться.</p>
+        <div className="chips">{[100, 300, 500, 1000, 3000].map(a => <button key={a} className="chip" onClick={() => setRubl(String(a))}>{a} ₽</button>)}</div></>
+      : <><input className="field" inputMode="numeric" value={amount} onChange={e => setAmount(e.target.value.replace(/\D/g, '').slice(0, 8))} />
+      <div className="chips">{[5000, 10000, 25000, 50000, 100000].map(a => <button key={a} className="chip" onClick={() => setAmount(String(a))}>{exactSom(a)}</button>)}</div></>}
       <button className="btn full" disabled={busy || Number(amount) < 5000} onClick={send}>{busy ? t('Kuting…') : t("So'rov yuborish")}</button>
+      {ru && <button className="btn sm alt" style={{ marginTop: 8 }} onClick={() => setClaim(true)}>Уже перевёл, отправить чек</button>}
     </>}
   </Sheet>);
+}
+
+/** Rossiyadan o'tkazma: bank summani o'zi aylantiradi, shuning uchun chek bilan tasdiqlanadi */
+function ClaimForm({ amount, onClose }: { amount?: number; onClose: () => void }) {
+  const [sum, setSum] = useState(amount ? String(amount) : ''), [pic, setPic] = useState<{ mime: string; data: string } | null>(null), [busy, setBusy] = useState(false);
+  const send = async () => { setBusy(true); try { await api('/topup/claim', { body: { amount: Number(sum), ...pic } }); toast("Chek yuborildi. Admin tekshirib, balansga qo'shadi"); onClose(); } catch (e) { fail(e); } finally { setBusy(false); } };
+  return (<>
+    <h3 className="stt">Чек перевода</h3>
+    <p className="sub">Сколько сумов получил получатель? Эта сумма указана в чеке банка.</p>
+    <input className="field" inputMode="numeric" placeholder="Сумма в сумах" value={sum} onChange={e => setSum(e.target.value.replace(/\D/g, '').slice(0, 8))} />
+    <label className="btn full alt" style={{ marginBottom: 10 }}>{pic ? '✓ Чек прикреплён, заменить' : 'Прикрепить скриншот чека'}<input type="file" accept="image/*" hidden onChange={async e => { const f = e.target.files?.[0]; if (f) try { setPic(await shrink(f)); } catch (x) { fail(x); } }} /></label>
+    <div className="note" style={{ marginBottom: 12 }}>Админ проверит поступление на карту и зачислит деньги. Бот пришлёт сообщение.</div>
+    <button className="btn full" disabled={busy || Number(sum) < 5000 || !pic} onClick={send}>{busy ? t('Kuting…') : 'Отправить чек'}</button>
+  </>);
 }
 
 function WithdrawSheet({ onClose }: { onClose: () => void }) {
@@ -904,8 +932,9 @@ function Top({ ny, admin }: { ny: boolean; admin: boolean }) {
 
 /* ---------------- Profile ---------------- */
 function LangSheet({ onPick, onClose }: { onPick: (l: Lang) => void; onClose: () => void }) {
-  return (<Sheet onClose={onClose}><h2>{t('Tilni tanlang')}</h2>
+  return (<Sheet onClose={onClose}><h2>{getLang() === 'uz' ? 'Til · Язык' : t('Tilni tanlang')}</h2>
     {LANGS.map(([k, n]) => <button key={k} className="row" style={{ width: '100%', background: 'none', border: 'none', textAlign: 'left' }} onClick={() => { onPick(k); onClose(); }}><span style={{ flex: 1 }}>{n}</span><span className={'radio' + (getLang() === k ? ' on' : '')} /></button>)}
+    {getLang() === 'ru' && <><h3 className="stt">Цены показывать</h3>{([[true, 'в рублях (₽)'], [false, 'в узбекских сумах']] as const).map(([v, n]) => <button key={n} className="row" style={{ width: '100%', background: 'none', border: 'none', textAlign: 'left' }} onClick={() => { setRub(v); onPick('ru'); onClose(); }}><span style={{ flex: 1 }}>{n}</span><span className={'radio' + (isRub() === v ? ' on' : '')} /></button>)}</>}
   </Sheet>);
 }
 function PromoSheet({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
@@ -1027,6 +1056,15 @@ function ChatTab({ onBack }: { onBack: () => void }) {
 const NAVI: Record<string, IconName> = { market: 'market', rentals: 'clock', top: 'trophy' };
 const Ic = ({ k }: { k: string }) => <Icon n={NAVI[k]} size={22} sw={1.8} />;
 
+/** Til tanlovi serverda ham turadi: bot xabarlari shu tilda keladi, yangi telefonda qayta so'ralmaydi */
+let asked = false;
+function syncLang(srv: string) {
+  let own = ''; try { own = localStorage.getItem('lang') || ''; } catch { /* ignore */ }
+  if (!own && srv) setLang(srv as Lang);
+  else if (own && own !== srv) api('/me/lang', { body: { lang: own } }).catch(() => {});
+}
+const needLang = (srv: string) => { let own = ''; try { own = localStorage.getItem('lang') || ''; } catch { /* ignore */ } return !asked && !own && !srv && /^(ru|be|kk|ky|tg|uk)/.test(String(tg?.initDataUnsafe?.user?.language_code || new URLSearchParams(location.search).get('lc') || '')); };
+
 export default function App() {
   const [tab, setTab] = useState<Tab>('market'), [me, setMe] = useState<Me | null>(null), [sheet, setSheet] = useState<Listing | null>(null);
   const [topup, setTopup] = useState<number | null>(null), [splash, setSplash] = useState(true), [fail401, setFail401] = useState('');
@@ -1039,7 +1077,7 @@ export default function App() {
   HIDE_PRO = !!me?.hide?.pro;
   const loadGate = useCallback(() => api<any>('/gate').then(setGate).catch(() => setGate({ ok: true, channels: [] })), []);
   useEffect(() => { loadGate(); }, [loadGate]);
-  const loadMe = useCallback(() => api<Me>('/me').then(setMe).catch(e => setFail401(e.message)), []);
+  const loadMe = useCallback(() => api<Me>('/me').then(m => { setRate((m as any).rub); syncLang((m.user as any).lang || ''); setMe(m); }).catch(e => setFail401(e.message)), []);
   useEffect(() => { loadMe(); const t = setTimeout(() => setSplash(false), 450); return () => clearTimeout(t); }, [loadMe]);
   if (fail401) return <div className="wrap"><div className="empty"><div className="ic"><Icon n="lock" size={38} sw={1.6} /></div><b>{fail401}</b><p className="sub">Bu ilova Telegram ichida, @IjaragaOl_bot orqali ochiladi.</p></div></div>;
   if (!me) return <div className="splash"><img src="/logo.png" alt="IjaragaOl" /></div>;
@@ -1054,13 +1092,13 @@ export default function App() {
       <div className="top">
         <div className="pill" onClick={() => setTab('profile')}><div className="ava">{u.photo_url ? <img src={u.photo_url} /> : u.first_name[0]}</div><div style={{ minWidth: 0 }}><small>{t('SALOM,')}</small><b>{u.first_name}</b></div></div>
         <button className="cbtn" onClick={() => { setTab('chat'); setTimeout(loadMe, 2500); }} title={t("Admin bilan chat")}><Icon n="chat" size={20} />{me.chatUnread > 0 && <i className="cnt">{me.chatUnread}</i>}</button>
-        <div className="bal" onClick={() => setTopup(0)}>{new Intl.NumberFormat('fr-FR').format(u.balance).replace(/\s/g, ' ')}<i><Icon n="plus" size={18} sw={2.4} /></i></div>
+        <div className="bal" onClick={() => setTopup(0)}>{isRub() ? inRub(u.balance) : new Intl.NumberFormat('fr-FR').format(u.balance).replace(/\s/g, ' ')}<i><Icon n="plus" size={18} sw={2.4} /></i></div>
       </div>
       {tab === 'market' && <Market onNy={me.ny?.on ? () => setTab('top') : undefined} earnPct={100 - (me.perk === 'sub' ? Math.min(me.fees.p2pPct, me.fees.p2pPctPro) : me.fees.p2pPct)} onEarn={me.canList ? () => setEarn(true) : undefined} onDaily={() => setDailyOpen(true)} dailyDone={!!me.daily?.checked} onOpen={setSheet} onService={setSvc} avail={{ stars: !me.hide?.sp && (!!cat?.stars?.length || prods.some(p => p.kind === 'stars')), premium: !me.hide?.sp && (!!cat?.premium?.length || prods.some(p => p.kind === 'premium')), gifts: sgN > 0, donat: dn.some(g => g.packs.length > 0), numbers: nm } as any} />}
       {tab === 'rentals' && <Rentals goMarket={() => setTab('market')} canList={me.canList} me={me} onOpen={setSheet} />}
       {tab === 'top' && <Top ny={!!me.ny?.on} admin={!!me.isAdmin} />}
       {tab === 'chat' && <ChatTab onBack={() => setTab('market')} />}
-      {tab === 'profile' && <Profile me={me} onTopup={() => setTopup(0)} onChat={() => setTab('chat')} onLang={l => { setLang(l); setRev(v => v + 1); }} onRefresh={loadMe} onDaily={() => setDailyOpen(true)} />}
+      {tab === 'profile' && <Profile me={me} onTopup={() => setTopup(0)} onChat={() => setTab('chat')} onLang={l => { setLang(l); api('/me/lang', { body: { lang: l } }).catch(() => {}); setRev(v => v + 1); }} onRefresh={loadMe} onDaily={() => setDailyOpen(true)} />}
     </div>
     <div className="nav">
       <button className="round" onClick={() => setTab('market')} title="Menyu"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#c4b5fd" strokeWidth="2"><rect x="3" y="3" width="7" height="7" rx="2" /><rect x="14" y="3" width="7" height="7" rx="2" /><rect x="3" y="14" width="7" height="7" rx="2" /><rect x="14" y="14" width="7" height="7" rx="2" /></svg></button>
@@ -1075,6 +1113,7 @@ export default function App() {
     {sheet && <ListingSheet l={sheet} me={me} onClose={() => setSheet(null)} onTopup={a => { setSheet(null); setTopup(a); }} onDone={() => { setSheet(null); loadMe(); setTab('rentals'); setRev(v => v + 1); }} onPro={() => setProOpen(true)} />}
     {proOpen && <SubSheet me={me} onClose={() => setProOpen(false)} onRefresh={() => { loadMe(); loadDn(); }} onTopup={a => { setProOpen(false); setTopup(a); }} />}
     {earn && <AddListing me={me} onClose={() => setEarn(false)} onDone={() => { setEarn(false); loadMe(); setRev(v => v + 1); }} />}
+    {needLang((u as any).lang || '') && <LangSheet onPick={l => { setLang(l); api('/me/lang', { body: { lang: l } }).catch(() => {}); setRev(v => v + 1); }} onClose={() => { asked = true; setRev(v => v + 1); }} />}
     {topup !== null && <TopupSheet preset={topup} onClose={() => { setTopup(null); loadMe(); }} />}
   </>);
 }

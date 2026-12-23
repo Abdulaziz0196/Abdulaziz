@@ -203,6 +203,7 @@ export function openDb(file: string): DB {
   for (const [c, d] of [['offer_id', 'INTEGER'], ['cost', 'REAL NOT NULL DEFAULT 0'], ['cur', "TEXT NOT NULL DEFAULT ''"], ['stock', 'INTEGER NOT NULL DEFAULT 1'], ['needs_server', 'INTEGER NOT NULL DEFAULT 0'], ['needs_user', 'INTEGER NOT NULL DEFAULT 1'], ['price_pro', 'INTEGER NOT NULL DEFAULT 0']]) { try { db.exec(`ALTER TABLE donat_packs ADD COLUMN ${c} ${d}`); } catch { /* bor */ } }
   try { db.exec("ALTER TABLE orders ADD COLUMN meta TEXT NOT NULL DEFAULT ''"); } catch { /* bor */ }
   db.exec('CREATE TABLE IF NOT EXISTS pro_miss(ref TEXT PRIMARY KEY, user_id INTEGER NOT NULL, save INTEGER NOT NULL, t INTEGER NOT NULL, ok INTEGER NOT NULL DEFAULT 0)');
+  if (!(db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).some(x => x.name === 'lang')) db.exec("ALTER TABLE users ADD COLUMN lang TEXT NOT NULL DEFAULT ''");
   db.exec('CREATE TABLE IF NOT EXISTS ad_channels(src TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT \'\', cost INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL DEFAULT 0)');
   for (const [c, d] of [['pct', 'INTEGER NOT NULL DEFAULT 5'], ['paid', 'INTEGER NOT NULL DEFAULT 0'], ['hidden', 'INTEGER NOT NULL DEFAULT 0']]) { try { db.exec(`ALTER TABLE ad_channels ADD COLUMN ${c} ${d}`); } catch { /* bor */ } }
   if (!(db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).some(x => x.name === 'src')) db.exec("ALTER TABLE users ADD COLUMN src TEXT NOT NULL DEFAULT ''");

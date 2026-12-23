@@ -4,6 +4,7 @@
  * SMSPool balansi yetmasa: buyurtma navbatda turadi, balans to'ldirilgach raqam o'zi olinadi. Mijoz navbatdan istalgan payt chiqadi, pul darhol qaytadi.
  * Har xaridda Idempotency-Key bor: javob yo'qolsa ham bitta buyurtmaga ikkita raqam olinmaydi.
  */
+import { UZ_CC as UZ } from './countries.ts';
 import { randomBytes } from 'node:crypto';
 import { AppError, type Service } from './service.ts';
 
@@ -19,7 +20,6 @@ export const APPS: { id: number; k: string; name: string }[] = [
   { id: 985, k: 'vk', name: 'VK' }, { id: 846, k: 'snapchat', name: 'Snapchat' }, { id: 1072, k: 'microsoft', name: 'Microsoft' }, { id: 926, k: 'tinder', name: 'Tinder' },
 ];
 const appOf = (id: number) => APPS.find(a => a.id === id) ?? { id, k: '', name: 'Ilova' };
-const UZ: Record<string, string> = { UZ: "O'zbekiston", ID: 'Indoneziya', CO: 'Kolumbiya', CA: 'Kanada', KZ: "Qozog'iston", KG: "Qirg'iziston", TJ: 'Tojikiston', TM: 'Turkmaniston', RU: 'Rossiya', US: 'AQSh', GB: 'Angliya', TR: 'Turkiya', PH: 'Filippin', CL: 'Chili', VN: 'Vyetnam', IN: 'Hindiston', DE: 'Germaniya', FR: 'Fransiya', ES: 'Ispaniya', IT: 'Italiya', PL: 'Polsha', NL: 'Niderlandiya', UA: 'Ukraina', KE: 'Keniya', EG: 'Misr', MA: 'Marokash', ZA: 'Janubiy Afrika', BR: 'Braziliya', MX: 'Meksika', AZ: 'Ozarbayjon', GE: 'Gruziya', AM: 'Armaniston', LT: 'Litva', LV: 'Latviya', EE: 'Estoniya', PT: 'Portugaliya', SE: 'Shvetsiya', CM: 'Kamerun', MY: 'Malayziya', TH: 'Tailand', CN: 'Xitoy', JP: 'Yaponiya', KR: 'Koreya', AE: 'BAA', SA: 'Saudiya Arabistoni', PK: 'Pokiston', BD: 'Bangladesh', AF: "Afg'oniston", IL: 'Isroil', CZ: 'Chexiya', RO: 'Ruminiya', FI: 'Finlyandiya', MN: "Mo'g'uliston" };
 const TOP = ['UZ', 'ID', 'CO', 'CA', 'KZ', 'PH', 'KG', 'US', 'RU', 'CL', 'GB', 'TR'];
 const iso = (s: string) => (/^[A-Z]{2}(_|$)/.test(s) ? s.slice(0, 2) : '');
 const flag = (c: string) => (c ? String.fromCodePoint(...[...c].map(x => 0x1f1a5 + x.charCodeAt(0))) : '🌍');

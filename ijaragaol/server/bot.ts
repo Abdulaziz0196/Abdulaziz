@@ -18,8 +18,11 @@ export function makeBot(svc: Service, root: string, support: () => Support | nul
     const m = /^ref_(\d+)$/.exec(String(ctx.match || ''));
     const sm = /^src_([A-Za-z0-9_]{1,32})$/.exec(String(ctx.match || ''));
     svc.upsertUser(ctx.from, m ? Number(m[1]) : undefined, sm ? sm[1] : '');
-    const caption = `Salom, <b>${esc(ctx.from.first_name)}</b>!\n\n<b>IjaragaOl</b> — Telegram username, NFT gift va anonim +888 raqamlarni ijaraga oling yoki ijaraga bering.\n\n⚡ Tez · 🛡 Xavfsiz · 🎭 Anonim · 🤝 Ishonchli`;
-    const opts = { caption, parse_mode: 'HTML' as const, reply_markup: appKb('🛍 Bozorni ochish') };
+    const own = svc.user(ctx.from.id)?.lang, rus = own === 'ru' || (!own && ctx.from.language_code === 'ru');
+    const ruCap = `Здравствуйте, <b>${esc(ctx.from.first_name)}</b>!\n\n<b>IjaragaOl</b>: аренда Telegram username, NFT-гифтов и анонимных номеров +888, а также Stars, Premium и донат в игры.\n\n⚡ Быстро · 🛡 Безопасно · 💳 Оплата из России картой или TON`;
+    const uzCap = `Salom, <b>${esc(ctx.from.first_name)}</b>!\n\n<b>IjaragaOl</b> — Telegram username, NFT gift va anonim +888 raqamlarni ijaraga oling yoki ijaraga bering.\n\n⚡ Tez · 🛡 Xavfsiz · 🎭 Anonim · 🤝 Ishonchli`;
+    const caption = own === 'ru' ? ruCap : rus ? `${uzCap}\n\n➖➖➖\n\n${ruCap}` : uzCap; // tilni o'zi tanlamagan bo'lsa ikkalasi
+    const opts = { caption, parse_mode: 'HTML' as const, reply_markup: appKb(own === 'ru' ? '🛍 Открыть рынок' : rus ? '🛍 Bozor · Рынок' : '🛍 Bozorni ochish') };
     if (existsSync(logo)) await ctx.replyWithPhoto(new InputFile(logo), opts);
     else await ctx.reply(caption, { parse_mode: 'HTML', reply_markup: opts.reply_markup });
   });
@@ -38,7 +41,8 @@ export function makeBot(svc: Service, root: string, support: () => Support | nul
     try {
       const t = svc.decideTopup(Number(id), act === 'ok');
       await ctx.answerCallbackQuery({ text: act === 'ok' ? 'Tasdiqlandi' : 'Rad etildi' });
-      await ctx.editMessageText(`${act === 'ok' ? '✅ Tasdiqlandi' : '❌ Rad etildi'}: #${t.id} · ${t.amount} so'm · ID ${t.user_id}`).catch(() => {});
+      const done = ctx.callbackQuery.message?.photo ? (x: string) => ctx.editMessageCaption({ caption: x }) : (x: string) => ctx.editMessageText(x);
+      await done(`${act === 'ok' ? '✅ Tasdiqlandi' : '❌ Rad etildi'}: #${t.id} · ${t.amount} so'm · ID ${t.user_id}`).catch(() => {});
     } catch (e: any) { await ctx.answerCallbackQuery({ text: String(e.message || e).slice(0, 150), show_alert: true }); }
   });
 
@@ -165,6 +169,17 @@ export function makeTopupAlert(bot: Bot | null, svc: Service) {
 }
 
 /** Yangi xizmat buyurtmasi (Stars / Premium): adminlarga tugmali xabar. */
+/** Chet eldan o'tkazma cheki: rasm bilan, kassir kartani tekshirib tasdiqlaydi */
+export function makeClaimAlert(bot: Bot | null, svc: Service) {
+  return (t: { id: number; user_id: number; amount: number }, file: string) => {
+    if (!bot) return;
+    const u = svc.user(t.user_id), old = svc.all<any>("SELECT id,amount,provider FROM topups WHERE user_id=? AND id<>? AND status='approved' AND created_at>? ORDER BY id DESC LIMIT 5", t.user_id, t.id, Math.floor(Date.now() / 1000) - 86400);
+    const caption = `🇷🇺 Chet eldan o'tkazma, chek #${t.id}\nSumma: ${t.amount} so'm\nKim: ${u?.first_name ?? ''}${u?.username ? ' @' + u.username : ''} (ID ${t.user_id})\n\n⚠️ Chekka ishonmang: kartangizga aynan shu summa tushganini ko'ring, keyin tasdiqlang. Boshqa summa tushgan bo'lsa, rad eting va to'g'risini yozishini ayting.${old.length ? `\n\nBugun tushganlari (ikki marta qo'shib yubormang): ${old.map(o => `#${o.id} ${o.amount} so'm`).join(', ')}` : ''}`;
+    const kb = new InlineKeyboard().text('✅ Pul tushgan', `tp:ok:${t.id}`).text('❌ Rad etish', `tp:no:${t.id}`);
+    for (const id of svc.cashiers()) bot.api.sendPhoto(id, new InputFile(file), { caption: caption.slice(0, 1000), reply_markup: kb }).catch(() => bot.api.sendMessage(id, caption + '\n(Chek rasmi: admin panel → To\'ldirishlar)', { reply_markup: kb }).catch(() => {}));
+  };
+}
+
 /** Mijoz qo'ygan NFT'ni admin tasdiqlaydi */
 export function makeListingAlert(bot: Bot | null, admins: number[]) {
   return (l: { id: number; title: string; kind: string; owner_id: number; nft: string }) => {

@@ -885,7 +885,7 @@ export default function Admin() {
       {tab === 'broadcast' && <Broadcast />}
 
       {tab === 'topups' && <Table rows={data} empty="To'lov so'rovlari yo'q" cols={[['#', r => r.id], ['Kim', r => <a style={{ cursor: 'pointer' }} onClick={() => setUid(r.user_id)}>{r.first_name} {r.username && <span className="muted">@{r.username}</span>}</a>], ['Summa', r => <b>{som(r.amount)}</b>], ["Yo'li", r => r.provider === 'ton' ? `💎 ${r.note}` : r.provider === 'admin' ? `👤 ${r.note || 'Admin'}` : '💳 Karta'], ['Holat', r => <Badge s={r.status} />], ['Vaqt', r => dt(r.created_at)],
-        ['', r => r.status === 'pending' && r.provider !== 'ton' && <div className="acts"><B onClick={act(`/topups/${r.id}/approve`, {}, `${som(r.amount)} ni ${r.first_name} balansiga qo'shilsinmi? To'lov kelganini tekshirdingizmi?`)}><Icon n="check" size={14} sw={2.4} /> Tasdiqlash</B><B cls="r" onClick={act(`/topups/${r.id}/reject`)}>Rad</B></div>]]} />}
+        ['', r => r.status === 'pending' && r.provider !== 'ton' && <div className="acts">{r.provider === 'chek' && <a className="btn sm alt" href={String(r.note).replace('chek:', '')} target="_blank" rel="noreferrer">🇷🇺 Chek</a>}<B onClick={act(`/topups/${r.id}/approve`, {}, `${som(r.amount)} ni ${r.first_name} balansiga qo'shilsinmi? To'lov kelganini tekshirdingizmi?`)}><Icon n="check" size={14} sw={2.4} /> Tasdiqlash</B><B cls="r" onClick={act(`/topups/${r.id}/reject`)}>Rad</B></div>]]} />}
 
       {tab === 'buy' && <BuyTab />}
       {tab === 'services' && <ServicesTab />}

@@ -17,7 +17,7 @@ export interface Rental {
 }
 export interface User {
   id: number; first_name: string; username: string | null; photo_url: string | null; balance: number;
-  referrer_id: number | null; referral_paid: number; banned: number; created_at: number;
+  referrer_id: number | null; referral_paid: number; banned: number; created_at: number; lang?: string;
 }
 export type Notify = (userId: number, text: string) => void;
 
@@ -54,6 +54,8 @@ export function makeService(db: DB, notify: Notify = () => {}) {
 
   const som = (n: number) => `${n < 0 ? '−' : ''}${String(Math.abs(Math.round(n))).replace(/\B(?=(\d{3})+$)/g, ' ')} so'm`;
   /** Balans o'zgargani haqidagi xabarning oxiri */
+  /** 1 ₽ necha so'm: Markaziy bank kursi (o'zi yangilanadi), bo'lmasa sozlamadagi. Faqat ko'rsatish uchun */
+  const rubRate = () => { const v = Number(textSetting('rub_som_auto')); return v > 20 && v < 2000 ? v : setting('rate_RUB', 155); };
   const left = (userId: number) => `Balansingiz: ${som(user(userId)?.balance ?? 0)}.`;
 
   function upsertUser(u: TgUser, referrerId?: number, src = ''): User {
@@ -711,7 +713,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   }
 
   // ---------- balance ----------
-  const hooks: { topup?: (t: any) => void; order?: (o: any) => void; listing?: (l: any) => void } = {};
+  const hooks: { topup?: (t: any) => void; order?: (o: any) => void; listing?: (l: any) => void; claim?: (t: any, media: string) => void } = {};
 
   // ---------- xizmatlar: Stars / Premium (admin qo'lda beradi) ----------
   const products = (all0 = false) => all<any>(`SELECT * FROM products ${all0 ? '' : 'WHERE active=1'} ORDER BY sort, price`);
@@ -1394,7 +1396,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     }
   }
 
-  return { setDiscount, nyJoined, nyGiftCap, nyCfg, nyContest, nyVisible, nyVoucher, nyGiftOk, claimNyGift, payNy, donatCostSom, donatPrice, donatSeed, donatAgain, proMiss, reviewListing, donatAddAuto, donatCost, donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, proSave, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { setDiscount, nyJoined, nyGiftCap, nyCfg, nyContest, nyVisible, nyVoucher, nyGiftOk, claimNyGift, payNy, donatCostSom, donatPrice, donatSeed, donatAgain, rubRate, proMiss, reviewListing, donatAddAuto, donatCost, donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, proSave, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;

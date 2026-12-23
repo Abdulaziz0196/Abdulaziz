@@ -211,9 +211,10 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     api.get('/me', async req => {
       const u = svc.user(req.uid)!;
       const mine = svc.rentalsOf(req.uid, 'renter');
-      return { user: u, fees: svc.fees(), activeRentals: mine.filter(r => ['pending', 'active', 'ended'].includes(r.status)).length, chatUnread: svc.get<{ n: number }>('SELECT COUNT(*) n FROM messages WHERE user_id=? AND from_admin=1 AND read=0', req.uid)!.n, stats: { listings: svc.get<{ n: number }>('SELECT COUNT(*) n FROM listings WHERE owner_id=?', req.uid)!.n, spent: svc.get<{ n: number }>("SELECT COALESCE(SUM(total),0) n FROM rentals WHERE renter_id=? AND status!='cancelled'", req.uid)!.n }, canWithdraw: svc.canWithdraw(req.uid), daily: svc.daily(req.uid), perk: svc.perkOf(req.uid), credit: svc.creditInfo(req.uid), sub: { ...svc.subInfo(req.uid), gifts: svc.subGifts(req.uid) }, hide: { sp: svc.setting('hide_sp', 0) === 1, pro: svc.setting('hide_pro', 0) === 1 }, ny: { on: svc.nyVisible(), gift: svc.nyVoucher(req.uid) }, isAdmin: config.adminIds.includes(req.uid), canList: config.adminIds.includes(req.uid) || (!!ton && svc.textSetting('user_listings') !== '0') };
+      return { user: u, rub: svc.rubRate(), fees: svc.fees(), activeRentals: mine.filter(r => ['pending', 'active', 'ended'].includes(r.status)).length, chatUnread: svc.get<{ n: number }>('SELECT COUNT(*) n FROM messages WHERE user_id=? AND from_admin=1 AND read=0', req.uid)!.n, stats: { listings: svc.get<{ n: number }>('SELECT COUNT(*) n FROM listings WHERE owner_id=?', req.uid)!.n, spent: svc.get<{ n: number }>("SELECT COALESCE(SUM(total),0) n FROM rentals WHERE renter_id=? AND status!='cancelled'", req.uid)!.n }, canWithdraw: svc.canWithdraw(req.uid), daily: svc.daily(req.uid), perk: svc.perkOf(req.uid), credit: svc.creditInfo(req.uid), sub: { ...svc.subInfo(req.uid), gifts: svc.subGifts(req.uid) }, hide: { sp: svc.setting('hide_sp', 0) === 1, pro: svc.setting('hide_pro', 0) === 1 }, ny: { on: svc.nyVisible(), gift: svc.nyVoucher(req.uid) }, isAdmin: config.adminIds.includes(req.uid), canList: config.adminIds.includes(req.uid) || (!!ton && svc.textSetting('user_listings') !== '0') };
     });
 
+    api.post('/me/lang', async req => { const l = String((req.body as any)?.lang); if (!['uz', 'ru', 'en'].includes(l)) throw new AppError("So'rov noto'g'ri"); svc.run('UPDATE users SET lang=? WHERE id=?', l, req.uid); return { ok: true }; });
     api.post('/sub/buy', async req => svc.buySub(req.uid));
     api.post('/sub/gift', async req => svc.claimSubGift(req.uid, (req.body as any)?.kind === 'gift' ? 'gift' : 'username'));
     api.post('/sub/gift/wait', async req => svc.waitSubGift(req.uid, (req.body as any)?.kind === 'gift' ? 'gift' : 'username'));
@@ -423,6 +424,22 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     api.get('/topup/ton', async () => tonpay ? tonpay.info() : { on: false });
     api.get('/topup/ton/:id', async req => { if (!tonpay) throw new AppError('Topilmadi', 404); return tonpay.status(req.uid, int((req.params as any).id)); });
     api.post('/topup/ton', async req => { if (!tonpay) throw new AppError("TON bilan to'lov hozir o'chiq", 503); await needSub(req.uid); return tonpay.create(req.uid, Number((req.body as any)?.ton)); });
+    /** Chet eldan o'tkazma: bank summani o'z kursida aylantiradi, avto-tekshiruv uni tanimaydi. Mijoz chek yuboradi, admin kartani ko'rib tasdiqlaydi */
+    api.post('/topup/claim', { bodyLimit: 6 << 20 }, async req => {
+      const b = (req.body ?? {}) as any, amount = int(b.amount), day = Math.floor(Date.now() / 1000) - 86400;
+      await needSub(req.uid);
+      if (!(amount >= 5000) || amount > 50_000_000) throw new AppError("Summa 5 000 dan 50 000 000 so'mgacha bo'lishi kerak");
+      if (!b.data || !/^image\//.test(String(b.mime))) throw new AppError("Chek rasmini qo'shing");
+      const check = () => {
+        if (svc.get("SELECT 1 x FROM topups WHERE user_id=? AND provider='chek' AND status='pending'", req.uid)) throw new AppError('Oldingi chekingiz hali tekshirilmoqda', 409);
+        if (svc.get<{ n: number }>("SELECT COUNT(*) n FROM topups WHERE user_id=? AND provider='chek' AND created_at>?", req.uid, day)!.n >= 3) throw new AppError('Bir kunda 3 tagacha chek yuborish mumkin', 429);
+      };
+      check(); const p = await chatPayload({ mime: b.mime, data: b.data }); check();
+      const t = svc.requestTopup(req.uid, amount, 'chek');
+      svc.run('UPDATE topups SET note=? WHERE id=?', `chek:${p.media}`, t.id);
+      try { svc.hooks.claim?.(t, join(uploadsDir!, p.media!.slice('/uploads/'.length))); } catch { /* admin panelda baribir turadi */ }
+      return { ok: true, id: t.id };
+    });
     api.post('/topup/:id/cancel', async req => {
       const id = int((req.params as any).id);
       const t = svc.get<any>("SELECT * FROM topups WHERE id=? AND user_id=? AND status='pending'", id, req.uid);
