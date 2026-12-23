@@ -6,5 +6,5 @@ test("rus tilidagi mijozga narx 10% baland: kartochka = hisob = yechilgan pul; o
   assert.equal(uz.rent, 3311); assert.equal(ru.price_per_day, 521); assert.equal(ru.rent, 3647); assert.equal(ru.fee, uz.fee); assert.equal((svc.regionalListing(3, own) as any).price_per_day, 521); assert.deepEqual(svc.regionalListing(2, own), {});
   assert.equal(svc.quote(3, user.id, 7).total, svc.quote(2, user.id, 7).total); assert.deepEqual(svc.regionalListing(3, user), {});
   assert.equal(svc.rent(3, own.id, 7).total, ru.total); assert.equal(svc.user(3)!.balance, 100_000 - ru.total); assert.equal(svc.subInfo(3).price, svc.subInfo(2).price);
-  assert.equal(svc.regional(3, 9700), 10700); assert.equal(svc.regional(3, 10000), 11000); assert.equal(svc.regional(2, 9700), 9700); svc.run("INSERT INTO settings(key,value) VALUES('ru_pct','0')"); assert.equal(svc.regional(3, 9700), 9700);
+  assert.equal(svc.regional(3, 9700), 10700); assert.equal(svc.regional(3, 10000), 11000); assert.equal(svc.regional(2, 9700), 9700); svc.run("INSERT INTO settings(key,value) VALUES('ru_pct','0')"); assert.equal(svc.regional(3, 9700), 9700); svc.run("UPDATE settings SET value='200' WHERE key='ru_pct'"); assert.equal(svc.regional(3, 9700), 29100); assert.equal(svc.quote(3, own.id, 7).rent, 473 * 3 * 7); assert.equal(svc.quote(2, own.id, 7).rent, 3311);
 });

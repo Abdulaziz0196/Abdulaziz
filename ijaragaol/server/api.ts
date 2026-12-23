@@ -1261,6 +1261,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
         if (b[k] === undefined) continue;
         const opt = /^(fragMarkup(Stars|Premium)|marketappMarkup(Gifts|Usernames|Numbers))$/.test(k); // bo'sh/manfiy = umumiy foiz ishlatiladi
         const v = opt && (String(b[k]) === '' || Number(b[k]) < 0) ? -1 : Math.round(Number(b[k]));
+        if (k === 'ruPct' && v > 300) throw new AppError("Rus tilidagilarga foiz ko'pi bilan 300 (narx 4 barobar)");
         if (!(v >= 0 || (opt && v === -1)) || ((/^(commissionPct|p2pPct|p2pPctPro|vatPct)$/.test(k)) && v > 100) || (k === 'tonPayPct' && v > 50) || (k === 'tonBuySom' && v > 0 && lastTonRate() > 0 && v > 3 * lastTonRate())) throw new AppError(`${k} noto'g'ri`);
         svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, String(v));
       }

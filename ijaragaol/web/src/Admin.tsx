@@ -258,7 +258,7 @@ const SGROUPS: { id: string; ic: IconName; name: string; sub: string; f: SF[] }[
     ["marketappMarkupGifts", "Faqat NFT gift uchun (%)", "Bo'sh = umumiy foiz"],
     ["marketappMarkupUsernames", "Faqat username uchun (%)", "Bo'sh = umumiy foiz"],
     ["marketappMarkupNumbers", "Faqat raqam (+888) uchun (%)", "Bo'sh = umumiy foiz"],
-    ["ruPct", "Rus tilidagilarga qimmatroq (%)", "Ijara, Stars, Premium, gift, donat va raqamlarga qo'shiladi. VPN, Pro obuna, xizmat haqi va boshqa odamlarning e'lonlariga tegmaydi. 0 = o'chiq. Standart 10"],
+    ["ruPct", "Rus tilidagilarga qimmatroq (%)", "Ijara, Stars, Premium, gift, donat va raqamlarga qo'shiladi. VPN, Pro obuna, xizmat haqi va boshqa odamlarning e'lonlariga tegmaydi. Faqat ilovasi rus tilida turganlar ko'radi, o'zbekchada narx o'zgarmaydi. 100 = 2 barobar, 200 = 3 barobar, ko'pi 300. 0 = o'chiq. Standart 10"],
     ["marketappGasMton", "Gaz xarajati (1/1000 TON)", "Har Marketapp ijarasiga ketadigan gaz. 100 = 0.1 TON. Narxga avtomatik (kurs bilan) va ustama foiz bilan qo'shiladi. 0 = qo'shilmaydi"],
     ["marketappFee", "Marketapp xizmat haqi (so'm, har ijaraga bir marta)", "Odatda 0 qoldiring: xizmat haqi yuqorida alohida olinadi. Bu yerga yozilsa, ustiga foiz ham qo'shiladi"],
   ] },

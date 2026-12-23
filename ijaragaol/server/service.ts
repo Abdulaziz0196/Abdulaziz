@@ -177,7 +177,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     return ownUsername(l) ? Math.min(l.max_days, 7) : perk && botStock(l) ? Math.min(l.max_days, 31) : botStock(l) ? Math.min(l.max_days, tierCap(l.price_per_day)) : l.max_days;
   }
   /** Rus tilidagi mijozga narx biroz balandroq (ru_pct %, standart 10; VPN, Pro obuna va xizmat haqiga tegmaydi). Narx xariddan oldin ham shunday ko'rinadi */
-  const regionalPct = (userId: number) => userId > 0 && get<{ lang: string }>('SELECT lang FROM users WHERE id=?', userId)?.lang === 'ru' ? Math.min(100, Math.max(0, setting('ru_pct', 10))) : 0;
+  const regionalPct = (userId: number) => userId > 0 && get<{ lang: string }>('SELECT lang FROM users WHERE id=?', userId)?.lang === 'ru' ? Math.min(300, Math.max(0, setting('ru_pct', 10))) : 0;
   const regional = (userId: number, price: number, step = 100) => { const p = regionalPct(userId); return p > 0 && price > 0 ? Math.ceil(price * (100 + p) / 100 / step - 1e-9) * step : price; };
   /** Bozor kartochkasidagi narx. Boshqa odamning e'loniga tegilmaydi: narxni egasi qo'ygan */
   const regionalListing = (userId: number, l: any) => botStock(l) && regionalPct(userId) > 0 ? { price_per_day: regional(userId, l.price_per_day, 1), meta: l.meta?.base ? { ...l.meta, base: regional(userId, l.meta.base, 1) } : l.meta } : {};
