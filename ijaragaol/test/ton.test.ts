@@ -20,12 +20,13 @@ const bridge = createServer((req, res) => {
 await new Promise<void>(r => bridge.listen(0, r));
 process.env.TON_BRIDGE_URL = `http://127.0.0.1:${(bridge.address() as any).port}/bridge`;
 // soxta toncenter + tonapi: NFT egasi va balanslarni test o'zi boshqaradi
-const chain = { busy: 0, owner: '', sent: 0, bal: '1000000000', nft: '0:' + '5c'.repeat(32), name: '@vip_iiv', col: '0:80d78a35f955a14b679faa887ff4cd5bfc0f43b4a4eea2a7e6927f3701b273c2' };
+const chain = { used: [] as string[], busy: 0, owner: '', sent: 0, bal: '1000000000', nft: '0:' + '5c'.repeat(32), name: '@vip_iiv', col: '0:80d78a35f955a14b679faa887ff4cd5bfc0f43b4a4eea2a7e6927f3701b273c2' };
 const node = createServer((req, res) => {
   let b = ''; req.on('data', c => b += c); req.on('end', () => {
     const item = { address: chain.nft, owner: { address: chain.owner }, metadata: { name: chain.name }, collection: { address: chain.col } };
     let out: any;
-    if (req.url!.includes('/nfts?')) out = { nft_items: req.url!.includes(chain.owner) ? [item] : [] };
+    if (req.url === '/v2/accounts/_bulk') out = { accounts: JSON.parse(b).account_ids.map((address: string) => ({ address, balance: Number(chain.bal), status: chain.used.includes(address) ? 'active' : 'nonexist' })) };
+    else if (req.url!.includes('/nfts?')) out = { nft_items: req.url!.includes(chain.owner) ? [item] : [] };
     else if (req.url!.startsWith('/v2/nfts/')) out = item;
     else if (++chain.busy % 2) { res.statusCode = 429; return res.end('{"ok":false,"error":"Ratelimit exceed"}'); } // har so'rov avval rad etiladi, qayta urinishda o'tadi
     else { const q = JSON.parse(b); if (q.method.startsWith('sendBoc')) chain.sent++;
@@ -135,3 +136,16 @@ test('reset creates a brand-new wallet and words() returns the saved 24 words', 
 });
 
 test.after(() => { for (const x of [bridge, node]) { x.closeAllConnections(); x.close(); } });
+
+test("favqulodda qaytarish: baza yo'q, faqat 24 so'z bilan qutidagi username topiladi va asosiy hamyonga yuboriladi", async () => {
+  const { rescue } = await import('../server/rescue.ts'); const svc = makeService(openDb(':memory:'));
+  const ton = makeTon(svc, mkdtempSync(join(tmpdir(), 'ton-')), () => {}); await ton.ready; const main = Address.parse(ton.address).toRawString();
+  svc.upsertUser({ id: 1, first_name: 'Ega' }); svc.saveListing(1, { kind: 'username', title: '@vip_iiv', price_per_day: 100, min_days: 1, max_days: 7, meta: '{"auto":true}' } as any);
+  svc.run("INSERT INTO ton_box(n,listing_id,nft,address,state,moved_at) VALUES(142,999,'x','x','out',1)"); // raqam 143 dan: birinchi yuztalikdan keyin
+  chain.owner = main; chain.bal = '1000000000'; await ton.guard(); const b = svc.get<any>('SELECT * FROM ton_box ORDER BY n DESC LIMIT 1')!; assert.equal(b.n, 143);
+  const { mnemonicToPrivateKey } = await import('@ton/crypto'); const { makeBox } = await import('../server/box.ts'); const words = await ton.words();
+  chain.owner = b.address; chain.used = [makeBox((await mnemonicToPrivateKey(words)).publicKey, 3).address.toRawString(), b.address]; const c = chain.sent; const opt = { log: () => {}, pause: 1 };
+  const no = await rescue(words, { ...opt, confirm: async () => false }); assert.equal(no.sent, 0); assert.equal(chain.sent, c, "rozilik bo'lmasa yuborilmaydi");
+  const r = await rescue(words, { ...opt, confirm: async (f, m) => { assert.equal(f[0].name, '@vip_iiv'); assert.equal(m, ton.address); return true; } }); assert.deepEqual([r.sent, chain.sent, r.found[0].n], [1, c + 1, 143]);
+  await assert.rejects(rescue(words.slice(1), { ...opt, confirm: async () => true }), /noto'g'ri/);
+});

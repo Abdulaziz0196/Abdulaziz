@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import { Base64, SessionCrypto, hexToByteArray } from '@tonconnect/protocol';
 import { mnemonicNew, mnemonicToPrivateKey, sign } from '@ton/crypto';
 import type { WalletProof } from './fragment.ts';
+import { makeBox, nftBody } from './box.ts';
 import { Address, beginCell, Cell, external, internal, loadStateInit, SendMode, storeMessage, storeStateInit, TonClient, WalletContractV5R1 } from '@ton/ton';
 import type { Service } from './service.ts';
 import { AppError } from './service.ts';
@@ -192,7 +193,7 @@ export function makeTon(svc: Service, dataDir: string, notifyAdmin: (t: string) 
 
   // ---------- himoya qutilari: har ijaraga alohida hamyon ----------
   const nowS = () => Math.floor(Date.now() / 1000);
-  const boxWallet = (n: number) => WalletContractV5R1.create({ publicKey, walletId: { networkGlobalId: -239, context: { walletVersion: 'v5r1', workchain: 0, subwalletNumber: n } } });
+  const boxWallet = (n: number) => makeBox(publicKey, n);
   const lastBox = (listingId: number) => svc.get<Box>('SELECT * FROM ton_box WHERE listing_id=? ORDER BY n DESC LIMIT 1', listingId);
   const setBox = (n: number, state: Box['state']) => svc.run('UPDATE ton_box SET state=? WHERE n=?', state, n);
   async function tonapi(path: string): Promise<any> {
@@ -212,7 +213,7 @@ export function makeTon(svc: Service, dataDir: string, notifyAdmin: (t: string) 
     return x ? Address.parse(x.address).toRawString() : null;
   }
   async function sendNft(from: WalletContractV5R1, nft: string, to: Address, excessTo: Address, value: bigint | 'all') {
-    const body = beginCell().storeUint(0x5fcc3d14, 32).storeUint(BigInt(Date.now()), 64).storeAddress(to).storeAddress(excessTo).storeBit(0).storeCoins(0n).storeBit(0).endCell();
+    const body = nftBody(to, excessTo);
     const seqno = await client.open(from).getSeqno();
     const transfer = from.createTransfer({ seqno, secretKey, sendMode: (value === 'all' ? SendMode.CARRY_ALL_REMAINING_BALANCE : SendMode.PAY_GAS_SEPARATELY) | SendMode.IGNORE_ERRORS, messages: [internal({ to: Address.parse(nft), value: value === 'all' ? 0n : value, bounce: true, body })] });
     await client.sendFile(beginCell().store(storeMessage(external({ to: from.address, init: seqno === 0 ? from.init : undefined, body: transfer }))).endCell().toBoc());
