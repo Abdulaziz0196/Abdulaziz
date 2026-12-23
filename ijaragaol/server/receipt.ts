@@ -28,6 +28,15 @@ export function timeFits(s: Seen, at: number): boolean {
 export function makeReceipts(svc: Service, see: See, alert: (t: string) => void, clock = () => Math.floor(Date.now() / 1000)) {
   svc.run('CREATE TABLE IF NOT EXISTS card_in(ref TEXT PRIMARY KEY, amount INTEGER NOT NULL, at INTEGER NOT NULL, topup_id INTEGER)');
   svc.run('CREATE TABLE IF NOT EXISTS chek_seen(topup_id INTEGER PRIMARY KEY, hash TEXT NOT NULL, data TEXT NOT NULL, told INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL)');
+  svc.run('CREATE TABLE IF NOT EXISTS card_used(ref TEXT PRIMARY KEY, amount INTEGER NOT NULL, at INTEGER NOT NULL)');
+  const seenNow = () => svc.run("INSERT INTO settings(key,value) VALUES('card_used_seen',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", String(clock()));
+  /** Shu kartaga pul oladigan boshqa bot (VPN): qaysi kirimni o'zi olganini aytadi, chek bilan qayta olinmaydi */
+  function used(ref: string, amount: number, at: number): boolean {
+    seenNow(); if (!ref || !Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(at) || Math.abs(clock() - at) > 3 * WINDOW) return false;
+    return Number(svc.run('INSERT OR IGNORE INTO card_used(ref,amount,at) VALUES(?,?,?)', ref, amount, at).changes) > 0;
+  }
+  /** Boshqa bot aloqada emas ekan, uning mijozi chekini bu yerga tashlashi mumkin: unda pul o'zi qo'shilmaydi */
+  const safe = () => svc.setting('chek_other', 1) !== 1 || clock() - svc.setting('card_used_seen', 0) < 7200;
   const auto = () => svc.setting('chek_auto', 1) === 1, max = () => svc.setting('chek_auto_max', 300_000);
   /** Humo botidan kelgan xabar. Faqat kirim summasi va vaqti saqlanadi, karta qoldig'i emas */
   function income(ref: string, text: string, at: number): boolean {
@@ -39,7 +48,8 @@ export function makeReceipts(svc: Service, see: See, alert: (t: string) => void,
   /** Shu kirimni avto-to'lov allaqachon hisobga olganmi: bir pul ikki marta qo'shilmasin */
   function freeIncome(amount: number, s: Seen): { ref: string } | 'wait' | null {
     const now = clock(), rows = svc.all<{ ref: string; at: number }>('SELECT ref,at FROM card_in WHERE amount=? AND topup_id IS NULL AND at>? ORDER BY at', amount, now - WINDOW);
-    const paid = svc.all<{ t: number }>("SELECT decided_at t FROM topups WHERE amount=? AND status='approved' AND provider<>'ton' AND decided_at>? AND id NOT IN (SELECT topup_id FROM card_in WHERE topup_id IS NOT NULL) ORDER BY decided_at", amount, now - WINDOW - 3600);
+    const paid = svc.all<{ t: number }>("SELECT decided_at t FROM topups WHERE amount=? AND status='approved' AND provider<>'ton' AND decided_at>? AND id NOT IN (SELECT topup_id FROM card_in WHERE topup_id IS NOT NULL) ORDER BY decided_at", amount, now - WINDOW - 3600)
+      .concat(svc.all<{ t: number }>('SELECT at t FROM card_used WHERE amount=? AND at>?', amount, now - WINDOW - 3600)).sort((a, b) => a.t - b.t);
     let left = rows;
     for (const p of paid) { const c = left.filter(r => p.t >= r.at - 120).pop() ?? null; if (c) left = left.filter(r => r !== c); } // qo'lda tasdiqlangani ham band
     const hit = left.filter(r => timeFits(s, r.at)); if (!hit.length) return null;
@@ -55,6 +65,7 @@ export function makeReceipts(svc: Service, see: See, alert: (t: string) => void,
       else if (!s.receipt) why = 'bu rasm chekka o\'xshamaydi';
       else if (!s.ok) why = "chekda o'tkazma yakunlangani ko'rinmaydi";
       else if (s.amount && s.amount !== r.amount) why = `chekda ${s.amount} so'm, mijoz ${r.amount} so'm deb yozgan`;
+      else if (!safe()) why = 'VPN bot hali ulanmagan (kartaga u ham pul oladi)';
       else if (r.amount > max()) why = `summa avtomatik chegaradan (${max()} so'm) katta`;
       else if (svc.get('SELECT 1 x FROM chek_seen WHERE hash=? AND topup_id<>?', r.hash, r.id)) why = 'aynan shu rasm oldin ham yuborilgan';
       else {
@@ -72,6 +83,6 @@ export function makeReceipts(svc: Service, see: See, alert: (t: string) => void,
     }
   }
   const last = () => svc.get<{ at: number }>('SELECT MAX(at) at FROM card_in')?.at ?? 0;
-  return { income, look, keep, tick, last };
+  return { used, seenNow, safe, income, look, keep, tick, last };
 }
 export type Receipts = ReturnType<typeof makeReceipts>;

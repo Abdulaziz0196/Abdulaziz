@@ -841,6 +841,23 @@ Chekni ko'rdim, lekin so'mdagi summa ko'rinmayapti. Ilovada + tugmasini bosib, c
 Chekni ko'rdim: {n}. Pul kartaga tushganini tekshiryapman. Tushgan bo'lsa, balansga qo'shiladi va bot xabar beradi. => Чек вижу: {}. Проверяю поступление на карту. Если деньги пришли, зачислю на баланс, бот напишет.
 Oldingi chekingiz hali tekshirilmoqda. => Ваш предыдущий чек ещё проверяется.
 Bir kunda 3 tagacha chek yuborish mumkin. => В день можно отправить до 3 чеков.
+VPN: {n} kun, cheksiz => VPN: {} дн., безлимит
+VPN: {n} kun, {n} GB => VPN: {} дн., {} ГБ
+Tez va xavfsiz internet => Быстрый и безопасный интернет
+🛡 VPN tayyor! => 🛡 VPN готов!
+Havolani VPN ilovasiga qo'ying (masalan, Happ yoki v2RayTun). => Вставьте ссылку в VPN-приложение (например, Happ или v2RayTun).
+Uni hech kimga bermang. => Никому её не давайте.
+Oldingi VPN hali tayyorlanmoqda => Предыдущий VPN ещё готовится
+Tarifni tanlang. Havola to'lovdan keyin shu yerda va botda chiqadi. => Выберите тариф. Ссылка появится здесь и в боте после оплаты.
+VPN'larim => Мои VPN
+Cheksiz trafik => Безлимитный трафик
+{n} GB trafik => Трафик {} ГБ
+{n} gacha ishlaydi => Работает до {}
+Tayyorlanmoqda… => Готовится…
+Uzaytirish => Продлить
+Yangi VPN => Новый VPN
+Havola nusxalandi => Ссылка скопирована
+VPN tayyorlanmoqda. Bot xabar beradi => VPN готовится. Бот напишет
 Chek rasmini qo'shing => Добавьте фото чека
 `;
 

@@ -409,6 +409,30 @@ function TestSendRow({ orderId }: { orderId: number }) {
     {r && <div className="muted" style={{ marginTop: 4 }}>{r.ok ? "✅ Sizga ketdi — demak bot ishlayapti, muammo mijozning maxfiylik sozlamasida." : `❌ ${r.reason} — demak muammo botning o'zida (Stars balansi yoki sozlama), mijozda emas.`}</div>}
   </div>);
 }
+function VpnBox() {
+  const [s, setS] = useState<any>(null), [u, setU] = useState(''), [pl, setPl] = useState<any[]>([]), [k, setK] = useState(''), [m, setM] = useState('');
+  const put = (r: any) => { setS(r); setU(r.url); setPl(r.plans.map((x: any) => ({ ...x }))); };
+  useEffect(() => { ad('/vpn').then(put).catch(e => setM(e.message)); }, []);
+  const run = async (f: () => Promise<any>, ok: string) => { setM(''); try { await f(); setM(ok); } catch (e: any) { setM(e.message); } };
+  const set = (i: number, f: string, v: string) => setPl(pl.map((x, j) => j === i ? { ...x, [f]: v.replace(/\D/g, '').slice(0, 8) } : x));
+  return (<div className="card-a" style={{ marginBottom: 14 }}>
+    <b>🛡 VPN</b>
+    <p className="muted" style={{ margin: '6px 0' }}>{!s ? '…' : s.live ? `✅ Sotuvda. Sotildi: ${s.sold.n} ta, ${som(s.sold.s)}` : "Mijozlarga hali ko'rinmaydi: manzil, kalit va kamida 1 ta tarif kerak."}</p>
+    {s && <>
+      <h4 style={{ margin: '10px 0 6px' }}>1. Ulanish kaliti</h4>
+      {k ? <p style={{ wordBreak: 'break-all' }}><code>{k}</code><br /><button className="b sm" style={{ marginTop: 6 }} onClick={() => navigator.clipboard?.writeText(k).then(() => setM('Nusxalandi'), () => setM("Qo'lda nusxalang"))}>Nusxalash</button> <span className="muted">VPN botning .env fayliga qo'ying. Faqat hozir ko'rinadi.</span></p>
+        : <button className="b sm" onClick={() => (!s.tail || confirm("Eski kalit ishlamay qoladi. Yangisi yaratilsinmi?")) && run(async () => { setK((await ad<any>('/vpn/key', {})).key); }, 'Kalit yaratildi')}>{s.tail ? `Yangi kalit (hozirgi …${s.tail})` : 'Kalit yaratish'}</button>}
+      <h4 style={{ margin: '14px 0 6px' }}>2. VPN bot manzili</h4>
+      <input style={{ width: '100%' }} placeholder="https://…" value={u} onChange={e => setU(e.target.value.trim())} />
+      <h4 style={{ margin: '14px 0 6px' }}>3. Tariflar</h4>
+      {pl.map((x, i) => <div key={i} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1.4fr 1.4fr auto', gap: 6, marginBottom: 6, alignItems: 'end' }}>{[['days', 'Kun'], ['gb', 'GB (0=∞)'], ['price', 'Narx'], ['pro', 'Pro narx']].map(([f, l]) => <label key={f} className="muted" style={{ fontSize: 11, minWidth: 0 }}>{l}<input inputMode="numeric" style={{ width: '100%', minWidth: 0 }} value={x[f] ?? ''} onChange={e => set(i, f, e.target.value)} /></label>)}<button className="b sm r" aria-label="O'chirish" onClick={() => setPl(pl.filter((_, j) => j !== i))}>✕</button></div>)}
+      <button className="b sm g" onClick={() => setPl([...pl, { days: '30', gb: '0', price: '', pro: '' }])}>+ Tarif</button>
+      <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}><button className="b" onClick={() => run(async () => put(await ad('/vpn', { url: u, plans: pl })), 'Saqlandi')}>Saqlash</button><button className="b g" onClick={() => run(() => ad('/vpn/test', {}), 'VPN bot javob berdi ✅')}>Tekshirish</button><button className="b g" onClick={() => run(async () => put(await ad('/vpn', { on: !s.on })), 'Saqlandi')}>{s.on ? "Sotuvni to'xtatish" : 'Sotuvni yoqish'}</button></div>
+      <p className="muted" style={{ margin: '10px 0 0' }}>{s.seen ? `VPN bot karta haqida oxirgi yozgani: ${dt(s.seen)}` : "VPN bot karta to'lovlari haqida hali yozmagan."}</p>
+    </>}
+    {m && <p style={{ margin: '8px 0 0' }}>{m}</p>}
+  </div>);
+}
 function NumbersBox() {
   const [st, setSt] = useState<any>(null), [k, setK] = useState(''), [c, setC] = useState<any>({}), [m, setM] = useState(''), [busy, setBusy] = useState(false);
   const load = () => ad('/smspool').then((r: any) => { setSt(r); setC(Object.fromEntries(Object.entries(r.cfg).map(([a, b]) => [a, String(b)]))); }).catch(e => setM(e.message));
@@ -467,7 +491,7 @@ function ServicesTab() {
   const decide = async (id: number, ok: boolean) => { try { await ad(`/orders/${id}/decide`, { ok }); load(); } catch (e: any) { setMsg(e.message); } };
   return (<div style={{ maxWidth: 560 }}>
     <FragBox />
-    <NumbersBox />
+    <VpnBox /><NumbersBox />
     <h3>Buyurtmalar</h3>
     {orders.length === 0 && <p className="muted">Buyurtmalar yo'q</p>}
     {orders.map(o => <div className="card-a" key={o.id} style={{ marginBottom: 8 }}>
@@ -769,6 +793,8 @@ function AiBox({ toast }: { toast: (t: string) => void }) {
           <label className="chk"><input type="checkbox" checked={!!s.accRing} onChange={e => save({ accRing: e.target.checked })} /> Mijoz admin chaqirsa, menga telefon qilsin</label>
           <label className="chk"><input type="checkbox" checked={!!s.cust} onChange={e => save({ cust: e.target.checked })} /> Mijozlar telefon qilsa, AI gaplashsin</label>
           <label className="chk"><input type="checkbox" checked={!!s.chek} onChange={e => save({ chek: e.target.checked })} /> Chekni AI tekshirsin: pul kartaga tushgan bo'lsa, balansga o'zi qo'shsin ({som(s.chekMax)} gacha)</label>
+          <label className="chk"><input type="checkbox" checked={!!s.chekOther} onChange={e => save({ chekOther: e.target.checked })} /> Shu kartaga VPN bot ham pul oladi</label>
+          {!s.chekSafe && <p style={{ margin: '4px 0', color: '#ffd98a' }}>⏸ VPN bot hali ulanmagan, shuning uchun cheklar o'zi tasdiqlanmaydi, sizga keladi.</p>}
           <p className="muted" style={{ margin: '4px 0' }}>{s.cardAt ? `✅ Humo kirimi ko'rinyapti, oxirgisi: ${dt(s.cardAt)}` : "⚠️ Humo kirimi hali ko'rinmadi. Support akkauntdagi Humo botga xabar kelsa, shu yerda chiqadi. Ungacha cheklarni o'zingiz tasdiqlaysiz."}</p>
           <button className="b" disabled={busy} onClick={call}>📞 Menga telefon qil (sinov)</button>
           {s.lat && <div className="muted" style={{ marginTop: 6 }}>Oxirgi javob tezligi: {s.lat}</div>}

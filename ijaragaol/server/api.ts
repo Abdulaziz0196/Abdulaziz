@@ -1,6 +1,7 @@
 import type { Smspool } from './smspool.ts';
 import { makeReceipts, type Seen } from './receipt.ts';
 import { ruBot } from './ru.ts';
+import { makeVpn } from './vpn.ts';
 import type { Journal } from './journal.ts';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
@@ -140,6 +141,8 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
   const preview = (p: { kind: string; body: string }) => (p.kind === 'text' ? p.body : (KIND_NOTE[p.kind] + (p.body ? ': ' + p.body : ''))).slice(0, 120);
   const addMsg = (uid: number, fromAdmin: boolean, p: { kind: string; body: string; media: string | null }) =>
     svc.run('INSERT INTO messages(user_id,from_admin,kind,body,media_url,read,created_at) VALUES(?,?,?,?,?,0,?)', uid, fromAdmin ? 1 : 0, p.kind, p.body, p.media, Math.floor(Date.now() / 1000));
+  const vpn = makeVpn(svc, t => alertAdmins?.(t));
+  setInterval(() => { try { vpn.tick(); } catch (e) { console.error('vpn', (e as Error).message); } }, 30_000).unref();
   // ---------- chekni AI tekshirishi ----------
   const receipts = makeReceipts(svc, (q, d, m) => support ? support.vl.see(q, d, m) : Promise.reject(new Error("AI yo'q")), t => alertAdmins?.(t));
   setInterval(() => { try { receipts.tick(); } catch (e) { console.error('chek', (e as Error).message); } }, 20_000).unref();
@@ -247,7 +250,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     api.get('/me', async req => {
       const u = svc.user(req.uid)!;
       const mine = svc.rentalsOf(req.uid, 'renter');
-      return { user: u, rub: svc.rubRate(), fees: svc.fees(), activeRentals: mine.filter(r => ['pending', 'active', 'ended'].includes(r.status)).length, chatUnread: svc.get<{ n: number }>('SELECT COUNT(*) n FROM messages WHERE user_id=? AND from_admin=1 AND read=0', req.uid)!.n, stats: { listings: svc.get<{ n: number }>('SELECT COUNT(*) n FROM listings WHERE owner_id=?', req.uid)!.n, spent: svc.get<{ n: number }>("SELECT COALESCE(SUM(total),0) n FROM rentals WHERE renter_id=? AND status!='cancelled'", req.uid)!.n }, canWithdraw: svc.canWithdraw(req.uid), daily: svc.daily(req.uid), perk: svc.perkOf(req.uid), credit: svc.creditInfo(req.uid), sub: { ...svc.subInfo(req.uid), gifts: svc.subGifts(req.uid) }, hide: { sp: svc.setting('hide_sp', 0) === 1, pro: svc.setting('hide_pro', 0) === 1 }, ny: { on: svc.nyVisible(), gift: svc.nyVoucher(req.uid) }, isAdmin: config.adminIds.includes(req.uid), canList: config.adminIds.includes(req.uid) || (!!ton && svc.textSetting('user_listings') !== '0') };
+      return { user: u, vpn: vpn.on(), rub: svc.rubRate(), fees: svc.fees(), activeRentals: mine.filter(r => ['pending', 'active', 'ended'].includes(r.status)).length, chatUnread: svc.get<{ n: number }>('SELECT COUNT(*) n FROM messages WHERE user_id=? AND from_admin=1 AND read=0', req.uid)!.n, stats: { listings: svc.get<{ n: number }>('SELECT COUNT(*) n FROM listings WHERE owner_id=?', req.uid)!.n, spent: svc.get<{ n: number }>("SELECT COALESCE(SUM(total),0) n FROM rentals WHERE renter_id=? AND status!='cancelled'", req.uid)!.n }, canWithdraw: svc.canWithdraw(req.uid), daily: svc.daily(req.uid), perk: svc.perkOf(req.uid), credit: svc.creditInfo(req.uid), sub: { ...svc.subInfo(req.uid), gifts: svc.subGifts(req.uid) }, hide: { sp: svc.setting('hide_sp', 0) === 1, pro: svc.setting('hide_pro', 0) === 1 }, ny: { on: svc.nyVisible(), gift: svc.nyVoucher(req.uid) }, isAdmin: config.adminIds.includes(req.uid), canList: config.adminIds.includes(req.uid) || (!!ton && svc.textSetting('user_listings') !== '0') };
     });
 
     api.post('/me/lang', async req => { const l = String((req.body as any)?.lang); if (!['uz', 'ru', 'en'].includes(l)) throw new AppError("So'rov noto'g'ri"); svc.run('UPDATE users SET lang=? WHERE id=?', l, req.uid); return { ok: true }; });
@@ -619,6 +622,8 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const r = svc.all('SELECT first_name, username, photo_url FROM users WHERE lower(username)=? LIMIT 1', u)[0] as any;
       return r ? { name: r.first_name, username: r.username, photo_url: r.photo_url } : null;
     });
+    api.get('/vpn', async req => vpn.catalog(req.uid));
+    api.post('/vpn/buy', async req => { const b = (req.body ?? {}) as any; await needSub(req.uid); return vpn.buy(req.uid, String(b.plan ?? ''), int(b.price), int(b.renew)); });
     api.get('/my/orders', async req => svc.all('SELECT * FROM orders WHERE user_id=? ORDER BY id DESC LIMIT 30', req.uid));
     api.post('/order', async req => { await needSub(req.uid); const b = req.body as any; return svc.createOrder(req.uid, int(b?.product_id), String(b?.target ?? '')); });
     api.get('/topup/open', async req => {
@@ -691,6 +696,14 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     const r = sg ? await sg.img(String((req.params as any).id).slice(0, 40)).catch(() => null) : null;
     if (!r) return reply.code(404).send();
     return reply.header('Cache-Control', 'public, max-age=86400').type(r.type).send(r.buf);
+  });
+  // VPN bot shu yerga yozadi: qaysi karta to'lovini o'zi olgani yoki «tirikman» ({ping:true})
+  app.post('/api/card-used', async (req, reply) => {
+    if (vpn.key().length < 24 || !eq(String(req.headers['x-api-key'] ?? ''), vpn.key())) return reply.code(401).send({ ok: false, error: "kalit noto'g'ri" });
+    const b: any = req.body ?? {}; if (b.ping) { receipts.seenNow(); return { ok: true }; }
+    const id = String(b.id ?? '').slice(0, 80), amount = Number(b.amount), at = Number(b.at);
+    if (!id || !Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(at)) return reply.code(400).send({ ok: false, error: 'id, amount (butun so\'m) va at (unix sekund) kerak' });
+    receipts.used('vpn:' + id, amount, at); return { ok: true };
   });
   app.post('/api/sms/:key', async (req, reply) => {
     if (!eq(String((req.params as any).key), smsKey())) return reply.code(404).send({ error: 'Topilmadi' });
@@ -781,7 +794,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.get('/ai', async () => {
       const [at0, ...err] = svc.textSetting('ai_err').split('|');
       const day = Math.floor((Date.now() / 1000 + 5 * 3600) / 86400), [d, c] = svc.textSetting('aiuse_all').split('|').map(Number);
-      return { hasKey: !!support?.vl.enabled(), tail: support?.vl.tail() ?? '', on: svc.setting('ai_on', 1), voice: svc.setting('ai_voice', 1), voiceId: svc.textSetting('ai_voice_id'), extra: svc.textSetting('ai_extra'), watch: svc.setting('ai_watch', 1), act: svc.setting('ai_act', 1), cust: svc.setting('ua_cust', 1), chek: svc.setting('chek_auto', 1), chekMax: svc.setting('chek_auto_max', 300_000), cardAt: receipts.last(), lat: svc.textSetting('ai_lat'), llmUrl: svc.textSetting('llm_url'), llmModel: svc.textSetting('llm_model'), llmTail: svc.textSetting('llm_key').slice(-4), acc: hub?.info() ?? { online: false }, accGift: svc.setting('ua_gift', 1), accRing: svc.setting('ua_ring', 1), mem: svc.all('SELECT id,text FROM ai_mem ORDER BY id'), groups: groups?.list() ?? [], adPosts: groups?.posts() ?? [], adText: svc.textSetting('ad_text'), adGap: svc.setting('ad_gap', 60), canChat: !!support?.vl.canChat(), today: d === day ? c : 0, err: Number(at0) > Date.now() / 1000 - 86400 ? err.join('|') : '' };
+      return { hasKey: !!support?.vl.enabled(), tail: support?.vl.tail() ?? '', on: svc.setting('ai_on', 1), voice: svc.setting('ai_voice', 1), voiceId: svc.textSetting('ai_voice_id'), extra: svc.textSetting('ai_extra'), watch: svc.setting('ai_watch', 1), act: svc.setting('ai_act', 1), cust: svc.setting('ua_cust', 1), chek: svc.setting('chek_auto', 1), chekMax: svc.setting('chek_auto_max', 300_000), cardAt: receipts.last(), chekOther: svc.setting('chek_other', 1), chekSafe: receipts.safe(), lat: svc.textSetting('ai_lat'), llmUrl: svc.textSetting('llm_url'), llmModel: svc.textSetting('llm_model'), llmTail: svc.textSetting('llm_key').slice(-4), acc: hub?.info() ?? { online: false }, accGift: svc.setting('ua_gift', 1), accRing: svc.setting('ua_ring', 1), mem: svc.all('SELECT id,text FROM ai_mem ORDER BY id'), groups: groups?.list() ?? [], adPosts: groups?.posts() ?? [], adText: svc.textSetting('ad_text'), adGap: svc.setting('ad_gap', 60), canChat: !!support?.vl.canChat(), today: d === day ? c : 0, err: Number(at0) > Date.now() / 1000 - 86400 ? err.join('|') : '' };
     });
     adm.get('/ai/voices', async () => support ? support.vl.voices('uz').catch((e: Error) => { throw new AppError(e.message, 502); }) : []);
     adm.post('/ai', async req => {
@@ -807,6 +820,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       if (b.watch !== undefined) put('ai_watch', b.watch ? '1' : '0');
       if (b.accGift !== undefined) put('ua_gift', b.accGift ? '1' : '0');
       if (b.cust !== undefined) put('ua_cust', b.cust ? '1' : '0');
+      if (b.chekOther !== undefined) put('chek_other', b.chekOther ? '1' : '0');
       if (b.chek !== undefined) put('chek_auto', b.chek ? '1' : '0');
       if (b.chekMax !== undefined) put('chek_auto_max', String(Math.max(0, Math.min(5_000_000, int(b.chekMax)))));
       if (b.accRing !== undefined) put('ua_ring', b.accRing ? '1' : '0');
@@ -1180,6 +1194,10 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       if (b.make) await journal.make(); if (b.backup) await journal.backup();
       return journal.set({ on: b.on === undefined ? undefined : !!b.on, pass: b.pass === undefined ? undefined : String(b.pass) });
     });
+    adm.get('/vpn', async () => vpn.admin());
+    adm.post('/vpn', async req => { vpn.save(req.body ?? {}); return vpn.admin(); });
+    adm.post('/vpn/key', async () => ({ key: vpn.newKey() }));
+    adm.post('/vpn/test', async () => vpn.test());
     adm.get('/smspool', async () => { if (!sp) throw new AppError('Mavjud emas', 404); return sp.admin(); });
     adm.post('/smspool/key', async req => { if (!sp) throw new AppError('Mavjud emas', 404); return sp.setKey(String((req.body as any)?.key ?? '').trim()); });
     adm.get('/gd/status', async () => {

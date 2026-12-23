@@ -5,6 +5,7 @@ const at = (t: number, h = 5) => { const d = new Date((t + h * 3600) * 1000); re
 const rig = () => {
   let off = 0; const T0 = Math.floor(Date.now() / 1000), clock = () => Math.floor(Date.now() / 1000) + off, said: string[] = [];
   const svc = makeService(openDb(':memory:')); for (const i of [2, 3]) svc.upsertUser({ id: i, first_name: 'U' + i });
+  svc.run("INSERT INTO settings(key,value) VALUES('chek_other','0')");
   const r = makeReceipts(svc, async () => '', t => said.push(t), clock);
   const humo = (ref: string, n: number, t = T0) => r.income(ref, `🎉 Пополнение\n➕ ${n}.00 UZS\n💳 HUMOCARD *1234\n💰 900 000.00 UZS`, t);
   let k = 0; const chek = (uid: number, n: number, o: Partial<Seen> = {}, img = 'rasm' + k++) => { const t = svc.requestTopup(uid, n, 'chek'); r.keep(t.id, Buffer.from(img), { receipt: true, ok: true, amount: n, rub: 0, text: '', ...at(T0), ...o }); return t.id; };

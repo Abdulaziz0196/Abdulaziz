@@ -95,7 +95,7 @@ function beep() {
     setTimeout(() => c.close?.(), 800);
   } catch { /* ignore */ }
 }
-function Market({ onOpen, onService, avail, onDaily, dailyDone, onEarn, earnPct, onNy }: { onNy?: () => void; onEarn?: () => void; earnPct: number; onDaily: () => void; dailyDone: boolean; onOpen: (l: Listing) => void; onService: (k: 'stars' | 'premium' | 'gifts' | 'donat' | 'numbers') => void; avail: { stars: boolean; premium: boolean; gifts: boolean } }) {
+function Market({ onOpen, onService, avail, onDaily, dailyDone, onEarn, earnPct, onNy }: { onNy?: () => void; onEarn?: () => void; earnPct: number; onDaily: () => void; dailyDone: boolean; onOpen: (l: Listing) => void; onService: (k: 'stars' | 'premium' | 'gifts' | 'donat' | 'numbers' | 'vpn') => void; avail: { stars: boolean; premium: boolean; gifts: boolean } }) {
   const [kind, setKind] = useState('all'), [search, setSearch] = useState(''), [sort, setSort] = useState('cheap');
   const [sortOpen, setSortOpen] = useState(false);
   const [attr, setAttr] = useState({ model: '', backdrop: '', symbol: '' });
@@ -147,11 +147,12 @@ function Market({ onOpen, onService, avail, onDaily, dailyDone, onEarn, earnPct,
     <Carousel items={[{ title: 'Kunlik coin', subtitle: '', image_url: '/daily-banner.jpg', color: 'blue', link_kind: 'daily' } as BannerT, ...banners]} onPick={b => b.link_kind === 'daily' ? onDaily() : b.link_kind && setKind(b.link_kind)} />
     {onNy && <button className="earn ny" onClick={onNy}><span className="ei"><Icon n="trophy" size={22} sw={1.8} /></span><span className="et"><b>{t('Yangi yil konkursi')}</b><small>{t("Ijara qiling, ball yig'ing, sovrin oling")}</small></span><Icon n="chev" size={18} sw={2.4} /></button>}
     {onEarn && <button className="earn" onClick={onEarn}><span className="ei"><Icon n="wallet" size={24} /></span><span className="et"><b>{t("Narsangni ijaraga ber, pul ishla")}</b><small>{t('Ijara pulining')} {earnPct}% {t('sizniki')}</small></span><Icon n="chev" size={18} sw={2.4} /></button>}
-    <div className="cats">{Object.keys(KIND_LABEL).map(k => (<button key={k} className={'cat' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}><span><Icon n={KIND_ICON[k]} size={24} /></span>{k === 'other' ? (avail.stars || avail.premium || (avail as any).donat || (avail as any).numbers ? t('Xizmatlar') : t('Boshqa')) : t(KIND_LABEL[k])}</button>))}
+    <div className="cats">{Object.keys(KIND_LABEL).map(k => (<button key={k} className={'cat' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}><span><Icon n={KIND_ICON[k]} size={24} /></span>{k === 'other' ? (avail.stars || avail.premium || (avail as any).donat || (avail as any).numbers || (avail as any).vpn ? t('Xizmatlar') : t('Boshqa')) : t(KIND_LABEL[k])}</button>))}
     </div>
-    {kind === 'other' && (avail.stars || avail.premium || avail.gifts || (avail as any).donat || (avail as any).numbers) && <div className="svcgrid">
+    {kind === 'other' && (avail.stars || avail.premium || avail.gifts || (avail as any).donat || (avail as any).numbers || (avail as any).vpn) && <div className="svcgrid">
       {(avail as any).donat && <button className="svc4 dn-card" onClick={() => onService('donat')}><p><b>Donat</b><small>PUBG Mobile, Free Fire, Mobile Legends va boshqa o'yinlar</small></p><span className="dn-fan">{['freefire', 'pubgm', 'mlbb'].map(x => <i key={x}>{gameArt(x)}</i>)}</span></button>}
       {(avail as any).numbers && <button className="svc5" onClick={() => onService('numbers')}><img className="svcimg" src="/svc/numbers.svg" alt="" /><b>{t('Raqamlar')}</b><small>{t('Telegram, Instagram, WhatsApp ochish uchun')}</small></button>}
+      {(avail as any).vpn && <button className="svc5" style={{ background: 'radial-gradient(120% 120% at 50% 0,#1e40af,#0f1b3d)' }} onClick={() => onService('vpn')}><img className="svcimg" src="/svc/vpn.svg" alt="" /><b>VPN</b><small>Tez va xavfsiz internet</small></button>}
       {avail.stars && <button className="svc1" onClick={() => onService('stars')}><img className="svcimg" src="/svc/stars.svg" alt="" /><b>Stars</b><small>{t('Telegram Stars sotib olish')}</small></button>}
       {avail.premium && <button className="svc2" onClick={() => onService('premium')}><img className="svcimg" src="/svc/premium.svg" alt="" /><b>Premium</b><small>{t('Telegram Premium obuna')}</small></button>}
       {avail.gifts && <button className="svc3" onClick={() => onService('gifts')}><img className="svcimg" src="/svc/gifts.svg" alt="" /><b>{t("Sovg'alar")}</b><small>{t("Oddiy Telegram sovg'alari — avtomatik")}</small></button>}
@@ -333,6 +334,26 @@ function DonatSheet({ games, me, onClose, onTopup, onDone, onPro }: { games: any
     {needSrv && <><label className="sub">{zones.length ? 'Server' : 'Zone ID'}</label>{zones.length ? <div className="chips dn-z">{zones.map(z => <button key={z} className={'chip' + (zone === z ? ' on' : '')} onClick={() => setZone(z)}>{z}</button>)}</div> : Object.keys(srv).length > 0 ? <select className="field" value={zone} onChange={e => setZone(e.target.value)}><option value="">Tanlang…</option>{Object.entries(srv).map(([k, v]) => <option key={v} value={v}>{k}</option>)}</select> : <input className="field dn-id" inputMode={pack?.auto ? 'text' : 'numeric'} placeholder="2345" value={zone} onChange={e => setZone(e.target.value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32))} />}</>}
     <p className="sub">{needId && "ID ni tekshirib yozing: boshqa ID ga tushgan donat qaytarilmaydi. "}Odatda 30 daqiqagacha tushadi, kechasi uzoqroq bo'lishi mumkin. Tushgach, bot xabar beradi.</p>
     <div className="pro-buy"><p><b>{som(pack?.price ?? 0)}</b> {pack?.title}</p><button className="btn full" disabled={busy || !ok} onClick={buy}>{busy ? t('Kuting…') : !ok ? (needId && uid.trim().length < 5 ? 'ID ni yozing' : 'Serverni tanlang') : short > 0 ? t("Balansni to'ldirish") : t('Sotib olish')}</button></div>
+  </Sheet>);
+}
+
+type VpnPlan = { id: string; days: number; gb: number; price: number; full: number; pro: number };
+function VpnSheet({ me, onClose, onRefresh, onTopup, onPro }: { me: Me; onClose: () => void; onRefresh: () => void; onTopup: (a: number) => void; onPro: () => void }) {
+  const [d, setD] = useState<{ plans: VpnPlan[]; mine: { id: number; title: string; status: string; link: string; until: number; renewed: boolean }[] } | null>(null), [pi, setPi] = useState(''), [renew, setRenew] = useState(0), [busy, setBusy] = useState(false);
+  const load = useCallback(() => api<any>('/vpn').then(setD).catch(() => {}), []), wait = !!d?.mine.some(m => m.status === 'pending');
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (!wait) return; const i = setInterval(load, 4000); return () => clearInterval(i); }, [wait, load]);
+  const p = d?.plans.find(x => x.id === pi) || d?.plans[0], short = p ? Math.max(0, p.price - me.user.balance) : 0, up = p && !HIDE_PRO && me.perk !== 'sub' && p.pro < p.price;
+  const buy = async () => { if (!p) return; if (short > 0) return onTopup(short); setBusy(true); try { await api('/vpn/buy', { body: { plan: p.id, price: p.price, renew } }); toast('VPN tayyorlanmoqda. Bot xabar beradi'); setRenew(0); await load(); onRefresh(); } catch (e) { fail(e); } finally { setBusy(false); } };
+  return (<Sheet onClose={onClose}>
+    <div className="nm-hero" style={{ background: 'radial-gradient(120% 160% at 0 0,#1e40af,#101c42 55%,#0d1020)' }}><img src="/svc/vpn.svg" alt="" /><div><h2>VPN</h2><p>Tarifni tanlang. Havola to'lovdan keyin shu yerda va botda chiqadi.</p></div></div>
+    {!d ? <div className="nm-list">{[0, 1, 2].map(i => <div key={i} className="nm-sk" />)}</div> : <>
+      {d.mine.length > 0 && <><h3 className="nm-h">VPN'larim</h3>{d.mine.filter(m => !m.renewed).map(m => <div key={m.id} className="note" style={{ marginBottom: 10 }}><b>{m.title}</b><p className="sub" style={{ margin: '4px 0 10px' }}>{m.status === 'pending' ? 'Tayyorlanmoqda…' : m.until ? `${fmtDate(m.until)} gacha ishlaydi` : ''}</p>
+        {m.link && <div style={{ display: 'flex', gap: 8 }}><button className="btn sm" style={{ color: '#fff' }} onClick={async () => { toast(await copyText(m.link) ? 'Havola nusxalandi' : "Nusxalab bo'lmadi"); }}>Nusxalash</button><button className="btn sm alt" onClick={() => setRenew(renew === m.id ? 0 : m.id)}>{renew === m.id ? '✓ ' : ''}{t('Uzaytirish')}</button></div>}</div>)}<h3 className="nm-h">{renew ? 'Uzaytirish' : 'Yangi VPN'}</h3></>}
+      <div className="dn-packs" role="radiogroup">{d.plans.map(x => <button key={x.id} role="radio" aria-checked={p?.id === x.id} className={p?.id === x.id ? 'on' : ''} onClick={() => setPi(x.id)}><b>{x.days} kun</b><small className="muted">{x.gb ? `${x.gb} GB trafik` : 'Cheksiz trafik'}</small><span>{x.price < x.full && <s>{bare(x.full)}</s>}{som(x.price)}</span></button>)}</div>
+      {up && <button className="nm-up" onClick={onPro}><Icon n="crown" size={22} /><p><b>Pro bilan {som(p.pro)}</b>Shu paketda {som(p.price - p.pro)} tejaysiz</p><i>Pro olish</i></button>}
+      <div className="pro-buy"><p><b>{som(p?.price ?? 0)}</b> VPN</p><button className="btn full" disabled={busy || !p} onClick={buy}>{busy ? t('Kuting…') : short > 0 ? t("Balansni to'ldirish") : renew ? t('Uzaytirish') : t('Sotib olish')}</button></div>
+    </>}
   </Sheet>);
 }
 
@@ -1071,7 +1092,7 @@ export default function App() {
   const [proOpen, setProOpen] = useState(false);
   const [earn, setEarn] = useState(false);
   const [rev, setRev] = useState(0), [gate, setGate] = useState<{ ok: boolean; channels: { name: string; url: string }[] } | null>(null), [gateBusy, setGateBusy] = useState(false);
-  const [prods, setProds] = useState<any[]>([]), [svc, setSvc] = useState<null | 'stars' | 'premium' | 'gifts' | 'donat' | 'numbers'>(null), [nm, setNm] = useState(false), [sgN, setSgN] = useState(0), [dn, setDn] = useState<any[]>([]), [cat, setCat] = useState<any>(null), [dailyOpen, setDailyOpen] = useState(false);
+  const [prods, setProds] = useState<any[]>([]), [svc, setSvc] = useState<null | 'stars' | 'premium' | 'gifts' | 'donat' | 'numbers' | 'vpn'>(null), [nm, setNm] = useState(false), [sgN, setSgN] = useState(0), [dn, setDn] = useState<any[]>([]), [cat, setCat] = useState<any>(null), [dailyOpen, setDailyOpen] = useState(false);
   const loadDn = () => { api<any[]>('/donat').then(setDn).catch(() => {}); }; // Pro olingach narxlar yangilanadi
   useEffect(() => { api<any[]>('/products').then(setProds).catch(() => {}); api<any[]>('/stargifts').then(r => setSgN(r.length)).catch(() => {}); loadDn(); api<any>('/numbers').then(r => setNm(!!r.on)).catch(() => {}); api<any>('/fragment/catalog').then(setCat).catch(() => {}); }, []);
   HIDE_PRO = !!me?.hide?.pro;
@@ -1094,7 +1115,7 @@ export default function App() {
         <button className="cbtn" onClick={() => { setTab('chat'); setTimeout(loadMe, 2500); }} title={t("Admin bilan chat")}><Icon n="chat" size={20} />{me.chatUnread > 0 && <i className="cnt">{me.chatUnread}</i>}</button>
         <div className="bal" onClick={() => setTopup(0)}>{isRub() ? inRub(u.balance) : new Intl.NumberFormat('fr-FR').format(u.balance).replace(/\s/g, ' ')}<i><Icon n="plus" size={18} sw={2.4} /></i></div>
       </div>
-      {tab === 'market' && <Market onNy={me.ny?.on ? () => setTab('top') : undefined} earnPct={100 - (me.perk === 'sub' ? Math.min(me.fees.p2pPct, me.fees.p2pPctPro) : me.fees.p2pPct)} onEarn={me.canList ? () => setEarn(true) : undefined} onDaily={() => setDailyOpen(true)} dailyDone={!!me.daily?.checked} onOpen={setSheet} onService={setSvc} avail={{ stars: !me.hide?.sp && (!!cat?.stars?.length || prods.some(p => p.kind === 'stars')), premium: !me.hide?.sp && (!!cat?.premium?.length || prods.some(p => p.kind === 'premium')), gifts: sgN > 0, donat: dn.some(g => g.packs.length > 0), numbers: nm } as any} />}
+      {tab === 'market' && <Market onNy={me.ny?.on ? () => setTab('top') : undefined} earnPct={100 - (me.perk === 'sub' ? Math.min(me.fees.p2pPct, me.fees.p2pPctPro) : me.fees.p2pPct)} onEarn={me.canList ? () => setEarn(true) : undefined} onDaily={() => setDailyOpen(true)} dailyDone={!!me.daily?.checked} onOpen={setSheet} onService={setSvc} avail={{ vpn: !!(me as any).vpn, stars: !me.hide?.sp && (!!cat?.stars?.length || prods.some(p => p.kind === 'stars')), premium: !me.hide?.sp && (!!cat?.premium?.length || prods.some(p => p.kind === 'premium')), gifts: sgN > 0, donat: dn.some(g => g.packs.length > 0), numbers: nm } as any} />}
       {tab === 'rentals' && <Rentals goMarket={() => setTab('market')} canList={me.canList} me={me} onOpen={setSheet} />}
       {tab === 'top' && <Top ny={!!me.ny?.on} admin={!!me.isAdmin} />}
       {tab === 'chat' && <ChatTab onBack={() => setTab('market')} />}
@@ -1106,6 +1127,7 @@ export default function App() {
       <button className="round" onClick={() => setTab('profile')}>{u.photo_url ? <img src={u.photo_url} /> : <b>{u.first_name[0]}</b>}</button>
     </div>
     {svc === 'numbers' && <NumberSheet onPro={() => { setSvc(null); setProOpen(true); }} me={me} onClose={() => { setSvc(null); loadMe(); }} onRefresh={loadMe} onTopup={a => { setSvc(null); setTopup(a); }} />}
+    {svc === 'vpn' && <VpnSheet me={me} onPro={() => { setSvc(null); setProOpen(true); }} onClose={() => { setSvc(null); loadMe(); }} onRefresh={loadMe} onTopup={a => { setSvc(null); setTopup(a); }} />}
     {svc === 'donat' && <DonatSheet onPro={() => setProOpen(true)} games={dn} me={me} onClose={() => setSvc(null)} onTopup={a => { setSvc(null); setTopup(a); }} onDone={() => { setSvc(null); loadMe(); }} />}
     {svc === 'gifts' && <StarGiftsSheet me={me} onClose={() => setSvc(null)} onTopup={a => { setSvc(null); setTopup(a); }} onDone={() => { setSvc(null); loadMe(); }} />}
     {(svc === 'stars' || svc === 'premium') && <ServicesSheet title={svc === 'stars' ? 'Stars' : 'Premium'} products={prods.filter(p => p.kind === svc)} cat={cat} me={me} onClose={() => setSvc(null)} onTopup={a => { setSvc(null); setTopup(a); }} onDone={() => { setSvc(null); loadMe(); }} />}
