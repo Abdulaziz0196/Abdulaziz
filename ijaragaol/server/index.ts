@@ -9,7 +9,7 @@ import { buildApi } from './api.ts';
 import { makeAvtotolov } from './avtotolov.ts';
 import { makeStarGifts } from './stargifts.ts';
 import { makeGamesDrop, gdPoll, gdRefresh } from './gamesdrop.ts';
-import { makeBot, makeNotifier, makeMediaSender, makeTopupAlert, makeOrderAlert, makeRing, makeVoiceSender } from './bot.ts';
+import { makeBot, makeNotifier, makeMediaSender, makeTopupAlert, makeOrderAlert, makeListingAlert, makeRing, makeVoiceSender } from './bot.ts';
 import { callOwner, giftSender, makeHub } from './account.ts';
 import { watch, makeSupport, makeVoicelab, type Support } from './ai.ts';
 import { makeTon } from './ton.ts';
@@ -38,7 +38,7 @@ let support: Support | null = null;
 const hub = makeHub();
 const realBot = config.botToken ? makeBot(svc, root, () => support) : null;
 let journal: Journal | null = null; // maxfiy kanal
-{ const send = makeNotifier(realBot); notify = (u, t) => { send(u, t); if (u === config.adminIds[0]) journal?.note(t); }; }
+{ const send = makeNotifier(realBot); notify = (u, t) => { send(u, t); if (u === config.adminIds[0] && !t.startsWith('🔐')) journal?.note(t); }; }
 const botRing = makeRing(realBot);
 support = makeSupport(svc, makeVoicelab(() => svc.textSetting('vl_key'), fetch, undefined, () => { const url = svc.textSetting('llm_url'); return url ? { url, key: svc.textSetting('llm_key'), model: svc.textSetting('llm_model') } : null; }), { text: (u, t) => notify(u, t), voice: makeVoiceSender(realBot), fun: (uid, x) => { hub.push('fun', { uid, username: svc.user(uid)?.username ?? '', ...x }).catch(e => console.error('stiker', (e as Error).message)); }, acc: (uid, text, wav) => hub.push('send', { uid, text, wav: wav?.toString('base64') ?? null }).then(() => true, e => { console.error('akkaunt', (e as Error).message); return false; }),
   ring: (uid, text, n) => { botRing(uid, text); if (hub.online() && svc.setting('ua_ring', 1) === 1 && [1, 4, 8].includes(n) && config.adminIds[0]) callOwner(hub, config.adminIds[0], uid).catch(e => console.error('telefon', (e as Error).message)); } });
@@ -46,6 +46,7 @@ setInterval(() => { try { support!.tick(); } catch (e) { console.error('chaqiruv
 setInterval(() => { try { watch(svc, t => config.adminIds.forEach(a => notify(a, t))); } catch (e) { console.error('kuzatuvchi', e); } }, 10 * 60_000).unref();
 svc.hooks.topup = makeTopupAlert(realBot, svc);
 svc.hooks.order = makeOrderAlert(realBot, svc);
+svc.hooks.listing = makeListingAlert(realBot, config.adminIds);
 
 const dataDir = dirname(config.dbFile);
 const ton = process.env.TON_ENABLED === '1' ? makeTon(svc, dataDir, t => config.adminIds.forEach(a => notify(a, t))) : null;

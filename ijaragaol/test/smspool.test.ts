@@ -109,6 +109,6 @@ test('Raqam: xarid paytida pul yetmasa navbatga tushadi va yangi kalit bilan oli
 
 test("Raqam: boshqa ilova o'z xizmati bilan olinadi, xabarda ilova nomi, noma'lum ilova rad", async () => {
   const { sp, o, msgs, svc } = rig(), i = await sp.info(5, 457); assert.equal(i.app, 457); assert.ok(i.apps.length >= 15); const n = await sp.buy(5, 9, 4000, 457); assert.equal(o.buys[0].service, '457'); assert.equal(n.app.name, 'Instagram');
-  Object.assign(o.orders[0], { status: 3, code: 'G-123456' }); await sp.tick(); assert.match(msgs.at(-1)![1] + msgs.at(-2)?.[1], /Instagram kodingiz: 123456/); assert.match(svc.get<any>('SELECT title t FROM orders WHERE id=?', n.id).t, /^Raqam: Instagram/);
+  Object.assign(o.orders[0], { status: 3, code: 'G-123456' }); await sp.tick(); assert.match(msgs.map(m => m[1]).join(), /Instagram kodingiz: 123456/); assert.match(svc.get<any>('SELECT title t FROM orders WHERE id=?', n.id).t, /^Raqam: Instagram/);
   await assert.rejects(sp.info(5, 817), /ilova/); await assert.rejects(sp.buy(5, 9, 4000, 1), /ilova/);
 });

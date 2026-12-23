@@ -40,7 +40,7 @@ export function makeAvtotolov(env: Env, fetcher: Fetcher = fetch, keySrc?: () =>
     return a.length === b.length && timingSafeEqual(a, b);
   }
 
-  const isPaid = (s: unknown) => /paid|success|complete|confirm|approved|done|tolandi|to'landi/i.test(String(s ?? ''));
+  const isPaid = (s: unknown) => !/un-?paid|un-?confirm|un-?approved|incomplete|(^|[^a-z])(not?|fail\w*|wait\w*|pending|cancel\w*|expired|refund\w*)([^a-z]|$)/i.test(String(s ?? '')) && /paid|success|complete|confirm|approved|done|tolandi|to'landi/i.test(String(s ?? ''));
 
   /** Tushgan to'lovni qabul qilish (webhook ham, status-tekshiruv ham shu orqali). Qayta chaqirilsa zarar yo'q. */
   function settle(svc: Service, topupId: number, paidAmount?: number): boolean {

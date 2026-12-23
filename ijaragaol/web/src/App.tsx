@@ -292,27 +292,35 @@ function DonatSheet({ games, me, onClose, onTopup, onDone, onPro }: { games: any
   const g = gs.find(x => x.slug === slug), pack = g?.packs.find((p: any) => p.id === pi) || g?.packs[0], sub = me.perk === 'sub';
   const short = pack ? Math.max(0, pack.price - me.user.balance) : 0, zones: string[] = !pack?.auto && g?.zones || [];
   const needSrv = !!g?.server || !!pack?.needs_server || zones.length > 0, needId = pack?.needs_user !== 0, ok = !!pack && (!needId || uid.trim().length >= (pack.auto ? 4 : 5)) && (!needSrv || zone.trim().length > 0);
-  const [srv, setSrv] = useState<Record<string, string>>({});
-  const cheaper = (p: any) => !HIDE_PRO && !sub && p.pro < p.full, save = (p: any) => p.full - p.pro, best = gs.flatMap(x => x.packs).filter(cheaper).sort((x: any, y: any) => save(y) - save(x))[0];
+  const [srv, setSrv] = useState<Record<string, string>>({}), [again, setAgain] = useState<any[]>([]);
+  useEffect(() => { api<any[]>('/donat/again').then(setAgain).catch(() => {}); }, []);
+  const cheaper = (p: any) => !HIDE_PRO && !sub && p.pro < p.price, save = (p: any) => p.price - p.pro, best = gs.flatMap(x => x.packs).filter(cheaper).sort((x: any, y: any) => save(y) - save(x))[0];
   const key = 'donat_' + slug;
   const open = (x: string) => { let v = { uid: '', zone: '' }; try { v = { ...v, ...JSON.parse(localStorage.getItem('donat_' + x) || '{}') }; } catch { /* yo'q */ } setSlug(x); setPi(null); setUid(v.uid); setZone(v.zone); document.querySelector('.sheet')?.scrollTo(0, 0); };
-  useEffect(() => { setSrv({}); if (pack?.auto && (g?.server || pack?.needs_server)) { setZone(''); api<Record<string, string>>('/donat/servers?pack=' + pack.id).then(x => setSrv(x || {})).catch(() => {}); } }, [pack?.id]);
+  useEffect(() => { setSrv({}); if (pack?.auto && (g?.server || pack?.needs_server)) { api<Record<string, string>>('/donat/servers?pack=' + pack.id).then(x => setSrv(x || {})).catch(() => {}); } }, [pack?.id]);
+  const repeat = (a: any) => { setSlug(a.game); setPi(a.pack); setUid(a.uid === 'kod' ? '' : a.uid); setZone(a.zone); document.querySelector('.sheet')?.scrollTo(0, 0); };
+  const first = gs.flatMap(x => x.packs).find((p: any) => p.first > 0);
   const buy = async () => {
     if (!pack) return;
     if (needId) try { localStorage.setItem(key, JSON.stringify({ uid, zone })); } catch { /* xotira yopiq */ }
     if (short > 0) return onTopup(short);
     if (needId && !confirm(`${gameName(g)}: ${pack.title}\nID: ${uid}${needSrv ? ` (${zone})` : ''}\nNarxi: ${som(pack.price)}\n\nID to'g'rimi?`)) return;
     setBusy(true);
-    try { await api('/donat/order', { body: { pack: pack.id, uid, server: zone, price: pack.price } }); toast(t("Buyurtma qabul qilindi. Tushgach, bot xabar beradi")); onDone(); } catch (e) { fail(e); } finally { setBusy(false); }
+    try {
+      const send = (price: number) => api<any>('/donat/order', { body: { pack: pack.id, uid, server: zone, price } }), r = await send(pack.price);
+      if (r.reprice) { if (!confirm(`Bu ID birinchi xarid chegirmasini oldin olgan.\nNarxi: ${som(r.reprice)}. Davom etamizmi?`)) return; await send(r.reprice); }
+      toast(t("Buyurtma qabul qilindi. Tushgach, bot xabar beradi")); onDone(); } catch (e) { fail(e); } finally { setBusy(false); }
   };
   if (!g) return (<Sheet onClose={onClose}><h2>Donat</h2><p className="sub">{gs.length ? "O'yinni tanlang. Faqat o'yindagi ID kerak, parol so'ralmaydi." : "Hozircha paketlar yo'q"}</p>
+    {first && <div className="dn-first"><Icon n="gift" size={22} /><p><b>Birinchi donatga chegirma</b>Narxlarda hisoblangan, bir marta beriladi</p></div>}
+    {again.map(a => { const x = gs.find(v => v.slug === a.game), p = x?.packs.find((v: any) => v.id === a.pack); return x && p && <button key={`${a.pack}${a.uid}${a.zone}`} className="dn-again" onClick={() => repeat(a)}><span className="dn-ic">{gameArt(x.slug)}</span><p><b>{p.title}</b>{a.uid === 'kod' ? gameName(x) : `ID ${a.uid}${a.zone ? ` (${a.zone})` : ''}`}<br />{som(p.price)}</p><i>Yana olish</i></button>; })}
     <div className="dn-grid">{gs.map(x => <button key={x.slug} onClick={() => open(x.slug)}><span className="dn-ic">{gameArt(x.slug)}</span><b>{gameName(x)}</b><small>{som(x.packs[0].price)}dan</small></button>)}</div>
     {best && <button className="nm-up" onClick={onPro}><Icon n="crown" size={22} /><p><b>Pro bilan donat arzonroq</b>Bitta paketda {som(save(best))}gacha tejaysiz</p><i>Pro olish</i></button>}
     {soon.length > 0 && <><h3 className="stt">Tez orada</h3><div className="dn-grid dn-soon">{soon.map(x => <div key={x.slug}><span className="dn-ic">{gameArt(x.slug)}</span><b>{gameName(x)}</b></div>)}</div></>}
   </Sheet>);
   return (<Sheet onClose={onClose}>
     <div className="dn-top"><div className="dn-blur">{gameArt(g.slug)}</div><button className="dn-back" aria-label="Orqaga" onClick={() => setSlug('')}><Icon n="chev" size={20} sw={2.4} /></button><span className="dn-ic">{gameArt(g.slug)}</span><h2>{gameName(g)}</h2>{g.slug === 'pubgm' && <small>Global versiya</small>}</div>
-    <div className="dn-packs" role="radiogroup">{g.packs.map((p: any) => <button key={p.id} role="radio" aria-checked={pack?.id === p.id} className={pack?.id === p.id ? 'on' : ''} onClick={() => setPi(p.id)}><b>{p.title}</b><span>{sub && p.price < p.full && <s>{som(p.full).replace(" so'm", '')}</s>}{som(p.price)}</span>{cheaper(p) && <em><Icon n="crown" size={12} /> {som(p.pro)}</em>}</button>)}</div>
+    <div className="dn-packs" role="radiogroup">{g.packs.map((p: any) => <button key={p.id} role="radio" aria-checked={pack?.id === p.id} className={pack?.id === p.id ? 'on' : ''} onClick={() => setPi(p.id)}><b>{p.title}</b><span>{p.price < p.full && <s>{som(p.full).replace(" so'm", '')}</s>}{som(p.price)}</span>{cheaper(p) && <em><Icon n="crown" size={12} /> {som(p.pro)}</em>}</button>)}</div>
     {pack && cheaper(pack) && <button className="nm-up" onClick={onPro}><Icon n="crown" size={22} /><p><b>Pro bilan {som(pack.pro)}</b>Shu paketda {som(save(pack))} tejaysiz</p><i>Pro olish</i></button>}
     {needId ? <><label className="sub">O'yindagi ID</label>
     <input className="field dn-id" inputMode={pack?.auto ? 'text' : 'numeric'} placeholder="5123456789" value={uid} onChange={e => setUid(e.target.value.replace(pack?.auto ? /[^A-Za-z0-9_-]/g : /\D/g, '').slice(0, pack?.auto ? 24 : 20))} />{NO_ID[g.slug] && <p className="sub dn-hint">{NO_ID[g.slug]}</p>}</> : <p className="sub">Siz kod olasiz: u shu bot orqali yuboriladi. O'yinda «Kodni faollashtirish» ga kiriting.</p>}
@@ -754,8 +762,8 @@ function Rentals({ goMarket, canList, me, onOpen }: { goMarket: () => void; canL
       {role === 'renter' && !!r.auto_renew && r.status === 'active' && <small style={{ color: 'var(--mute)' }}>{t('Muddat tugashidan oldin balansdan yechiladi. Balans yetmasa ijara tugaydi va narsa olinadi.')}</small>}</div></Fragment>))}
     {role === 'owner' && <>
       <h1 style={{ fontSize: 22 }}>{t("Mening e'lonlarim")}</h1>
-      {mine.map(l => (<div className="row" key={l.id}><div className="mid"><b>{l.title}</b><small>{KIND_LABEL[l.kind]} · {som(l.price_per_day)}/kun</small></div><span className="status">{l.status === 'active' ? 'Faol' : l.status === 'rented' ? 'Ijarada' : 'Yashirin'}</span>
-        {l.status !== 'rented' && <button className="chip" onClick={async () => { try { await api(`/my/listings/${l.id}`, { method: 'PATCH', body: { status: l.status === 'active' ? 'hidden' : 'active' } }); load(); } catch (e) { fail(e); } }}>{l.status === 'active' ? 'Yashirish' : 'Faollashtirish'}</button>}
+      {mine.map(l => (<div className="row" key={l.id}><div className="mid"><b>{l.title}</b><small>{KIND_LABEL[l.kind]} · {som(l.price_per_day)}/kun</small></div><span className="status">{l.status === 'active' ? 'Faol' : l.status === 'rented' ? 'Ijarada' : (l.meta as any)?.review ? 'Tekshiruvda' : (l.meta as any)?.rejected ? 'Rad etilgan' : (l.meta as any)?.withdrawn ? 'Qaytarilgan' : 'Yashirin'}</span>
+        {l.status !== 'rented' && !(l.meta as any)?.review && !(l.meta as any)?.withdrawn && <button className="chip" onClick={async () => { try { await api(`/my/listings/${l.id}`, { method: 'PATCH', body: { status: l.status === 'active' ? 'hidden' : 'active' } }); load(); } catch (e) { fail(e); } }}>{l.status === 'active' ? 'Yashirish' : 'Faollashtirish'}</button>}
         {l.status === 'active' && l.meta?.nft_address && l.meta?.deposited_by === me.user.id && <button className="chip" onClick={async () => { const to = prompt("NFT ni qaytarib olish uchun o'z TON hamyoningiz manzilini kiriting (UQ…):"); if (!to) return; try { await api(`/my/listings/${l.id}/withdraw`, { body: { to: to.trim() } }); toast('Yuborildi. Bir necha daqiqada hamyoningizga tushadi'); load(); } catch (e) { fail(e); } }}>Qaytarib olish</button>}</div>))}
       {canList ? <button className="btn full" onClick={() => setAdding(true)}><Icon n="plus" size={16} sw={2.4} /> {t("E'lon qo'shish")}</button> : <p className="sub">Hozircha e'lon qo'shish yopiq.</p>}
     </>}
@@ -772,7 +780,7 @@ function AddListing({ onClose, onDone, me }: { onClose: () => void; onDone: () =
   const vat = hint ? Math.floor(price * hint.vatPct / 100) : 0, net = price - vat, mine = hint ? net - Math.floor(net * hint.platformPct / 100) : 0;
   const submit = async () => {
     setBusy(true);
-    try { await api('/my/listings/nft', { body: { nft: f.nft.trim(), kind: f.kind, title: f.title.trim(), price_per_day: price, deposit: Number(f.garov) || undefined } }); toast("E'lon bozorga qo'yildi!"); onDone(); } catch (e) { fail(e); } finally { setBusy(false); }
+    try { await api('/my/listings/nft', { body: { nft: f.nft.trim(), kind: f.kind, title: f.title.trim(), price_per_day: price, deposit: Number(f.garov) || undefined } }); toast("E'lon tekshiruvga yuborildi. Tasdiqlangach, bot xabar beradi"); onDone(); } catch (e) { fail(e); } finally { setBusy(false); }
   };
   return (<Sheet onClose={onClose}>
     <h2>Ijaraga berish</h2>
@@ -789,7 +797,7 @@ function AddListing({ onClose, onDone, me }: { onClose: () => void; onDone: () =
       {price > 0 && <div className="sum"><div>Kunlik narx<b>{som(price)}</b></div>{vat > 0 && <div>QQS ({hint.vatPct}%)<b>−{som(vat)}</b></div>}<div>Sof foyda taqsimi<b>{hint.ownerPct}% sizga · {hint.platformPct}% bot</b></div><div className="tot">Sizga har kuniga<b>{som(mine)}</b></div></div>}</>}
     {f.kind !== 'username' && <><input className="field" inputMode="numeric" placeholder="Garov, so'm (ixtiyoriy)" value={f.garov} onChange={e => set('garov', e.target.value.replace(/\D/g, ''))} />
       <p className="sub" style={{ marginTop: -8 }}>Gift va raqamni ijarachiga admin qo'lda topshiradi, shuning uchun garov tavsiya etiladi: ijarachi bu summani ham to'laydi, narsa o'z vaqtida qaytsa unga qaytariladi, qaytmasa — sizga beriladi.</p></>}
-    <button className="btn full" disabled={busy || !f.nft || price < 1} onClick={submit}>{busy ? 'Tekshirilmoqda…' : 'Tekshirish va e\'lonni joylash'}</button>
+    <button className="btn full" disabled={busy || !f.nft || price < 1} onClick={submit}>{busy ? 'Tekshirilmoqda…' : "Tekshiruvga yuborish"}</button>
   </Sheet>);
 }
 

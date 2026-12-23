@@ -11,11 +11,13 @@ export const ad = <T = any,>(path: string, body?: unknown) => api<T>('/admin' + 
 
 /* ---------- small building blocks ---------- */
 function Login({ onOk }: { onOk: () => void }) {
-  const [pw, setPw] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
-  const go = async () => { setBusy(true); try { const r = await api('/admin/login', { body: { password: pw } }); setAdminToken(r.token); onOk(); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } };
+  const [code, setCode] = useState<string | null>(null), [pw, setPw] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const go = async () => { setBusy(true); try { const r = await api('/admin/login', { body: { password: pw, ...(code ? { code } : {}) } }); if (r.need) { setCode(''); setErr(''); return; } setAdminToken(r.token); onOk(); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } };
   return (<div className="login"><img src="/logo.png" alt="" /><h1>IjaragaOl panel</h1>
     <input type="password" placeholder="Parol" value={pw} autoFocus onChange={e => setPw(e.target.value)} onKeyDown={e => e.key === 'Enter' && go()} />
-    {err && <p className="err">{err}</p>}<button className="btn full" disabled={busy || !pw} onClick={go}>Kirish</button></div>);
+    {code !== null && <><p className="muted">Telegram'ingizga bot 6 xonali kod yubordi. Shu yerga yozing.</p><input inputMode="numeric" autoComplete="one-time-code" placeholder="Kod" value={code} autoFocus onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} onKeyDown={e => e.key === 'Enter' && code.length === 6 && go()} /></>}
+    {err && <p className="err">{err}</p>}<button className="btn full" disabled={busy || !pw || (code !== null && code.length !== 6)} onClick={go}>Kirish</button>
+    {code !== null && <button className="btn alt full" onClick={() => { setCode(null); setErr(''); }}>Yangi kod olish</button>}</div>);
 }
 
 const TONE: Record<string, [string, string]> = {
@@ -597,7 +599,7 @@ function PackRow({ p, load, setMsg }: { p: any; load: () => void; setMsg: (m: st
 function DonatTab({ setMsg }: { setMsg: (m: string) => void }) {
   const [games, setGames] = useState<any[]>([]), [f, setF] = useState<Record<string, { t: string; p: string }>>({});
   const [st, setSt] = useState<any>(null), [tok, setTok] = useState(''), [q, setQ] = useState<Record<string, string>>({}), [res, setRes] = useState<Record<string, any[]>>({}), [sv, setSv] = useState<Record<string, string>>({}), [busy, setBusy] = useState('');
-  const load = () => { ad('/donat').then(setGames).catch(e => setMsg(e.message)); ad('/gd/status').then(x => { setSt(x); setSv({ donatMarkup: String(x.markup), rateUSD: String(x.rates.USD), rateEUR: String(x.rates.EUR), rateRUB: String(x.rates.RUB), rateKZT: String(x.rates.KZT) }); }).catch(() => {}); };
+  const load = () => { ad('/donat').then(setGames).catch(e => setMsg(e.message)); ad('/gd/status').then(x => { setSt(x); setSv({ donatFirstPct: String(x.first), donatFirstMax: String(x.firstMax), donatMarkup: String(x.markup), rateUSD: String(x.rates.USD), rateEUR: String(x.rates.EUR), rateRUB: String(x.rates.RUB), rateKZT: String(x.rates.KZT) }); }).catch(() => {}); };
   useEffect(() => { load(); }, []);
   const add = async (g: any) => { const x = f[g.slug]; try { await ad('/donat', { game: g.slug, title: x?.t, price: Number(x?.p) }); setF({ ...f, [g.slug]: { t: '', p: '' } }); setMsg(''); load(); } catch (e: any) { setMsg(e.message); } };
   const search = async (g: any) => { setBusy(g.slug); try { setRes({ ...res, [g.slug]: await ad('/gd/search?q=' + encodeURIComponent(q[g.slug] || g.name)) }); setMsg(''); } catch (e: any) { setMsg(e.message); } finally { setBusy(''); } };
@@ -610,7 +612,9 @@ function DonatTab({ setMsg }: { setMsg: (m: string) => void }) {
       <span style={{ display: 'flex', gap: 6 }}><input style={{ flex: 1, minWidth: 0 }} type="password" autoComplete="off" placeholder="GamesDrop token…" value={tok} onChange={e => setTok(e.target.value)} /><button className="btn sm" disabled={tok.length < 16} onClick={async () => { try { await ad('/gd/token', { token: tok }); setTok(''); setMsg(''); load(); } catch (e: any) { setMsg(e.message); } }}>Saqlash</button></span>
       <p className="muted" style={{ margin: '10px 0 4px' }}>Narx = tannarx × kurs × (1 + ustama%). Kurslar (so'm): tekshirib turing.</p>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', gap: 6 }}>{[['donatMarkup', 'Ustama %'], ['rateUSD', 'USD'], ['rateEUR', 'EUR'], ['rateRUB', 'RUB'], ['rateKZT', 'KZT']].map(([k, n]) => <label key={k} className="muted" style={{ fontSize: 11 }}>{n}<input style={{ width: '100%' }} inputMode="numeric" value={sv[k] ?? ''} onChange={e => setSv({ ...sv, [k]: e.target.value.replace(/\D/g, '') })} /></label>)}</div>
-      <button className="btn sm" style={{ marginTop: 8 }} onClick={saveSet}>Kurs va ustamani saqlash</button>
+      <p className="muted" style={{ margin: '10px 0 4px' }}>Birinchi donatga chegirma: har mijoz va har o'yin ID'siga bir marta. «Eng ko'pi» katta paketda minus bo'lishdan saqlaydi. 0% = o'chiq.</p>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>{[['donatFirstPct', 'Chegirma %'], ['donatFirstMax', "Eng ko'pi, so'm"]].map(([k, n]) => <label key={k} className="muted" style={{ fontSize: 11 }}>{n}<input style={{ width: '100%' }} inputMode="numeric" value={sv[k] ?? ''} onChange={e => setSv({ ...sv, [k]: e.target.value.replace(/\D/g, '') })} /></label>)}</div>
+      <button className="btn sm" style={{ marginTop: 8 }} onClick={saveSet}>Saqlash</button>
     </div>
     <div className="card-a muted" style={{ marginBottom: 12 }}>Buyurtma tushsa, bot sizga ID va paketni yuboradi. Olib berib, «Berdim» ni bosing. Bera olmasangiz «Qaytarish» mijozning pulini qaytaradi. Narx mijozga darhol o'zgaradi.</div>
     {games.map(g => <div className="card-a" key={g.slug} style={{ marginBottom: 10 }}>

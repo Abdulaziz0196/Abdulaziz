@@ -52,6 +52,16 @@ export function makeBot(svc: Service, root: string, support: () => Support | nul
     } catch (e: any) { await ctx.answerCallbackQuery({ text: String(e.message || e).slice(0, 150), show_alert: true }); }
   });
 
+  bot.callbackQuery(/^nl:(ok|no):(\d+)$/, async ctx => {
+    if (!config.adminIds.includes(ctx.from.id)) return ctx.answerCallbackQuery({ text: 'Ruxsat yo\'q', show_alert: true });
+    const [, act, id] = ctx.match as RegExpMatchArray;
+    try {
+      const l = svc.reviewListing(Number(id), act === 'ok');
+      await ctx.answerCallbackQuery({ text: act === 'ok' ? 'Tasdiqlandi' : 'Rad etildi' });
+      await ctx.editMessageText(`${act === 'ok' ? '✅ Bozorga chiqdi' : '❌ Rad etildi'}: «${l.title}» · ID ${l.owner_id}`).catch(() => {});
+    } catch (e: any) { await ctx.answerCallbackQuery({ text: String(e.message || e).slice(0, 150), show_alert: true }); }
+  });
+
   // Botning Stars balansini to'ldirish: admin o'ziga kelgan XTR invoys'ni to'laydi (oddiy Telegram sovg'alari shu balansdan yuboriladi)
   bot.on('pre_checkout_query', async ctx => {
     const ok = String(ctx.preCheckoutQuery.invoice_payload).startsWith('botfund:') && svc.cashiers().includes(ctx.from.id);
@@ -155,6 +165,14 @@ export function makeTopupAlert(bot: Bot | null, svc: Service) {
 }
 
 /** Yangi xizmat buyurtmasi (Stars / Premium): adminlarga tugmali xabar. */
+/** Mijoz qo'ygan NFT'ni admin tasdiqlaydi */
+export function makeListingAlert(bot: Bot | null, admins: number[]) {
+  return (l: { id: number; title: string; kind: string; owner_id: number; nft: string }) => {
+    if (!bot) return;
+    const kb = new InlineKeyboard().text('✅ Shu odamniki', `nl:ok:${l.id}`).text('❌ Rad etish', `nl:no:${l.id}`).row().url('🔎 NFT tarixi', `https://tonviewer.com/${l.nft}`);
+    for (const id of admins) bot.api.sendMessage(id, `📥 Yangi e'lon #${l.id}: «${l.title}» (${l.kind})\nQo'ygan odam ID: ${l.owner_id}\n\nNFT bot hamyonida turibdi. Uni aynan shu odam yuborganmi? «NFT tarixi» da kimdan kelganini ko'ring.\n⚠️ NFT o'zingizniki bo'lsa, «Rad etish» ni bosing: tasdiqlasangiz, u odam NFT'ni o'z hamyoniga olib keta oladi.`, { reply_markup: kb }).catch(() => {});
+  };
+}
 export function makeOrderAlert(bot: Bot | null, svc: Service) {
   return (o: { id: number; user_id: number; title: string; price: number; target: string }) => {
     if (!bot) return;

@@ -817,6 +817,7 @@ test('reklama kanallari: royxat, narx va foyda', () => {
 
 test('donat: paket, buyurtma, balans yechiladi', () => {
   const { svc } = setup();
+  svc.run("INSERT INTO settings(key,value) VALUES('donat_first_pct','0')");
   svc.donatSave({ game: 'mlbb', title: '86 Almaz', price: 20000 });
   const pack = svc.donatCatalog().find(g => g.slug === 'mlbb')!.packs[0];
   assert.throws(() => svc.donatOrder(2, pack.id, '12345678', '2345'), /Balans/);
@@ -989,6 +990,7 @@ test('balans o\'zgarsa odamga botdan xabar boradi', () => {
 test('donat: tayyor paketlar bir marta qo\'shiladi, Pro arzonroq, tannarx mijozga ketmaydi', () => {
   const { svc } = setup();
   svc.donatSave({ game: 'mlbb', title: 'Meniki', price: 5000 });
+  svc.run("INSERT INTO settings(key,value) VALUES('donat_first_pct','0')");
   assert.ok(svc.donatSeed() > 15); assert.equal(svc.donatSeed(), 0);
   const cat = svc.donatCatalog(false, 2), g = (s: string) => cat.find(x => x.slug === s)!;
   assert.deepEqual(g('mlbb').packs.map((p: any) => p.title), ['Meniki']); assert.equal(g('roblox').packs.length, 0);
@@ -1006,4 +1008,26 @@ test('donat: tayyor paketlar bir marta qo\'shiladi, Pro arzonroq, tannarx mijozg
   assert.equal(svc.donatOrder(2, uc.id, '5123456789').price, 10500);
   assert.throws(() => svc.donatSave({ id: uc.id, game: 'pubgm', title: '60 UC', price: 9000 }), /Pro narxi/);
   svc.donatSave({ id: uc.id, game: 'pubgm', title: '60 UC', price: 12000 }); assert.equal(svc.donatCatalog(true).find(x => x.slug === 'pubgm')!.packs[0].price_pro, 10500);
+});
+
+test("donat: birinchi xaridga 10% (ko'pi 3000), bir mijoz va bir ID'ga bir marta; «Yana olish»", () => {
+  const { svc } = setup(); svc.donatSeed(); for (const u of [2, 3]) { svc.upsertUser({ id: u, first_name: 'M' }); svc.adjustBalance(u, 500000, 't'); }
+  const packs = (u: number) => svc.donatCatalog(false, u).find(x => x.slug === 'pubgm')!.packs, [a, b] = packs(2);
+  assert.deepEqual([a.price, a.first, a.full, b.price], [9900, 1100, 11000, 52000]); // 325 UC: 10% emas, 3000
+  const o = svc.donatOrder(2, a.id, '5123456789', '', true, 9900); assert.equal(o.price, 9900); assert.equal(packs(2)[0].price, 11000);
+  svc.decideOrder(o.id, false); assert.equal(packs(2)[0].price, 9900); assert.deepEqual(svc.donatAgain(2), []); // qaytarilsa, chegirma yana ochiladi
+  assert.equal(svc.donatOrder(2, a.id, '5123456789', '', true, 9900).price, 9900);
+  const bal = svc.user(3)!.balance; assert.deepEqual(svc.donatOrder(3, a.id, '5123456789', '', true, 9900), { reprice: 11000 }); assert.equal(svc.user(3)!.balance, bal); // shu ID, boshqa akkaunt
+  assert.equal(svc.donatOrder(3, a.id, '5123456789', '', true, 11000).price, 11000);
+  assert.deepEqual(svc.donatAgain(2), [{ game: 'pubgm', pack: a.id, uid: '5123456789', zone: '' }]); svc.donatDelete(a.id); assert.deepEqual(svc.donatAgain(2), []);
+});
+
+test("Pro eslatma: faqat bajarilgan xariddan keyin, 3 kunda bir marta, Pro mijozga yo'q", () => {
+  const { svc } = setup(), sent: string[] = [], s2 = makeService(openDb(':memory:'), (_u, t) => { if (t.startsWith('💡')) sent.push(t); });
+  void svc; s2.upsertUser({ id: 2, first_name: 'M' }); s2.adjustBalance(2, 900000, 't');
+  const buy = (save: number, ok = true) => { const o = s2.createDirectOrder(2, 'x', 1000, 'y'); s2.proMiss(`o${o.id}`, 2, save); s2.decideOrder(o.id, ok); };
+  buy(5000, false); assert.equal(sent.length, 0); buy(700); assert.equal(sent.length, 1); assert.match(sent[0], /700 so'm tejardingiz\.\nPro hozir/);
+  buy(20000); assert.equal(sent.length, 1);
+  s2.run("UPDATE settings SET value='1' WHERE key='pro_hint_2'"); buy(100); assert.equal(sent.length, 2); assert.match(sent[1], /jami: 20 800 so'm[^]*oqlardi/);
+  s2.run("UPDATE settings SET value='1' WHERE key='pro_hint_2'"); s2.run('UPDATE users SET sub_until=9999999999 WHERE id=2'); buy(5000); assert.equal(sent.length, 2);
 });

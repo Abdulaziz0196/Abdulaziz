@@ -42,7 +42,10 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     try { return (await wallet()).w.address.toString({ bounceable: false }); } catch { return null; }
   }
 
-  async function sendTx(tx: { validUntil?: number; messages: { address: string; amount: string; payload?: string | null; stateInit?: string | null }[] }) {
+  let chain: Promise<unknown> = Promise.resolve(), lastSeq = -1;
+  /** Hamyondan to'lovlar navbat bilan ketadi: ikkitasi bir vaqtda ketsa, bittasi blokcheynda yo'qolib qolardi */
+  function sendTx(tx: Parameters<typeof sendNow>[0]): Promise<void> { const p = chain.then(() => sendNow(tx)); chain = p.catch(() => {}); return p; }
+  async function sendNow(tx: { validUntil?: number; messages: { address: string; amount: string; payload?: string | null; stateInit?: string | null }[] }) {
     const words = (env.MARKETAPP_MNEMONIC || '').trim().split(/\s+/);
     if (words.length < 12) throw new AppError('MARKETAPP_MNEMONIC kiritilmagan', 503);
     const kp = await mnemonicToPrivateKey(words);
@@ -59,12 +62,15 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
         }
       }
     };
-    const seqno = await retry(() => c.getSeqno());
+    let seqno: number = await retry(() => c.getSeqno());
+    for (let i = 0; seqno <= lastSeq && i < 20; i++) { await new Promise(r => setTimeout(r, 3000)); seqno = await retry(() => c.getSeqno()); } // oldingi to'lov blokka tushguncha
+    if (seqno <= lastSeq) lastSeq = -1; // 1 daqiqada tushmadi: o'sha to'lov eskirgan, shu raqam bilan davom etamiz
     await new Promise(r => setTimeout(r, 1200));
     await retry(() => c.sendTransfer({
       seqno, secretKey: kp.secretKey, sendMode: SendMode.PAY_GAS_SEPARATELY + SendMode.IGNORE_ERRORS,
       messages: tx.messages.map(m => internal({ to: m.address, value: BigInt(m.amount), bounce: true, body: m.payload ? Cell.fromBase64(m.payload) : undefined })),
     }));
+    lastSeq = seqno;
   }
 
 
@@ -156,7 +162,7 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     const real = (sent.transaction?.messages || []).reduce((a: number, x: any) => a + Number(x.amount || 0), 0) / 1e9;
     if (!(real > 0) || real > maxTon()) throw new AppError(`Tranzaksiya summasi noto'g'ri (${real} TON)`);
     try { await sendTx(sent.transaction); } catch (e: any) { e.sent = true; throw e; }
-    svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', today(), String(Math.round((spent + real) * 1000)));
+    svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', today(), String(svc.setting(today(), 0) + Math.round(real * 1000)));
     return real;
   }
 
@@ -190,7 +196,7 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
         svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_cost_${rentalId}`, String(Math.round(est * real / ton)));
         svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_real_${rentalId}`, String(Math.round(real * 1000)));
       }
-      svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', today(), String(Math.round((spent + ton) * 1000)));
+      svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', today(), String(svc.setting(today(), 0) + Math.round(ton * 1000)));
       svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_paid_${rentalId}`, '1');
       svc.confirmDelivered(rentalId, 'admin');
       tell(`✅ Ijara #${rentalId} «${r.title}»: Marketapp'ga ${ton.toFixed(3)} TON (narx) / haqiqatda ${real.toFixed(3)} TON yuborildi (gaz bilan).`);
@@ -222,7 +228,7 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     // Himoya: Marketapp "duration"ni jami muddat deb tushunsa, summa kutilganidan ancha ko'p bo'ladi — yubormaymiz
     if (!(real > 0) || real > ton + 0.35) throw new AppError(`Uzaytirish summasi kutilganidan farq qiladi (${real.toFixed(3)} TON, kutilgan ${ton.toFixed(3)})`);
     await sendTx(sent.transaction);
-    svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', today(), String(Math.round((spent + ton) * 1000)));
+    svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', today(), String(svc.setting(today(), 0) + Math.round(ton * 1000)));
     tell(`🔁 Ijara #${rentalId} «${r.title}» ${days} kunga uzaytirildi: ${ton.toFixed(3)} TON (narx) / ${real.toFixed(3)} TON yuborildi (gaz bilan).`);
     return true;
   }

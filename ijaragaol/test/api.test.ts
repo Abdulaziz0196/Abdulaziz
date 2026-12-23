@@ -159,6 +159,7 @@ test('users list items by sending the NFT to the bot wallet; owner can take it b
   const app = buildApi(svc, '/nonexistent', undefined, undefined, ton);
   const as = (id: number) => ({ 'x-init-data': signInitData({ id, first_name: 'U' + id }, config.botToken) });
   const post = (url: string, id: number, payload: any) => app.inject({ method: 'POST', url: '/api' + url, headers: as(id), payload });
+  const asked: any[] = []; svc.hooks.listing = x => asked.push(x);
   assert.equal((await app.inject({ url: '/api/me', headers: as(2) })).json().canList, true);
   assert.equal((await post('/my/listings', 2, { kind: 'username', title: '@x', price_per_day: 500 })).statusCode, 403); // no manual listing for users
   assert.equal((await app.inject({ url: '/api/my/deposit', headers: as(2) })).json().address, 'UQBot');
@@ -171,6 +172,11 @@ test('users list items by sending the NFT to the bot wallet; owner can take it b
   const ok = await post('/my/listings/nft', 2, body);
   assert.equal(ok.statusCode, 200);
   const l = ok.json(); assert.equal(l.owner_id, 2); assert.equal(l.title, '@nftuser'); assert.equal(JSON.parse(l.meta).auto, true);
+  // NFT'ni kim yuborgani isbotlanmagan: admin tasdiqlamaguncha bozorda yo'q, yechib ham, yoqib ham bo'lmaydi
+  assert.equal(asked.length, 1); assert.equal(asked[0].owner_id, 2); assert.equal(svc.get<any>('SELECT status s FROM listings WHERE id=?', l.id).s, 'hidden');
+  assert.equal((await post(`/my/listings/${l.id}/withdraw`, 2, { to: addr })).statusCode, 409);
+  assert.equal((await app.inject({ method: 'PATCH', url: `/api/my/listings/${l.id}`, headers: as(2), payload: { status: 'active' } })).statusCode, 409); assert.equal(SENT.length, 0);
+  svc.reviewListing(l.id, true); assert.throws(() => svc.reviewListing(l.id, true), /ko'rilgan/);
   assert.equal((await post('/my/listings/nft', 3, body)).statusCode, 409); // same NFT cannot be listed twice
   // cannot take it back while rented
   svc.upsertUser({ id: 3, first_name: 'R' }); svc.adjustBalance(3, 100000, 't');
