@@ -220,7 +220,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       const u = user(renterId);
       if (!u) throw new AppError('Foydalanuvchi topilmadi', 404);
       if (u.banned) throw new AppError('Hisobingiz bloklangan', 403);
-      const q = quote(renterId, listingId, days, short);
+      const q = quote(renterId, listingId, days, short), sub = isSub(renterId);
       const l = get<Listing>('SELECT * FROM listings WHERE id=?', listingId)!;
       if (l.status !== 'active') throw new AppError('Bu e\'lon hozir ijarada');
       if (l.owner_id === renterId && !config.adminIds.includes(renterId)) throw new AppError('O\'z e\'loningizni ijaraga ololmaysiz');
@@ -239,6 +239,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       notify(renterId, auto ? `${paid}\n\nEndi ilovada «Ijaralar» bo'limini oching va «Ulash» qadamini bajaring.` : paid);
       if (auto) { /* o'zi topshiriladi */ }
       else if (heldByBot(l.meta)) for (const a of config.adminIds) notify(a, `🔔 Yangi ijara #${id}: «${l.title}» (bot hamyonida turibdi). Uni ijarachiga qo'lda topshiring va panelda «Topshirildi» ni bosing.`);
+      else if (/"marketapp"/.test(String(l.meta))) notify(l.owner_id, `🔔 Yangi ijara #${id}: «${l.title}» ${q.days} kunga, ${sub ? 'Pro' : 'oddiy'} mijoz, ${som(q.total)}. Bot o'zi topshiradi, siz hech narsa qilmang. Muammo chiqsa, alohida yozadi.`);
       else notify(l.owner_id, `🔔 Yangi ijara #${id}: «${l.title}» ${q.short ? q.minutes + ' daqiqaga' : q.days + ' kunga'}. Egasi sifatida uni ijarachiga topshiring va ilovada "Topshirdim" tugmasini bosing (${config.deliveryTimeoutHours} soat ichida).`);
       return get<Rental>('SELECT * FROM rentals WHERE id=?', id)!;
     });
