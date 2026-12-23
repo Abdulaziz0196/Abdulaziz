@@ -338,10 +338,12 @@ export function makeTon(svc: Service, dataDir: string, notifyAdmin: (t: string) 
       listen(s).catch(() => {});
     },
     /** Ijarasi tugagan username turgan toza quti nomidan Fragment uchun imzo (yechish uchun). null = username hali yangi qutiga o'tmagan. */
-    async proofFor(listingId: number): Promise<((payload: string) => WalletProof) | null> {
+    async proofFor(listingId: number, rentalId: number | null = null): Promise<((payload: string) => WalletProof) | null> {
       await ready;
+      // Ijaradagi username (egasining o'z profilida qolib ketgan): shu ijaraning qutisi tayyorlanadi
+      if (rentalId !== null) try { await walletForRental(rentalId); } catch (e) { if ((e as AppError).status === 409) return null; throw e; }
       const b = lastBox(listingId);
-      if (b?.state !== 'ready' || b.used_by !== null || await ownerOf(b.nft) !== b.address) return null;
+      if (b?.state !== 'ready' || b.used_by !== rentalId || await ownerOf(b.nft) !== b.address) return null;
       return payload => {
         const [a, p] = connectItems({ clientId: '', domain: 'fragment.com', items: [{ name: 'ton_proof', payload }] }, boxWallet(b.n));
         return { account: { address: a.address, chain: a.network, publicKey: a.publicKey, walletStateInit: a.walletStateInit }, device: { platform: 'linux', appName: APP_NAME, appVersion: '1.0.0', maxProtocolVersion: 2, features: [{ name: 'SendTransaction', maxMessages: 4 }] }, proof: p.proof };

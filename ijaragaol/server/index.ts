@@ -75,10 +75,10 @@ setInterval(async () => {
   try { const r = await tonRate(); const g = svc.setting('marketapp_gas_mton', 100) / 1000; if (r > 0) svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'marketapp_gas_som', String(Math.ceil(g * r / 100) * 100)); } catch { /* keyingi daqiqada */ }
 }, 60_000).unref();
 const fragment = new Fragment();
-const reclaim = makeReclaim(svc, hub, ton ? async (listingId, name, still) => {
-  const sign = await ton.proofFor(listingId); if (!sign) return false;
+const reclaim = makeReclaim(svc, hub, ton ? async (listingId, name, still, rentalId) => {
+  const sign = await ton.proofFor(listingId, rentalId); if (!sign) return false;
   await fragment.unassign(name, sign, id => telegramLogin(id, async (url, client) => (await hub.push('fraglogin', { url, client })).url), still, hub.info().id); return true;
-} : null, (u, t) => notify(u, t), t => config.adminIds.forEach(a => notify(a, t)));
+} : null, (u, t) => notify(u, t), t => config.adminIds.forEach(a => notify(a, t)), undefined, undefined, config.adminIds);
 setInterval(() => { reclaim.tick().catch(e => console.error('username qaytarish', (e as Error).message)); }, 60_000).unref();
 await app.listen({ port: config.port, host: '0.0.0.0' });
 console.log(`IjaragaOl http://localhost:${config.port}${config.devMode ? '  (DEV_MODE)' : ''}`);

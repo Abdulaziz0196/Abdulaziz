@@ -225,3 +225,15 @@ test("ega «… dep yoz» desa, gapi harfma-harf ketadi, AI tuzatgani emas", asy
   const { svc, s } = rig(() => '[[AMAL {"a":"xabar","kim":"ali","matn":"Nima qilyapsan, nima gap?"}]]');
   assert.match((await makeOwner(svc, s).ask(1, 'Karoch ali ga yoz ne qvosan ne gap dep')).text, /^✅.*«ne qvosan ne gap»/);
 });
+
+test("bo'sh username va adminning o'zida qolgani supportga olinadi, ijarachinikiga tegilmaydi", async () => {
+  const { svc, hub } = rig(() => 'x'); const al: string[] = [], calls: any[] = []; let t = 1_000_000, ready = false; const held: Record<string, number> = {};
+  const mk = (n: string) => svc.saveListing(1, { kind: 'username', title: '@' + n, price_per_day: 100, min_days: 1, max_days: 7, meta: '{"auto":true}' } as any).id;
+  const rent = (l: number, who: number) => { svc.run("INSERT INTO rentals(listing_id,owner_id,renter_id,days,rent,fee,total,status,created_at,starts_at,ends_at) VALUES(?,1,?,1,1,0,1,'active',1,1,?)", l, who, t + 9e6); svc.run("UPDATE listings SET status='rented' WHERE id=?", l); };
+  mk('bosh1'); rent(mk('ijara1'), 5); rent(mk('adminda'), 5); rent(mk('oziniki'), 1); held.bosh1 = 1; held.ijara1 = 5; held.adminda = 1; held.oziniki = 1;
+  const r = makeReclaim(svc, hub, async (_l, n, still, rental) => { if (!ready) return false; assert.ok(still()); calls.push([n, !!rental]); held[n] = me.id; return true; }, () => assert.fail(), x => al.push(x), () => t, 1, [1]);
+  let n = hub.next(me);
+  const run = async () => { let on = true; const p = r.tick().finally(() => { on = false; }); while (on) { const js = await Promise.race([n, p.then(() => null)]) as any[] | null; if (!js) break; n = hub.next(me); js.forEach(j => hub.done(j.id, { ok: true, holder: held[j.username] })); } await p; };
+  await run(); assert.equal(al.length, 0); ready = true; await run(); assert.deepEqual(calls, [['bosh1', false], ['adminda', true]]); assert.equal(al.length, 2); assert.match(al[0], /support akkauntda/);
+  await run(); assert.equal(calls.length, 2); held.bosh1 = 7; t += 7 * 3600; await run(); assert.equal(calls.length, 3, "yana birovga o'tsa qaytariladi");
+});

@@ -68,14 +68,12 @@ export class Fragment {
       }
     };
     try {
-      // Username boshqa odamda tursa Fragment bo'sh yechishni rad etadi: avval o'zimizning support akkauntga o'tkazamiz, keyin yechamiz
+      // Username support akkauntda tursin (egasi shunday xohlagan). Bo'lmasa hech bo'lmaganda eski odamdan yechamiz
       const html = await this.page('/my/assets', p => p.html), own = assignOptions(html);
-      const first = await assign('');
+      const to = own.find(v => v.includes(String(me))) ?? own[0], first = to ? await assign(to) : "akkauntlar ro'yxati bo'sh";
       if (!first) return;
-      if (!own.length) throw new Error(`Fragment: ${first} (akkauntlar ro'yxati bo'sh)`);
-      const to = own.find(v => v.includes(String(me))) ?? own[0], second = await assign(to);
-      if (second) throw new Error(`Fragment: ${second} (akkauntga o'tkazishda, ${own.length} ta variant)`);
-      await assign('').catch(() => {}); // support akkauntda qolsa ham zarari yo'q: eski ijarachidan ketdi
+      const second = await assign('');
+      if (second) throw new Error(`Fragment: ${second} (support akkauntga: ${first}, ${own.length} ta variant)`);
     } finally { await this.call('tonLogOut').catch(() => {}); }
   }
 }

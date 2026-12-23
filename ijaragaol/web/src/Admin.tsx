@@ -656,7 +656,7 @@ function TonTab({ t, reload }: { t: Row; reload: () => void }) {
     <div className="card-a" style={{ marginTop: 14 }}><h3>Username himoyasi</h3><p className="muted">Har username alohida <b>qutida</b> turadi: ijarachi faqat o'zi olganini ko'radi. Ijara tugagach username yangi qutiga o'tadi. Qutilar Tonkeeper'da ko'rinmaydi, kaliti o'sha 24 so'z.</p>
       {(t.boxes || []).map((b: Row) => <div key={b.title} className={'chk2' + (b.state === 'ready' ? ' ok' : '')}><Icon n={b.state === 'ready' ? 'check' : 'clock'} size={16} sw={2.4} /> <b>{b.title}</b>&nbsp;· {b.state === 'moving' ? "ko'chirilmoqda" : b.used_by ? `ijara #${b.used_by}` : 'tayyor'}</div>)}
       {!(t.boxes || []).length && <p className="muted">Hali quti yo'q. Bo'sh turgan username'lar 1-2 daqiqada o'zi ko'chadi (hamyonda kamida 0.25 TON bo'lsin).</p>}
-      <label className="chk"><input type="checkbox" checked={!!t.unameAuto} onChange={e => call({ unameAuto: e.target.checked })} /> Ijara tugasa username'ni profildan avtomatik yechish (support akkaunt orqali)</label></div>
+      <label className="chk"><input type="checkbox" checked={!!t.unameAuto} onChange={e => call({ unameAuto: e.target.checked })} /> Ijarada bo'lmagan username'larni profildan avtomatik olib, support akkauntga qo'yish</label></div>
     <div className="card-a" style={{ marginTop: 14 }}><h3>Xavfsizlik</h3>
       <label className="chk"><input type="checkbox" checked={!!t.autosign} onChange={e => call({ autosign: e.target.checked })} /> Avto-imzo yoqilgan (faqat ruxsat etilgan manzillarga)</label>
       <p className="muted">Avto-imzo faqat quyidagi <b>ruxsat ro'yxatidagi</b> manzillarga va 0.5 TON gacha summaga ishlaydi. Qolganlari rad etiladi va jurnalda ko'rinadi.</p>

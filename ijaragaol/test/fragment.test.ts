@@ -21,8 +21,8 @@ const sign = (p: string) => ({ account: {}, device: {}, proof: p });
 
 test("fragment: kiradi, hamyonni ulaydi, faqat bitta username'ni yechadi va hamyonni uzadi", async () => {
   const { st, fr } = site(); let logins = 0; const login = async (id: number) => { assert.equal(id, 77); logins++; return { id_token: 'a.b.c' }; };
-  await fr.unassign('Vip_iiv', sign, login);
-  const a = st.calls.filter(c => c.method === 'assignToTgAccount'); assert.deepEqual(a, [{ type: '1', username: 'vip_iiv', assign_to: '', method: 'assignToTgAccount' }]);
+  await fr.unassign('Vip_iiv', sign, login, () => true, 99);
+  const a = st.calls.filter(c => c.method === 'assignToTgAccount'); assert.deepEqual(a, [{ type: '1', username: 'vip_iiv', assign_to: 'u99', method: 'assignToTgAccount' }]);
   assert.equal(st.wallet, ''); await fr.unassign('x1234', sign, login); assert.equal(logins, 1, 'Telegram kirishi saqlanadi');
 });
 test('fragment: xato va qayta ijara', async () => {
@@ -37,8 +37,8 @@ test('telegram kirish: faqat rasmiy havola qabul qilinadi', async () => {
   await assert.rejects(telegramLogin(77, async () => 'https://oauth.telegram.org/x', mk('tg://resolve?domain=oauth&startapp=1')), /tasdiqlanmadi/);
 });
 
-test("fragment: username boshqa odamda bo'lsa avval support akkauntga o'tkaziladi, keyin yechiladi", async () => {
+test("fragment: username boshqa odamda bo'lsa support akkauntga o'tkaziladi va shu yerda qoladi", async () => {
   const { st, fr } = site({ taken: true }); await fr.unassign('vip', sign, async () => ({ id_token: 'a.b.c' }), () => true, 99);
-  assert.deepEqual(st.calls.filter(c => c.method === 'assignToTgAccount').map(c => c.assign_to), ['', 'u99', '']);
+  assert.deepEqual(st.calls.filter(c => c.method === 'assignToTgAccount').map(c => c.assign_to), ['u99']);
   assert.deepEqual(assignOptions('<a class="js-assign-account-item external"><input name="assign_to" value="begona"></a><a class="js-assign-account-item"><input name="assign_to" value="1"></a>'), ['1'], 'begona akkaunt tanlanmaydi');
 });
