@@ -167,7 +167,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     // Buyruq bergan adminning o'ziga botdan takror yozilmaydi (javob support chatda bor); boshqa adminlar xabardor bo'ladi
     (t, admin, voice) => { console.log(t); config.adminIds.filter(a => a !== admin).forEach(a => svc.notify(a, t)); if (voice) later(admin, t); });
   registerAccount(app, svc, hub, support, owner, phone, t => alertAdmins?.(t), ended);
-  setInterval(() => { groups!.tick().catch(e => console.error('reklama', (e as Error).message)); }, 60_000).unref();
+  setInterval(() => { groups!.flush(later).catch(e => console.error('guruh', (e as Error).message)); groups!.tick().catch(e => console.error('reklama', (e as Error).message)); }, 60_000).unref();
   setInterval(() => { groups!.sync().catch(() => {}); }, 600_000).unref();
   setTimeout(() => { groups!.sync().catch(() => {}); }, 45_000).unref();
   }

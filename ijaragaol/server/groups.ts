@@ -27,12 +27,34 @@ export function makeGroups(svc: Service, hub: Hub, alert: (t: string) => void, c
     return t;
   }
   async function sync() { if (!hub.online()) return; const r = await hub.push('groups', {}); for (const g of r.groups || []) save(g); }
-  async function join(link: string): Promise<string> {
-    const day = Math.floor(clock() / 86400), [d, n] = svc.textSetting('join_day').split('|').map(Number), used = d === day ? n : 0;
-    if (used >= 15) throw new Error("bugun 15 ta guruhga qo'shildim, ko'pi akkauntga xavfli. Ertaga davom etaman");
-    put('join_day', `${day}|${used + 1}`);
-    const r = await hub.push('join', { link }); if (r.wait) return "so'rov yuborildi, guruh admini qabul qilishi kerak";
-    save(r as any); return `«${r.title}» ga qo'shildim`;
+  /** Qo'shilish navbati: Telegram «kuting» desa yoki bir nechta havola birga kelsa, o'zi vaqtida qo'shiladi (server yonib-o'chsa ham saqlanadi) */
+  interface Wait { link: string; admin: number }
+  const queue = (): Wait[] => { try { return JSON.parse(svc.textSetting('join_q') || '[]'); } catch { return []; } };
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const mins = (s: number) => `${Math.max(1, Math.ceil(s / 60))} daqiqa`;
+  const enqueue = (link: string, admin: number) => { const q = queue(); if (!q.some(x => same(x.link, link))) put('join_q', JSON.stringify([...q, { link, admin }].slice(0, 30))); };
+  const used = () => { const [d, n] = svc.textSetting('join_day').split('|').map(Number); return d === Math.floor(clock() / 86400) ? n : 0; };
+  async function join(link: string, admin = 0): Promise<string> {
+    const left = svc.setting('join_at', 0) - clock();
+    if (left > 0) { enqueue(link, admin); return `${link} navbatda: taxminan ${mins(left)}dan keyin o'zim qo'shilaman, sizga yozaman`; }
+    if (used() >= 15) { put('join_at', (Math.floor(clock() / 86400) + 1) * 86400); enqueue(link, admin); return `bugun 15 ta guruhga qo'shildim, ko'pi akkauntga xavfli. ${link} ga ertaga o'zim qo'shilaman`; }
+    put('join_at', clock() + 50); // ketma-ket qo'shilish cheklovga olib keladi: orasida kamida 50 soniya
+    try {
+      const r = await hub.push('join', { link }); put('join_day', `${Math.floor(clock() / 86400)}|${used() + 1}`);
+      if (r.wait) return `${link}: so'rov yuborildi, guruh admini qabul qilishi kerak`;
+      save(r as any); return `«${r.title}» ga qo'shildim`;
+    } catch (e) {
+      const m = (e as AccError).message, sec = Number(m.match(/wait of (\d+) seconds/i)?.[1] || 0); if (!sec) throw e;
+      put('join_at', clock() + sec + 15); enqueue(link, admin); return `Telegram ${mins(sec)} kutishni so'radi. ${link} ga keyin o'zim qo'shilaman, sizga yozaman`;
+    }
+  }
+  /** Har daqiqada navbatdagi bitta havola */
+  let joining = false;
+  async function flush(tell: (admin: number, t: string) => void) {
+    if (joining || !hub.online() || svc.setting('join_at', 0) > clock()) return; const [w, ...rest] = queue(); if (!w) return;
+    joining = true; put('join_q', JSON.stringify(rest));
+    try { const t = await join(w.link, w.admin); if (!queue().some(x => same(x.link, w.link))) tell(w.admin, '✅ ' + t); } // yana kutish kerak bo'lsa jim turadi
+    catch (e) { tell(w.admin, `❌ ${w.link} ga qo'shila olmadim: ${(e as Error).message}`); } finally { joining = false; }
   }
   const FLOOD = /PeerFlood|UserRestricted/i, SLOW = /FloodWait|SlowMode/i, GONE = /Forbidden|Banned|Private|AdminRequired|ValueError|Kicked|Deactivated|Restricted/i;
   async function post(g: Group, text: string, media?: { from: number; msg: number }) {
@@ -54,6 +76,6 @@ export function makeGroups(svc: Service, hub: Hub, alert: (t: string) => void, c
   }
   const setAds = (id: number, on: boolean) => svc.run('UPDATE ad_groups SET ads=? WHERE id=?', on ? 1 : 0, id);
   const facts = () => { const l = list(); return `GURUHLAR (support akkaunt a'zo): ${l.slice(0, 40).map((g, i) => `${i + 1}) «${g.title}» reklama ${g.ads ? `yoqilgan, ${g.sent} marta ketgan` : "o'chiq"}`).join('; ') || "yo'q"}`; };
-  return { list, texts, sync, join, post, tick, setAds, facts, gap };
+  return { list, texts, sync, join, flush, post, tick, setAds, facts, gap };
 }
 export type Groups = ReturnType<typeof makeGroups>;

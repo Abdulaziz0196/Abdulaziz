@@ -252,3 +252,13 @@ test("rasm bilan xabar: o'sha rasm yuboriladi, «ha rasm bn» tasdiq, keyingi ga
 test('hazil gapga mos emoji, oddiy gapga tegilmaydi', () => {
   for (const [a, b] of [['dnx', 'dnx 🗿'], ['Pashole yoqole mazgi', 'Pashole yoqole mazgi 🗿'], ['mazgi xaxaxa', 'mazgi xaxaxa 🤣🤣'], ['dnx 🗿', 'dnx 🗿'], ["Pulingiz yo'qolmaydi", "Pulingiz yo'qolmaydi"], ['Kartangiz yoqolgan bolsa yozing', 'Kartangiz yoqolgan bolsa yozing'], ['Giftingiz tayyor', 'Giftingiz tayyor'], ['Bahodir haqida', 'Bahodir haqida']]) assert.equal(funny(a), b);
 });
+
+test("guruhga qo'shilish: «kuting» desa navbatga tushib o'zi qo'shiladi, «qo'shil» deyilsa tasdiq so'ralmaydi", async () => {
+  const { svc, s, hub } = rig(() => '[[AMAL {"a":"qoshil","link":"https://t.me/forumgarant"}]]'); let t = 1_798_000_000, flood = true, n = 0, w = hub.next(me); const said: string[] = [];
+  const g = makeGroups(svc, hub, () => {}, () => t);
+  const run = async <T>(p: Promise<T>) => { const q = p.then(x => [x]); q.catch(() => {}); for (;;) { const js = await Promise.race([w, q.then(() => null, () => null)]) as any[] | null; if (!js) return (await q)[0]; w = hub.next(me); js.forEach(j => { n++; hub.done(j.id, flood ? { ok: false, error: 'FloodWaitError: A wait of 194 seconds is required (caused by JoinChannelRequest)' } : { ok: true, id: -9, title: 'Forum' }); }); } };
+  const o = makeOwner(svc, s, () => 1000, { groups: { ...g, join: async () => "x ga qo'shildim" } as any, later: (_a, x) => said.push(x) }); assert.match((await o.ask(1, 'shunga qoshil', false, false, 'reklama t.me/forumgarant')).text, /^✅/);
+  assert.match(await run(g.join('t.me/forumgarant', 1)), /4 daqiqa kutishni/); assert.match(await run(g.join('t.me/boshqa', 1)), /navbatda/); assert.equal(n, 1, 'kutishda Telegram bezovta qilinmaydi');
+  const tell = (a: number, x: string) => { said.push(a + x); }; flood = false; await run(g.flush(tell)); assert.equal(n, 1); t += 230; await run(g.flush(tell)); assert.equal(n, 2); assert.match(said.at(-1)!, /^1✅ «Forum» ga qo'shildim/);
+  await run(g.flush(tell)); assert.equal(n, 2, 'orasida tanaffus'); t += 60; await run(g.flush(tell)); assert.equal(n, 3); t += 60; await run(g.flush(tell)); assert.equal(n, 3, "navbat bo'sh");
+});
