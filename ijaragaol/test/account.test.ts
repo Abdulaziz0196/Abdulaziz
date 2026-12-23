@@ -361,3 +361,17 @@ test("telefonda ovozni nomi bilan almashtirish; boshqa gaplar ovozga tegmaydi", 
   raw = '[[OVOZ Safiya]]'; assert.match((await o.ask(1, 'anu qizniki bilan gaplash')).text, /Safiya/); assert.equal(vid(), 's'); assert.match((await o.ask(1, 'oldingi ovozingga qayt')).text, /Mirzaev/); assert.equal(vid(), 'm');
   await p.voice(5, 'Abdulazizning ovoziga almashtir'); assert.notEqual(p.voiceOf(5), 'me', 'mijoz egasining shaxsiy ovozini ololmaydi');
 });
+
+test("kanal postini reklama qilish: matni ko'chirilmaydi, «ha, forvard qilib» qayta so'ralmaydi", async () => {
+  let raw = ''; const { svc, s, hub } = rig(() => raw); const g = makeGroups(svc, hub, () => {}, () => 1_798_000_000), o = makeOwner(svc, s, () => 1_798_000_000, { groups: g });
+  svc.run("INSERT INTO ad_groups(id,title,ads,last_at,err) VALUES(-1001,'Forum',1,1797999990,''),(-1002,'Garant',0,1797999000,'ChatWriteForbiddenError: x')");
+  o.addPost(1, { ch: -1005, post: 10, title: 'Kanal', uid: 1, msg: 3 });
+  raw = '[[AMAL {"a":"reklama_matn","matn":"Ijaraga arzon"}]]\n[[AMAL {"a":"reklama","guruh":"hamma","ha":true,"daqiqa":10}]]';
+  let t = (await o.ask(1, 'Shuni jonat reklama qib belgila qogan eskini ochir har 10 minutda hozirham bita yubor')).text;
+  assert.match(t, /1 ta postni forvard/); assert.doesNotMatch(t, /Reklama matni/); assert.match(t, /birinchisi hozir/); assert.match(t, /Garant: oldin yozishga/); assert.match(t, /Tasdiqlaysizmi/);
+  raw += '\n[[AMAL {"a":"reklama_post","link":"asl"}]]';
+  t = (await o.ask(1, 'Ha forvard qb jonat shundo rams bn shundo forward kanaldna ob')).text;
+  assert.doesNotMatch(t, /Tasdiqlaysizmi/); assert.match(t, /✅/); assert.equal(g.posts()[0].post, 10); assert.equal(g.gap(), 600); assert.equal(svc.textSetting('ad_text'), ''); assert.ok(g.list().every(z => z.ads === 1));
+  raw = '[[AMAL {"a":"balans","kim":"1","summa":5000}]]'; await o.ask(1, 'menga 5000 qosh'); t = (await o.ask(1, 'ha lekin forvard qilib')).text; assert.match(t, /Tasdiqlaysizmi/); assert.equal(svc.user(1)!.balance, 0, 'pulda tuzatish rozilik emas');
+  raw = '[[AMAL {"a":"reklama_matn","matn":"Yangi"}]]'; assert.match((await o.ask(1, 'reklama matnini Yangi qil')).text, /Reklama matni/);
+});

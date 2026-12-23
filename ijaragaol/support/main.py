@@ -151,6 +151,7 @@ class Support:
             if e.is_reply:
                 q = await e.get_reply_message(); body["reply"] = (q.raw_text or "")[:300] if q else ""
                 body["media"] = body.get("media") or (kind_of(q) if q else None)
+                body["rfwd"] = await fwd_of(q) if q else None
             if not body["text"] and not e.voice and not body.get("media"):
                 return
             if e.grouped_id and not body["text"]:  # albom: matnli rasm bo'lsa o'sha gapiradi, bo'lmasa faqat birinchisi

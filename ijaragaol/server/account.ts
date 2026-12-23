@@ -101,7 +101,7 @@ export function makeOwner(svc: Service, s: Support, clock = () => Math.floor(Dat
   const posts = new Map<number, { t: number; l: Post[] }>(); // egasi forvard qilgan kanal postlari
   const recent = (uid: number) => { const p = posts.get(uid); return p && clock() - p.t < 1800 ? p.l : []; };
   /** Kanal posti keldi: ro'yxat uzunligi qaytadi (bir nechta birga tashlansa, oxirgisidan keyin so'raladi) */
-  const addPost = (uid: number, p: Post) => { const o = posts.get(uid), l = o && clock() - o.t < 120 ? o.l : []; posts.set(uid, { t: clock(), l: [...l.filter(z => z.post !== p.post || z.ch !== p.ch), p].slice(-10) }); say(uid, 'user', `(ega kanaldan post forvard qildi: ${p.title || p.username || p.ch} #${p.post})`); return posts.get(uid)!.l; };
+  const addPost = (uid: number, p: Post, only = false) => { const o = posts.get(uid), l = !only && o && clock() - o.t < 120 ? o.l : []; posts.set(uid, { t: clock(), l: [...l.filter(z => z.post !== p.post || z.ch !== p.ch), p].slice(-10) }); if (!only) say(uid, 'user', `(ega kanaldan post forvard qildi: ${p.title || p.username || p.ch} #${p.post})`); return posts.get(uid)!.l; };
   const offerPosts = (uid: number) => { const t = acts.propose(uid, '[[AMAL {"a":"reklama_post"}]]', false, '', null, recent(uid)) ?? ''; say(uid, 'assistant', t); return t; };
   const memory = () => { const m = svc.all<any>('SELECT id,text FROM ai_mem ORDER BY id'); return m.length ? `\nXOTIRA (ega eslab qolishni buyurgan, doim amal qil):\n${m.map(x => `#${x.id} ${x.text}`).join('\n')}\n` : ''; };
   /** uid: qaysi admin gapiryapti. voice: ovozli xabar yoki telefon (tasdiq uchun «tasdiqlayman» kerak). */
@@ -176,6 +176,8 @@ export function registerAccount(app: FastifyInstance, svc: Service, hub: Hub, s:
           await new Promise(r => setTimeout(r, 2500)); if (owner.posts(id) !== l) return; // yana post kelyapti
           return void await send(owner.offerPosts(id));
         }
+        const rf = b.rfwd; // kanal postiga javoban «shuni reklama qil»
+        if (!foreign && isOwner(id) && Number.isSafeInteger(rf?.ch) && Number.isSafeInteger(rf?.post) && rf.post > 0) owner.addPost(id, { ch: rf.ch, post: rf.post, username: String(rf.username || '').slice(0, 40), title: String(rf.title || '').replace(/\s+/g, ' ').slice(0, 80), uid: id, msg: Number(rf.msg) || 0 }, true);
         if (!text && att && !voice) {
           if (isOwner(id)) { if (owner.picture(id, att)) await send(`${att.kind[0].toUpperCase() + att.kind.slice(1)}ni oldim. Kimga yuboray? Masalan: «@ali ga shu ${att.kind}ni yubor».`); return; }
           if (now - (seen.get(id) ?? 0) > 60_000) { seen.set(id, now); alert(`🖼 ${String(b.from.first_name || 'Mijoz').slice(0, 60)}${b.from.username ? ' @' + b.from.username : ''} support akkauntga ${att.kind} yubordi. AI rasmni ko'ra olmaydi, o'zingiz qarang.`); }

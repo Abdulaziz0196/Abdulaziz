@@ -113,12 +113,14 @@ export function makeGroups(svc: Service, hub: Hub, alert: (t: string) => void, c
     }).join('\n\n');
   }
   const setAds = (id: number, on: boolean) => svc.run('UPDATE ad_groups SET ads=? WHERE id=?', on ? 1 : 0, id);
+  /** «Hozir ham bitta yubor»: keyingi tekshiruvda (1 daqiqa ichida) ketadi */
+  const soon = (ids: number[]) => { ids.forEach(id => svc.run('UPDATE ad_groups SET last_at=0 WHERE id=?', id)); put('ad_last', 0); };
   /** Gapda ko'ringan havolalar: qo'shilganmi, navbatdami */
   const linkState = (texts: string[]) => {
     const ls = [...new Set(texts.flatMap(t => t.replace(POST, '').match(new RegExp(LINK.source, 'g')) ?? []))].filter(l => /t\.me\//.test(l) && nameOf(l) !== config.botUsername.toLowerCase()).slice(-6), q = queue();
     return ls.length ? '\nGAPDAGI HAVOLALAR (qayta so\'rama, shularni ishlat): ' + ls.map(l => { const g = byLink(l); return `${l} = ${g ? `«${g.title}», a'zoman` : q.some(x => same(x.link, l)) ? "navbatda, o'zim qo'shilaman" : "hali ro'yxatda yo'q, qoshil amali bilan qo'shilsa bo'ladi"}`; }).join('; ') : '';
   };
   const facts = (texts: string[] = []) => { const l = list(); return `Reklama oralig'i: bitta guruhga ${gap() / 60} daqiqada 1 marta. Reklama turi: ${posts().length ? `kanaldan forvard, ${posts().length} ta post navbat bilan` : 'oddiy matn'}. GURUHLAR (support akkaunt a'zo): ${l.slice(0, 40).map((g, i) => `${i + 1}) «${g.title}»${g.username ? ' t.me/' + g.username : ''} reklama ${g.ads ? `yoqilgan, ${g.sent} marta ketgan` : "o'chiq"}`).join('; ') || "yo'q"}${svc.setting('ad_pause', 0) > clock() ? '\nReklama vaqtincha to\'xtagan: Telegram spam uchun chekladi' : ''}${linkState(texts)}`; };
-  return { list, links, texts, posts, setPosts, sync, fresh, byLink, join, flush, post, tick, setAds, facts, gap, setGap };
+  return { list, links, texts, posts, setPosts, sync, fresh, byLink, join, flush, post, tick, setAds, facts, gap, setGap, soon };
 }
 export type Groups = ReturnType<typeof makeGroups>;
