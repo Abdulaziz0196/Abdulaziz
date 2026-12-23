@@ -424,11 +424,11 @@ function NumbersBox() {
       <h4 style={{ margin: '16px 0 8px' }}>Narx ustiga necha foiz qo'shilsin?</h4>
       <div className="np-pct">
         <label><span>👤 Oddiy mijoz</span><i>{inp('spPct', 4)}<b>%</b></i></label>
-        <label className="pro"><span>👑 Pro mijoz</span><i>{inp('spPctPro', 4)}<b>%</b></i></label>
+        <label className="np-p"><span>👑 Pro mijoz</span><i>{inp('spPctPro', 4)}<b>%</b></i></label>
       </div>
       {num('spPctPro') > num('spPct') && <p style={{ color: 'var(--red)', margin: '8px 0 0' }}>Pro mijozga qimmatroq bo'lib qoldi. Pro foizi kichikroq bo'lishi kerak.</p>}
-      <button className="b" style={{ width: '100%', marginTop: 12 }} disabled={!dirty} onClick={() => saveCfg()}>{dirty ? 'Saqlash' : 'Saqlangan ✓'}</button>
-      {st.sample.length > 0 && <div className="np-tab"><span>Davlat</span><span>Tannarx</span><span>👤 Oddiy</span><span>👑 Pro</span>{st.sample.flatMap((x: any) => [<b key={x.name}>{x.name}</b>, <span key={x.name + 0}>{plain(x.cost)}</span>, <strong key={x.name + 1}>{plain(calc(x.cost, 'spPct'))}</strong>, <strong key={x.name + 2} className="pro">{plain(calc(x.cost, 'spPctPro'))}</strong>])}</div>}
+      <button className="b" style={{ width: "100%", margin: "12px 0 0", justifyContent: "center" }} disabled={!dirty} onClick={() => saveCfg()}>{dirty ? 'Saqlash' : 'Saqlangan ✓'}</button>
+      {st.sample.length > 0 && <div className="np-tab"><span>Davlat</span><span>Tannarx</span><span>👤 Oddiy</span><span>👑 Pro</span>{st.sample.flatMap((x: any) => [<b key={x.name}>{x.name}</b>, <span key={x.name + 0}>{plain(x.cost)}</span>, <strong key={x.name + 1}>{plain(calc(x.cost, 'spPct'))}</strong>, <strong key={x.name + 2} className="np-p">{plain(calc(x.cost, 'spPctPro'))}</strong>])}</div>}
       <p className="muted" style={{ margin: '12px 0' }}>Sotildi: <b>{st.stats.done}</b> ta, qaytarildi: <b>{st.stats.back}</b> ta, foyda: <b>{som(st.stats.profit)}</b></p>
       <details><summary className="muted" style={{ cursor: 'pointer', padding: '6px 0' }}>Qo'shimcha sozlamalar</summary>
         <div className="np-pct" style={{ margin: '8px 0 12px' }}><label><span>Bitta mijozga kuniga nechta</span><i>{inp('spDay', 4)}</i></label><label><span>1 $ necha so'm</span><i>{inp('rateUSD', 6)}</i></label></div>
