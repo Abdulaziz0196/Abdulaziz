@@ -450,8 +450,8 @@ function TopupSheet({ preset, onClose }: { preset: number; onClose: () => void }
   };
   return (<Sheet onClose={onClose}>
     <h2>{t("Balansni to'ldirish")}</h2>
-    {ti?.on && !res && <div className="chips" style={{ marginTop: 12 }}><button className={'chip' + (way === 'card' ? ' on' : '')} onClick={() => setWay('card')}>💳 Karta</button><button className={'chip' + (way === 'ton' ? ' on' : '')} onClick={() => setWay('ton')}>💎 TON</button></div>}
-    {way === 'ton' && ti?.on && !res ? <TonTopup info={ti} onClose={onClose} /> : res ? <><div className="note" style={{ margin: '16px 0' }}><b>So'rov #{res.id}</b></div>
+    {ti?.on && <div className="chips" style={{ marginTop: 12 }}><button className={'chip' + (way === 'card' ? ' on' : '')} onClick={() => setWay('card')}>💳 Karta</button><button className={'chip' + (way === 'ton' ? ' on' : '')} onClick={() => setWay('ton')}>💎 TON</button></div>}
+    {way === 'ton' && ti?.on ? ti.why ? <p className="note">TON bilan to'lov hozir vaqtincha ishlamayapti ({ti.why === 'wallet' ? "bot hamyoni ulanmagan" : "kurs olinmadi"}). Karta bilan to'ldiring yoki birozdan keyin kiring.</p> : <TonTopup info={ti} onClose={onClose} /> : res ? <><div className="note" style={{ margin: '16px 0' }}><b>So'rov #{res.id}</b></div>
       {res.other ? <div className="note" style={{ marginBottom: 12, borderColor: '#f5a524' }}>Sizda to'lanmagan <b>{som(res.other)}</b> lik to'lov bor. Avval uni to'lang yoki «Bekor qilish» ni bosing, keyin boshqa summa yozing.</div> : null}
       {res.card ? <div className="sum">
         <div>Karta<b className="copy" onClick={() => { navigator.clipboard?.writeText(res.card.number.replace(/\s/g, '')); toast('Karta raqami nusxalandi'); }}>{res.card.number} <Icon n="copy" size={15} /></b></div>
@@ -708,7 +708,9 @@ function Countdown({ secs }: { secs: number }) {
   return <>{d > 0 ? d + ' kun ' : ''}{p(h)}:{p(m)}:{p(sec)}</>;
 }
 const pts = (n: number) => new Intl.NumberFormat('fr-FR').format(n).replace(/\s/g, ' ');
-function NyTop() {
+/** Egasi reytingdagi odamni bossa, admin paneldagi kartasi (Telegram profili tugmasi bilan) ochiladi. Mijozlarda bosilmaydi */
+const toCard = (admin: boolean, id: number) => admin ? { onClick: () => { location.href = `/admin?user=${id}`; }, style: { cursor: 'pointer' } } : {};
+function NyTop({ admin }: { admin: boolean }) {
   const [c, setC] = useState<any>(null);
   useEffect(() => { api('/ny').then(setC).catch(fail); }, []);
   const [sharing, setSharing] = useState(false);
@@ -748,7 +750,7 @@ function NyTop() {
     <div className="nx-ways">{ways.filter(w => w[1] > 0).map(([ic, v, a, b, f]) => <button key={a} onClick={f} disabled={!f || c.ended}><Icon n={ic} size={22} sw={1.8} /><strong>+{pts(v)}</strong><b>{a}</b><small>{b}</small></button>)}</div>
     <h3>{t('Reyting')}{c.participants > 0 && <small>{c.participants} ishtirokchi</small>}</h3>
     {c.rows.length === 0 && <p className="nx-none">{t("Hali hech kim yo'q. Birinchi bo'ling!")}</p>}
-    <div className="nx-list">{c.rows.map((r: any) => <div key={r.id} className={me?.rank === r.rank ? 'me' : ''}><em className={'k' + r.rank}>{r.rank}</em><div className="ava">{r.photo_url ? <img src={r.photo_url} /> : (r.first_name || '?')[0]}</div><div className="mid"><b className="nm"><span>{r.first_name}</span>{!!r.pro && <Verified />}</b>{won(r) ? <small className="w">{won(r)}</small> : r.spent < c.minGift && <small>Giftga yana {pts(c.minGift - r.spent)} ball</small>}</div><strong>{pts(r.spent)}</strong></div>)}</div>
+    <div className="nx-list">{c.rows.map((r: any) => <div key={r.id} className={me?.rank === r.rank ? 'me' : ''} {...toCard(admin, r.id)}><em className={'k' + r.rank}>{r.rank}</em><div className="ava">{r.photo_url ? <img src={r.photo_url} /> : (r.first_name || '?')[0]}</div><div className="mid"><b className="nm"><span>{r.first_name}</span>{!!r.pro && <Verified />}</b>{won(r) ? <small className="w">{won(r)}</small> : r.spent < c.minGift && <small>Giftga yana {pts(c.minGift - r.spent)} ball</small>}</div><strong>{pts(r.spent)}</strong></div>)}</div>
     <details className="nx-rules"><summary>{t('Qoidalar')}<Icon n="chev" size={18} /></summary><ul>
       <li>Pul sovrini uchun ko'rsatilgan savdoni o'zingiz qilishingiz kerak. Do'stlar bali savdoga qo'shilmaydi.</li>
       <li>Savdo yetmasa, savdongiz yetgan keyingi sovrin beriladi.</li>
@@ -763,7 +765,7 @@ function NyClock({ secs }: { secs: number }) {
   const v: [number, string][] = [[Math.floor(left / 86400), 'kun'], [Math.floor(left % 86400 / 3600), 'soat'], [Math.floor(left % 3600 / 60), 'daqiqa'], [left % 60, 'soniya']];
   return <div className="nx-clock">{v.map(([n, l]) => <div key={l}><b>{String(n).padStart(2, '0')}</b><small>{l}</small></div>)}</div>;
 }
-function Top({ ny }: { ny: boolean }) {
+function Top({ ny, admin }: { ny: boolean; admin: boolean }) {
   const [period, setPeriod] = useState<'week' | 'month'>('week'), [nyTab, setNyTab] = useState(ny);
   const [cw, setCw] = useState<any>(null), [cm, setCm] = useState<any>(null), [help, setHelp] = useState(false);
   useEffect(() => { api('/contest?period=week').then(setCw).catch(fail); api('/contest?period=month').then(setCm).catch(fail); }, []);
@@ -771,11 +773,11 @@ function Top({ ny }: { ny: boolean }) {
   const wk = period === 'week', c = wk ? cw : cm;
   const rows: any[] = c?.rows || [];
   const val = (r: any) => pts(r.spent);
-  const pod = (r: any, first = false) => r ? <div className={'pod' + (first ? ' first' : '')}>{first && <div className="crown"><Icon n="crown" size={30} sw={1.8} /></div>}<Ava r={r} /><b className="nm"><span>{r.first_name}</span>{!!r.pro && <Verified />}</b><div className="am">{pts(r.spent) + ' ball'}</div>{r.prize > 0 && <small style={{ color: 'var(--green)' }}>+{som(r.prize)}</small>}</div> : <div className="pod" />;
+  const pod = (r: any, first = false) => r ? <div className={'pod' + (first ? ' first' : '')} {...toCard(admin, r.id)}>{first && <div className="crown"><Icon n="crown" size={30} sw={1.8} /></div>}<Ava r={r} /><b className="nm"><span>{r.first_name}</span>{!!r.pro && <Verified />}</b><div className="am">{pts(r.spent) + ' ball'}</div>{r.prize > 0 && <small style={{ color: 'var(--green)' }}>+{som(r.prize)}</small>}</div> : <div className="pod" />;
   return (<>
     <h1>{t('Reyting')}</h1>
     <div className="seg">{ny && <button className={nyTab ? 'on' : ''} onClick={() => setNyTab(true)}>{t('Yangi yil')}</button>}<button className={!nyTab && wk ? 'on' : ''} onClick={() => { setNyTab(false); setPeriod('week'); }}>{t('Haftalik')}</button><button className={!nyTab && !wk ? 'on' : ''} onClick={() => { setNyTab(false); setPeriod('month'); }}>{t('Oylik')}</button></div>
-    {nyTab ? <NyTop /> : <>
+    {nyTab ? <NyTop admin={admin} /> : <>
     {c && <>
       <div className="card" style={{ background: 'linear-gradient(160deg,#241659,#0f1224)', marginBottom: 12 }}>
         <div className="row" style={{ justifyContent: 'space-between' }}><b style={{ fontSize: 20 }}>{wk ? t('Haftalik reyting') : t('Oylik reyting')}</b><button className="chip" onClick={() => setHelp(v => !v)}>?</button></div>
@@ -794,7 +796,7 @@ function Top({ ny }: { ny: boolean }) {
     </>}
     {rows.length === 0 && c && <div className="empty"><div className="ic"><Icon n="trophy" size={38} sw={1.6} /></div><b>{t("Reyting hozircha bo'sh")}</b></div>}
     {rows.length > 0 && <div className="podium">{pod(rows[1])}{pod(rows[0], true)}{pod(rows[2])}</div>}
-    {rows.slice(3).map(r => <div className="row" key={r.id}><div className="rank">{r.rank}</div><Ava r={r} /><div className="mid"><b className="nm"><span>{r.first_name}</span>{!!r.pro && <Verified />}</b><small>{r.cnt} {t('ta xarid')}{r.prize > 0 ? ' · sovrin ' + som(r.prize) : ''}</small></div><b>{val(r)}</b></div>)}
+    {rows.slice(3).map(r => <div className="row" key={r.id} {...toCard(admin, r.id)}><div className="rank">{r.rank}</div><Ava r={r} /><div className="mid"><b className="nm"><span>{r.first_name}</span>{!!r.pro && <Verified />}</b><small>{r.cnt} {t('ta xarid')}{r.prize > 0 ? ' · sovrin ' + som(r.prize) : ''}</small></div><b>{val(r)}</b></div>)}
     </>}
   </>);
 }
@@ -954,7 +956,7 @@ export default function App() {
       </div>
       {tab === 'market' && <Market onNy={me.ny?.on ? () => setTab('top') : undefined} earnPct={100 - (me.perk === 'sub' ? Math.min(me.fees.p2pPct, me.fees.p2pPctPro) : me.fees.p2pPct)} onEarn={me.canList ? () => setEarn(true) : undefined} onDaily={() => setDailyOpen(true)} dailyDone={!!me.daily?.checked} onOpen={setSheet} onService={setSvc} avail={{ stars: !me.hide?.sp && (!!cat?.stars?.length || prods.some(p => p.kind === 'stars')), premium: !me.hide?.sp && (!!cat?.premium?.length || prods.some(p => p.kind === 'premium')), gifts: sgN > 0, donat: dn.some(g => g.packs.length > 0) } as any} />}
       {tab === 'rentals' && <Rentals goMarket={() => setTab('market')} canList={me.canList} me={me} onOpen={setSheet} />}
-      {tab === 'top' && <Top ny={!!me.ny?.on} />}
+      {tab === 'top' && <Top ny={!!me.ny?.on} admin={!!me.isAdmin} />}
       {tab === 'chat' && <ChatTab onBack={() => setTab('market')} />}
       {tab === 'profile' && <Profile me={me} onTopup={() => setTopup(0)} onChat={() => setTab('chat')} onLang={l => { setLang(l); setRev(v => v + 1); }} onRefresh={loadMe} onDaily={() => setDailyOpen(true)} />}
     </div>

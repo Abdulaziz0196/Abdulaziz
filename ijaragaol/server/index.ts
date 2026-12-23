@@ -62,7 +62,12 @@ const gd = makeGamesDrop(() => svc.textSetting('gd_token'));
 const stars = makeStarGifts(realBot, config.botToken, svc);
 const app = buildApi(svc, join(root, 'web', 'dist'), join(dirname(config.dbFile), 'uploads'),
   realBot ? async (uid, chat) => { const m = await realBot.api.getChatMember(chat, uid); return !['left', 'kicked'].includes(m.status) && !(m.status === 'restricted' && (m as any).is_member === false); } : undefined, ton, makeMediaSender(realBot), mk, at, { ...stars, send: giftSender(svc, hub, stars.send, t => config.adminIds.forEach(a => notify(a, t))) }, t => config.adminIds.forEach(a => notify(a, t)), gd,
-  realBot ? async (uid, result) => (await realBot.api.savePreparedInlineMessage(uid, result, { allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true })).id : undefined, support, hub, tonpay);
+  realBot ? async (uid, result) => (await realBot.api.savePreparedInlineMessage(uid, result, { allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true })).id : undefined, support, hub, tonpay, realBot ? async uid => {
+    const u = svc.user(uid)!, name = String(u.first_name || 'Mijoz').slice(0, 60), head = '👤 Profilini ochish uchun ismini bosing: ';
+    const r = await Promise.allSettled(config.adminIds.map(a => realBot!.api.sendMessage(a, `${head}${name}\nID ${uid}`, { entities: [{ type: 'text_mention', offset: head.length, length: name.length, user: { id: uid, is_bot: false, first_name: name } }] })));
+    if (!r.some(x => x.status === 'fulfilled')) throw new Error('yuborilmadi');
+  } : undefined);
+setInterval(() => { tonRate().catch(() => {}); }, 120_000).unref(); tonRate().catch(() => {}); // AI va to'ldirish oynasi uchun kurs doim yangi
 const gdAlert = (t: string) => config.adminIds.forEach(a => notify(a, t));
 setInterval(() => { gdPoll(svc, gd, gdAlert).catch(() => {}); }, 20_000).unref();
 setInterval(() => { gdRefresh(svc, gd).catch(() => {}); }, 15 * 60_000).unref();

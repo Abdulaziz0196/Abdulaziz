@@ -1,6 +1,6 @@
 import { config } from './config.ts';
 import type { Service } from './service.ts';
-import { findUsers, type Support } from './ai.ts';
+import { clientTon, findUsers, type Support } from './ai.ts';
 import { GAP_MIN, LINK, postsIn, type Post, type Groups } from './groups.ts';
 
 /**
@@ -51,7 +51,7 @@ export const ACTIONS_HELP = `BUYRUQ BAJARISH
 Ega biror ishni QILISHNI buyursa, javobing o'rniga har bir ish uchun alohida qatorda [[AMAL {json}]] yoz (JSON bir qatorda). Dastur kerak bo'lsa o'zi tasdiq so'raydi va bajaradi, shuning uchun sen "qilaymi?", "rostdanmi?" deb SO'RAMA, darhol AMAL yoz. Sen hech qachon "qildim", "bajardim" dema.
 Faqat shu amallar bor ("kim" = mijoz ID yoki @username yoki ismi, "nomer" = pastdagi ro'yxatdagi raqam):
 {"a":"xabar","kim":"5","matn":"..."} mijozga yozish; {"a":"hammaga","matn":"..."} barcha mijozlarga e'lon; {"a":"qongiroq","kim":"5","matn":"..."} mijozga telefon qilib shu gapni aytish
-{"a":"balans","kim":"5","summa":10000,"izoh":"..."} balansga qo'shish (ayirish uchun manfiy summa)
+{"a":"balans","kim":"5","summa":10000,"izoh":"..."} balansga qo'shish (ayirish uchun manfiy summa); ega TON'da aytsa summa o'rniga "ton":1.5 yoz, dastur kursni o'zi hisoblaydi
 {"a":"toldirish","nomer":1,"ha":true} to'ldirishni tasdiqlash (false = rad etish)
 {"a":"yechish","nomer":1,"ha":true} pul yechishni to'langan deb belgilash (false = rad etish)
 {"a":"buyurtma","nomer":1,"ha":true} buyurtmani bajarilgan deb belgilash (false = bekor qilib pulini qaytarish)
@@ -142,7 +142,9 @@ export function parseAct(svc: Service, s: Support, d: ActDeps, x: any): Act {
     }
     case 'reklama_matn': { const t = str(x.matn, 2000), asl = /^asl$/i.test(t); return { text: asl ? 'Reklama tayyor matnlarga qaytadi' : `Reklama matni: «${t}»`, run: () => { svc.run("INSERT INTO settings(key,value) VALUES('ad_text',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", asl ? '' : t); } }; }
     case 'hammaga': { const t = str(x.matn, 3000), n = svc.audience('all').length; if (!d.cast) throw new Bad("hammaga xabar yuborib bo'lmaydi"); return { text: `BARCHA ${n} ta mijozga xabar yuborish: «${t}»`, run: () => `${d.cast!(t)} kishiga yuborilyapti` }; }
-    case 'balans': { const u = who(x.kim), n = num(x.summa, 'summa', -5_000_000, 5_000_000); if (!n) throw new Bad("summa noto'g'ri"); return { text: `${nm(u)} balansi${n > 0 ? 'ga ' + som(n) + " qo'shish" : 'dan ' + som(-n) + ' ayirish'} (hozir ${som(u.balance)}, bo'ladi ${som(u.balance + n)})`, run: () => `yangi balans ${som(svc.adjustBalance(u.id, n, String(x.izoh || 'Admin (AI orqali)').slice(0, 100)).balance)}` }; }
+    case 'balans': { const u = who(x.kim), ton = x.ton === undefined ? 0 : Number(String(x.ton).replace(',', '.')), r = ton ? clientTon(svc) : 0;
+      if (x.ton !== undefined && !(Number.isFinite(ton) && ton)) throw new Bad("TON miqdori noto'g'ri"); if (ton && !(r > 0)) throw new Bad("TON kursini hozir ololmadim, so'mda ayting");
+      const n = num(ton ? Math.trunc(ton * r) : x.summa, 'summa', -5_000_000, 5_000_000); if (ton) x = { ...x, izoh: x.izoh || `Admin: ${ton} TON` }; if (!n) throw new Bad("summa noto'g'ri"); return { text: `${ton ? `${Math.abs(ton)} TON = ${som(Math.abs(n))}. ` : ''}${nm(u)} balansi${n > 0 ? 'ga ' + som(n) + " qo'shish" : 'dan ' + som(-n) + ' ayirish'} (hozir ${som(u.balance)}, bo'ladi ${som(u.balance + n)})`, run: () => `yangi balans ${som(svc.adjustBalance(u.id, n, String(x.izoh || 'Admin (AI orqali)').slice(0, 100)).balance)}` }; }
     case 'toldirish': { const r = row('topups', "To'ldirish"), ok = yes(); return { text: `To'ldirish #${r.id}, ${som(r.amount)}, ${r.u}: ${ok ? 'TASDIQLASH (pul kartangizga tushganini tekshiring)' : 'RAD ETISH'}`, run: () => { svc.decideTopup(r.id, ok); } }; }
     case 'yechish': { const r = row('withdrawals', 'Yechish'), ok = yes(); return { text: `Pul yechish #${r.id}, ${som(r.amount)}, ${r.u}: ${ok ? "TO'LANGAN deb belgilash (pulni kartasiga o'zingiz o'tkazgan bo'lishingiz kerak)" : 'RAD ETISH, pul balansiga qaytadi'}`, run: () => { svc.decideWithdraw(r.id, ok); } }; }
     case 'buyurtma': {

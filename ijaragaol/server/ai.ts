@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { lastTonRate } from './marketapp.ts';
 import type { Service } from './service.ts';
 
 /** VoiceLab (api.voicelab.uz): suhbat, ovozni matnga va matnni ovozga aylantirish. Kalit faqat serverda (admin panel yoki VOICELAB_API_KEY). */
@@ -145,12 +146,20 @@ KO'P UCHRAYDIGAN MUAMMOLAR
 - «Karta raqamini bering»: raqamni o'zing yozma, faqat + tugmasidagi oynada ko'rinadi.
 `;
 }
+/** 1 TON mijoz balansiga necha so'm (to'ldirish oynasidagi bilan bir xil); kurs noma'lum yoki eskirgan bo'lsa 0 */
+export const clientTon = (svc: Service) => lastTonRate() * (1 - Math.min(50, Math.max(0, svc.setting('ton_pay_pct', 2))) / 100);
+/** TON kursi; gapda «1.5 ton» bo'lsa, aynan shuni ham hisoblab beradi (AI ko'paytirishda adashmasin) */
+export function tonFacts(svc: Service, text = '', owner = false): string {
+  const r = clientTon(svc); if (!(r > 0)) return "- TON kursi: hozircha olinmadi, to'ldirish oynasida ko'rinadi. O'zingdan kurs aytma.\n";
+  const said = [...text.matchAll(/(\d+(?:[.,]\d+)?)\s*(?:ta\s+)?ton/gi)].map(m => Number(m[1].replace(',', '.'))).filter(n => n > 0 && n <= 100_000);
+  return `- TON KURSI HOZIR: 1 TON = ${som(Math.floor(r))} (balansga tushishi)${owner ? `, bozorda ${som(lastTonRate())}` : ''}. ${[...new Set([0.5, 2, 5, 10, ...said])].map(n => `${n} TON = ${som(Math.floor(n * r))}`).join('; ')}. Kurs so'ralsa shuni ayt.\n`;
+}
 /** Bot haqidagi bilim: raqamlar sozlamalardan jonli olinadi, shuning uchun narx o'zgarsa AI ham yangisini aytadi. */
 const PANEL = `
 ADMIN PANEL BO'LIMLARI (botga /admin; telefonda qolganlari «Yana» ichida)
 Bosh sahifa: bugungi holat. Chat: mijozlar yozishmasi va AI sozlamalari. To'ldirishlar: balans to'ldirishni tasdiqlash. Yechish: kartaga pul so'rovlari. Keyin to'laysiz: limit sozlamasi. Promokod: kod ochish. Xizmatlar: Stars, Premium, gift, donat buyurtmalari. Marketapp: ijara bozori, token, hamyon, ustama. Ijaralar: hamma ijaralar. Hisobot va Tahlil: savdo, foyda. Xabar: hammaga e'lon. E'lonlar: o'z username, gift, raqamlari, chegirma. Bannerlar: bosh sahifa rasmlari. Reklama kanallari: majburiy obuna. Donat: o'yin paketlari va narxi. Foydalanuvchilar: balans, blok, sovg'a. Sozlamalar: narxlar, foizlar, karta, konkurs.
 `;
-export function knowledge(svc: Service, uid: number, owner = false): string {
+export function knowledge(svc: Service, uid: number, owner = false, said = ''): string {
   const f = svc.fees(), u = svc.user(uid), sub = svc.subInfo(uid), ny = svc.nyCfg(), when = (t: number) => new Date((t + 5 * 3600) * 1000).toISOString().slice(0, 16).replace('T', ' ');
   const ST: Record<string, string> = { pending: 'egasi topshirishini kutmoqda', active: 'faol', ended: 'muddati tugagan', returned: 'yakunlangan', cancelled: 'bekor qilingan, pul qaytgan' };
   const rents = svc.rentalsOf(uid, 'renter').slice(0, 5).map(r => `- #${r.id} ${r.title}: ${ST[r.status] || r.status}, ${r.days} kun, ${som(r.total)}${r.ends_at ? `, tugashi ${when(r.ends_at)}` : ''}`);
@@ -165,7 +174,7 @@ export function knowledge(svc: Service, uid: number, owner = false): string {
 - Ijara narsasi sizniki bo'lib qolmaydi, muddat tugagach qaytadi. Davom ettirish uchun Ijaralar bo'limida «Avto uzaytirish».
 - Balans to'ldirish: tepadagi + tugmasi, summa kiritiladi (eng kami 5 000 so'm), ko'rsatilgan kartaga AYNAN shu summa 5 daqiqa ichida o'tkaziladi. Tushmasa: summa bir xilligini tekshirish, 10 daqiqada ham tushmasa admin chaqirish.
 - TON bilan to'ldirish: tepadagi + → «💎 TON», miqdor yoziladi (eng kami 0.5 TON), ko'rsatilgan manzilga izohiga KOD yozib yuboriladi. 1-2 daqiqada so'mda tushadi. Kodsiz yuborilsa avtomatik tushmaydi: admin tekshiradi.
-- Balansdan kartaga yechish: Profil bo'limida, eng kami ${som(svc.minWithdraw())}. Admin tasdiqlaydi.
+${tonFacts(svc, said, owner)}- Balansdan kartaga yechish: Profil bo'limida, eng kami ${som(svc.minWithdraw())}. Admin tasdiqlaydi.
 - Pro obuna: ${som(sub.price)}, Profil bo'limida.
 - O'z narsasini ijaraga berish: bosh sahifadagi «Narsangni ijaraga ber, pul ishla». Bot ulushi ${f.p2pPct}%, Pro egaga ${f.p2pPctPro}%.
 - Do'st taklif qilish: do'stning birinchi ijarasidan ${f.referralPct}% bonus. Havola Profilda.
@@ -366,7 +375,7 @@ export function makeSupport(svc: Service, vl: Voicelab, io: SupportIO, clock = (
       let text = '', call = asked, fun: ReturnType<typeof funOf> = null; upTo = lastId(uid);
       if (!asked) {
         if (limited(uid)) { return false; }
-        const gen = () => { upTo = lastId(uid); return vl.chat([{ role: 'system', content: RULES + (via === 'acc' ? FUN : '') + '\n\n' + knowledge(svc, uid) }, ...history(uid)], svc.textSetting('ai_model') || 'aisha-gemma-4'); };
+        const gen = () => { upTo = lastId(uid); return vl.chat([{ role: 'system', content: RULES + (via === 'acc' ? FUN : '') + '\n\n' + knowledge(svc, uid, false, history(uid).slice(-3).map(m => m.content).join(' ')) }, ...history(uid)], svc.textSetting('ai_model') || 'aisha-gemma-4'); };
         let raw = await gen();
         for (let i = 0; i < 2 && lastId(uid) > upTo && !humanNow(uid); i++) raw = await gen(); // o'ylab turganda yana yozdi: hammasiga bitta javob
         call = /\[\[?\s*ADMIN\s*\]?\]/i.test(raw); text = clean(raw); if (via === 'acc' && !asVoice && !call) fun = funOf(uid, raw); if (!text && !call) { text = fun?.emoji ?? '😂'; if (fun) funOnly = true; }
@@ -389,7 +398,7 @@ export function makeSupport(svc: Service, vl: Voicelab, io: SupportIO, clock = (
     finally { const again = busy.get(uid); busy.delete(uid); if (again && lastId(uid) > upTo) void answer(uid, via, asVoice).then(ok => { if (!ok && !humanNow(uid)) io.ring(uid, ringText(uid, 1), 0); }); }
   }
   /** Admin panelidagi sinov: hech qayerga yozilmaydi */
-  const test = async (q: string) => clean(await vl.chat([{ role: 'system', content: RULES + '\n\n' + knowledge(svc, 0) }, { role: 'user', content: q }], svc.textSetting('ai_model') || 'aisha-gemma-4'));
+  const test = async (q: string) => clean(await vl.chat([{ role: 'system', content: RULES + '\n\n' + knowledge(svc, 0, false, q) }, { role: 'user', content: q }], svc.textSetting('ai_model') || 'aisha-gemma-4'));
   /** Ega (telefonda yoki admin panelda) mijozga javob berdi: mijoz qayerdan yozgan bo'lsa o'sha yerga boradi */
   function deliver(uid: number, text: string) {
     const bot = () => svc.notify(uid, `💬 Admin javob berdi: ${text.slice(0, 900)}\nIlovani oching → Chat`);

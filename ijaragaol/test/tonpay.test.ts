@@ -14,7 +14,7 @@ function rig() {
 }
 
 test('TON: kurs bozordan 2% past, to\'lov kod bilan bir marta tushadi', async () => {
-  const { svc, p, o, pay, msgs, al, bal } = rig(); assert.deepEqual(await p.info(), { on: true, rate: 9800, min: 0.5, max: 1000 });
+  const { svc, p, o, pay, msgs, al, bal } = rig(); assert.deepEqual(await p.info(), { on: true, why: '', rate: 9800, min: 0.5, max: 1000 });
   await p.tick(); assert.equal(o.calls, 0, "so'rov bo'lmasa zanjir o'qilmaydi");
   const q = await p.create(5, 1.5); assert.equal(q.amount, 14_700); assert.match(q.code, /^IJ[A-Z2-9]{8}$/); assert.match(q.link, /amount=1500000000&text=IJ/);
   assert.equal((await p.create(5, 1.5)).code, q.code, 'qayta bosilsa shu kod'); assert.throws(() => svc.decideTopup(q.id, true), /hali kelmagan/); assert.equal(bal(), 0);
@@ -41,7 +41,7 @@ test('TON: soxta va begona xabarlar pul qo\'shmaydi, kodsizi adminga aytiladi, x
   await p.tick(); assert.equal(bal(), 0); assert.equal(al.length, 0);
   pay(2, 'salom'); o.t += 20; await p.tick(); await p.tick(); assert.equal(bal(), 0); assert.equal(al.length, 1); assert.match(al[0], /KODSIZ/);
   pay(1, q.code, { success: false }); o.fail = true; await assert.rejects(p.tick()); assert.equal(bal(), 0); o.fail = false; await p.tick(); assert.equal(bal(), 9800);
-  o.rate = 0; assert.equal((await p.info()).on, false); await assert.rejects(p.create(5, 1), /kurs/i); const n = q.code; pay(1, n); o.t += 700; await assert.rejects(p.tick()); assert.equal(bal(), 9800); o.rate = 10_000; await p.tick(); assert.equal(bal(), 19_600, 'kurs qaytgach tushadi');
+  o.rate = 0; assert.equal((await p.info()).why, 'rate'); await assert.rejects(p.create(5, 1), /kurs/i); const n = q.code; pay(1, n); o.t += 700; await assert.rejects(p.tick()); assert.equal(bal(), 9800); o.rate = 10_000; await p.tick(); assert.equal(bal(), 19_600, 'kurs qaytgach tushadi');
   await assert.rejects(p.create(5, 0.1), /0.5/); await assert.rejects(p.create(5, NaN), /0.5/); await assert.rejects(p.create(5, 5000), /1000/); svc.run("INSERT INTO settings(key,value) VALUES('ton_pay','0')"); await assert.rejects(p.create(5, 1), /o'chiq/);
 });
 

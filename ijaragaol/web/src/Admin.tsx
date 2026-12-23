@@ -769,7 +769,7 @@ function alertNew(n: number) {
 
 export default function Admin() {
   const [authed, setAuthed] = useState(hasAdminToken()), [tab, setTab] = useState('home'), [more, setMore] = useState(false), [stats, setStats] = useState<Row | null>(null);
-  const [data, setData] = useState<Row[]>([]), [an, setAn] = useState<Row | null>(null), [rf, setRf] = useState(''), [rq, setRq] = useState(''), [uid, setUid] = useState<number | null>(null), [msg, setMsg] = useState(''), [search, setSearch] = useState(''), [usort, setUsort] = useState('new'), [ust, setUst] = useState<Row | null>(null), [settings, setSettings] = useState<Row>({});
+  const [data, setData] = useState<Row[]>([]), [an, setAn] = useState<Row | null>(null), [rf, setRf] = useState(''), [rq, setRq] = useState(''), [uid, setUid] = useState<number | null>(() => Number(new URLSearchParams(location.search).get('user')) || null), [msg, setMsg] = useState(''), [search, setSearch] = useState(''), [usort, setUsort] = useState('new'), [ust, setUst] = useState<Row | null>(null), [settings, setSettings] = useState<Row>({});
 
   const load = useCallback(async () => {
     try {
@@ -819,8 +819,8 @@ export default function Admin() {
       {tab === 'analytics' && <Analytics an={an} />}
       {tab === 'broadcast' && <Broadcast />}
 
-      {tab === 'topups' && <Table rows={data} empty="To'lov so'rovlari yo'q" cols={[['#', r => r.id], ['Kim', r => <>{r.first_name} {r.username && <span className="muted">@{r.username}</span>}</>], ['Summa', r => <b>{som(r.amount)}</b>], ['Holat', r => <Badge s={r.status} />], ['Vaqt', r => dt(r.created_at)],
-        ['', r => r.status === 'pending' && <div className="acts"><B onClick={act(`/topups/${r.id}/approve`, {}, `${som(r.amount)} ni ${r.first_name} balansiga qo'shilsinmi? To'lov kelganini tekshirdingizmi?`)}><Icon n="check" size={14} sw={2.4} /> Tasdiqlash</B><B cls="r" onClick={act(`/topups/${r.id}/reject`)}>Rad</B></div>]]} />}
+      {tab === 'topups' && <Table rows={data} empty="To'lov so'rovlari yo'q" cols={[['#', r => r.id], ['Kim', r => <a style={{ cursor: 'pointer' }} onClick={() => setUid(r.user_id)}>{r.first_name} {r.username && <span className="muted">@{r.username}</span>}</a>], ['Summa', r => <b>{som(r.amount)}</b>], ["Yo'li", r => r.provider === 'ton' ? `💎 ${r.note}` : r.provider === 'admin' ? `👤 ${r.note || 'Admin'}` : '💳 Karta'], ['Holat', r => <Badge s={r.status} />], ['Vaqt', r => dt(r.created_at)],
+        ['', r => r.status === 'pending' && r.provider !== 'ton' && <div className="acts"><B onClick={act(`/topups/${r.id}/approve`, {}, `${som(r.amount)} ni ${r.first_name} balansiga qo'shilsinmi? To'lov kelganini tekshirdingizmi?`)}><Icon n="check" size={14} sw={2.4} /> Tasdiqlash</B><B cls="r" onClick={act(`/topups/${r.id}/reject`)}>Rad</B></div>]]} />}
 
       {tab === 'buy' && <BuyTab />}
       {tab === 'services' && <ServicesTab />}
@@ -859,7 +859,7 @@ export default function Admin() {
         <div className="bar"><label className="sbox"><Icon n="search" size={16} /><input placeholder="Ism, @username yoki ID" value={search} onChange={e => setSearch(e.target.value)} /></label>
           <select value={usort} onChange={e => setUsort(e.target.value)}><option value="new">Yangilari</option><option value="active">Oxirgi faol</option><option value="spent">Ko'p sarflagan</option><option value="balance">Balansi ko'p</option><option value="debt">Qarzdorlar</option></select>
           <button className="b sm g" onClick={() => downloadCsv('foydalanuvchilar', ['ID', 'Ism', 'Username', 'Balans', 'Ijara', 'Sarflagan', 'Bloklangan'], data.map(r => [r.id, r.first_name, r.username, r.balance, r.cnt, r.spent, r.banned ? 'ha' : '']))}>CSV</button></div>
-        <Table rows={data} empty="Hech kim topilmadi" cols={[['ID', r => r.id], ['Ism', r => <b>{r.first_name}{!!r.pro && ' ⭐'}</b>], ['@', r => r.username ? '@' + r.username : ''], ['Balans', r => som(r.balance)], ['Ijara', r => r.cnt ? `${r.cnt} · ${som(r.spent)}` : ''], ['Oxirgi faol', r => r.last_seen ? dt(r.last_seen) : ''], ['Holat', r => r.banned ? <Badge s="cancelled" text="Bloklangan" /> : ''],
+        <Table rows={data} empty="Hech kim topilmadi" cols={[['ID', r => <a style={{ cursor: 'pointer' }} onClick={() => setUid(r.id)}>{r.id}</a>], ['Ism', r => <a style={{ cursor: 'pointer' }} onClick={() => setUid(r.id)}><b>{r.first_name}{!!r.pro && ' ⭐'}</b></a>], ['@', r => r.username ? <a style={{ cursor: 'pointer' }} onClick={() => setUid(r.id)}>@{r.username}</a> : ''], ['Balans', r => som(r.balance)], ['Ijara', r => r.cnt ? `${r.cnt} · ${som(r.spent)}` : ''], ['Oxirgi faol', r => r.last_seen ? dt(r.last_seen) : ''], ['Holat', r => r.banned ? <Badge s="cancelled" text="Bloklangan" /> : ''],
           ['', r => <div className="acts"><B onClick={() => setUid(r.id)}>Ko'rish</B><B onClick={async () => { const a = prompt(`${r.first_name}: balansga qo'shish (manfiy = ayirish), so'm:`); if (a) act(`/users/${r.id}/balance`, { amount: Number(a), note: 'Admin' })(); }}>± Balans</B><B onClick={async () => {
             const t = prompt(`${r.first_name} uchun sovg'a:\n1 = coin\n2 = obuna (kun)\n3 = 1 kunlik bepul gift\n4 = bepul raqam`); const type = ({ '1': 'coins', '2': 'sub', '3': 'voucher', '4': 'number' } as Record<string, string>)[String(t)]; if (!type) return;
             let amount = 1; if (type === 'coins' || type === 'sub') { const a = prompt(type === 'coins' ? 'Nechta coin?' : 'Necha kun obuna?'); if (!a) return; amount = Number(a); }

@@ -41,6 +41,8 @@ let rateCache: { v: number; t: number } | null = null;
 export const resetRateCache = () => { rateCache = null; };
 /** Oxirgi kurs necha ms oldin olingan */
 export const tonRateAge = () => rateCache ? Date.now() - rateCache.t : Infinity;
+/** Oxirgi ma'lum kurs (30 daqiqagacha), so'rov yubormaydi */
+export const lastTonRate = () => tonRateAge() < 1800_000 ? rateCache!.v : 0;
 export async function tonRate(fetcher: typeof fetch = fetch): Promise<number> {
   if (rateCache && Date.now() - rateCache.t < 60_000) return rateCache.v;
   try {

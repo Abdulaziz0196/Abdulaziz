@@ -26,7 +26,7 @@ export function makeTonpay(svc: Service, address: () => Promise<string | null>, 
   const som = (n: number) => `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} so'm`;
   const view = async (p: Pay, amount: number) => { const a = (await wallet())!; return { id: p.topup_id, ton: f(p.nano), amount, code: p.code, address: a, expires_at: p.exp, link: `https://app.tonkeeper.com/transfer/${a}?amount=${p.nano}&text=${p.code}` }; };
 
-  async function info() { const ok = await enabled(), r = ok ? await rate() : 0; return { on: ok && r > 0, rate: Math.floor(r), min: MIN, max: MAX }; }
+  async function info() { const w = on() && !!(await wallet()), r = w ? await rate() : 0; return { on: on(), why: !on() ? '' : !w ? 'wallet' : r > 0 ? '' : 'rate', rate: Math.floor(r), min: MIN, max: MAX }; }
 
   async function create(userId: number, ton: number) {
     if (!await enabled()) throw new AppError("TON bilan to'lov hozir o'chiq", 503);

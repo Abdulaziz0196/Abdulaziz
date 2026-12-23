@@ -27,7 +27,7 @@ import { createHash } from 'node:crypto';
 
 declare module 'fastify' { interface FastifyRequest { uid: number } }
 
-export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>, ton?: Ton | null, sendMedia?: (userId: number, kind: string, file: string, caption: string) => Promise<void>, mk?: { pay: MarketPay; sync: MarketSync }, avt?: Avtotolov, sg?: StarGifts, alertAdmins?: (t: string) => void, gd?: GamesDrop, prepShare?: (userId: number, result: any) => Promise<string>, support?: Support, hub?: Hub, tonpay?: Tonpay) {
+export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>, ton?: Ton | null, sendMedia?: (userId: number, kind: string, file: string, caption: string) => Promise<void>, mk?: { pay: MarketPay; sync: MarketSync }, avt?: Avtotolov, sg?: StarGifts, alertAdmins?: (t: string) => void, gd?: GamesDrop, prepShare?: (userId: number, result: any) => Promise<string>, support?: Support, hub?: Hub, tonpay?: Tonpay, sendProfile?: (uid: number) => Promise<void>) {
   const at = avt ?? makeAvtotolov(process.env, fetch, () => svc.textSetting('avtotolov_key'));
   const app = Fastify({ logger: false, bodyLimit: 64 * 1024, trustProxy: true });
 
@@ -721,6 +721,13 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     });
     adm.get('/sms-info', async () => ({ path: `/api/sms/${smsKey()}` }));
     adm.get('/analytics', async () => svc.analytics());
+    /** Username'i yo'q odam: bot adminga bosiladigan ismini yuboradi, bosilsa Telegram profili ochiladi */
+    adm.post('/users/:id/profile', async req => {
+      const id = int((req.params as any).id), u = svc.user(id); if (!u) throw new AppError('Foydalanuvchi topilmadi', 404);
+      if (!sendProfile) throw new AppError('Bot ulanmagan', 503);
+      try { await sendProfile(id); } catch { throw new AppError("Bot xabar yubora olmadi. Botda /start bosganingizni tekshiring", 502); }
+      return { ok: true };
+    });
     adm.get('/users/:id', async req => svc.userCard(int((req.params as any).id)));
     // Reset statistics & payments: needs a one-time code that is sent to the admins in Telegram (shown in the reply only in DEV).
     // Keeps users, listings, banners, settings and the TON wallet; zeroes balances and wipes rentals, ledger and top-ups.
@@ -897,7 +904,10 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
 
     adm.get('/topups', async req => {
       const st = q(req).status;
-      return svc.all(`SELECT t.*, u.first_name, u.username FROM topups t JOIN users u ON u.id=t.user_id ${st ? 'WHERE t.status=?' : ''} ORDER BY t.id DESC LIMIT 300`, ...(st ? [st] : []));
+      const rows = svc.all<any>(`SELECT t.*, u.first_name, u.username FROM topups t JOIN users u ON u.id=t.user_id ${st ? 'WHERE t.status=?' : ''} ORDER BY t.id DESC LIMIT 300`, ...(st ? [st] : []));
+      // Admin (yoki AI) qo'lda qo'shgan pul ham shu ro'yxatda ko'rinadi
+      const own = st && st !== 'approved' ? [] : svc.all<any>("SELECT 'A'||l.id id, l.user_id, l.amount, 'admin' provider, 'approved' status, l.note, l.created_at, u.first_name, u.username FROM ledger l JOIN users u ON u.id=l.user_id WHERE l.kind='admin_adjust' AND l.amount>0 ORDER BY l.id DESC LIMIT 100");
+      return [...rows, ...own].sort((a, b) => b.created_at - a.created_at).slice(0, 300);
     });
     const tonRate = () => tonRateFn();
     adm.get('/gift-calc', async req => {

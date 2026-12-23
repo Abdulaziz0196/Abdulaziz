@@ -96,10 +96,17 @@ export function UserCard({ id, onClose }: { id: number; onClose: () => void }) {
   const [d, setD] = useState<Row | null>(null), [err, setErr] = useState('');
   useEffect(() => { ad(`/users/${id}`).then(setD).catch(e => setErr(e.message)); }, [id]);
   const list = (rows: Row[]) => rows.length ? rows.map(r => <div className="lr" key={r.id}><span>#{r.id} {r.title} <small className="muted">{r.days} kun · {dt(r.created_at)}</small></span><span><b>{som(r.total)}</b> <Badge s={r.status} text={RENTAL_LABEL[r.status]} /></span></div>) : <p className="muted">Yo'q</p>;
+  const [sent, setSent] = useState(''), wa = (window as any).Telegram?.WebApp;
+  const profile = async () => {
+    const un = d?.user.username;
+    if (un) { const url = `https://t.me/${un}`; if (wa?.initData && wa.openTelegramLink) wa.openTelegramLink(url); else window.open(url); return; }
+    try { await ad(`/users/${id}/profile`, {}); setSent("Username'i yo'q. Bot sizga xabar yubordi: undagi ismni bossangiz, profili ochiladi."); } catch (e: any) { setSent(e.message); }
+  };
   return (<Modal title="Foydalanuvchi" onClose={onClose}>
     {err && <p className="err">{err}</p>}{!d && !err && <p className="muted">Yuklanmoqda…</p>}
     {d && <>
       <div className="uh"><b>{d.user.first_name}</b>{d.user.username && <span className="muted"> @{d.user.username}</span>} {d.user.banned ? <Badge s="cancelled" text="Bloklangan" /> : null}<small className="muted">ID {d.user.id} · qo'shilgan {dt(d.user.created_at)}</small></div>
+      <button className="b" style={{ width: '100%', margin: '10px 0' }} onClick={profile}><Icon n="send" size={15} /> Telegram profilini ochish</button>{sent && <p className="ok-a">{sent}</p>}
       <div className="kpis"><div className="kpi"><small>Balans</small><b>{som(d.user.balance)}</b></div><div className="kpi"><small>Jami sarflagan</small><b>{som(d.spent)}</b></div><div className="kpi"><small>Taklif qilganlar</small><b>{d.referrals}</b></div></div>
       <h4>Ijaraga olgan</h4>
       {d.sums && d.sums.total > 0 && <div className="kpis"><div className="kpi"><small>To'lagan (jami)</small><b>{som(d.sums.total)}</b></div><div className="kpi"><small>Soliq (QQS)</small><b>{som(d.sums.vat)}</b></div><div className="kpi"><small>Marketapp narxi</small><b>{som(d.sums.cost)}</b></div><div className="kpi"><small>Sof foyda</small><b className={d.sums.profit >= 0 ? 'upc' : 'dnc'}>{som(d.sums.profit)}</b></div></div>}
