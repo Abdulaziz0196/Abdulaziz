@@ -421,7 +421,7 @@ function NumbersBox() {
     {st && <><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))', gap: 8, margin: '12px 0' }}>{F.map(([a, n]) => <label key={a} className="muted" style={{ fontSize: 12 }}>{n}<input style={{ width: '100%' }} inputMode="numeric" value={c[a] ?? ''} onChange={e => setC({ ...c, [a]: e.target.value.replace(/\D/g, '').slice(0, 7) })} /></label>)}</div>
       <button className="b sm" onClick={() => saveCfg()}>Saqlash</button><button className="b sm g" onClick={() => saveCfg({ spOn: c.spOn === '1' ? '0' : '1' })}>{c.spOn === '1' ? "Sotuvni to'xtatish" : 'Sotuvni yoqish'}</button>
       <p className="muted" style={{ margin: '10px 0 4px' }}>Sotildi: <b>{st.stats.done}</b> ta, qaytarildi: <b>{st.stats.back}</b> ta, tushum: <b>{som(st.stats.total)}</b>, foyda: <b>{som(st.stats.profit)}</b></p>
-      {st.sample.length > 0 && <details><summary className="muted" style={{ cursor: 'pointer' }}>Narxlar namunasi ({st.countries} ta davlat)</summary><table style={{ marginTop: 8 }}><thead><tr><th>Davlat</th><th>Tannarx</th><th>Oddiy</th><th>Pro</th></tr></thead><tbody>{st.sample.map((x: any) => <tr key={x.name}><td>{x.name}</td><td>{som(x.cost)}</td><td>{som(x.price)}</td><td>{som(x.pro)}</td></tr>)}</tbody></table></details>}</>}
+      {st.sample.length > 0 && <details><summary className="muted" style={{ cursor: 'pointer' }}>Narxlar namunasi ({st.countries} ta davlat)</summary><div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto auto', gap: '9px 14px', marginTop: 10, fontSize: 13, fontVariantNumeric: 'tabular-nums' }}>{['Davlat', 'Tannarx', 'Oddiy', 'Pro'].map(h => <span key={h} className="muted">{h}</span>)}{st.sample.flatMap((x: any) => [<b key={x.name}>{x.name}</b>, ...[x.cost, x.price, x.pro].map((v, i) => <span key={x.name + i} style={{ textAlign: 'right' }}>{som(v).replace(" so'm", '')}</span>)])}</div></details>}</>}
     {m && <p className="muted">{m}</p>}
   </div>);
 }
@@ -796,7 +796,7 @@ export default function Admin() {
       if (tab === 'settings') setSettings(await ad('/settings'));
       else if (tab === 'ton') setSettings(await ad('/ton'));
       else if (tab === 'analytics' || tab === 'home') setAn(await ad('/analytics'));
-      else if (tab !== 'broadcast' && tab !== 'later' && tab !== 'ads' && tab !== 'donat') { if (tab === 'users') setUst(await ad('/user-stats')); setData(await ad(tab === 'users' ? `/users?search=${encodeURIComponent(search)}&sort=${usort}` : '/' + tab)); }
+      else if (tab !== 'broadcast' && tab !== 'later' && tab !== 'ads' && tab !== 'donat' && tab !== 'services') { if (tab === 'users') setUst(await ad('/user-stats')); setData(await ad(tab === 'users' ? `/users?search=${encodeURIComponent(search)}&sort=${usort}` : '/' + tab)); }
       setMsg('');
     } catch (e: any) { if (!hasAdminToken()) setAuthed(false); else setMsg(e.message); }
   }, [tab, search, usort]);
