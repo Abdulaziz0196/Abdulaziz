@@ -262,3 +262,11 @@ test("guruhga qo'shilish: «kuting» desa navbatga tushib o'zi qo'shiladi, «qo'
   const tell = (a: number, x: string) => { said.push(a + x); }; flood = false; await run(g.flush(tell)); assert.equal(n, 1); t += 230; await run(g.flush(tell)); assert.equal(n, 2); assert.match(said.at(-1)!, /^1✅ «Forum» ga qo'shildim/);
   await run(g.flush(tell)); assert.equal(n, 2, 'orasida tanaffus'); t += 60; await run(g.flush(tell)); assert.equal(n, 3); t += 60; await run(g.flush(tell)); assert.equal(n, 3, "navbat bo'sh");
 });
+
+test("AI egasini taniydi («menga» = o'zi) va mijozlarning ID, username, balansini ko'radi", async () => {
+  let out = '[[AMAL {"a":"balans","kim":"menga","summa":5000}]]', sys = ''; const { svc, s } = rig(m => { sys = m[0].content; return out; });
+  svc.upsertUser({ id: 7998, first_name: 'Камиль', username: 'emel3' } as any); const o = makeOwner(svc, s, () => 1000);
+  assert.match((await o.ask(1, 'mani balansimga 5 ming tashla')).text, /\(ID 1\) balansiga/); await o.ask(1, 'ha'); assert.equal(svc.user(1)!.balance, 5000); assert.match(sys, /EGA \(hozir[^\n]*ID 1,/);
+  out = 'javob'; await o.ask(1, 'emelni id si nechchi'); assert.match(sys, /TILGA OLINGAN[^]*Камиль @emel3, ID 7998, balans 0/); out = '[[AMAL {"a":"xabar","kim":"kamil","matn":"salom"}]]'; assert.match((await o.ask(1, 'kamil nechchi pul qoygan')).text, /ID 7998/);
+  await s.vl; svc.run('DELETE FROM ai_hist'); await o.ask(1, 'nechta odam bor'); assert.doesNotMatch(sys, /TILGA OLINGAN/); assert.match(sys, /OXIRGI QO'SHILGAN[^]*@emel3/);
+});

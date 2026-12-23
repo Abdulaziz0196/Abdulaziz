@@ -209,6 +209,41 @@ HOZIRGI MUAMMOLAR: ${problems(svc).map(p => p.t).join('; ') || "yo'q, hammasi jo
 SIZNI CHAQIRGAN MIJOZLAR: ${calling.map(id => `${svc.user(id)?.first_name ?? ''} (ID ${id})`).join(', ') || "yo'q"}
 JAVOBSIZ XABARLAR:\n${last.map(m => `- ${m.first_name}${m.username ? ' @' + m.username : ''} (ID ${m.id}): ${String(m.body).slice(0, 150)}`).join('\n') || "- yo'q"}`;
 }
+const CYR: Record<string, string> = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'j', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'x', ц: 's', ч: 'ch', ш: 'sh', щ: 'sh', ъ: '', ы: 'i', ь: '', э: 'e', ю: 'yu', я: 'ya', ў: 'o', қ: 'q', ғ: 'g', ҳ: 'h' };
+const plain = (t: unknown) => String(t ?? '').toLowerCase().replace(/[а-яёўқғҳ]/g, c => CYR[c] ?? c).replace(/['’‘`ʻ]/g, '').trim();
+/** ID, username yoki ism bo'yicha: avval aynan, bo'lmasa boshlanishi (4+ harf). «kamil» = «Камиль» */
+export function findUsers(svc: Service, q: string, all = svc.all<any>('SELECT * FROM users')): any[] {
+  const t = plain(q.replace(/^@/, '')); if (!t) return []; if (/^\d+$/.test(t)) return all.filter(u => u.id === Number(t));
+  const by = (f: (v: string) => boolean) => all.filter(u => f(plain(u.username)) || f(plain(u.first_name)));
+  const nick = all.filter(u => plain(u.username) === t); if (nick.length) return nick;
+  const same = by(v => v === t); return same.length || t.length < 4 ? same : by(v => v.startsWith(t));
+}
+/** Faqat egaga: u kim, oxirgi gaplarida kim tilga olingan (ID, username yoki ism bo'yicha topiladi), yangi odamlar */
+export function people(svc: Service, uid: number, texts: string[]): string {
+  const now = Math.floor(Date.now() / 1000), day = (t: number) => new Date((t + 5 * 3600) * 1000).toISOString().slice(0, 10);
+  const line = (u: any) => `${String(u.first_name || 'Mijoz').replace(/[\s\[\]]+/g, ' ').slice(0, 40)}${u.username ? ' @' + u.username : " (username yo'q)"}, ID ${u.id}, balans ${som(u.balance)}, ${svc.subInfo(u.id).active ? 'Pro, ' : ''}${u.banned ? 'BLOKLANGAN, ' : ''}qo'shilgan ${day(u.created_at)}`;
+  const words = [...new Set(texts.join(' ').toLowerCase().match(/@?[\p{L}\d_'’]+/gu) ?? [])].map(w => w.replace(/^@/, '')).filter(w => w.length >= 3).slice(-60);
+  const hit = new Map<number, any>(), STOP = /^(nima|kim|kimga|unga|unda|menga|meni|mening|bilan|uchun|shuni|shunga|qancha|balans|balansi|balansiga|yoz|bugun|kecha|pul|som|ijara|user|useri|username|admin|botga)$/;
+  const all = svc.all<any>('SELECT * FROM users');
+  for (const w of words) {
+    if (hit.size >= 8) break; if (STOP.test(w)) continue;
+    const stems = /^\d+$/.test(w) ? [w] : [w, w.replace(/(ning|dan|ga|ni|da)$/, '')].filter((x, i, a) => x.length >= 3 && a.indexOf(x) === i);
+    for (const q of stems) {
+      const r = findUsers(svc, q, all).slice(0, 5);
+      r.forEach(u => hit.set(u.id, u));
+    }
+  }
+  const more = (u: any) => {
+    const r = svc.all<any>("SELECT r.id, l.title, r.status, r.ends_at FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.renter_id=? ORDER BY r.id DESC LIMIT 3", u.id).map(x => `#${x.id} ${x.title} (${x.status}${x.ends_at ? ', tugashi ' + day(x.ends_at) : ''})`).join('; ');
+    const t = svc.all<any>("SELECT id, amount, status FROM topups WHERE user_id=? ORDER BY id DESC LIMIT 3", u.id).map(x => `#${x.id} ${som(x.amount)} (${x.status})`).join('; ');
+    return `${r ? `\n  ijaralari: ${r}` : ''}${t ? `\n  to'ldirishlari: ${t}` : ''}`;
+  };
+  const me = svc.user(uid), fresh = svc.all<any>('SELECT * FROM users ORDER BY created_at DESC, id DESC LIMIT 15');
+  return `EGA (hozir SEN BILAN GAPLASHAYOTGAN odam, admin): ${me ? line(me) : `ID ${uid}`}. "Men", "menga", "meniki", "o'zim" desa shu odam: ID'sini so'rama, amalda "kim":"${uid}" yoz.
+Sen barcha mijozlarning ID, username, ism va balansini ko'ra olasan (faqat egaga aytasan). "Ko'rinmayapti" dema.${hit.size ? `\nGAPDA TILGA OLINGAN ODAMLAR (bazadan topildi):\n${[...hit.values()].slice(0, 8).map(u => `- ${line(u)}${more(u)}`).join('\n')}` : ''}
+OXIRGI QO'SHILGAN ODAMLAR:\n${fresh.map(u => `- ${line(u)}`).join('\n')}
+Ro'yxatda yo'q odamni so'rasa, ID, @username yoki ismini aytishini so'ra: aytsa bazadan topiladi.`;
+}
 export const RULES = `Sen IjaragaOL botining sun'iy intellekt yordamchisisan. Odam emassan, so'rasa ochiq ayt.
 Mijoz qaysi tilda yozsa (o'zbek, rus, ingliz), shu tilda javob ber. Mijozlar xato va qisqartirib yozadi, ma'nosini tushun.
 Qoidalar:

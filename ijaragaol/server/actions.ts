@@ -1,6 +1,6 @@
 import { config } from './config.ts';
 import type { Service } from './service.ts';
-import type { Support } from './ai.ts';
+import { findUsers, type Support } from './ai.ts';
 import { LINK, type Groups } from './groups.ts';
 
 /**
@@ -30,7 +30,7 @@ export function verbatim(own: string): string | null {
   const v = (m ?? nl)?.[1].trim().replace(/^[«"“](.*)[»"”]$/s, '$1').trim(); return v && !SWEAR.test(v) ? v : null;
 }
 export interface Act { text: string; media?: boolean; run: (admin: number) => string | void; /** egasining gapida shulardan biri bo'lsa, so'ramay bajariladi */ now?: string[] }
-export interface ActDeps { cast?: (text: string) => number; resync?: () => void; call?: (uid: number, text: string, admin: number) => void; groups?: Groups; /** keyin ma'lum bo'ladigan natija */ later?: (admin: number, t: string) => void; media?: Media | null; sendMedia?: (uid: number, text: string, m: Media, admin: number) => void }
+export interface ActDeps { cast?: (text: string) => number; resync?: () => void; call?: (uid: number, text: string, admin: number) => void; groups?: Groups; /** keyin ma'lum bo'ladigan natija */ later?: (admin: number, t: string) => void; media?: Media | null; /** buyruq berayotgan ega: «menga», «meniki» */ me?: number; sendMedia?: (uid: number, text: string, m: Media, admin: number) => void }
 
 const som = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ' ') + " so'm";
 class Bad extends Error {}
@@ -65,6 +65,7 @@ Faqat shu amallar bor ("kim" = mijoz ID yoki @username yoki ismi, "nomer" = past
 {"a":"reklama","guruh":1,"ha":true} guruhda botni avtomatik reklama qilish (false = to'xtatish; "guruh":"hamma" barchasi); {"a":"reklama_matn","matn":"..."} reklama matni ("matn":"asl" = tayyor matnlarga qaytish)
 Misollar:
 Ega: "kamilga tel qlb ayt bugun ishga chiqsin" → [[AMAL {"a":"qongiroq","kim":"kamil","matn":"Bugun ishga chiqar ekansiz"}]]
+Ega: "mani balansimga 5 ming tashla" → [[AMAL {"a":"balans","kim":"men","summa":5000}]]
 Ega: "Menga emas @ali ga" (oldin telefon haqida gap bo'lgan) → [[AMAL {"a":"qongiroq","kim":"@ali","matn":"oldingi gapdagi matn"}]]
 Ega: "t.me/abc shunga qoshil" → [[AMAL {"a":"qoshil","link":"https://t.me/abc"}]]
 - Yuboriladigan matn: ega "... deb yoz", "... dep ayt" desa, AYNAN o'sha gapni yoz. "xabar"da imlosini ham TUZATMA, harfma-harf ko'chir; "qongiroq"da esa ovoz to'g'ri o'qishi uchun imlosini tuzat. O'zingdan salom, savol, izoh yoki "xizmat" QO'SHMA, ma'nosini o'zgartirma, "sen"ni "siz"ga aylantirma. Og'ir haqorat so'zinigina tushirib qoldir; hazil so'zlar (dnx, pashol, yoqol, mazgi) qolsin. Emoji bo'lsa saqla, hazil gapga mosini dastur o'zi qo'shadi.
@@ -83,10 +84,10 @@ export function parseAct(svc: Service, s: Support, d: ActDeps, x: any): Act {
   const str = (v: unknown, max: number) => { const t = String(v ?? '').trim(); if (t.length < 2 || t.length > max) throw new Bad("matn bo'sh yoki juda uzun"); return t; };
   const who = (v: unknown) => {
     const t = String(v ?? '').trim().replace(/^@/, ''); if (!t) throw new Bad('qaysi mijoz ekanini tushunmadim');
-    const r = /^\d+$/.test(t) ? svc.all<any>('SELECT * FROM users WHERE id=?', Number(t)) : svc.all<any>('SELECT * FROM users WHERE LOWER(username)=LOWER(?)', t);
-    const f = r.length || /^\d+$/.test(t) ? r : svc.all<any>('SELECT * FROM users WHERE LOWER(first_name)=LOWER(?) LIMIT 5', t);
+    if (d.me && /^(men|meni|menga|meniki|menikiga|mening|o'zim|ozim|o'zimga|ozimga|ega|admin|adminga)$/i.test(t)) { const u = svc.get<any>('SELECT * FROM users WHERE id=?', d.me); if (!u) throw new Bad("siz botga hali kirmagansiz, avval botda /start bosing"); return u; }
+    const f = findUsers(svc, t);
     if (!f.length) throw new Bad(`«${t}» degan mijoz topilmadi`);
-    if (f.length > 1) throw new Bad(`«${t}» ismli bir nechta mijoz bor, ID yoki username ayting: ${f.map(u => `${u.username ? '@' + u.username : u.id}`).join(', ')}`);
+    if (f.length > 1) throw new Bad(`«${t}» ismli bir nechta mijoz bor, ID yoki username ayting: ${f.slice(0, 5).map(u => `${u.username ? '@' + u.username : u.id}`).join(', ')}`);
     return f[0];
   };
   const nm = (u: any) => `${String(u?.first_name || 'Mijoz').replace(/\s+/g, ' ').slice(0, 40)}${u?.username ? ' @' + u.username : ''} (ID ${u?.id})`;
@@ -171,7 +172,7 @@ export function makeActs(svc: Service, s: Support, d: ActDeps, log: (t: string, 
     if (!found.length) return null;
     if (!on()) return "Buyruq bajarish o'chirilgan: admin panel → Chat → AI yordamchi'da yoqing.";
     if (found.length > 10) return "Bir vaqtda 10 tagacha ish qila olaman, kamroq ayting.";
-    try { const acts = found.map(j => { let x: any; try { x = JSON.parse(j); } catch { throw new Bad('buyruqni tushunolmadim, qaytaring'); } if (x?.a === 'xabar' && found.length === 1 && !voice) x.matn = verbatim(own) ?? x.matn; return parseAct(svc, s, { ...d, media }, x); });
+    try { const acts = found.map(j => { let x: any; try { x = JSON.parse(j); } catch { throw new Bad('buyruqni tushunolmadim, qaytaring'); } if (x?.a === 'xabar' && found.length === 1 && !voice) x.matn = verbatim(own) ?? x.matn; return parseAct(svc, s, { ...d, media, me: uid }, x); });
       const said = own.toLowerCase(); // o'zi aytgan aniq va xavfsiz ish: qayta so'ralmaydi
       if (!voice && acts.every(a => a.now?.some(w => said.includes(w.toLowerCase())))) return acts.map(a => { try { const r = a.run(uid); return `✅ ${a.text}${r ? ` (${r})` : ''}`; } catch (e) { return `❌ ${a.text}. Bo'lmadi: ${(e as Error).message}`; } }).join('\n');
       wait.set(uid, { t: clock(), acts });

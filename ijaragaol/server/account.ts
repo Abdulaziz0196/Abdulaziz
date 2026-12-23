@@ -6,7 +6,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Service } from './service.ts';
 import type { Support } from './ai.ts';
 import type { Phone } from './phone.ts';
-import { knowledge, ownerFacts, som } from './ai.ts';
+import { people, knowledge, ownerFacts, som } from './ai.ts';
 import { config } from './config.ts';
 
 /**
@@ -101,7 +101,8 @@ export function makeOwner(svc: Service, s: Support, clock = () => Math.floor(Dat
     say(uid, 'user', (att ? `(ega ${att.kind} tashladi) ` : '') + (reply ? `(shu xabarga javoban: «${reply.slice(0, 300)}») ${text}` : text));
     const fin = (t: string, end = false) => { say(uid, 'assistant', t); return { text: t, end }; };
     const done = acts.decide(uid, text, voice); if (done) return fin(done);
-    const msgs = [{ role: 'system', content: OWNER + (call ? OWNER_CALL : '') + (acts.on() ? '\n\n' + ACTIONS_HELP : '') + '\n\n' + ownerFacts(svc, s.calls().map(c => c.uid)) + '\n' + queue(svc) + '\n' + (deps.groups ? deps.groups.facts() + '\n' : '') + knowledge(svc, uid, true) + memory() }, ...hist(uid, call ? 16 : 30)];
+    const seen = hist(uid, call ? 16 : 30);
+    const msgs = [{ role: 'system', content: OWNER + (call ? OWNER_CALL : '') + (acts.on() ? '\n\n' + ACTIONS_HELP : '') + '\n\n' + ownerFacts(svc, s.calls().map(c => c.uid)) + '\n' + queue(svc) + '\n' + (deps.groups ? deps.groups.facts() + '\n' : '') + people(svc, uid, seen.filter(m => m.role === 'user').slice(-4).map(m => m.content)) + '\n' + knowledge(svc, uid, true) + memory() }, ...seen];
     let raw = await s.llm(msgs, call);
     // Buzuq buyruq: egani ovora qilmay, bir marta o'zi tuzatadi
     if (!call && [...raw.matchAll(/\[\[\s*AMAL\b\s*([\s\S]*?)\]\]/gi)].some(m => { try { JSON.parse(m[1]); return false; } catch { return true; } })) raw = await s.llm([...msgs, { role: 'assistant', content: raw }, { role: 'user', content: "(dastur) JSON xato. Faqat to'g'ri [[AMAL {...}]] qatorlarini qayta yoz." }]);
