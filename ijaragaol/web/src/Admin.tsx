@@ -413,17 +413,29 @@ function NumbersBox() {
   useEffect(() => { load(); }, []);
   const saveKey = async (v: string) => { setBusy(true); setM(''); try { await ad('/smspool/key', { key: v }); setK(''); setM(v ? 'Ulandi ✅' : "Kalit o'chirildi"); await load(); } catch (e: any) { setM(e.message); } finally { setBusy(false); } };
   const saveCfg = async (x: any = c) => { setM(''); try { await ad('/settings', Object.fromEntries(Object.entries(x).map(([a, b]) => [a, Number(b)]))); setM('Saqlandi'); await load(); } catch (e: any) { setM(e.message); } };
-  const F: [string, string][] = [['spPct', 'Ustama %'], ['spMin', "Eng kam foyda, so'm"], ['spPctPro', 'Pro: ustama %'], ['spMinPro', "Pro: eng kam foyda, so'm"], ['spDay', 'Bir kunda nechta'], ['rateUSD', "1 $ necha so'm"]];
+  const num = (k: string) => Number(c[k]) || 0, calc = (cost: number, k: string) => Math.max(100, Math.ceil((cost + cost * num(k) / 100) / 100) * 100), plain = (v: number) => som(v).replace(" so'm", '');
+  const inp = (k: string, max: number) => <input inputMode="numeric" value={c[k] ?? ''} onChange={e => setC({ ...c, [k]: e.target.value.replace(/\D/g, '').slice(0, max) })} style={{ width: '100%' }} />;
+  const dirty = !!st && Object.keys(st.cfg).some(k => String(st.cfg[k]) !== c[k]);
   return (<div className="card-a" style={{ marginBottom: 14 }}>
     <b>📱 Raqamlar (SMSPool)</b>
     <p className="muted" style={{ margin: '6px 0' }}>{!st ? '…' : st.enabled ? <>✅ Ulangan (…{st.tail}) · balans: <b>{st.balance === null ? '—' : st.balance + ' $'}</b> {st.error}</> : "❌ Ulanmagan. smspool.net → Settings → API key'ni shu yerga qo'ying."}</p>
     <span style={{ display: 'flex', gap: 6 }}><input style={{ flex: 1, minWidth: 0 }} type="password" autoComplete="off" placeholder="SMSPool API key" value={k} onChange={e => setK(e.target.value.trim())} /><button className="b sm" disabled={busy || k.length < 16} onClick={() => saveKey(k)}>{busy ? '…' : 'Ulash'}</button>{st?.enabled && <button className="b sm g" onClick={() => confirm("SMSPool kaliti o'chirilsinmi?") && saveKey('')}>Uzish</button>}</span>
-    {st && <><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))', gap: 8, margin: '12px 0' }}>{F.map(([a, n]) => <label key={a} className="muted" style={{ fontSize: 12 }}>{n}<input style={{ width: '100%' }} inputMode="numeric" value={c[a] ?? ''} onChange={e => setC({ ...c, [a]: e.target.value.replace(/\D/g, '').slice(0, 7) })} /></label>)}</div>
-      <button className="b sm" onClick={() => saveCfg()}>Saqlash</button><button className="b sm g" onClick={() => saveCfg({ spOn: c.spOn === '1' ? '0' : '1' })}>{c.spOn === '1' ? "Sotuvni to'xtatish" : 'Sotuvni yoqish'}</button>
-      <p className="muted" style={{ margin: '12px 0 6px' }}>SMSPool'da pul yetmasa: <b>{c.spManual === '1' ? "buyurtma menga keladi, raqamni o'zim beraman" : "raqam sotilmaydi"}</b></p>
-      <button className="b sm g" onClick={() => saveCfg({ spManual: c.spManual === '1' ? '0' : '1' })}>{c.spManual === '1' ? "Qo'lda sotishni o'chirish" : "Qo'lda sotishni yoqish"}</button>
-      <p className="muted" style={{ margin: '10px 0 4px' }}>Sotildi: <b>{st.stats.done}</b> ta, qaytarildi: <b>{st.stats.back}</b> ta, tushum: <b>{som(st.stats.total)}</b>, foyda: <b>{som(st.stats.profit)}</b></p>
-      {st.sample.length > 0 && <details><summary className="muted" style={{ cursor: 'pointer' }}>Narxlar namunasi ({st.countries} ta davlat)</summary><div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto auto', gap: '9px 14px', marginTop: 10, fontSize: 13, fontVariantNumeric: 'tabular-nums' }}>{['Davlat', 'Tannarx', 'Oddiy', 'Pro'].map(h => <span key={h} className="muted">{h}</span>)}{st.sample.flatMap((x: any) => [<b key={x.name}>{x.name}</b>, ...[x.cost, x.price, x.pro].map((v, i) => <span key={x.name + i} style={{ textAlign: 'right' }}>{som(v).replace(" so'm", '')}</span>)])}</div></details>}</>}
+    {st && <>
+      <h4 style={{ margin: '16px 0 8px' }}>Narx ustiga necha foiz qo'shilsin?</h4>
+      <div className="np-pct">
+        <label><span>👤 Oddiy mijoz</span><i>{inp('spPct', 4)}<b>%</b></i></label>
+        <label className="pro"><span>👑 Pro mijoz</span><i>{inp('spPctPro', 4)}<b>%</b></i></label>
+      </div>
+      {num('spPctPro') > num('spPct') && <p style={{ color: 'var(--red)', margin: '8px 0 0' }}>Pro mijozga qimmatroq bo'lib qoldi. Pro foizi kichikroq bo'lishi kerak.</p>}
+      <button className="b" style={{ width: '100%', marginTop: 12 }} disabled={!dirty} onClick={() => saveCfg()}>{dirty ? 'Saqlash' : 'Saqlangan ✓'}</button>
+      {st.sample.length > 0 && <div className="np-tab"><span>Davlat</span><span>Tannarx</span><span>👤 Oddiy</span><span>👑 Pro</span>{st.sample.flatMap((x: any) => [<b key={x.name}>{x.name}</b>, <span key={x.name + 0}>{plain(x.cost)}</span>, <strong key={x.name + 1}>{plain(calc(x.cost, 'spPct'))}</strong>, <strong key={x.name + 2} className="pro">{plain(calc(x.cost, 'spPctPro'))}</strong>])}</div>}
+      <p className="muted" style={{ margin: '12px 0' }}>Sotildi: <b>{st.stats.done}</b> ta, qaytarildi: <b>{st.stats.back}</b> ta, foyda: <b>{som(st.stats.profit)}</b></p>
+      <details><summary className="muted" style={{ cursor: 'pointer', padding: '6px 0' }}>Qo'shimcha sozlamalar</summary>
+        <div className="np-pct" style={{ margin: '8px 0 12px' }}><label><span>Bitta mijozga kuniga nechta</span><i>{inp('spDay', 4)}</i></label><label><span>1 $ necha so'm</span><i>{inp('rateUSD', 6)}</i></label></div>
+        <p className="muted" style={{ margin: '0 0 8px' }}>SMSPool'da pul yetmasa: <b>{c.spManual === '1' ? "buyurtma menga keladi, raqamni o'zim beraman" : 'raqam sotilmaydi'}</b></p>
+        <button className="b sm g" onClick={() => saveCfg({ spManual: c.spManual === '1' ? '0' : '1' })}>{c.spManual === '1' ? "Qo'lda sotishni o'chirish" : "Qo'lda sotishni yoqish"}</button>
+        <button className="b sm g" onClick={() => saveCfg({ spOn: c.spOn === '1' ? '0' : '1' })}>{c.spOn === '1' ? "Sotuvni to'xtatish" : 'Sotuvni yoqish'}</button>
+      </details></>}
     {m && <p className="muted">{m}</p>}
   </div>);
 }

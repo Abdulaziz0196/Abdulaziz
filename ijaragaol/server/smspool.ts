@@ -55,10 +55,10 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
     return bal;
   }
   const isPro = (uid: number) => svc.perkOf(uid) === 'sub';
-  /** Sotuv narxi: tannarx + (foiz yoki eng kam foyda, qaysi biri katta bo'lsa); 100 so'mgacha yuqoriga. Tannarxdan past bo'lmaydi. */
+  /** Sotuv narxi: tannarx + foiz (oddiy va Pro uchun alohida), 100 so'mgacha yuqoriga. Tannarxdan past bo'lmaydi. */
   function price(usd: number, pro: boolean) {
-    const c = svc.donatCostSom(usd, 'USD'), pct = pro ? svc.setting('sp_pct_pro', 25) : svc.setting('sp_pct', 40), min = pro ? svc.setting('sp_min_pro', 1000) : svc.setting('sp_min', 2000);
-    return Math.max(100, Math.ceil((c + Math.max(0, min, c * pct / 100)) / 100) * 100);
+    const c = svc.donatCostSom(usd, 'USD'), pct = pro ? svc.setting('sp_pct_pro', 25) : svc.setting('sp_pct', 40);
+    return Math.max(100, Math.ceil((c + Math.max(0, c * pct / 100)) / 100) * 100);
   }
   const costOf = (c: Country) => { const l = lack.get(c.cid); return !l || l.until < clock() ? c.low : l.n === 1 && c.high > c.low ? c.high : 0; };
   const byHand = () => svc.setting('sp_manual', 1) === 1;
@@ -236,7 +236,7 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
     r.countries = cat.length; r.sample = cat.filter(c => TOP.includes(c.cc) && !c.name.includes('(')).map(c => ({ name: `${flag(c.cc)} ${c.name}`, cost: svc.donatCostSom(c.low, 'USD'), usd: c.low, price: price(c.low, false), pro: price(c.low, true) })).sort((a, b) => a.cost - b.cost);
     const s = svc.get<any>("SELECT COUNT(*) n, COALESCE(SUM(m.state='done'),0) d, COALESCE(SUM(m.state='refunded'),0) b, COALESCE(SUM(CASE WHEN m.state='done' THEN o.price END),0) t, COALESCE(SUM(CASE WHEN m.state='done' THEN m.cost END),0) c FROM sms_num m JOIN orders o ON o.id=m.order_id")!;
     r.stats = { n: s.n, done: s.d, back: s.b, total: s.t, profit: s.t - svc.donatCostSom(s.c, 'USD') };
-    r.cfg = { spOn: svc.setting('sp_on', 1), spManual: svc.setting('sp_manual', 1), spPct: svc.setting('sp_pct', 40), spMin: svc.setting('sp_min', 2000), spPctPro: svc.setting('sp_pct_pro', 25), spMinPro: svc.setting('sp_min_pro', 1000), spDay: svc.setting('sp_day', 2), rateUSD: svc.donatCostSom(1, 'USD') };
+    r.cfg = { spOn: svc.setting('sp_on', 1), spManual: svc.setting('sp_manual', 1), spPct: svc.setting('sp_pct', 40), spPctPro: svc.setting('sp_pct_pro', 25), spDay: svc.setting('sp_day', 2), rateUSD: svc.donatCostSom(1, 'USD') };
     return r;
   }
   return { give, info, buy, stop, status: (uid: number, id: number) => view(own(uid, id)), tick, watch, setKey, admin, price, enabled };

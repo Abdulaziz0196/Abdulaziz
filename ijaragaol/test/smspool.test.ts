@@ -9,7 +9,7 @@ const KEY = 'k'.repeat(32);
 function rig() {
   const msgs: [number, string][] = [], al: string[] = [], svc = makeService(openDb(':memory:'), (u, t) => msgs.push([u, t]));
   for (const id of [5, 6]) { svc.upsertUser({ id, first_name: 'U' + id }); svc.adjustBalance(id, 50_000, 'x'); }
-  svc.run("INSERT INTO settings(key,value) VALUES('smspool_key',?),('rate_USD','10000')", KEY);
+  svc.run("INSERT INTO settings(key,value) VALUES('smspool_key',?),('rate_USD','10000'),('sp_pct','100'),('sp_pct_pro','50')", KEY);
   const o = { t: Math.floor(Date.now() / 1000), bal: 5, mode: 'ok' as string, bought: new Map<string, any>(), orders: [] as any[], buys: [] as any[], cancelMode: 'ok', low: '0.20', noActive: false };
   const J = (b: any, s = 200) => Response.json(b, { status: s });
   const f = (async (u: string, i: any) => {
@@ -39,9 +39,9 @@ function rig() {
 
 test("Raqam: narx tannarxdan past emas, Pro arzonroq, omborda yo'q davlat chiqmaydi", async () => {
   const { svc, sp } = rig(), i = await sp.info(5);
-  assert.deepEqual(i.items.map(x => [x.name, x.price, x.pro]), [['Indoneziya', 4000, 3000], ["O'zbekiston", 8600, 7700]]);
+  assert.deepEqual(i.items.map(x => [x.name, x.price, x.pro]), [['Indoneziya', 4000, 3000], ["O'zbekiston", 12_200, 9200]]);
   svc.run('UPDATE users SET sub_until=? WHERE id=5', Math.floor(Date.now() / 1000) + 9999); assert.equal((await sp.info(5)).items[0].price, 3000);
-  svc.run("INSERT INTO settings(key,value) VALUES('sp_pct','0'),('sp_min','0'),('sp_pct_pro','0'),('sp_min_pro','0')"); for (const u of [0.07, 0.201, 1.239]) assert.ok(sp.price(u, true) >= svc.donatCostSom(u, 'USD'));
+  svc.run("UPDATE settings SET value='0' WHERE key IN ('sp_pct','sp_pct_pro')"); for (const u of [0.07, 0.201, 1.239]) assert.ok(sp.price(u, true) >= svc.donatCostSom(u, 'USD'));
 });
 
 test('Raqam: olindi, kod keldi, bir marta xabar va kod faqat egasiga', async () => {
@@ -60,7 +60,7 @@ test("Raqam: javob yo'qolsa shu kalit bilan qayta so'raladi, ikkita olinmaydi", 
 
 test('Raqam: provayder uzoq ishlamasa, raqam yoki puli yetmasa pul bir marta qaytadi', async () => {
   const a = rig(); await a.sp.info(5); a.o.mode = 'down'; const n = await a.sp.buy(5, 9, 4000); a.o.t += 100; await a.sp.tick(); assert.equal(a.bal(), 46_000); a.o.t += 100; await a.sp.tick(); await a.sp.tick(); assert.equal(a.bal(), 50_000); assert.equal(a.st(n.id), 'refunded'); assert.equal(a.al.length, 1);
-  const b = rig(); await b.sp.info(5); b.o.mode = 'stock'; await assert.rejects(b.sp.buy(5, 9, 4000), /topilmadi/); assert.equal(b.bal(), 50_000); assert.equal((await b.sp.info(5)).items[0].price, 5000, 'arzoni tugasa keyingi narx'); await assert.rejects(b.sp.buy(5, 9, 5000), /topilmadi/); assert.ok(!(await b.sp.info(5)).items.some(x => x.cid === 9));
+  const b = rig(); await b.sp.info(5); b.o.mode = 'stock'; await assert.rejects(b.sp.buy(5, 9, 4000), /topilmadi/); assert.equal(b.bal(), 50_000); assert.equal((await b.sp.info(5)).items[0].price, 6000, 'arzoni tugasa keyingi narx'); await assert.rejects(b.sp.buy(5, 9, 6000), /topilmadi/); assert.ok(!(await b.sp.info(5)).items.some(x => x.cid === 9));
   const c = rig(); c.svc.run("INSERT INTO settings(key,value) VALUES('sp_manual','0')"); await c.sp.info(5); c.o.mode = 'poor'; await assert.rejects(c.sp.buy(5, 9, 4000)); assert.equal(c.bal(), 50_000); assert.match(c.al[0], /balansida pul tugadi/); assert.equal((await c.sp.info(5)).items.length, 0);
 });
 
