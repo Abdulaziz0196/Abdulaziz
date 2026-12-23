@@ -21,7 +21,7 @@ export function makeStarGifts(bot: Bot | null, token: string, svc: Service, fetc
     } catch (e) { console.error('getAvailableGifts', (e as Error).message); return cache?.list ?? []; }
   }
   /** 1 Stars tannarxi: Marketapp narxidan avtomatik (har daqiqa yangilanadi), bo'lmasa qo'lda star_som so'm, ustiga gift_markup % — yuzliklarga yuqoriga yaxlitlanadi */
-  const price = (stars: number, sub = false) => { const normal = Math.max(0, svc.setting('gift_markup', 25)), pct = sub ? Math.min(normal, Math.max(0, svc.setting('sub_markup_pct', 5))) : normal; return Math.ceil(stars * Math.max(1, svc.setting('star_som_auto', 0) || svc.setting('star_som', 200)) * (1 + pct / 100) / 100) * 100; };
+  const price = (stars: number, sub = false) => { const normal = Math.max(0, svc.setting('gift_markup', 25)), pct = sub ? Math.min(normal, Math.max(0, svc.setting('sub_markup_pct', 5))) : normal + (svc.setting('stars50_pro', 9700) > 0 ? Math.max(0, svc.setting('gift_help', 5)) : 0); return Math.ceil(stars * Math.max(1, svc.setting('star_som_auto', 0) || svc.setting('star_som', 200)) * (1 + pct / 100) / 100) * 100; };
   async function img(id: string) {
     const hit = imgs.get(id); if (hit) return hit;
     const g = (await list()).find(x => x.id === id);

@@ -297,7 +297,10 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
  <F k="fragMarkup" label="Stars/Premium umumiy ustama (%)" hint="Marketapp narxiga (TON kursi bilan) qo'shiladi. Quyidagi alohida foiz bo'sh bo'lsa shu ishlaydi. Masalan 15" />
     <F k="fragMarkupStars" label="Faqat Stars uchun (%)" hint="Bo'sh = umumiy foiz" />
     <F k="fragMarkupPremium" label="Faqat Premium uchun (%)" hint="Bo'sh = umumiy foiz" />
- <F k="starSom" label="1 Stars tannarxi (so'm)" hint="Oddiy Telegram sovg'alari narxi shundan hisoblanadi. Masalan 200" />
+ <F k="stars50Pro" label="Pro uchun 50 Stars narxi (so'm)" hint="Aksiya narxi. 0 = o'chiq. Tannarx bundan 1 500 so'mdan ortiq qimmat bo'lsa, o'zi oddiy Pro narxga o'tadi" />
+    <F k="stars50Week" label="Bitta Pro shu narxda haftasiga necha marta" hint="Standart 1. Keyingilari oddiy Pro narxda" />
+    <F k="giftHelp" label="Oddiy giftga qo'shimcha (%)" hint="50 Stars aksiyasidagi farqni qoplash uchun. Faqat Pro bo'lmaganlarga. Standart 5" />
+    <F k="starSom" label="1 Stars tannarxi (so'm)" hint="Oddiy Telegram sovg'alari narxi shundan hisoblanadi. Masalan 200" />
     <F k="giftMarkup" label="Oddiy Telegram sovg'alari ustamasi (%)" hint="Telegram sovg'alari (Stars bilan olinadiganlar) ustiga. Masalan 25" />
     <F k="marketappFee" label="Marketapp xizmat haqi (so'm, har ijaraga bir marta)" hint="Odatda 0 qoldiring: xizmat haqi yuqorida alohida olinadi. Bu yerga yozilsa, ustiga foiz ham qo'shiladi" />
     <F k="marketappGasMton" label="Gaz xarajati (1/1000 TON)" hint="Har Marketapp ijarasiga ketadigan gaz. 100 = 0.1 TON. Narxga avtomatik (kurs bilan) va ustama foiz bilan qo'shiladi. 0 = qo'shilmaydi" />

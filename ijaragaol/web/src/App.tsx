@@ -437,7 +437,7 @@ function NumberSheet({ me, onClose, onTopup, onRefresh, onPro }: { onPro: () => 
   </Sheet>);
 }
 
-function ServicesSheet({ title, products, cat, me, onClose, onTopup, onDone }: { title: string; products: any[]; cat: any; me: Me; onClose: () => void; onTopup: (amount: number) => void; onDone: () => void }) {
+function ServicesSheet({ title, products, cat, me, onClose, onTopup, onDone, onPro }: { onPro: () => void; title: string; products: any[]; cat: any; me: Me; onClose: () => void; onTopup: (amount: number) => void; onDone: () => void }) {
   const kind0 = products[0]?.kind || (title === 'Premium' ? 'premium' : 'stars');
   const isPrem = kind0 === 'premium';
   const num = (p: any) => p.n ?? (Number((String(p.title).match(/\d+/) || ['1'])[0]) || 1);
@@ -481,7 +481,7 @@ function ServicesSheet({ title, products, cat, me, onClose, onTopup, onDone }: {
     if (short > 0) return onTopup(short);
     setBusy(true);
     try {
-      if (sel.auto) { const r = await api<any>('/fragment/order', { body: { kind: sel.kind, n: sel.n, target } }); toast(r.status === 'done' ? `✅ ${sel.title} yuborildi!` : 'Buyurtma qabul qilindi. Tez orada beriladi'); }
+      if (sel.auto) { const r = await api<any>('/fragment/order', { body: { kind: sel.kind, n: sel.n, target, price: sel.price } }); toast(r.status === 'done' ? `✅ ${sel.title} yuborildi!` : 'Buyurtma qabul qilindi. Tez orada beriladi'); }
       else { await api('/order', { body: { product_id: sel.id, target } }); toast('Buyurtma qabul qilindi. Admin tez orada beradi'); }
       onDone();
     } catch (e) { fail(e); } finally { setBusy(false); }
@@ -507,10 +507,11 @@ function ServicesSheet({ title, products, cat, me, onClose, onTopup, onDone }: {
     {shown.map(p => (
       <button key={p.id} className={'opt' + (p.id === sel?.id ? ' on' : '')} onClick={() => setSelId(p.id)}>
         <span className={'radio' + (p.id === sel?.id ? ' on' : '')} />
-        <span className="ot"><b>{p.title}</b>{isPrem && num(p) > 1 && <small>{som(Math.round(per(p)))} / {t('oy')}</small>}</span>
+        <span className="ot"><b>{p.title}</b>{isPrem && num(p) > 1 && <small>{som(Math.round(per(p)))} / {t('oy')}</small>}{!isPrem && p.auto && p.n === 50 && cat?.promo && <small>Pro narx, haftasiga {cat.week} marta</small>}</span>
         {isPrem && disc(p) > 0 && <span className="pct2">-{disc(p)}%</span>}
         <b className="op">{p.full > p.price && <s className="old">{bare(p.full)}</s>}{som(p.price)}</b>
       </button>))}
+    {!isPrem && !HIDE_PRO && cat?.pro50 > 0 && cat.pro50 < (list.find(p => p.n === 50)?.price || 0) && <button className="nm-up" onClick={onPro}><Icon n="crown" size={22} /><p><b>Pro bilan 50 Stars {som(cat.pro50)}</b>Haftasiga {cat.week} marta shu narxda</p><i>Pro olish</i></button>}
     {!isPrem && list.length > 3 && <button className="more" onClick={() => setAll(v => !v)}>{all ? t('Kamroq') : t("Barcha to'plamlar")} {all ? '▴' : '▾'}</button>}
     {!isPrem && auto.length > 0 && <>
       <button className="more" onClick={() => { setCOpen(v => !v); setSelId('custom'); }}>{t('Boshqa miqdor')} {cOpen ? '▴' : '▾'}</button>
@@ -1134,7 +1135,7 @@ export default function App() {
     {svc === 'vpn' && <VpnSheet me={me} onPro={() => { setSvc(null); setProOpen(true); }} onClose={() => { setSvc(null); loadMe(); }} onRefresh={loadMe} onTopup={a => { setSvc(null); setTopup(a); }} />}
     {svc === 'donat' && <DonatSheet onPro={() => setProOpen(true)} games={dn} me={me} onClose={() => setSvc(null)} onTopup={a => { setSvc(null); setTopup(a); }} onDone={() => { setSvc(null); loadMe(); }} />}
     {svc === 'gifts' && <StarGiftsSheet me={me} onClose={() => setSvc(null)} onTopup={a => { setSvc(null); setTopup(a); }} onDone={() => { setSvc(null); loadMe(); }} />}
-    {(svc === 'stars' || svc === 'premium') && <ServicesSheet title={svc === 'stars' ? 'Stars' : 'Premium'} products={prods.filter(p => p.kind === svc)} cat={cat} me={me} onClose={() => setSvc(null)} onTopup={a => { setSvc(null); setTopup(a); }} onDone={() => { setSvc(null); loadMe(); }} />}
+    {(svc === 'stars' || svc === 'premium') && <ServicesSheet onPro={() => { setSvc(null); setProOpen(true); }} title={svc === 'stars' ? 'Stars' : 'Premium'} products={prods.filter(p => p.kind === svc)} cat={cat} me={me} onClose={() => setSvc(null)} onTopup={a => { setSvc(null); setTopup(a); }} onDone={() => { setSvc(null); loadMe(); }} />}
     {dailyOpen && <DailySheet me={me} onClose={() => setDailyOpen(false)} onRefresh={loadMe} onRented={() => { setDailyOpen(false); loadMe(); setTab('rentals'); setRev(v => v + 1); }} />}
     {sheet && <ListingSheet l={sheet} me={me} onClose={() => setSheet(null)} onTopup={a => { setSheet(null); setTopup(a); }} onDone={() => { setSheet(null); loadMe(); setTab('rentals'); setRev(v => v + 1); }} onPro={() => setProOpen(true)} />}
     {proOpen && <SubSheet me={me} onClose={() => setProOpen(false)} onRefresh={() => { loadMe(); loadDn(); }} onTopup={a => { setProOpen(false); setTopup(a); }} />}
