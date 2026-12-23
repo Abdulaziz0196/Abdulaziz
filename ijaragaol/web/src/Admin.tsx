@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon, IconName } from './Icon';
 import { BannerCard, BannerT, DEFAULT_BANNERS, GRAD } from './Banner';
@@ -244,104 +244,177 @@ function SmsBox() {
     <p className="muted">iPhone: Shortcuts → Automation → Message (yuboruvchi: HUMO / karta xabarlari) → «Run Immediately» → «Get Contents of URL»: POST, JSON, kalit <b>text</b> = «Shortcut Input» (xabar matni).</p>
   </div>);
 }
-// Komponent tashqarida e'lon qilingan: Settings ichida bo'lsa har harfda input qayta yaratilib, klaviatura yopilib qolardi
-const SetCtx = createContext<{ v: Row; setV: (v: Row) => void }>(null!);
-const F = ({ k, label, hint }: { k: string; label: string; hint: string }) => { const { v, setV } = useContext(SetCtx); return <Field label={label} hint={hint}><input inputMode="numeric" value={Number(v[k]) < 0 ? '' : v[k] ?? ''} onChange={e => setV({ ...v, [k]: e.target.value.replace(/\D/g, '') })} /></Field>; };
-function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
-  const [v, setV] = useState<Row>(s);
+/** Sozlamalar guruhlari: [kalit, nomi, izoh, 1 = yoqish/o'chirish tugmasi] */
+type SF = [string, string, string, number?];
+const SGROUPS: { id: string; ic: IconName; name: string; sub: string; f: SF[] }[] = [
+  { id: "pay", ic: "wallet", name: "Karta va to'lov", sub: "Karta raqami, avto-to'lov kaliti, kassir, TON", f: [
+    ["tonPay", "TON bilan to'ldirish", "Mijoz bot hamyoniga TON yuboradi, balansga so'mda tushadi", 1],
+    ["tonPayPct", "TON kursi bozordan necha foiz past", "Standart 2. Narx tushib qolishidan himoya"],
+  ] },
+  { id: "rent", ic: "clock", name: "Ijara narxi", sub: "Ustama foiz, xizmat haqi, TON kursi, ruslarga narx", f: [
+    ["tonBuySom", "Men 1 TON'ni necha so'mdan olaman", "Ijara, Stars va Premium narxi shu kursdan hisoblanadi. Bozordan qimmat olsangiz yozing, minus bo'lmaydi. 0 = bozor kursi"],
+    ["serviceFee", "Xizmat haqi (so'm)", "Har bir ijaradan ijarachidan olinadi"],
+    ["marketappMarkup", "Umumiy ustama foiz (%)", "NFT gift, username, raqam — Marketapp narxi ustiga. Quyidagi alohida foiz bo'sh bo'lsa shu ishlaydi. Masalan 25"],
+    ["marketappMarkupGifts", "Faqat NFT gift uchun (%)", "Bo'sh = umumiy foiz"],
+    ["marketappMarkupUsernames", "Faqat username uchun (%)", "Bo'sh = umumiy foiz"],
+    ["marketappMarkupNumbers", "Faqat raqam (+888) uchun (%)", "Bo'sh = umumiy foiz"],
+    ["ruPct", "Rus tilidagilarga qimmatroq (%)", "Ijara, Stars, Premium, gift, donat va raqamlarga qo'shiladi. VPN, Pro obuna, xizmat haqi va boshqa odamlarning e'lonlariga tegmaydi. 0 = o'chiq. Standart 10"],
+    ["marketappGasMton", "Gaz xarajati (1/1000 TON)", "Har Marketapp ijarasiga ketadigan gaz. 100 = 0.1 TON. Narxga avtomatik (kurs bilan) va ustama foiz bilan qo'shiladi. 0 = qo'shilmaydi"],
+    ["marketappFee", "Marketapp xizmat haqi (so'm, har ijaraga bir marta)", "Odatda 0 qoldiring: xizmat haqi yuqorida alohida olinadi. Bu yerga yozilsa, ustiga foiz ham qo'shiladi"],
+  ] },
+  { id: "stars", ic: "star", name: "Stars, Premium, sovg'alar", sub: "Ustama foizlar, 50 Stars aksiyasi", f: [
+    ["fragMarkupStars", "Faqat Stars uchun (%)", "Bo'sh = umumiy foiz"],
+    ["fragMarkupPremium", "Faqat Premium uchun (%)", "Bo'sh = umumiy foiz"],
+    ["fragMarkup", "Stars/Premium umumiy ustama (%)", "Marketapp narxiga (TON kursi bilan) qo'shiladi. Quyidagi alohida foiz bo'sh bo'lsa shu ishlaydi. Masalan 15"],
+    ["giftMarkup", "Oddiy Telegram sovg'alari ustamasi (%)", "Telegram sovg'alari (Stars bilan olinadiganlar) ustiga. Masalan 25"],
+    ["stars50Pro", "Pro uchun 50 Stars narxi (so'm)", "Aksiya narxi. 0 = o'chiq. Tannarx bundan 1 500 so'mdan ortiq qimmat bo'lsa, o'zi oddiy Pro narxga o'tadi"],
+    ["stars50Week", "Bitta Pro shu narxda haftasiga necha marta", "Standart 1. Keyingilari oddiy Pro narxda"],
+    ["giftHelp", "Pro'ga oddiy giftga qo'shimcha (%)", "50 Stars aksiyasidagi farqni qoplash uchun. Pro bo'lmaganlar narxidan oshmaydi. Standart 5"],
+    ["starSom", "1 Stars tannarxi (so'm)", "Oddiy Telegram sovg'alari narxi shundan hisoblanadi. Masalan 200"],
+    ["hideSp", "Stars/Premium kartalarini yashirish", "Ilovada Stars va Premium tugmalari ko'rinmaydi", 1],
+  ] },
+  { id: "pro", ic: "gem", name: "Pro obuna", sub: "Narxi, aksiya, Pro foizi, sovg'alari", f: [
+    ["subPrice", "Obuna narxi (so'm / 25 kun)", "Obunali foydalanuvchi hamma narsani 31 kungacha oladi. Standart 15000. 0 = obuna o'chiq"],
+    ["subMarkupPct", "Pro obunachilar uchun ustama foiz (%)", "NFT gift/username/raqam, Stars/Premium, Donat — barchasida Pro bo'lsa shu past foiz ishlaydi (hozirgi ustama o'rniga, lekin hech qachon undan yuqori emas). Haqiqiy tannarx/gaz kamaymaydi — faqat foyda ulushi. Standart 5"],
+    ["subGiftUsernameId", "Obuna sovg'asi: username e'lon ID si", "Obunachilarga oyiga bir marta 5 kunga bepul. O'z (Marketapp emas) e'loningiz ID sini yozing. 0 = o'chiq"],
+    ["subGiftGiftId", "Obuna sovg'asi: gift e'lon ID si", "Xuddi shunday, gift uchun. E'lonlar bo'limidagi # raqam. 0 = o'chiq"],
+    ["hidePro", "PRO belgisi va «Obuna» qatorini yashirish", "Ko'k PRO belgisi va Profildagi Obuna qatori ko'rinmaydi", 1],
+  ] },
+  { id: "p2p", ic: "users", name: "Odamlar e'loni", sub: "Bot ulushi, kim e'lon qo'ya oladi", f: [
+    ["p2pPct", "Odamlar e'lonidan bot ulushi (%)", "Foydalanuvchi o'z narsasini ijaraga bersa, ijara pulidan bot oladi. 20 = egasiga 80, botga 20"],
+    ["p2pPctPro", "Pro egadan bot ulushi (%)", "Egasi Pro obunachi bo'lsa shu past ulush. Standart 10"],
+    ["commissionPct", "O'z narsalaringiz ulushi (%)", "Faqat hisobotdagi daromad hisobi uchun: admin qo'ygan e'lonlar"],
+    ["vatPct", "QQS (%)", "Ijara narxidan avval ayiriladi, qolgan sof foyda taqsimlanadi. 0 = QQS yo'q"],
+  ] },
+  { id: "ref", ic: "gift", name: "Referal va kunlik coin", sub: "Do'st bonusi, seriya mukofoti", f: [
+    ["referralPct", "Referal bonusi (%)", "Do'stning BIRINCHI ijarasi summasidan, ijara boshlanganda. Har yangi do'st alohida bonus beradi. Standart 5"],
+    ["referralMax", "Referal bonusi chegarasi (so'm)", "Bitta do'st uchun eng ko'pi bilan. Standart 5000"],
+    ["coinSom", "1 coin = necha so'm", "Coin bilan olinadigan narsa narxi shundan hisoblanadi (faqat sizning o'z e'lonlaringiz, 1 kunlik). Pulga almashtirilmaydi. Standart 100"],
+    ["streakGiftCoins", "Mukofot gifti necha coin", "Seriya gifti (yuqoridagi havola) shu coin evaziga 1 kunga olinadi. Standart 15"],
+  ] },
+  { id: "prize", ic: "trophy", name: "Haftalik va oylik sovrin", sub: "Jamg'arma, g'oliblar, minimal ball", f: [
+    ["prizePool", "HAFTALIK mukofot jamg'armasi (so'm)", "Har hafta (dushanba 00:00) g'oliblar o'rtasida bo'linadi, balansga tushadi. 0 = mukofotsiz"],
+    ["prizeWinners", "Haftalik g'oliblar soni (1–10)", "1-o'rin eng ko'p oladi. Masalan 5 ta: ulush 5:4:3:2:1 nisbatida (100 000 → 33 333 / 26 666 / 20 000 / 13 333 / 6 666)"],
+    ["prizeMin", "Haftalik minimal ball", "Mukofot olish uchun hafta davomida kamida shuncha so'm sarflash kerak (1 so'm = 1 ball)"],
+    ["prizePoolMonth", "OYLIK mukofot jamg'armasi (so'm)", "Har oy 1-sanasi 00:00 da yangilanadi, g'oliblarga balansga tushadi. 0 = oylik mukofotsiz"],
+    ["prizeWinnersMonth", "Oylik g'oliblar soni (1–10)", "Yuqori o'rin ko'proq oladi"],
+    ["prizeMinMonth", "Oylik minimal ball", "Mukofot olish uchun oy davomida kamida shuncha so'm sarflash kerak"],
+  ] },
+  { id: "ny", ic: "sparkles", name: "Yangi yil konkursi", sub: "23–31 dekabr", f: [
+    ["nyOn", "Konkurs", "Yoqilsa bosh sahifa va Top'da chiqadi. 1-yanvar 00:00 da mukofotlar o'zi beriladi", 1],
+    ["nyP1", "1-o'rin (so'm)", "G'olibning balansiga tushadi"],
+    ["nyP2", "2-o'rin (so'm)", "Balansga"],
+    ["nyP3", "3-o'rin (so'm)", "Balansga"],
+    ["nyGifts", "Gift oladiganlar soni", "4-o'rindan boshlab. 7 = 4–10 o'rinlar, 10 = 4–13 o'rinlar"],
+    ["nyMin1", "1-o'rin uchun kamida savdo (so'm)", "O'zi shuncha xarid qilmagan odam 1-o'rin pulini olmaydi"],
+    ["nyMin2", "2-o'rin uchun kamida savdo (so'm)", "Do'stlar bali bunga qo'shilmaydi"],
+    ["nyMin3", "3-o'rin uchun kamida savdo (so'm)", "Do'stlar bali bunga qo'shilmaydi"],
+    ["nyMinGift", "Gift uchun minimal ball", "Kam to'plaganlarga gift berilmaydi"],
+    ["nyGiftMax", "Sovg'a gift: eng ko'p kunlik narx (so'm)", "G'olib bozordagi eng arzon 20 ta giftdan birini 30 kunga tekin tanlaydi, narxi bundan oshmaydi. Pulini siz to'laysiz"],
+    ["nyStarsPct", "Stars va Premium xarididan ball (%)", "100 = 10 000 so'mlik xarid 10 000 ball, 30 = 3 000 ball"],
+    ["nyJoin", "Odam qo'shsa ball", "Yangi odam kanalga obuna bo'lib ilovani ochsa, hali xarid qilmasa ham"],
+    ["nyJoinMax", "Xaridsiz do'stlar: ko'pi bilan nechta", "Soxta akkaunt bilan ball yig'ishdan himoya"],
+    ["nyFriend", "Xarid qilgan do'st uchun ball", "Konkurs paytida kelgan va o'zi xarid qilgan har bir do'st uchun"],
+    ["nyFriendMin", "Do'st o'zi kamida necha ball yig'sin", "Shuncha yig'maguncha chaqirgan odamga ball tushmaydi. Soxta akkauntdan himoya"],
+  ] },
+  { id: "later", ic: "clock", name: "Keyin to'laysiz (qarz)", sub: "Limit, muddat, foiz", f: [
+    ["laterOn", "«Keyin to'laysiz»", "Faqat o'zingizning (Marketapp emas) narsalaringiz uchun. Qarz = manfiy balans, to'ldirilganda avtomatik yopiladi", 1],
+    ["laterPct", "Kechiktirish xizmati (%)", "Qarzga olingan summaga qo'shiladi (bir marta). Standart 10"],
+    ["laterMinRentals", "Limit ochilishi uchun ijaralar soni", "Shuncha ijarani muvaffaqiyatli tugatgan odamga qarz limiti ochiladi. Standart 2"],
+    ["laterStep", "Har keyingi ijara uchun limit o'sishi (so'm)", "Standart 5000"],
+    ["laterMax", "Eng katta qarz limiti (so'm)", "Standart 30000"],
+    ["laterGraceDays", "Qarz muddati (kun)", "Shundan ko'p to'lanmasa yangi qarz yopiladi. Standart 14"],
+  ] },
+  { id: "chat", ic: "chat", name: "Chat, kanal, xabarlar", sub: "Admin nomi va rasmi, majburiy kanal, bildirishnoma", f: [
+    ["marketappNotifyAdmin", "Yangi narsa haqida Telegramda adminga xabar", "Standart: 0. Admin panelda ovozli bildirishnoma baribir ishlaydi", 1],
+    ["marketappNotifyUsers", "Yangi narsa haqida foydalanuvchilarga xabar", "Adminlarga xabar doim boradi. Foydalanuvchilarga — 6 soatda ko'pi bilan bir marta", 1],
+  ] },
+];
+const SLINKS: [string, IconName, string, string][] = [
+  ['services', 'gift', 'Raqamlar (SMSPool) foizi va kaliti', 'raqam nomer smspool foiz kunlik limit'], ['services', 'lock', 'VPN narxi va manzili', 'vpn tarif kalit'], ['donat', 'gift', "Donat narxlari, dollar va rubl kursi", 'donat uc kurs usd dollar rubl birinchi chegirma gamesdrop'], ['chat', 'chat', 'AI yordamchi, support akkaunt, ovoz', 'ai kalit voicelab guruh reklama telefon'], ['later', 'wallet', 'Garov evaziga qarz foizlari', 'garov loan qarz foiz'], ['marketapp', 'market', 'Marketapp API kaliti', 'token kalit api'], ['banners', 'banner', 'Bannerlar', 'rasm banner'], ['promos', 'gift', 'Promokodlar', 'promokod bonus'], ['margin', 'trend', 'Foyda tekshiruvi', 'minus foyda zarar tannarx'], ['ton', 'lock', 'TON hamyon', 'hamyon ton'],
+];
+const setFind = (x: string) => x.toLowerCase().replace(/[ʻ’‘`']/g, '');
+/** Bitta sozlama. Komponent tashqarida: ichkarida bo'lsa har harfda klaviatura yopilib qolardi */
+function SField({ f, v, set }: { f: SF; v: Row; set: (k: string, x: string) => void }) {
+  const [k, label, hint, sw] = f;
+  if (sw) return <div className="fl sw1"><label><span>{label}</span><input type="checkbox" role="switch" checked={Number(v[k]) === 1} onChange={e => set(k, e.target.checked ? '1' : '0')} /></label>{hint && <em>{hint}</em>}</div>;
+  return <Field label={label} hint={k === 'tonBuySom' && v.tonNow ? `${hint}. Bozorda hozir ${som(v.tonNow)}` : hint}><input inputMode="numeric" value={Number(v[k]) < 0 ? '' : v[k] ?? ''} onChange={e => set(k, e.target.value.replace(/\D/g, ''))} /></Field>;
+}
+function Settings({ s, onSave, go, focus }: { s: Row; onSave: (v: Row) => Promise<void> | void; go: (t: string) => void; focus?: string }) {
+  const [v, setV] = useState<Row>(s), [open, setOpen] = useState(() => SGROUPS.find(g => g.f.some(x => x[0] === focus))?.id ?? ''), [q, setQ] = useState(() => SGROUPS.flatMap(g => g.f).find(x => x[0] === focus)?.[1] ?? ''), [busy, setBusy] = useState(false);
   useEffect(() => setV(s), [s]);
-  return (<SetCtx.Provider value={{ v, setV }}><div className="card-a" style={{ maxWidth: 460 }}>
-    <F k="serviceFee" label="Xizmat haqi (so'm)" hint="Har bir ijaradan ijarachidan olinadi" />
-    <F k="tonBuySom" label="Men 1 TON'ni necha so'mdan olaman" hint={`Bozorda hozir ${v.tonNow ? som(v.tonNow) : "noma'lum"}. Bozordan qimmat olsangiz yozing: ijara, Stars va Premium narxi shu kursdan hisoblanadi, minus bo'lmaydi. 0 = bozor kursi`} />
-    <F k="tonPay" label="TON bilan to'ldirish (1 = yoqilgan, 0 = o'chiq)" hint="Mijoz bot hamyoniga TON yuboradi, balansga so'mda tushadi" />
-    <F k="tonPayPct" label="TON kursi bozordan necha foiz past" hint="Standart 2. Narx tushib qolishidan himoya" />
-    <F k="p2pPct" label="Odamlar e'lonidan bot ulushi (%)" hint="Foydalanuvchi o'z narsasini ijaraga bersa, ijara pulidan bot oladi. 20 = egasiga 80, botga 20" />
-    <F k="p2pPctPro" label="Pro egadan bot ulushi (%)" hint="Egasi Pro obunachi bo'lsa shu past ulush. Standart 10" />
-    <F k="commissionPct" label="O'z narsalaringiz ulushi (%)" hint="Faqat hisobotdagi daromad hisobi uchun: admin qo'ygan e'lonlar" />
-    <F k="vatPct" label="QQS (%)" hint="Ijara narxidan avval ayiriladi, qolgan sof foyda taqsimlanadi. 0 = QQS yo'q" />
-    <F k="referralPct" label="Referal bonusi (%)" hint="Do'stning BIRINCHI ijarasi summasidan, ijara boshlanganda. Har yangi do'st alohida bonus beradi. Standart 5" />
-    <F k="referralMax" label="Referal bonusi chegarasi (so'm)" hint="Bitta do'st uchun eng ko'pi bilan. Standart 5000" />
-    <h3 style={{ margin: '18px 0 8px' }}>Qisqa ijara</h3>
-    <F k="shortMinutes" label="Qisqa ijara muddati (daqiqa)" hint="Har qanday e'londa, istalgan odam cheksiz marta ola oladi. 0 = o'chiq" />
-    <F k="shortPrice" label="Qisqa ijara narxi (so'm)" hint="Xizmat haqi (yuqorida) ustiga qo'shiladi" />
-    <h3 style={{ margin: '18px 0 8px' }}>🎄 Yangi yil konkursi (23–31 dekabr)</h3>
-    <F k="nyOn" label="Konkurs (1 = yoqiq, 0 = o'chiq)" hint="Yoqilsa bosh sahifa va Top'da chiqadi. 1-yanvar 00:00 da mukofotlar o'zi beriladi" />
-    <F k="nyP1" label="1-o'rin (so'm)" hint="G'olibning balansiga tushadi" />
-    <F k="nyP2" label="2-o'rin (so'm)" hint="Balansga" />
-    <F k="nyP3" label="3-o'rin (so'm)" hint="Balansga" />
-    <F k="nyGifts" label="Gift oladiganlar soni" hint="4-o'rindan boshlab. 7 = 4–10 o'rinlar, 10 = 4–13 o'rinlar" />
-    <F k="nyJoin" label="Odam qo'shsa ball" hint="Yangi odam kanalga obuna bo'lib ilovani ochsa, hali xarid qilmasa ham" />
-    <F k="nyJoinMax" label="Xaridsiz do'stlar: ko'pi bilan nechta" hint="Soxta akkaunt bilan ball yig'ishdan himoya" />
-    <F k="nyFriend" label="Xarid qilgan do'st uchun ball" hint="Konkurs paytida kelgan va o'zi xarid qilgan har bir do'st uchun" />
-    <F k="nyFriendMin" label="Do'st o'zi kamida necha ball yig'sin" hint="Shuncha yig'maguncha chaqirgan odamga ball tushmaydi. Soxta akkauntdan himoya" />
-    <F k="nyStarsPct" label="Stars va Premium xarididan ball (%)" hint="100 = 10 000 so'mlik xarid 10 000 ball, 30 = 3 000 ball" />
-    <F k="nyMin1" label="1-o'rin uchun kamida savdo (so'm)" hint="O'zi shuncha xarid qilmagan odam 1-o'rin pulini olmaydi" />
-    <F k="nyMin2" label="2-o'rin uchun kamida savdo (so'm)" hint="Do'stlar bali bunga qo'shilmaydi" />
-    <F k="nyMin3" label="3-o'rin uchun kamida savdo (so'm)" hint="Do'stlar bali bunga qo'shilmaydi" />
-    <F k="nyMinGift" label="Gift uchun minimal ball" hint="Kam to'plaganlarga gift berilmaydi" />
-    <F k="nyGiftMax" label="Sovg'a gift: eng ko'p kunlik narx (so'm)" hint="G'olib bozordagi eng arzon 20 ta giftdan birini 30 kunga tekin tanlaydi, narxi bundan oshmaydi. Pulini siz to'laysiz" />
-    <h3 style={{ margin: '18px 0 8px' }}>Reyting mukofoti (haftalik va oylik)</h3>
-    <F k="prizePool" label="HAFTALIK mukofot jamg'armasi (so'm)" hint="Har hafta (dushanba 00:00) g'oliblar o'rtasida bo'linadi, balansga tushadi. 0 = mukofotsiz" />
-    <F k="prizeWinners" label="Haftalik g'oliblar soni (1–10)" hint="1-o'rin eng ko'p oladi. Masalan 5 ta: ulush 5:4:3:2:1 nisbatida (100 000 → 33 333 / 26 666 / 20 000 / 13 333 / 6 666)" />
-    <F k="prizeMin" label="Haftalik minimal ball" hint="Mukofot olish uchun hafta davomida kamida shuncha so'm sarflash kerak (1 so'm = 1 ball)" />
-    <F k="prizePoolMonth" label="OYLIK mukofot jamg'armasi (so'm)" hint="Har oy 1-sanasi 00:00 da yangilanadi, g'oliblarga balansga tushadi. 0 = oylik mukofotsiz" />
-    <F k="prizeWinnersMonth" label="Oylik g'oliblar soni (1–10)" hint="Yuqori o'rin ko'proq oladi" />
-    <F k="prizeMinMonth" label="Oylik minimal ball" hint="Mukofot olish uchun oy davomida kamida shuncha so'm sarflash kerak" />
-    <h3 style={{ margin: '18px 0 8px' }}>Kunlik seriya (coin)</h3>
-    <F k="coinSom" label="1 coin = necha so'm" hint="Coin bilan olinadigan narsa narxi shundan hisoblanadi (faqat sizning o'z e'lonlaringiz, 1 kunlik). Pulga almashtirilmaydi. Standart 100" />
-    <Field label="15 kunlik seriya mukofoti: gift havolasi" hint="Admin e'lonlaringiz ichida shu nomli gift bo'lishi kerak (masalan ChillFlame #31641). Foydalanuvchi uni 1 kunga bepul oladi"><input value={v.streak_gift_link ?? ''} onChange={e => setV({ ...v, streak_gift_link: e.target.value })} placeholder="https://t.me/nft/ChillFlame-31641" /></Field>
-    <F k="streakGiftCoins" label="Mukofot gifti necha coin" hint="Seriya gifti (yuqoridagi havola) shu coin evaziga 1 kunga olinadi. Standart 15" />
-    <Field label="31-kunlik mukofot: raqam sarlavhasi (ixtiyoriy)" hint="Bo'sh qoldirsangiz — admin e'lonlaridagi birinchi faol raqam beriladi"><input value={v.streak_number_title ?? ''} onChange={e => setV({ ...v, streak_number_title: e.target.value })} placeholder="+888..." /></Field>
-    <BotStarsBox />
-    <h3 style={{ margin: '18px 0 8px' }}>Marketapp</h3>
- <F k="fragMarkup" label="Stars/Premium umumiy ustama (%)" hint="Marketapp narxiga (TON kursi bilan) qo'shiladi. Quyidagi alohida foiz bo'sh bo'lsa shu ishlaydi. Masalan 15" />
-    <F k="fragMarkupStars" label="Faqat Stars uchun (%)" hint="Bo'sh = umumiy foiz" />
-    <F k="fragMarkupPremium" label="Faqat Premium uchun (%)" hint="Bo'sh = umumiy foiz" />
- <F k="ruPct" label="Rus tilidagilarga qimmatroq (%)" hint="Ijara, Stars, Premium, gift, donat va raqamlarga qo'shiladi. VPN, Pro obuna, xizmat haqi va boshqa odamlarning e'lonlariga tegmaydi. 0 = o'chiq. Standart 10" />
-    <F k="stars50Pro" label="Pro uchun 50 Stars narxi (so'm)" hint="Aksiya narxi. 0 = o'chiq. Tannarx bundan 1 500 so'mdan ortiq qimmat bo'lsa, o'zi oddiy Pro narxga o'tadi" />
-    <F k="stars50Week" label="Bitta Pro shu narxda haftasiga necha marta" hint="Standart 1. Keyingilari oddiy Pro narxda" />
-    <F k="giftHelp" label="Pro'ga oddiy giftga qo'shimcha (%)" hint="50 Stars aksiyasidagi farqni qoplash uchun. Pro bo'lmaganlar narxidan oshmaydi. Standart 5" />
-    <F k="starSom" label="1 Stars tannarxi (so'm)" hint="Oddiy Telegram sovg'alari narxi shundan hisoblanadi. Masalan 200" />
-    <F k="giftMarkup" label="Oddiy Telegram sovg'alari ustamasi (%)" hint="Telegram sovg'alari (Stars bilan olinadiganlar) ustiga. Masalan 25" />
-    <F k="marketappFee" label="Marketapp xizmat haqi (so'm, har ijaraga bir marta)" hint="Odatda 0 qoldiring: xizmat haqi yuqorida alohida olinadi. Bu yerga yozilsa, ustiga foiz ham qo'shiladi" />
-    <F k="marketappGasMton" label="Gaz xarajati (1/1000 TON)" hint="Har Marketapp ijarasiga ketadigan gaz. 100 = 0.1 TON. Narxga avtomatik (kurs bilan) va ustama foiz bilan qo'shiladi. 0 = qo'shilmaydi" />
-    <F k="subGiftUsernameId" label="Obuna sovg'asi: username e'lon ID si" hint="Obunachilarga oyiga bir marta 5 kunga bepul. O'z (Marketapp emas) e'loningiz ID sini yozing. 0 = o'chiq" />
-    <F k="subGiftGiftId" label="Obuna sovg'asi: gift e'lon ID si" hint="Xuddi shunday, gift uchun. E'lonlar bo'limidagi # raqam. 0 = o'chiq" />
-    <h3 style={{ margin: '18px 0 8px' }}>«Keyin to'laysiz» va obuna</h3>
-    <F k="hideSp" label="Stars/Premium kartalarini yashirish (1 = yashirin, 0 = ko'rinadi)" hint="Ilovada Stars va Premium tugmalari ko'rinmaydi" />
-    <F k="hidePro" label="PRO belgisi va «Obuna» qatorini yashirish (1 = yashirin, 0 = ko'rinadi)" hint="Ko'k PRO belgisi va Profildagi Obuna qatori ko'rinmaydi" />
-    <F k="laterOn" label="«Keyin to'laysiz» (1 = yoqiq, 0 = o'chiq)" hint="Faqat o'zingizning (Marketapp emas) narsalaringiz uchun. Qarz = manfiy balans, to'ldirilganda avtomatik yopiladi" />
-    <F k="laterPct" label="Kechiktirish xizmati (%)" hint="Qarzga olingan summaga qo'shiladi (bir marta). Standart 10" />
-    <F k="laterMinRentals" label="Limit ochilishi uchun ijaralar soni" hint="Shuncha ijarani muvaffaqiyatli tugatgan odamga qarz limiti ochiladi. Standart 2" />
-    <F k="laterStep" label="Har keyingi ijara uchun limit o'sishi (so'm)" hint="Standart 5000" />
-    <F k="laterMax" label="Eng katta qarz limiti (so'm)" hint="Standart 30000" />
-    <F k="laterGraceDays" label="Qarz muddati (kun)" hint="Shundan ko'p to'lanmasa yangi qarz yopiladi. Standart 14" />
-    <F k="subPrice" label="Obuna narxi (so'm / 25 kun)" hint="Obunali foydalanuvchi hamma narsani 31 kungacha oladi. Standart 15000. 0 = obuna o'chiq" />
-    <Field label="🎄 Aksiya narxi (so'm)" hint="Vaqtinchalik chegirma — tugash sanasigacha hamma shu narxda oladi, shu kundan keyin avtomatik oddiy narxga qaytadi. 0 = aksiya o'chiq">
+  const set = (k: string, x: string) => setV(o => ({ ...o, [k]: x }));
+  const ids = [...new Set([...Object.keys(s), ...Object.keys(v)])].filter(k => String(v[k] ?? '') !== String(s[k] ?? '')), words = setFind(q).split(/\s+/).filter(Boolean);
+  const hit = (...t: string[]) => { const x = setFind(t.join(' ')); return words.every(w => x.includes(w)); };
+  const extra: Record<string, [string, React.ReactNode][]> = {
+    pay: [
+      ["Karta raqami", <Field label="Karta raqami" hint="Mijozlar shu kartaga pul o'tkazadi"><input inputMode="numeric" value={v.card_number ?? ''} onChange={e => setV({ ...v, card_number: e.target.value })} placeholder="8600 0000 0000 0000" /></Field>],
+      ["Karta egasi", <Field label="Karta egasi" hint="Ism familiya (ixtiyoriy)"><input value={v.card_holder ?? ''} onChange={e => setV({ ...v, card_holder: e.target.value })} /></Field>],
+      ["Kassir", <Field label="Kassir (to'lovlarni tasdiqlovchi akkaunt)" hint="Telegram ID. Bir nechta bo'lsa vergul bilan. U botga kirib, to'lovlarni tasdiqlaydi (admin bo'lishi shart emas)"><input value={v.cashier_ids ?? ''} onChange={e => setV({ ...v, cashier_ids: e.target.value })} placeholder="123456789" /></Field>],
+    ],
+    pro: [
+      ["🎄 Aksiya narxi", <Field label="🎄 Aksiya narxi (so'm)" hint="Vaqtinchalik chegirma — tugash sanasigacha hamma shu narxda oladi, shu kundan keyin avtomatik oddiy narxga qaytadi. 0 = aksiya o'chiq">
       <input inputMode="numeric" value={Number(v.subPromoPrice) <= 0 ? '' : v.subPromoPrice} onChange={e => setV({ ...v, subPromoPrice: e.target.value.replace(/\D/g, '') })} placeholder="masalan 5999" />
-    </Field>
-    <Field label="🎄 Aksiya qachongacha" hint="Shu sananing oxirigacha (Toshkent vaqti) aksiya narxi ishlaydi">
+    </Field>],
+      ["🎄 Aksiya qachongacha", <Field label="🎄 Aksiya qachongacha" hint="Shu sananing oxirigacha (Toshkent vaqti) aksiya narxi ishlaydi">
       <input type="date" value={Number(v.subPromoUntil) > 0 ? new Date((Number(v.subPromoUntil) - 5 * 3600) * 1000).toISOString().slice(0, 10) : ''}
         onChange={e => setV({ ...v, subPromoUntil: e.target.value ? String(Math.floor(new Date(e.target.value + 'T23:59:59+05:00').getTime() / 1000)) : '0' })} />
-    </Field>
-    <F k="subMarkupPct" label="Pro obunachilar uchun ustama foiz (%)" hint="NFT gift/username/raqam, Stars/Premium, Donat — barchasida Pro bo'lsa shu past foiz ishlaydi (hozirgi ustama o'rniga, lekin hech qachon undan yuqori emas). Haqiqiy tannarx/gaz kamaymaydi — faqat foyda ulushi. Standart 5" />
-    <F k="marketappMarkup" label="Umumiy ustama foiz (%)" hint="NFT gift, username, raqam — Marketapp narxi ustiga. Quyidagi alohida foiz bo'sh bo'lsa shu ishlaydi. Masalan 25" />
-    <F k="marketappMarkupGifts" label="Faqat NFT gift uchun (%)" hint="Bo'sh = umumiy foiz" />
-    <F k="marketappMarkupUsernames" label="Faqat username uchun (%)" hint="Bo'sh = umumiy foiz" />
-    <F k="marketappMarkupNumbers" label="Faqat raqam (+888) uchun (%)" hint="Bo'sh = umumiy foiz" />
-    <F k="marketappNotifyAdmin" label="Yangi narsa haqida Telegramda adminga xabar (1 = ha, 0 = yo'q)" hint="Standart: 0. Admin panelda ovozli bildirishnoma baribir ishlaydi" />
-    <F k="marketappNotifyUsers" label="Yangi narsa haqida foydalanuvchilarga xabar (1 = ha, 0 = yo'q)" hint="Adminlarga xabar doim boradi. Foydalanuvchilarga — 6 soatda ko'pi bilan bir marta" />
-    <h3 style={{ margin: '18px 0 8px' }}>To'lov va obuna</h3>
-    <Field label="Karta raqami" hint="Mijozlar shu kartaga pul o'tkazadi"><input inputMode="numeric" value={v.card_number ?? ''} onChange={e => setV({ ...v, card_number: e.target.value })} placeholder="8600 0000 0000 0000" /></Field>
-    <Field label="Kassir (to'lovlarni tasdiqlovchi akkaunt)" hint="Telegram ID. Bir nechta bo'lsa vergul bilan. U botga kirib, to'lovlarni tasdiqlaydi (admin bo'lishi shart emas)"><input value={v.cashier_ids ?? ''} onChange={e => setV({ ...v, cashier_ids: e.target.value })} placeholder="123456789" /></Field>
-    <Field label="Karta egasi" hint="Ism familiya (ixtiyoriy)"><input value={v.card_holder ?? ''} onChange={e => setV({ ...v, card_holder: e.target.value })} /></Field>
-    <Field label="Majburiy kanallar" hint="Vergul bilan: @kanal1, @kanal2. Bot kanalda admin bo'lishi kerak. Bo'sh qoldirsangiz obuna so'ralmaydi."><input value={v.required_channels ?? ''} onChange={e => setV({ ...v, required_channels: e.target.value })} placeholder="@mening_kanalim" /></Field>
-    <h3 style={{ margin: '18px 0 8px' }}>Chat (admin profili)</h3>
-    <Field label="Admin nomi" hint="Chatda foydalanuvchiga ko'rinadi"><input value={v.admin_name ?? ''} maxLength={40} onChange={e => setV({ ...v, admin_name: e.target.value })} placeholder="Admin" /></Field>
-    <Field label="Admin rasmi" hint="Chat tepasida katta dumaloq rasm bo'lib chiqadi"><ImageField value={v.admin_avatar || null} onChange={x => setV({ ...v, admin_avatar: x || '' })} maxW={400} /></Field>
-    <label className="chk" style={{ margin: '10px 0' }}><input type="checkbox" checked={v.user_listings !== '0'} onChange={e => setV({ ...v, user_listings: e.target.checked ? '1' : '0' })} /> Foydalanuvchilar o'z narsasini ijaraga qo'ya olsin (NFT ni bot hamyoniga yuboradi)</label>
-    <button className="b" onClick={() => onSave(v)}>Saqlash</button><p className="muted" style={{ marginTop: 12 }}>Marketapp foizi saqlanganda bozordagi barcha e'lonlar narxi darhol yangilanadi. Boshlangan ijaralar narxi o'zgarmaydi. Xizmat haqi va QQS — yangi ijaralarga.</p>
-    <ResetBox /></div></SetCtx.Provider>);
+    </Field>],
+    ],
+    ref: [
+      ["15 kunlik", <Field label="15 kunlik seriya mukofoti: gift havolasi" hint="Admin e'lonlaringiz ichida shu nomli gift bo'lishi kerak (masalan ChillFlame #31641). Foydalanuvchi uni 1 kunga bepul oladi"><input value={v.streak_gift_link ?? ''} onChange={e => setV({ ...v, streak_gift_link: e.target.value })} placeholder="https://t.me/nft/ChillFlame-31641" /></Field>],
+      ["31-kunlik", <Field label="31-kunlik mukofot: raqam sarlavhasi (ixtiyoriy)" hint="Bo'sh qoldirsangiz — admin e'lonlaridagi birinchi faol raqam beriladi"><input value={v.streak_number_title ?? ''} onChange={e => setV({ ...v, streak_number_title: e.target.value })} placeholder="+888..." /></Field>],
+    ],
+    chat: [
+      ["Admin nomi", <Field label="Admin nomi" hint="Chatda foydalanuvchiga ko'rinadi"><input value={v.admin_name ?? ''} maxLength={40} onChange={e => setV({ ...v, admin_name: e.target.value })} placeholder="Admin" /></Field>],
+      ["Admin rasmi", <Field label="Admin rasmi" hint="Chat tepasida katta dumaloq rasm bo'lib chiqadi"><ImageField value={v.admin_avatar || null} onChange={x => setV({ ...v, admin_avatar: x || '' })} maxW={400} /></Field>],
+      ["Majburiy kanallar", <Field label="Majburiy kanallar" hint="Vergul bilan: @kanal1, @kanal2. Bot kanalda admin bo'lishi kerak. Bo'sh qoldirsangiz obuna so'ralmaydi."><input value={v.required_channels ?? ''} onChange={e => setV({ ...v, required_channels: e.target.value })} placeholder="@mening_kanalim" /></Field>],
+    ],
+  };
+  const user = <label className="chk" style={{ margin: '10px 0' }}><input type="checkbox" checked={v.user_listings !== '0'} onChange={e => setV({ ...v, user_listings: e.target.checked ? '1' : '0' })} /> Foydalanuvchilar o'z narsasini ijaraga qo'ya olsin (NFT ni bot hamyoniga yuboradi)</label>;
+  extra.p2p = [["Foydalanuvchilar o'z narsasini ijaraga qo'ya olsin", user]];
+  const boxes: Record<string, React.ReactNode> = { pay: <><PayKeyBox /><SmsBox /></>, stars: <BotStarsBox /> };
+  const found = words.length ? SGROUPS.map(g => ({ g, f: g.f.filter(x => hit(x[1], x[2], g.name)), e: (extra[g.id] ?? []).filter(x => hit(x[0], g.name)) })).filter(x => x.f.length + x.e.length > 0) : [];
+  const links = words.length ? SLINKS.filter(l => hit(l[2], l[3])) : [];
+  const save = async () => { setBusy(true); try { await onSave(Object.fromEntries(ids.map(k => [k, v[k]]))); } finally { setBusy(false); } };
+  return (<div className="sets">
+    <label className="sfind"><Icon n="search" size={18} /><input value={q} placeholder="Nimani o'zgartirasiz? Masalan: stars, foiz, karta" onChange={e => setQ(e.target.value)} />{q && <button aria-label="Tozalash" onClick={() => setQ('')}><Icon n="x" size={16} /></button>}</label>
+    {words.length > 0 && <>
+      {found.map(x => <div className="card-a" key={x.g.id}><h3>{x.g.name}</h3>{x.e.map(([n, el]) => <Fragment key={n}>{el}</Fragment>)}{x.f.map(f => <SField key={f[0]} f={f} v={v} set={set} />)}</div>)}
+      {links.length > 0 && <div className="card-a"><h3>Boshqa bo'limda</h3>{links.map(l => <button key={l[2]} className="srow" onClick={() => go(l[0])}><Icon n={l[1]} size={20} /><p><b>{l[2]}</b></p><Icon n="chev" size={16} /></button>)}</div>}
+      {!found.length && !links.length && <p className="muted">Topilmadi. Qisqaroq yozib ko'ring: foiz, karta, pro, sovrin</p>}
+    </>}
+    {!words.length && <>
+      {SGROUPS.map(g => <div className={'sgrp' + (open === g.id ? ' on' : '')} key={g.id}>
+        <button className="srow" aria-expanded={open === g.id} onClick={() => setOpen(open === g.id ? '' : g.id)}><Icon n={g.ic} size={22} /><p><b>{g.name}</b><small>{g.sub}</small></p><Icon n="chev" size={16} /></button>
+        {open === g.id && <div className="sbody">{extra[g.id]?.map(([n, el]) => <Fragment key={n}>{el}</Fragment>)}{g.f.map(f => <SField key={f[0]} f={f} v={v} set={set} />)}{boxes[g.id]}</div>}
+      </div>)}
+      <div className={'sgrp' + (open === 'more' ? ' on' : '')}><button className="srow" aria-expanded={open === 'more'} onClick={() => setOpen(open === 'more' ? '' : 'more')}><Icon n="lock" size={22} /><p><b>Zaxira va tozalash</b><small>Maxfiy kanal, kunlik nusxa, 0 dan boshlash</small></p><Icon n="chev" size={16} /></button>{open === 'more' && <div className="sbody"><JournalBox /><ResetBox /></div>}</div>
+      <h3 className="slh">Boshqa bo'limdagi sozlamalar</h3>
+      <div className="sgrp">{SLINKS.map(l => <button key={l[2]} className="srow" onClick={() => go(l[0])}><Icon n={l[1]} size={20} /><p><b>{l[2]}</b></p><Icon n="chev" size={16} /></button>)}</div>
+    </>}
+    {ids.length > 0 && <div className="ssave"><button className="b g" disabled={busy} onClick={() => setV(s)}>Bekor</button><button className="b" disabled={busy} onClick={save}>{busy ? 'Saqlanmoqda…' : `Saqlash (${ids.length} ta o'zgarish)`}</button></div>}
+  </div>);
+}
+
+/* ---------- Foyda tekshiruvi ---------- */
+function MarginTab({ fix }: { fix: (k: string) => void }) {
+  const [d, setD] = useState<any>(null), [err, setErr] = useState('');
+  const load = () => { setErr(''); setD(null); ad('/margin').then(setD).catch(e => setErr(e.message)); };
+  useEffect(load, []);
+  if (err) return <div className="card-a"><p>{err}</p><button className="b" onClick={load}>Qayta tekshirish</button></div>;
+  if (!d) return <p className="muted">Tekshirilmoqda…</p>;
+  const pct = (p: number, c: number) => { const x = Math.round((p - c) / c * 100); return <i className={p < c ? 'neg' : ''}>{x > 0 ? '+' : ''}{x}%</i>; };
+  return (<div className="sets">
+    <div className="card-a mg-top"><small>Oxirgi 30 kunda sizga qolgani (VPN'siz)</small><b className={d.days30.profit < 0 ? 'neg' : ''}>{som(d.days30.profit)}</b>
+      <p className="muted">Pro obunadan {som(d.days30.subs)} · tekin berilgan (referal, sovrin, promokod) −{som(d.days30.given)}{d.days30.unknown ? ` · ${d.days30.unknown} ta savdoning tannarxi yozilmagan, hisobga kirmadi` : ''}</p></div>
+    {d.tips.map((x: any, i: number) => <div className={'mg-tip ' + x.st} key={i}><p>{x.text}</p>{x.key && <button className="b sm g" onClick={() => fix(x.key)}>O'zgartirish</button>}</div>)}
+    <div className="card-a"><h3>Hozirgi narxlar</h3>{d.ton.market > 0 && <p className="muted">1 TON: bozorda {som(d.ton.market)}, narxlarda {som(d.ton.used)}</p>}
+      {d.rows.map((r: any) => <div className={'mg-row ' + r.st} key={r.name}><b>{r.name}</b><small>Tannarx {som(r.cost)}</small><span>Oddiy {som(r.price)} {pct(r.price, r.cost)}</span><span>Pro {som(r.pro)} {pct(r.pro, r.cost)}</span></div>)}</div>
+    <div className="card-a"><h3>30 kunda qaysi xizmatdan qancha qoldi</h3>{d.days30.cats.length ? d.days30.cats.map((c: any) => <div className={'mg-row ' + (c.profit < 0 ? 'bad' : 'ok')} key={c.name}><b>{c.name}</b><small>{c.n} ta savdo{c.unknown ? `, ${c.unknown} tasida tannarx yo'q` : ''}</small><span>Tushum {som(c.income)}</span><span>Qoldi <i className={c.profit < 0 ? 'neg' : ''}>{som(c.profit)}</i></span></div>) : <p className="muted">Savdo yo'q</p>}</div>
+    {d.minus.length > 0 && <div className="card-a"><h3>Minus bo'lgan savdolar</h3>{d.minus.map((m: any) => <div className="mg-row bad" key={m.what}><b>{m.what}</b><small>{dt(m.at)}</small><span>Olindi {som(m.income)}</span><span>Ketdi {som(m.cost)}</span></div>)}</div>}
+    <button className="b g" onClick={load}>Qayta tekshirish</button>
+  </div>);
 }
 
 function DebugBox() {
@@ -870,7 +943,7 @@ function alertNew(n: number) {
 }
 
 export default function Admin() {
-  const [authed, setAuthed] = useState(hasAdminToken()), [tab, setTab] = useState('home'), [more, setMore] = useState(false), [stats, setStats] = useState<Row | null>(null);
+  const [authed, setAuthed] = useState(hasAdminToken()), [focus, setFocus] = useState(''), [tab, setTab] = useState('home'), [more, setMore] = useState(false), [stats, setStats] = useState<Row | null>(null);
   const [data, setData] = useState<Row[]>([]), [an, setAn] = useState<Row | null>(null), [rf, setRf] = useState(''), [rq, setRq] = useState(''), [uid, setUid] = useState<number | null>(() => Number(new URLSearchParams(location.search).get('user')) || null), [msg, setMsg] = useState(''), [search, setSearch] = useState(''), [usort, setUsort] = useState('new'), [ust, setUst] = useState<Row | null>(null), [settings, setSettings] = useState<Row>({});
 
   const load = useCallback(async () => {
@@ -904,9 +977,9 @@ export default function Admin() {
     if (confirmMsg && !confirm(confirmMsg)) return;
     try { await ad(path, body); await load(); } catch (e: any) { setMsg(e.message); }
   };
-  const go = (t: string) => { setData([]); setTab(t); setMore(false); window.scrollTo(0, 0); };
+  const go = (t: string) => { setFocus(''); setData([]); setTab(t); setMore(false); window.scrollTo(0, 0); };
 
-  const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['chat', 'Chat', 'chat', stats?.unreadChat], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['withdrawals', 'Yechish', 'wallet', stats?.pendingWithdrawals], ['later', "Keyin to'laysiz", 'wallet'], ['promos', 'Promokod', 'gift'], ['buy', 'Sotib olish', 'market'], ['services', 'Xizmatlar', 'gift', stats?.pendingOrders], ['marketapp', 'Marketapp', 'market'], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['sales', 'Hisobot', 'wallet'], ['analytics', 'Tahlil', 'trend'], ['broadcast', 'Xabar', 'rocket'], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['ton', 'TON hamyon', 'lock'], ['ads', 'Reklama kanallari', 'rocket'], ['donat', 'Donat (o\'yinlar)', 'gift'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
+  const tabs: [string, string, IconName, number?][] = [['home', 'Bosh sahifa', 'dash'], ['chat', 'Chat', 'chat', stats?.unreadChat], ['topups', "To'ldirishlar", 'wallet', stats?.pendingTopups], ['withdrawals', 'Yechish', 'wallet', stats?.pendingWithdrawals], ['later', "Keyin to'laysiz", 'wallet'], ['promos', 'Promokod', 'gift'], ['buy', 'Sotib olish', 'market'], ['services', 'Xizmatlar', 'gift', stats?.pendingOrders], ['marketapp', 'Marketapp', 'market'], ['rentals', 'Ijaralar', 'clock', stats?.pendingDelivery], ['sales', 'Hisobot', 'wallet'], ['margin', 'Foyda tekshiruvi', 'trend'], ['analytics', 'Tahlil', 'trend'], ['broadcast', 'Xabar', 'rocket'], ['listings', "E'lonlar", 'tag'], ['banners', 'Bannerlar', 'banner'], ['ton', 'TON hamyon', 'lock'], ['ads', 'Reklama kanallari', 'rocket'], ['donat', 'Donat (o\'yinlar)', 'gift'], ['users', 'Foydalanuvchilar', 'users'], ['settings', 'Sozlamalar', 'settings']];
   return (<div className="adm">
     {fresh && <div className="freshtoast" onClick={() => setFresh('')}><span className="nti"><Icon n="sparkles" size={18} sw={2} /></span><b>{fresh}</b></div>}
     <header className="ah"><div className="brand"><img src="/logo-192.png" alt="" /><div><b>IjaragaOl</b><small>Boshqaruv paneli</small></div></div>
@@ -970,10 +1043,8 @@ export default function Admin() {
 
       {uid !== null && <UserCard id={uid} onClose={() => setUid(null)} />}
       {tab === 'ton' && <TonTab t={settings} reload={load} />}
-      {tab === 'settings' && <JournalBox />}
-      {tab === 'settings' && <PayKeyBox />}
-      {tab === 'settings' && <SmsBox />}
-      {tab === 'settings' && <Settings s={settings} onSave={async v => { try { setSettings(await ad('/settings', v)); setMsg(''); } catch (e: any) { setMsg(e.message); } }} />}
+      {tab === 'settings' && settings && <Settings key={focus} focus={focus} go={go} s={settings} onSave={async v => { try { setSettings(await ad('/settings', v)); setMsg(''); } catch (e: any) { setMsg(e.message); alert(e.message); } }} />}
+      {tab === 'margin' && <MarginTab fix={k => { go('settings'); setFocus(k); }} />}
     </main>
     <nav className="bnav">{MAIN.map(k => { const t = tabs.find(x => x[0] === k)!; return <button key={k} className={tab === k ? 'on' : ''} onClick={() => go(k)}><Icon n={t[2]} size={21} /><span>{t[1].split(' ')[0]}</span>{!!t[3] && <i className="cnt">{t[3]}</i>}</button>; })}
       <button className={!MAIN.includes(tab) ? 'on' : ''} onClick={() => setMore(true)}><Icon n="grid" size={21} /><span>Yana</span></button></nav>

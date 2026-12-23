@@ -53,6 +53,7 @@ export function makeMarketSync(svc: Service, ma: Marketapp, notify: (u: number, 
     try {
       const rate = costRate(svc, await getRate());
       if (!(rate > 0)) { res.skipped.push('kurs'); return res; }
+      svc.run("INSERT INTO settings(key,value) VALUES('ton_cost_som',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", String(rate));
       const owner = config.adminIds[0] ?? 0;
       const first = !svc.get<{ n: number }>("SELECT COUNT(*) n FROM listings WHERE meta LIKE '%\"marketapp\"%'")!.n;
       for (const kind of KINDS) {
@@ -81,9 +82,10 @@ export function makeMarketSync(svc: Service, ma: Marketapp, notify: (u: number, 
           } else {
             const m = JSON.parse(ex.meta);
             const base = basePrice; // chegirmasiz narx
-            const price = m.discount ? Math.max(100, roundUp(base * (1 - m.discount / 100))) : base;
+            const cost = Number(it.price_per_day) / 1e9 * rate * 1.02; // chegirma tannarxdan pastga tushirmaydi
+            const price = m.discount ? Math.min(base, roundUp(Math.max(cost, base * (1 - m.discount / 100)))) : base;
             if (m.discount) m.base = base;
-            const ex10 = m.discount ? Math.max(10, Math.ceil(exact * (1 - m.discount / 100) / 10) * 10) : exact;
+            const ex10 = m.discount ? Math.max(10, Math.ceil(Math.max(cost, exact * (1 - m.discount / 100)) / 10) * 10) : exact;
             const exactChanged = m.exact !== ex10; m.exact = ex10;
             const [minD, maxD] = lim(price);
             const tr = traits(it); const trNew = Object.entries(tr).some(([k, v]) => m[k] !== v); if (trNew) Object.assign(m, tr);

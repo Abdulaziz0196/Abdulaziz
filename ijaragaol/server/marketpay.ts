@@ -161,6 +161,7 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     const sent = await raw(`/v1/fragment/${kind}/buy/`, kind === 'stars' ? { username: u, quantity: n, currency: 'TON' } : { username: u, months: n, currency: 'TON' });
     const real = (sent.transaction?.messages || []).reduce((a: number, x: any) => a + Number(x.amount || 0), 0) / 1e9;
     if (!(real > 0) || real > maxTon()) throw new AppError(`Tranzaksiya summasi noto'g'ri (${real} TON)`);
+    if (real > ton * 1.02 + 0.1) throw new AppError(`Summa kutilganidan qimmat (${real.toFixed(3)} TON, kutilgan ${ton.toFixed(3)})`);
     try { await sendTx(sent.transaction); } catch (e: any) { e.sent = true; throw e; }
     svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', today(), String(svc.setting(today(), 0) + Math.round(real * 1000)));
     return real;
@@ -186,7 +187,9 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
       const sent = await raw(`/v1/rent/${m.nft_address}/pay/`, { duration: r.days * 86400, price_per_day: String(m.nano_per_day), sale_during_rent: !!m.sellable });
       // Haqiqiy yuborilgan summa (gaz/komissiya bilan) — foyda hisobi shunga asoslanadi
       const real = (sent.transaction?.messages || []).reduce((a: number, x: any) => a + Number(x.amount || 0), 0) / 1e9;
-      try { await sendTx(sent.transaction); } catch (e: any) { paid = !(e instanceof AppError); throw e; }
+      if (real > ton + 0.5) throw new AppError(`To'lov summasi kutilganidan qimmat (${real.toFixed(3)} TON, kutilgan ${ton.toFixed(3)})`);
+      svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_try_${rentalId}`, '1'); // server shu payt o'chib qolsa ham pul o'zi qaytib ketmaydi
+      try { await sendTx(sent.transaction); } catch (e: any) { paid = !(e instanceof AppError); if (!paid) svc.run('DELETE FROM settings WHERE key=?', `ma_try_${rentalId}`); throw e; }
       paid = true;
       // Haqiqiy gaz sozlamadagidan qimmat chiqsa adminga aytamiz (narx eski gaz bilan hisoblangan)
       const gas = real - ton, gasSet = Math.max(0, svc.setting('marketapp_gas_mton', 100)) / 1000;
@@ -214,7 +217,7 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
   }
 
   /** Marketapp ijarasini `days` kunga uzaytirish (TON to'lovi). Hamyon yo'q/sinov rejimida false qaytaradi (qo'lda uzaytiriladi). */
-  async function extend(rentalId: number, days: number): Promise<boolean> {
+  async function extend(rentalId: number, days: number, rent = 0): Promise<boolean> {
     const r = svc.get<any>('SELECT r.*, l.meta lmeta, l.title FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=?', rentalId);
     const m = meta(r?.lmeta).marketapp;
     if (!r || !m) return true; // Marketapp narsasi emas: tashqi to'lov kerak emas
@@ -222,12 +225,15 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     if (ton > maxTon()) throw new AppError(`Bir to'lov limiti oshdi (${ton.toFixed(2)} TON)`);
     const spent = svc.setting(today(), 0) / 1000;
     if (spent + ton > dailyTon()) throw new AppError(`Kunlik limit oshdi (${(spent + ton).toFixed(2)} TON)`);
+    // Kurs ko'tarilgan bo'lsa zarariga uzaytirmaymiz
+    if (rent > 0) { const rate = costRate(svc, await tonRate().catch(() => 0)), c = (ton + Math.max(0, svc.setting('marketapp_gas_mton', 100)) / 1000) * rate; if (!(rate > 0) || c > rent) throw new AppError(`TON kursi o'zgardi: tannarx ${Math.round(c)} so'm, uzaytirish narxi ${rent} so'm (zarar bo'lardi)`); }
     if (dry()) { tell(`🧪 SINOV: ijara #${rentalId} «${r.title}» ${days} kunga uzaytirilardi (${ton.toFixed(3)} TON), lekin hamyon seed'i yo'q yoki dry-run yoqilgan. Qo'lda uzaytiring.`); return false; }
     const sent = await raw(`/v1/rent/${m.nft_address}/extend/`, { duration: days * 86400, price_per_day: String(m.nano_per_day) });
     const real = (sent.transaction?.messages || []).reduce((a: number, x: any) => a + Number(x.amount || 0), 0) / 1e9;
     // Himoya: Marketapp "duration"ni jami muddat deb tushunsa, summa kutilganidan ancha ko'p bo'ladi — yubormaymiz
     if (!(real > 0) || real > ton + 0.35) throw new AppError(`Uzaytirish summasi kutilganidan farq qiladi (${real.toFixed(3)} TON, kutilgan ${ton.toFixed(3)})`);
     await sendTx(sent.transaction);
+    { const rate = costRate(svc, await tonRate().catch(() => 0)); if (rate > 0) svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_cost_${rentalId}`, String(svc.setting(`ma_cost_${rentalId}`, 0) + Math.round(real * rate))); }
     svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', today(), String(svc.setting(today(), 0) + Math.round(ton * 1000)));
     tell(`🔁 Ijara #${rentalId} «${r.title}» ${days} kunga uzaytirildi: ${ton.toFixed(3)} TON (narx) / ${real.toFixed(3)} TON yuborildi (gaz bilan).`);
     return true;

@@ -1011,7 +1011,7 @@ test('donat: tayyor paketlar bir marta qo\'shiladi, Pro arzonroq, tannarx mijozg
 });
 
 test("donat: birinchi xaridga 10% (ko'pi 3000), bir mijoz va bir ID'ga bir marta; «Yana olish»", () => {
-  const { svc } = setup(); svc.donatSeed(); for (const u of [2, 3]) { svc.upsertUser({ id: u, first_name: 'M' }); svc.adjustBalance(u, 500000, 't'); }
+  const { svc } = setup(); svc.run("INSERT INTO settings(key,value) VALUES('rate_USD','10000')"); svc.donatSeed(); for (const u of [2, 3]) { svc.upsertUser({ id: u, first_name: 'M' }); svc.adjustBalance(u, 500000, 't'); }
   const packs = (u: number) => svc.donatCatalog(false, u).find(x => x.slug === 'pubgm')!.packs, [a, b] = packs(2);
   assert.deepEqual([a.price, a.first, a.full, b.price], [9900, 1100, 11000, 52000]); // 325 UC: 10% emas, 3000
   const o = svc.donatOrder(2, a.id, '5123456789', '', true, 9900); assert.equal(o.price, 9900); assert.equal(packs(2)[0].price, 11000);

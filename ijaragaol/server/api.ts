@@ -1,5 +1,6 @@
 import type { Smspool } from './smspool.ts';
 import { makeReceipts, type Seen } from './receipt.ts';
+import { makeMargin } from './margin.ts';
 import { inLang } from './ru.ts';
 import { makeVpn } from './vpn.ts';
 import type { Journal } from './journal.ts';
@@ -505,9 +506,11 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const g = (await sg.list()).find(x => x.id === id);
       if (!g) throw new AppError('Bu sovg\'a hozir mavjud emas', 404);
       const giftPrice = svc.regional(req.uid, sg.price(g.stars, svc.perkOf(req.uid) === 'sub'));
+      const giftCost = g.stars * Math.max(1, svc.setting('star_som_auto', 0) || svc.setting('star_som', 200));
       if (Number((req.body as any)?.price) > 0 && giftPrice > Number((req.body as any).price)) throw new AppError("Narx o'zgardi. Oynani yopib, qayta oching", 409);
       const o = svc.createDirectOrder(req.uid, `Telegram sovg'a ${g.emoji} (${g.stars}⭐)`, giftPrice, '@' + (svc.user(req.uid)?.username || req.uid));
       svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `sgid_${o.id}`, id);
+      svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ocost_${o.id}`, String(Math.round(giftCost)));
       if (svc.perkOf(req.uid) !== 'sub') svc.proMiss(`o${o.id}`, req.uid, sg.price(g.stars, false) - sg.price(g.stars, true));
       try { await giftSend(req.uid, o.id, id); svc.decideOrder(o.id, true); return { ok: true, id: o.id }; }
       catch (e) {
@@ -582,6 +585,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
         const cost = await mk!.pay.fragCost(kind, n, true);
         if (promo ? cost - price > svc.setting('stars50_loss', 1500) : cost > price * 0.97) throw new AppError(`Narx o'zgardi (tannarx ${Math.round(cost)} so'm)`);
         await mk!.pay.fragBuy(kind, target, n);
+        svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ocost_${o.id}`, String(Math.round(cost)));
         svc.decideOrder(o.id, true);
         return { ok: true, status: 'done', order: o.id };
       } catch (e: any) {
@@ -622,6 +626,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
         if (!q.inStock) { svc.donatCost(p.offer_id, q.price, q.currency, false); refund('omborda yo\'q'); throw new AppError("Bu paket hozir mavjud emas, pul qaytarildi", 409); }
         svc.donatCost(p.offer_id, q.price, q.currency, true);
         if (svc.donatCostSom(q.price, q.currency) > o.price) { refund(`narx o'zgardi (tannarx ${svc.donatCostSom(q.price, q.currency)} so'm)`); throw new AppError("Narx o'zgardi, pul qaytarildi. Qayta urinib ko'ring", 409); }
+        svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ocost_${o.id}`, String(Math.round(svc.donatCostSom(q.price, q.currency))));
         const bal = await gd.balance().catch(() => null);
         if (bal && !bal.isPostpaid && bal.currency?.code === q.currency && bal.balance < q.price) return manual(`⚠️ GamesDrop balansi yetmaydi (${bal.balance} ${q.currency}). Donat #${o.id} (${o.title} → ${o.target}) qo'lda kutmoqda. Balansni to'ldiring, keyin «Berdim» bosing.`);
         const r = await gd.createOrder({ offerId: p.offer_id, price: q.price, transactionId: tx, productOfferId: q.productOfferId, gameUserId: p.needs_user === 0 ? undefined : uid, gameServerId: server || undefined });
@@ -1206,6 +1211,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.post('/ads/pay', async req => svc.adPay(String((req.body as any)?.src || ''), Number((req.body as any)?.amount)));
     adm.post('/ads/delete', async req => svc.adDelete(String((req.body as any)?.src || '')));
     adm.get('/settings', async () => allSettings());
+    adm.get('/margin', async () => makeMargin(svc, mk?.pay, sg)());
     adm.get('/journal', async () => { if (!journal) throw new AppError('Mavjud emas', 404); return journal.info(); });
     adm.post('/journal', async req => {
       if (!journal) throw new AppError('Mavjud emas', 404); const b = (req.body ?? {}) as any;

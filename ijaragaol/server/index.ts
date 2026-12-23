@@ -148,7 +148,7 @@ setInterval(async () => {
       try {
         const q = svc.renewQuote(r.id);
         if (q.shortfall > 0) { svc.run('UPDATE rentals SET auto_renew=0 WHERE id=?', r.id); notify(r.renter_id, `❌ Ijara #${r.id}: balans yetmadi (kerak ${q.total} so'm), avto uzaytirish o'chirildi. Ijara muddati tugagach narsa olinadi.`); continue; }
-        if (!(await mk.pay.extend(r.id, q.days))) { svc.run('UPDATE rentals SET auto_renew=0 WHERE id=?', r.id); notify(r.renter_id, `ℹ️ Ijara #${r.id}: avto uzaytirish hozir bajarilmadi. Admin bilan bog'laning.`); continue; }
+        if (!(await mk.pay.extend(r.id, q.days, q.rent))) { svc.run('UPDATE rentals SET auto_renew=0 WHERE id=?', r.id); notify(r.renter_id, `ℹ️ Ijara #${r.id}: avto uzaytirish hozir bajarilmadi. Admin bilan bog'laning.`); continue; }
         svc.applyRenewal(r.id);
       } catch (e: any) {
         svc.run('UPDATE rentals SET auto_renew=0 WHERE id=?', r.id);

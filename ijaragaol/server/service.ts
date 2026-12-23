@@ -118,7 +118,8 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     if (l.status === 'rented') throw new AppError('Ijarada turgan narsaga hozir chegirma qo\'yib bo\'lmaydi');
     const m = JSON.parse(l.meta || '{}'), base = Number(m.base) || l.price_per_day;
     if (pct === 0) { delete m.discount; delete m.base; } else { m.discount = pct; m.base = base; }
-    const price = pct === 0 ? base : m.marketapp ? Math.max(100, Math.ceil(base * (1 - pct / 100) / 100) * 100) : Math.max(1, Math.round(base * (1 - pct / 100)));
+    const price = pct === 0 ? base : m.marketapp ? Math.min(base, Math.max(100, Math.ceil(Math.max(base * (1 - pct / 100), maCost(l.meta, 1, false)) / 100) * 100)) // tannarxdan pastga tushmaydi
+      : Math.max(1, Math.round(base * (1 - pct / 100)));
     run('UPDATE listings SET price_per_day=?, meta=? WHERE id=?', price, JSON.stringify(m), id);
     return pct === 0 ? { price } : { price, base };
   }
@@ -180,6 +181,11 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   const regional = (userId: number, price: number, step = 100) => { const p = regionalPct(userId); return p > 0 && price > 0 ? Math.ceil(price * (100 + p) / 100 / step - 1e-9) * step : price; };
   /** Bozor kartochkasidagi narx. Boshqa odamning e'loniga tegilmaydi: narxni egasi qo'ygan */
   const regionalListing = (userId: number, l: any) => botStock(l) && regionalPct(userId) > 0 ? { price_per_day: regional(userId, l.price_per_day, 1), meta: l.meta?.base ? { ...l.meta, base: regional(userId, l.meta.base, 1) } : l.meta } : {};
+  /** Marketapp narsasining haqiqiy tannarxi (so'm): TON narxi + gaz, hozirgi kursda, 2% zaxira bilan. Kurs hali noma'lum bo'lsa 0 */
+  const maCost = (meta: string | null | undefined, days: number, gas = true): number => {
+    const rate = Number(textSetting('ton_cost_som')) || 0, nano = Number((String(meta).match(/"nano_per_day":"?(\d+)/) || [])[1]) || 0;
+    return rate > 0 && nano > 0 ? Math.ceil((nano * days / 1e9 + (gas ? Math.max(0, setting('marketapp_gas_mton', 100)) / 1000 : 0)) * rate * 1.02) : 0;
+  };
   function quote(userId: number, listingId: number, days: number, short = false) {
     const l = get<Listing>('SELECT * FROM listings WHERE id=?', listingId);
     if (!l || l.status === 'hidden') throw new AppError('E\'lon topilmadi', 404);
@@ -203,7 +209,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       const daysSom = isMa && pro ? Math.ceil((exact > 0 ? Math.min(base, exact * days) : base) * (100 + pct) / (100 + maNormal)) : base;
       const extra = maFee > 0 ? Math.ceil(maFee * (1 + pct / 100)) : 0;
       const up = (n: number) => botStock(l) ? regional(userId, n, 1) : n; // kunlik narx × kun aniq chiqsin
-      return { extra, rent: useShort ? f.shortPrice : (extra === 0 && daysSom === base ? up(l.price_per_day) * days : up(daysSom + extra)), fee: pro ? Math.round(f.serviceFee / 2) : f.serviceFee };
+      return { extra, rent: useShort ? f.shortPrice : Math.max(maCost(l.meta, days), extra === 0 && daysSom === base ? up(l.price_per_day) * days : up(daysSom + extra)), fee: pro ? Math.round(f.serviceFee / 2) : f.serviceFee };
     };
     const sub = isSub(userId), { extra, rent, fee } = price(sub);
     const deposit = listingDeposit(l.meta);
@@ -274,7 +280,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       const ru = user(r.renter_id);
       if (ru?.referrer_id && !ru.referral_paid && setting(`coin_rental_${r.id}`, 0) !== 1) {
         run('UPDATE users SET referral_paid=1 WHERE id=?', r.renter_id);
-        const f = fees(), k = isSub(ru.referrer_id) ? 2 : 1, bonus = Math.min(Math.floor(r.rent * f.referralPct * k / 100), f.referralMax * k); // obunali taklif qiluvchiga ×2
+        const f = fees(), k = isSub(ru.referrer_id) ? 2 : 1, maC = setting(`ma_cost_${r.id}`, 0), bonus = Math.min(Math.floor(r.rent * f.referralPct * k / 100), f.referralMax * k, maC > 0 ? Math.max(0, Math.floor((r.rent + r.fee - maC) / 2)) : Infinity); // obunali taklif qiluvchiga ×2
         if (bonus > 0) { ledger(ru.referrer_id, bonus, 'referral', r.id, `Referal bonusi: ${ru.first_name}`); notify(ru.referrer_id, `🎉 Taklif qilgan do'stingiz birinchi ijarasini boshladi. Balansingizga ${bonus} so'm (${f.referralPct}%) qo'shildi.`); }
       }
       return loadRental(r.id);
@@ -514,7 +520,12 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     try { payPrizes(t); } catch (e) { console.error('prizes', e); }
     try { payNy(t); } catch (e) { console.error('ny', e); }
     const stale = all<Rental>("SELECT * FROM rentals WHERE status='pending' AND created_at<?", t - config.deliveryTimeoutHours * 3600);
-    for (const r of stale) { try { cancelRental(r.id, 'admin', '(topshirilmadi)'); cancelled++; } catch { /* already handled */ } }
+    for (const r of stale) {
+      if (setting(`ma_try_${r.id}`, 0) >= 1) { // TON ketgan bo'lishi mumkin: pul o'zi qaytmaydi, admin hal qiladi (bir marta xabar)
+        if (setting(`ma_try_${r.id}`, 0) === 1) { setKey(`ma_try_${r.id}`, '2'); for (const a of config.adminIds) notify(a, `🚨 Ijara #${r.id} hali topshirilmagan, TON esa ketgan bo'lishi mumkin. Hamyonni tekshiring: ketgan bo'lsa narsani berib «Berdim» bosing, ketmagan bo'lsa bekor qiling (pul mijozga qaytadi).`); }
+        continue;
+      }
+      try { cancelRental(r.id, 'admin', '(topshirilmadi)'); cancelled++; } catch { /* already handled */ } }
     const due = all<Rental & { lmeta: string | null }>(
       `SELECT r.*, l.meta AS lmeta FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.status='active' AND r.ends_at<=?`, t);
     const endedIds: number[] = [];
@@ -788,7 +799,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   /** Birinchi donatga chegirma: har mijoz va har o'yin ID'siga bir marta. Chegirma eng ko'pi bilan donat_first_max so'm (katta paketda minus bo'lmasin) */
   const donatNew = (userId: number) => userId > 0 && setting('donat_first_pct', 10) > 0 && !get("SELECT 1 x FROM orders WHERE user_id=? AND meta<>'' AND status<>'refunded'", userId);
   const donatIdUsed = (game: string, uid: string) => !!get("SELECT 1 x FROM orders WHERE status<>'refunded' AND CASE WHEN meta<>'' THEN json_extract(meta,'$.game')=? AND json_extract(meta,'$.uid')=? ELSE 0 END", game, uid);
-  const donatFirstPrice = (p: any, uid = 0) => p.offer_id ? 0 : regional(uid, Math.ceil((p.price - Math.min(p.price * Math.min(50, setting('donat_first_pct', 10)) / 100, Math.max(0, setting('donat_first_max', 3000)))) / 100) * 100);
+  const donatFirstPrice = (p: any, uid = 0) => p.offer_id ? 0 : regional(uid, Math.ceil(Math.max(Math.min(p.price, p.cost > 0 && p.cur ? donatCostSom(p.cost, p.cur) : 0), p.price - Math.min(p.price * Math.min(50, setting('donat_first_pct', 10)) / 100, Math.max(0, setting('donat_first_max', 3000)))) / 100) * 100);
   /** «Yana olish»: oxirgi donatlar (o'sha paket hali sotuvda bo'lsa) */
   function donatAgain(userId: number) {
     const seen = new Set<string>();
@@ -1403,7 +1414,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     }
   }
 
-  return { regional, regionalListing, setDiscount, nyJoined, nyGiftCap, nyCfg, nyContest, nyVisible, nyVoucher, nyGiftOk, claimNyGift, payNy, donatCostSom, donatPrice, donatSeed, donatAgain, rubRate, proMiss, reviewListing, donatAddAuto, donatCost, donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, proSave, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { maCost, regional, regionalListing, setDiscount, nyJoined, nyGiftCap, nyCfg, nyContest, nyVisible, nyVoucher, nyGiftOk, claimNyGift, payNy, donatCostSom, donatPrice, donatSeed, donatAgain, rubRate, proMiss, reviewListing, donatAddAuto, donatCost, donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, hardCap: (l: Listing): number | null => (ownUsername(l) ? 7 : null), subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, proSave, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;
