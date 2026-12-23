@@ -19,6 +19,18 @@ def wav_to_pcm(data: bytes) -> bytes:
     return np.asarray(x).astype(np.int16).tobytes()
 
 
+def tight(pcm: bytes, gap=0.0) -> bytes:
+    """Ovoz xizmati qo'shgan bosh va oxiridagi jimlikni kesadi, oxiriga `gap` soniya tabiiy pauza qo'yadi"""
+    x = np.frombuffer(pcm[: len(pcm) // 2 * 2], np.int16)
+    n = len(x) // FRAME
+    if n:
+        level = np.sqrt((x[: n * FRAME].reshape(n, FRAME).astype(np.float32) ** 2).mean(axis=1))
+        loud = np.flatnonzero(level > max(60.0, float(level.max()) * 0.015))
+        if len(loud):  # so'z boshi va oxiri yeyilib qolmasin
+            x = x[max(0, loud[0] - 5) * FRAME: (loud[-1] + 13) * FRAME]
+    return x.tobytes() + b"\0" * (int(gap * RATE) * 2)
+
+
 def pcm_to_wav(pcm: bytes, rate: int) -> bytes:
     b = io.BytesIO()
     with wave.open(b, "wb") as w:
@@ -82,9 +94,13 @@ class Talk:
     more(javob) — javobning qolgan gaplari (asinxron generator). fill — javob kechiksa aytiladigan tayyor gaplar."""
 
     def __init__(self, send, ask, more=None, fill=(), rate=RATE, limit=600.0, idle=60.0):
-        self.more, self.fill, self.turn = more, [wav_to_pcm(f) for f in fill], 0
+        self.more, self.fill, self.turn = more, [], 0
+        self.voice(fill)
         self.send, self.ask, self.rate, self.limit, self.idle = send, ask, rate, limit, idle
         self.ear, self.said, self.closed, self.speaking = Listener(rate), asyncio.Queue(), asyncio.Event(), False
+
+    def voice(self, fill):
+        self.fill = [tight(wav_to_pcm(f), 0.1) for f in fill]
 
     def heard(self, pcm: bytes):
         if self.speaking or self.closed.is_set():
@@ -122,7 +138,7 @@ class Talk:
         t = asyncio.ensure_future(fetch())
         try:
             while (w := await q.get()) and not self.closed.is_set():
-                await self.say(wav_to_pcm(w))
+                await self.say(tight(wav_to_pcm(w), 0.12))
             await asyncio.sleep(0.3)  # tarmoqdagi quyruq
         finally:
             t.cancel()
@@ -131,7 +147,7 @@ class Talk:
         t = asyncio.ensure_future(self.ask(for_stt(pcm, self.rate)))
         end = asyncio.ensure_future(self.closed.wait())
         try:
-            done, _ = await asyncio.wait({t, end}, timeout=1.5, return_when=asyncio.FIRST_COMPLETED)
+            done, _ = await asyncio.wait({t, end}, timeout=1.1, return_when=asyncio.FIRST_COMPLETED)
             if not done and self.fill:
                 self.turn += 1
                 await self.say(self.fill[self.turn % len(self.fill)])

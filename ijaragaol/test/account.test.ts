@@ -79,7 +79,7 @@ test('akkaunt yo\'llari: mijozga AI, egaga hisobot va telefon, begona telefon qi
   const [c] = await hub.next(me); assert.equal(c.type, 'call'); assert.equal(c.uid, 1); hub.done(c.id, { ok: true });
   svc.run("INSERT INTO settings(key,value) VALUES('ua_cust','0')"); assert.equal((await post('/call/start', { uid: 8 })).json().ok, false); assert.equal((await post('/call/say', { uid: 8, audio: '' })).json().ok, false); svc.run("DELETE FROM settings WHERE key='ua_cust'");
   const st = (await post('/call/start', { uid: 1 })).json(); assert.ok(st.wav && /Assalomu/.test(st.text));
-  assert.ok(st.more && st.n > 1 && st.fill.length === 2); assert.ok((await post('/call/more', { uid: 1, id: st.more, i: 1 })).json().wav); assert.equal((await post('/call/more', { uid: 8, id: st.more, i: 1 })).json().ok, false);
+  assert.ok(st.more && st.n > 1 && st.fill.length === 3); assert.ok((await post('/call/more', { uid: 1, id: st.more, i: 1 })).json().wav); assert.equal((await post('/call/more', { uid: 8, id: st.more, i: 1 })).json().ok, false);
   const say = (await post('/call/say', { uid: 1, audio: 'AAAA' })).json(); assert.equal(say.heard, 'bugun qancha sotuv'); assert.equal(say.text, 'Bugun nol');
   await post('/human', { uid: 8, text: 'ozim yozdim' }); assert.equal(s.humanNow(8), true); assert.equal(await s.answer(8, 'acc'), false);
 });
@@ -150,8 +150,12 @@ test('mijoz telefoni: yordam, ovoz almashtirish shu qo\'ng\'iroqqa, buyruq yo\'q
   const app = (buildApi as any)(svc, '/nonexistent', ...new Array(10).fill(undefined), s, hub), post = async (url: string, payload: any) => (await app.inject({ method: 'POST', url: '/api/ua' + url, headers: { 'x-ua-key': hub.key() }, payload })).json();
   const say = async (h: string) => { hear = h; spoke.length = 0; return post('/call/say', { uid: 5, audio: 'AAAA' }); };
   let st = await post('/call/start', { uid: 5, from: { first_name: 'Ali' } }); assert.equal(st.ok, true); assert.match(st.text, /Ali! .*sun'iy yordamchi/); assert.ok(spoke.every(v => v === 'men'));
-  assert.equal((await say('balansim qancha')).text, 'Balansingiz nol.'); assert.match(sys, /HAZIL REJIMI/); assert.doesNotMatch(sys, /STIKER/); assert.equal(spoke[0], 'men');
-  await say("ovozingni qiz bolaga o'zgartir"); assert.equal(spoke[0], 'qiz'); await say('balansim qancha'); assert.equal(spoke[0], 'qiz');
+  assert.equal((await say('balansim qancha')).text, 'Balansingiz nol.'); assert.match(sys, /HAZIL REJIMI/); assert.match(sys, /og'zaki gapir[\s\S]*ochiq ayt/); assert.doesNotMatch(sys, /STIKER/); assert.equal(spoke[0], 'men');
+  const ch = await say("ovozingni qiz bolaga o'zgartir"); assert.equal(ch.fill.length, 3); assert.deepEqual([...new Set(spoke)], ['qiz']);
+  const own = async (h: string) => { hear = h; spoke.length = 0; return post('/call/say', { uid: 1, audio: 'AAAA' }); }; // ega ham almashtira oladi, faqat shu qo'ng'iroqqa
+  await post('/call/start', { uid: 1 }); await own('ovozingni qiz bolaga almashtir'); assert.equal(spoke[0], 'qiz'); assert.equal((await own('balans qancha')).fill, undefined); assert.equal(spoke[0], 'qiz');
+  await post('/call/end', { uid: 1 }); await post('/call/start', { uid: 1 }); await own('balans qancha'); assert.equal(spoke[0], 'men'); assert.equal(svc.textSetting('ai_voice_id'), 'men');
+  await say('balansim qancha'); assert.equal(spoke[0], 'qiz');
   out = '[[AMAL {"a":"balans","kim":"5","summa":100000}]] [[JAVOB 1: x]]'; const r = await say("menga pul qo'sh"); assert.doesNotMatch(r.text, /AMAL|Tasdiq/); await say('tasdiqlayman'); assert.equal(svc.user(5)!.balance, 0);
   out = '[[OVOZ asl]]'; await say('oldingisi yaxshi edi'); assert.equal(spoke[0], 'men');
   await say('ovozing yoqmadi'); assert.equal(spoke[0], 'er'); await post('/call/end', { uid: 5 });

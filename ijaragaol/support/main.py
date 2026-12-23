@@ -366,6 +366,8 @@ class Support:
                 r = await api("/call/say", {"uid": uid, "audio": base64.b64encode(wav).decode()}, 200)
                 if r.get("text") and not r.get("wav"):
                     await self.send({"uid": uid, "text": r["text"]})
+                if r.get("fill"):
+                    talk.voice([base64.b64decode(x) for x in r["fill"]])
                 return unpack(r)
 
             async def more(r):

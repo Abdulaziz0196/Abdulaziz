@@ -5,12 +5,19 @@ import { knowledge, RULES, BANTER, wantsAdmin, type Support } from './ai.ts';
  * Mijoz bilan telefon suhbati. Bu yerda buyruq bajarish YO'Q: AI faqat gapiradi, adminni chaqiradi va ovozini almashtiradi.
  * Egasining buyruqlari (actions.ts) bu yo'lga umuman ulanmagan, mijoz nima desa ham narsa o'zgarmaydi.
  */
+/** Ovozda yozma matndek emas, og'zaki gapdek chiqishi uchun */
+export const LIVELY = `
+- Jonli odamdek, og'zaki gapir: kitobiy emas, kundalik so'zlashuv tilida ("ha, bo'ldi", "mayli", "qarang", "hozir aytaman"). Gaplar qisqa va har xil uzunlikda bo'lsin.
+- Avval suhbatdoshning gapiga qisqa munosabat bildir ("Ha, tushundim.", "Voy, shunaqami?", "Zo'r-ku!"), keyin javob ber. Har safar boshqacha boshla, bir xil iborani takrorlama.
+- Pauza va ohang tinish belgisidan chiqadi: vergul, uch nuqta, savol va undov belgilarini o'rnida qo'y. Kayfiyatiga moslash: xafa bo'lsa yumshoq, quvnoq bo'lsa quvnoq gapir.
+- Rasmiy va shablon iboralar aytma ("sizga qanday yordam bera olaman", "murojaatingiz uchun rahmat"). "[kuladi]" kabi izoh yozma, u ovoz chiqarib o'qiladi.
+- Jonli gapirsang ham, odammisan yoki botmisan deb so'rasa, sun'iy yordamchi ekaningni ochiq ayt.`;
 const PHONE = `
 BU TELEFON SUHBATI:
 - 1-2 ta qisqa gap bilan gapir, birinchi gap juda qisqa bo'lsin. Emoji, ro'yxat, havola aytma. Raqamlarni SO'Z bilan yoz.
 - O'zbek tilida, lotin harflarida gapir. Muammosini so'rab, tushunib, bittadan qadam aytib yordam ber. Yaxshi eshitilmagan bo'lsa, qayta so'ra.
 - Mijoz ovozingni almashtirishni so'rasa, javob o'rniga faqat [[OVOZ ayol]], [[OVOZ erkak]], [[OVOZ boshqa]] yoki asl ovozga qaytish uchun [[OVOZ asl]] yoz.
-- Mijoz xayrlashsa, xayrlash va oxiriga [[TAMOM]] yoz.`;
+- Mijoz xayrlashsa, xayrlash va oxiriga [[TAMOM]] yoz.` + LIVELY;
 
 /** «Ovozingni qiz bolaga o'zgartir», «ovozing yoqmadi» */
 export function wantsVoice(t: string): 'ayol' | 'erkak' | 'asl' | 'boshqa' | null {
@@ -73,6 +80,6 @@ export function makePhone(svc: Service, s: Support, clock = () => Math.floor(Dat
     if (call) { const r = s.callAdmin(uid); text = `${text} ${r === 'limit' ? "Xabaringizni adminga saqlab qo'ydim, ko'rib javob beradi." : "Adminni chaqirdim, tez orada shu chatga javob yozadi."}`.trim(); } else seen();
     return fin(text || (end ? 'Xayr, omad!' : 'Yaxshi eshitilmadi, qaytarib yuboring.'), end);
   }
-  return { deny, notice, start, say, voiceOf, topic: (uid: number, t: string) => { topics.set(uid, t); }, drop: (uid: number) => { topics.delete(uid); }, end: (uid: number) => { live.delete(uid); } };
+  return { deny, notice, start, say, voiceOf, change, topic: (uid: number, t: string) => { topics.set(uid, t); }, drop: (uid: number) => { topics.delete(uid); }, end: (uid: number) => { live.delete(uid); } };
 }
 export type Phone = ReturnType<typeof makePhone>;
