@@ -6,7 +6,7 @@
 import { mnemonicToPrivateKey } from '@ton/crypto';
 import { Cell, internal, SendMode, TonClient, WalletContractV4, WalletContractV5R1 } from '@ton/ton';
 import { AppError, type Service } from './service.ts';
-import { tonRate, resetRateCache, type Marketapp } from './marketapp.ts';
+import { tonRate, costRate, resetRateCache, type Marketapp } from './marketapp.ts';
 
 const API = process.env.TON_API_ENDPOINT || 'https://toncenter.com/api/v2/jsonRPC';
 const BASE = process.env.MARKETAPP_BASE || 'https://api.marketapp.org';
@@ -93,14 +93,14 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
   }
   /** Tannarx so'mda (TON narxi * kurs), yaxlitlanmagan. fresh=true: keshsiz, eng yangi narx */
   async function fragCost(kind: 'stars' | 'premium', n: number, fresh = false): Promise<number> {
-    const [ton, rate] = await Promise.all([fragTon(kind, n, fresh), tonRate()]);
+    const [ton, rate] = await Promise.all([fragTon(kind, n, fresh), tonRate().then(r => costRate(svc, r))]);
     if (!(rate > 0)) throw new AppError("TON kursi olinmadi", 503);
     return ton * rate;
   }
   const fragPct = (kind: 'stars' | 'premium') => { const v = svc.setting(`frag_markup_${kind}`, -1); return Math.max(0, v >= 0 ? v : svc.setting('frag_markup', 15)); };
   /** So'mdagi sotuv narxi: TON narxi * kurs * (1 + ustama%), 100 so'mgacha yuqoriga */
   async function fragSom(kind: 'stars' | 'premium', n: number, sub = false): Promise<number> {
-    const [ton, rate] = await Promise.all([fragTon(kind, n), tonRate()]);
+    const [ton, rate] = await Promise.all([fragTon(kind, n), tonRate().then(r => costRate(svc, r))]);
     if (!(rate > 0)) throw new AppError('TON kursi olinmadi, birozdan keyin urinib ko\'ring', 503);
     const normal = fragPct(kind), pct = sub ? Math.min(normal, Math.max(0, svc.setting('sub_markup_pct', 5))) : normal; // Pro: past ustama, haqiqiy TON narxi o'zgarmaydi
     return Math.ceil(ton * rate * (1 + pct / 100) / 100) * 100;
@@ -180,7 +180,7 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
       const spent = svc.setting(today(), 0) / 1000;
       if (spent + ton > dailyTon()) throw new AppError(`Kunlik limit oshdi (${(spent + ton).toFixed(2)} TON)`);
       // Kurs keskin o'zgargan bo'lsa zarar ko'rmaslik uchun: haqiqiy tannarx (TON narx + gaz) mijoz to'lagan ijara narxidan oshsa — to'lamaymiz, pul qaytadi
-      resetRateCache(); const rate = await tonRate().catch(() => 0); // eng yangi kurs
+      resetRateCache(); const rate = costRate(svc, await tonRate().catch(() => 0)); // eng yangi kurs
       if (rate > 0) { const costSom = (ton + Math.max(0, svc.setting('marketapp_gas_mton', 100)) / 1000) * rate; if (costSom > r.rent) throw new AppError(`TON kursi keskin o'zgardi: tannarx ${Math.round(costSom)} so'm, ijara narxi ${r.rent} so'm (zarar bo'lardi)`); }
       if (dry()) { tell(`🧪 SINOV (dry-run): ijara #${rentalId} «${r.title}» uchun Marketapp'ga ${ton.toFixed(3)} TON to'lanardi. Hamyon seed'i (MARKETAPP_MNEMONIC) kiritilmagani uchun haqiqiy to'lov o'chiq. Ijarani qo'lda bajaring.`); return; }
       const sent = await raw(`/v1/rent/${m.nft_address}/pay/`, { duration: r.days * 86400, price_per_day: String(m.nano_per_day), sale_during_rent: !!m.sellable });

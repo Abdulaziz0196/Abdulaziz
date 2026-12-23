@@ -1,4 +1,4 @@
-import { tonRate } from './marketapp.ts';
+import { tonRate, costRate } from './marketapp.ts';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { mkdirSync, existsSync, readdirSync, unlinkSync } from 'node:fs';
@@ -100,7 +100,7 @@ setInterval(async () => {
 // Marketapp ijarasidagi gaz xarajati (TON) so'mga: kurs o'zgarsa har daqiqada yangilanadi, ijara narxiga qo'shiladi
 setInterval(async () => {
   if (!ma.enabled) return;
-  try { const r = await tonRate(); const g = svc.setting('marketapp_gas_mton', 100) / 1000; if (r > 0) svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'marketapp_gas_som', String(Math.ceil(g * r / 100) * 100)); } catch { /* keyingi daqiqada */ }
+  try { const r = costRate(svc, await tonRate()); const g = svc.setting('marketapp_gas_mton', 100) / 1000; if (r > 0) svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'marketapp_gas_som', String(Math.ceil(g * r / 100) * 100)); } catch { /* keyingi daqiqada */ }
 }, 60_000).unref();
 const fragment = new Fragment();
 const reclaim = makeReclaim(svc, hub, ton ? async (listingId, name, still, rentalId) => {

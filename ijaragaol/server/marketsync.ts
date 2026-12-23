@@ -5,7 +5,7 @@
  */
 import { config } from './config.ts';
 import type { Service } from './service.ts';
-import { tonRate, type Marketapp, type RentItem, type RentKind } from './marketapp.ts';
+import { tonRate, costRate, type Marketapp, type RentItem, type RentKind } from './marketapp.ts';
 
 const KIND: Record<RentKind, 'gift' | 'username' | 'number'> = { gifts: 'gift', usernames: 'username', numbers: 'number' };
 const LABEL: Record<RentKind, string> = { gifts: 'gift', usernames: 'username', numbers: 'raqam' };
@@ -51,7 +51,7 @@ export function makeMarketSync(svc: Service, ma: Marketapp, notify: (u: number, 
     if (!ma.enabled || running) return res;
     running = true;
     try {
-      const rate = await getRate();
+      const rate = costRate(svc, await getRate());
       if (!(rate > 0)) { res.skipped.push('kurs'); return res; }
       const owner = config.adminIds[0] ?? 0;
       const first = !svc.get<{ n: number }>("SELECT COUNT(*) n FROM listings WHERE meta LIKE '%\"marketapp\"%'")!.n;

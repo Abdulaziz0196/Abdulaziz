@@ -252,6 +252,7 @@ function Settings({ s, onSave }: { s: Row; onSave: (v: Row) => void }) {
   useEffect(() => setV(s), [s]);
   return (<SetCtx.Provider value={{ v, setV }}><div className="card-a" style={{ maxWidth: 460 }}>
     <F k="serviceFee" label="Xizmat haqi (so'm)" hint="Har bir ijaradan ijarachidan olinadi" />
+    <F k="tonBuySom" label="Men 1 TON'ni necha so'mdan olaman" hint={`Bozorda hozir ${v.tonNow ? som(v.tonNow) : "noma'lum"}. Bozordan qimmat olsangiz yozing: ijara, Stars va Premium narxi shu kursdan hisoblanadi, minus bo'lmaydi. 0 = bozor kursi`} />
     <F k="tonPay" label="TON bilan to'ldirish (1 = yoqilgan, 0 = o'chiq)" hint="Mijoz bot hamyoniga TON yuboradi, balansga so'mda tushadi" />
     <F k="tonPayPct" label="TON kursi bozordan necha foiz past" hint="Standart 2. Narx tushib qolishidan himoya" />
     <F k="p2pPct" label="Odamlar e'lonidan bot ulushi (%)" hint="Foydalanuvchi o'z narsasini ijaraga bersa, ijara pulidan bot oladi. 20 = egasiga 80, botga 20" />

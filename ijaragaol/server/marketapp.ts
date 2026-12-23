@@ -39,6 +39,8 @@ export type Marketapp = ReturnType<typeof makeMarketapp>;
 // ---------- TON -> so'm rate (public TonAPI), cached 1 minute ----------
 let rateCache: { v: number; t: number } | null = null;
 export const resetRateCache = () => { rateCache = null; };
+/** Tannarx kursi: ega TON'ni bozordan qimmatroq olgan bo'lsa (ton_buy_som), narxlar o'sha kurs bilan hisoblanadi. Kurs noma'lum (0) bo'lsa 0 */
+export const costRate = (svc: { setting(k: string, d: number): number }, market: number) => market > 0 ? Math.max(market, svc.setting('ton_buy_som', 0)) : 0;
 /** Oxirgi kurs necha ms oldin olingan */
 export const tonRateAge = () => rateCache ? Date.now() - rateCache.t : Infinity;
 /** Oxirgi ma'lum kurs (30 daqiqagacha), so'rov yubormaydi */
