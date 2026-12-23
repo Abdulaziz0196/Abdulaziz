@@ -304,14 +304,14 @@ final class Core {
     // Avtomatik to'lov (Humo / Uzcard): har mijozga bir vaqtda bitta ochiq hisob; summa aniq (boshqa ochiq hisob bilan to'qnashsagina +1..99 so'm), 5 daqiqa amal qiladi
     const AUTO_METHODS = ['humo', 'uzauto'];
     function pendingAuto(int $userId) {
-        return $this->one("SELECT * FROM invoices WHERE user_id=? AND method IN ('humo','uzauto') AND status='pending' AND expires>? ORDER BY id DESC LIMIT 1", [$userId, $this->now()]);
+        return $this->one("SELECT * FROM invoices WHERE user_id=? AND method IN ('humo','uzauto') AND status='pending' AND proof IS NULL AND expires>? ORDER BY id DESC LIMIT 1", [$userId, $this->now()]);
     }
     function createAutoInvoice(int $userId, string $method, int $baseUzs, int $ttlMin = 5): array {
         if (!in_array($method, self::AUTO_METHODS, true)) throw new InvalidArgumentException('method');
         $ex = $this->pendingAuto($userId);
         if ($ex) { $ex['reused'] = true; return $ex; }   // tugallanmagan to'lov bor: yangisi ochilmaydi, avval bekor qilinadi
         $t = $this->now();
-        $this->q("UPDATE invoices SET status='expired' WHERE method IN ('humo','uzauto') AND status='pending' AND expires<=?", [$t]);
+        $this->q("UPDATE invoices SET status='expired' WHERE method IN ('humo','uzauto') AND status='pending' AND proof IS NULL AND expires<=?", [$t]);
         $used = array_column($this->q("SELECT amount FROM invoices WHERE method=? AND status='pending' AND expires>?", [$method, $t])->fetchAll(), 'amount');
         for ($i = 0; $i < 200; $i++) {
             // avval aniq summa (qo'shimchasiz); band bo'lsa gina +1..99 so'm
@@ -325,7 +325,7 @@ final class Core {
     }
     function createHumoInvoice(int $userId, int $baseUzs, int $ttlMin = 5): array { return $this->createAutoInvoice($userId, 'humo', $baseUzs, $ttlMin); }
     function cancelInvoice(int $id, int $userId): bool {
-        return $this->q("UPDATE invoices SET status='cancelled' WHERE id=? AND user_id=? AND status='pending'", [$id, $userId])->rowCount() > 0;
+        return $this->q("UPDATE invoices SET status='cancelled' WHERE id=? AND user_id=? AND status='pending' AND proof IS NULL", [$id, $userId])->rowCount() > 0;
     }
     function createManualInvoice(int $userId, string $currency, int $amount): array {
         $t = $this->now();
@@ -333,18 +333,35 @@ final class Core {
         return $this->invoice((int)$this->db->lastInsertId());
     }
     function awaitingProof(int $userId) {
-        return $this->one("SELECT * FROM invoices WHERE user_id=? AND method='manual' AND status='pending' AND proof IS NULL AND expires>? ORDER BY id DESC LIMIT 1", [$userId, $this->now()]);
+        // avto-to'lov (Humo/Uzcard) summasi farq qilgan yoki kechikkan bo'lsa ham chek qabul qilinadi: oxirgi 24 soatdagi to'lanmagan hisob
+        return $this->one("SELECT * FROM invoices WHERE user_id=? AND proof IS NULL AND ((method='manual' AND status='pending' AND expires>?)
+            OR (method IN ('humo','uzauto') AND status IN ('pending','expired','cancelled') AND created>?)) ORDER BY status='cancelled', id DESC LIMIT 1", [$userId, $this->now(), $this->now() - DAY]);
     }
     function invoice(int $id) { return $this->one('SELECT * FROM invoices WHERE id=?', [$id]); }
-    function attachProof(int $id, string $proof): void { $this->q("UPDATE invoices SET proof=? WHERE id=? AND status='pending'", [$proof, $id]); }
+    function attachProof(int $id, string $proof): void { $this->q("UPDATE invoices SET proof=?, status='pending' WHERE id=? AND proof IS NULL AND status IN ('pending','expired','cancelled')", [$proof, $id]); }
+    /** Avto-to'lov cheki uchun: o'sha kartaga hisob ochilgandan keyin tushgan, hech kimga yozilmagan yaqin (10% gacha) summalar */
+    function nearIncomes(array $inv): array {
+        if (!in_array($inv['method'], self::AUTO_METHODS, true)) return [];
+        return $this->q('SELECT * FROM ij_in WHERE method=? AND used=0 AND at>=? AND amount<>? AND ABS(amount-?)*10<=? ORDER BY ABS(amount-?), id LIMIT 3',
+            [$inv['method'], (int)$inv['created'], (int)$inv['amount'], (int)$inv['amount'], (int)$inv['amount'], (int)$inv['amount']])->fetchAll();
+    }
     private function kopFor(array $inv): int { return $inv['currency'] === 'RUB' ? Price::kop($inv['amount']) : Price::uzsToKop($inv['amount'], $this->rate()); }
-    function settle(int $id, string $note = 'topup') {
-        return $this->tx(function () use ($id, $note) {
+    /** $incomeId — chek bo'yicha: kartaga aslida tushgan summa (ij_in) hisoblanadi, hisobdagi emas */
+    function settle(int $id, string $note = 'topup', int $incomeId = 0) {
+        return $this->tx(function () use ($id, $note, $incomeId) {
             $inv = $this->invoice($id);
             if (!$inv || $inv['status'] !== 'pending') return null;
+            $in = null;
+            if ($incomeId) {
+                $in = $this->one('SELECT * FROM ij_in WHERE id=? AND used=0 AND method=? AND at>=?', [$incomeId, $inv['method'], $inv['created']]);
+                if (!$in) return null;
+                $inv['amount'] = (int)$in['amount']; $this->q('UPDATE invoices SET amount=? WHERE id=?', [$inv['amount'], $id]);
+            } elseif ($note === 'manual' && $inv['currency'] === 'UZS')
+                $in = $this->one('SELECT * FROM ij_in WHERE amount=? AND used=0 AND at>=? ORDER BY id LIMIT 1', [$inv['amount'], $inv['created']]);
+            if ($in) $this->q('UPDATE ij_in SET used=1 WHERE id=?', [$in['id']]);
             $k = $this->kopFor($inv);
             $this->q("UPDATE invoices SET status='paid' WHERE id=?", [$id]);
-            if ($this->ijOn) $this->queueCardUsed($inv);
+            if ($this->ijOn) $this->queueCardUsed($inv, $in, $note === 'manual');
             $this->ledger((int)$inv['user_id'], $k, "$note #$id {$inv['amount']} {$inv['currency']}");
             $bonus = (int)floor($k * $this->topupBonus() / 100);
             if ($bonus > 0) $this->ledger((int)$inv['user_id'], $bonus, "bonus topup #$id");
@@ -353,15 +370,11 @@ final class Core {
     }
     // Humo karta IjaragaOl boti bilan umumiy: shu bot qabul qilgan to'lov navbatga yoziladi (bitta chek ikki botda ishlatilmasin).
     // Uzcard, rubl va Stars umumiy kartaga tushmaydi — yuborilmaydi.
-    private function queueCardUsed(array $inv): void {
+    private function queueCardUsed(array $inv, ?array $in, bool $byAdmin): void {
         if ($inv['currency'] !== 'UZS' || $inv['method'] === 'uzauto') return;
-        $at = $this->now();
-        if ($inv['method'] === 'manual') {      // chek qo'lda tasdiqlandi: pul tushgan haqiqiy vaqt (karta xabari kelgan bo'lsa)
-            $in = $this->one('SELECT * FROM ij_in WHERE amount=? AND used=0 AND at>=? ORDER BY id LIMIT 1', [$inv['amount'], $inv['created']]);
-            if ($in) $this->q('UPDATE ij_in SET used=1 WHERE id=?', [$in['id']]);
-            if ($in && $in['method'] !== 'humo') return;
-            $at = (int)($in ? $in['at'] : $inv['created']);
-        }
+        if ($in && $in['method'] !== 'humo') return;
+        // chek qo'lda tasdiqlansa: pul tushgan haqiqiy vaqt (karta xabari kelgan bo'lsa)
+        $at = $byAdmin ? (int)($in ? $in['at'] : $inv['created']) : $this->now();
         // hisob raqami bazani tozalagandan keyin qaytadan boshlanadi, shuning uchun yaratilgan vaqti ham qo'shiladi
         $this->q('INSERT OR IGNORE INTO ij_used(id,amount,at) VALUES(?,?,?)', ["gego-{$inv['id']}-{$inv['created']}", $inv['amount'], $at]);
     }
@@ -388,15 +401,7 @@ final class Core {
         $note = $method === 'uzauto' ? 'uzcard' : 'humo';
         $inv = $this->one("SELECT * FROM invoices WHERE method=? AND status='pending' AND amount=? AND expires>? ORDER BY id DESC LIMIT 1", [$method, $amount, $this->now()]);
         if ($inv) return $this->settle((int)$inv['id'], $note);
-        // Chet eldan (masalan Rossiyadan) o'tkazmada summa kurs tufayli biroz farq qiladi: 2% gacha farqli YAGONA ochiq hisob bo'lsa,
-        // aslida tushgan summa bo'yicha hisoblanadi. Ikki va undan ko'p nomzod bo'lsa — avtomatik emas (chek orqali).
-        if ($amount < 1000) return null;
-        // aynan shu summali hisob yaqinda bo'lgan (to'langan/bekor qilingan/muddati o'tgan) — bu takror yoki kechikkan to'lov, boshqaga berilmaydi
-        if ($this->one("SELECT 1 x FROM invoices WHERE method=? AND amount=? AND created>?", [$method, $amount, $this->now() - 3600])) return null;
-        $c = $this->q("SELECT * FROM invoices WHERE method=? AND status='pending' AND expires>? AND ABS(amount-?) * 100 <= amount * 2", [$method, $this->now(), $amount])->fetchAll();
-        if (count($c) !== 1) return null;
-        $this->q("UPDATE invoices SET amount=? WHERE id=? AND status='pending'", [$amount, (int)$c[0]['id']]);
-        return $this->settle((int)$c[0]['id'], $note . '~' . $c[0]['amount']);
+        return null;   // faqat aniq summa: karta IjaragaOl bilan umumiy. Farq qilgani chek orqali admin tasdiqlaydi
     }
 
     // ---- promokod
@@ -532,7 +537,7 @@ final class Core {
         return ['users' => $c('SELECT COUNT(*) c FROM users'), 'active' => $c('SELECT COUNT(*) c FROM subs WHERE expire>?', [$t]),
             'paid' => $c('SELECT COUNT(*) c FROM users WHERE paid_once=1'), 'balance' => $c('SELECT COALESCE(SUM(balance),0) c FROM users'),
             'today' => $c('SELECT COUNT(*) c FROM users WHERE created>?', [$t - DAY]), 'trials' => $c('SELECT COUNT(*) c FROM users WHERE trial_used=1'),
-            'pending' => $c("SELECT COUNT(*) c FROM invoices WHERE method='manual' AND status='pending' AND proof IS NOT NULL"),
+            'pending' => $c("SELECT COUNT(*) c FROM invoices WHERE status='pending' AND proof IS NOT NULL"),
             'income7' => $inc($t - 7 * DAY), 'income30' => $inc($t - 30 * DAY), 'rate' => $this->rate(),
             'online' => $c('SELECT COUNT(*) c FROM users WHERE last_seen>?', [$t - DAY]),
             'blocked' => $c('SELECT COUNT(*) c FROM users WHERE blocked=1'), 'bot_blocked' => $c('SELECT COUNT(*) c FROM users WHERE bot_blocked=1'),
@@ -540,7 +545,7 @@ final class Core {
             'unread' => $this->unread()];
     }
     function pendingInvoices(): array {
-        return $this->q("SELECT i.*, u.username FROM invoices i LEFT JOIN users u ON u.id=i.user_id WHERE i.method='manual' AND i.status='pending' AND i.proof IS NOT NULL ORDER BY i.id DESC LIMIT 50")->fetchAll();
+        return $this->q("SELECT i.*, u.username FROM invoices i LEFT JOIN users u ON u.id=i.user_id WHERE i.status='pending' AND i.proof IS NOT NULL ORDER BY i.id DESC LIMIT 50")->fetchAll();
     }
     // Cheklovsiz ro'yxat: sahifalab (limit/offset) o'qiladi, admin "yana yuklash" bosadi
     function findUsers($q, int $limit = 100, int $offset = 0): array {

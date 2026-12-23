@@ -127,10 +127,11 @@ function api_admin(string $op, array $b, Core $c): void {
     switch ($op) {
         case 'stats': $s = $c->stats(); foreach (['balance', 'income7', 'income30'] as $k) $s[$k] /= 100; $s['bc_last'] = json_decode((string)$c->get('bc_last', 'null'), true); if ($s['bc_last'] && !empty($s['bc_last']['id'])) $s['bc_last']['clicks'] = $c->bcClicks((int)$s['bc_last']['id']); $s['sale'] = $c->sale(); $s['topup_bonus'] = $c->topupBonus(); json_out(200, $s); return;
         case 'invoices':
-            json_out(200, array_map(function ($i) { return ['id' => (int)$i['id'], 'user_id' => (int)$i['user_id'], 'username' => $i['username'], 'amount' => (int)$i['amount'], 'currency' => $i['currency'], 'created' => (int)$i['created']]; }, $c->pendingInvoices())); return;
+            json_out(200, array_map(function ($i) use ($c) { return ['id' => (int)$i['id'], 'user_id' => (int)$i['user_id'], 'username' => $i['username'], 'amount' => (int)$i['amount'], 'currency' => $i['currency'], 'created' => (int)$i['created'],
+                'near' => array_map(function ($n) { return ['id' => (int)$n['id'], 'amount' => (int)$n['amount'], 'at' => (int)$n['at']]; }, $c->nearIncomes($i))]; }, $c->pendingInvoices())); return;
         case 'invoice':
             if (!$c->invoice((int)($b['id'] ?? 0))) { json_out(404, ['error' => 'not_found']); return; }
-            admin_decide((int)$b['id'], ($b['action'] ?? '') === 'ok') ? json_out(200, ['ok' => true]) : json_out(409, ['error' => 'done']); return;
+            admin_decide((int)$b['id'], ($b['action'] ?? '') === 'ok', (int)($b['income'] ?? 0)) ? json_out(200, ['ok' => true]) : json_out(409, ['error' => 'done']); return;
         case 'proof':
             $inv = $c->invoice((int)($b['id'] ?? 0));
             if (!$inv || !$inv['proof']) { json_out(404, []); return; }

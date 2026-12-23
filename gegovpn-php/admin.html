@@ -125,7 +125,8 @@ function pay() {
   return INV.map((i) => `<div class="card inv"><div class="row">${T('receipt', 2)}<div><div class="amt">${fmt(i.amount)} ${i.currency === 'RUB' ? '₽' : "so'm"}</div>
     <div class="mut">#${i.id} · ${i.username ? '@' + esc(i.username) : i.user_id} · ${dt(i.created)}</div></div></div>
     <div id="img${i.id}"><button class="sec w" style="margin:12px 0" onclick="proof(${i.id})">${I('image')} Chekni ko'rish</button></div>
-    <div class="row"><button class="okb" style="flex:1" onclick="decide(${i.id},'ok')">${I('check')} Tasdiqlash</button><button class="nob" style="flex:1" onclick="decide(${i.id},'no')">${I('x')} Rad etish</button></div></div>`).join('');
+    ${(i.near || []).map((n) => `<button class="okb w" style="margin-bottom:10px" onclick="decide(${i.id},'ok',${n.id})">${I('check')} Kartaga tushgani: ${fmt(n.amount)} so'm · ${dt(n.at)}</button>`).join('')}
+    <div class="row"><button class="okb" style="flex:1" onclick="decide(${i.id},'ok')">${I('check')} ${(i.near || []).length ? 'Hisobdagi summa' : 'Tasdiqlash'}</button><button class="nob" style="flex:1" onclick="decide(${i.id},'no')">${I('x')} Rad etish</button></div></div>`).join('');
 }
 // ---- Mijozlar
 const uname = (u) => u.name || (u.username ? '@' + u.username : 'ID ' + u.id);
@@ -350,8 +351,8 @@ async function proof(id) {
   const box = $('#img' + id); box.innerHTML = '<p class="mut" style="margin:12px 0">Yuklanmoqda…</p>';
   try { const b = await api('proof', { id }, true); box.innerHTML = `<img src="${URL.createObjectURL(b)}">`; } catch { box.innerHTML = '<p class="mut" style="margin:12px 0">Rasm ochilmadi</p>'; }
 }
-async function decide(id, action) {
-  const run = () => api('invoice', { id, action }).then(() => { ok(); toast(action === 'ok' ? 'Tasdiqlandi' : 'Rad etildi'); }).catch(() => toast("Allaqachon ko'rilgan"))
+async function decide(id, action, income = 0) {
+  const run = () => api('invoice', { id, action, income }).then(() => { ok(); toast(action === 'ok' ? 'Tasdiqlandi' : 'Rad etildi'); }).catch(() => toast("Allaqachon ko'rilgan"))
     .finally(async () => { INV = await api('invoices'); ST = await api('stats'); FIN = await api('finance'); render(); });
   action === 'no' ? confirm_('Rad etilsinmi?', run) : run();
 }

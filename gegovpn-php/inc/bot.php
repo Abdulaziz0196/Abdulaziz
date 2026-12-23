@@ -382,9 +382,9 @@ final class Bot {
             return;
         }
         if (preg_match('/^ta:(humo|uz|ru|stars):(\d+)$/', $d, $m)) { $this->payAmount($m[1], (int)$m[2], $u); return; }
-        if (preg_match('/^adm:(ok|no):(\d+)$/', $d, $m)) {
+        if (preg_match('/^adm:(ok|no):(\d+)(?::(\d+))?$/', $d, $m)) {
             if (!is_admin($id)) { $this->answer("Ruxsat yo'q", true); return; }
-            $res = admin_decide((int)$m[2], $m[1] === 'ok');
+            $res = admin_decide((int)$m[2], $m[1] === 'ok', (int)($m[3] ?? 0));
             $this->answer($res ? ($m[1] === 'ok' ? 'Tasdiqlandi' : 'Rad etildi') : "Allaqachon ko'rilgan");
             if ($this->msg) tg('editMessageReplyMarkup', ['chat_id' => $this->chat, 'message_id' => $this->msg, 'reply_markup' => ['inline_keyboard' => []]]);
             return;
@@ -456,10 +456,13 @@ final class Bot {
         if (!$inv) { $this->send($this->t('no_pending'), $this->back('menu', $this->t('b_menu'))); return; }
         $ph = end($m['photo'])['file_id'];
         $this->c->attachProof((int)$inv['id'], $ph);
-        $k = kb()->btn('✅ Tasdiqlash', "adm:ok:{$inv['id']}")->btn('❌ Rad etish', "adm:no:{$inv['id']}")->get();
+        $auto = in_array($inv['method'], Core::AUTO_METHODS, true); $near = $this->c->nearIncomes($inv); $k = kb(); $info = '';
+        foreach ($near as $n) { $k->btn('✅ Kartaga tushgani: ' . uzs($n['amount']) . ' · ' . date('H:i', (int)$n['at']), "adm:ok:{$inv['id']}:{$n['id']}")->row(); }
+        if ($auto) $info = "\n⚠️ " . ($inv['method'] === 'uzauto' ? 'Uzcard' : 'Humo') . " avto-to'lovi o'zi tushmadi (summa farq qilgan yoki kechikkan). Chekdagi summani tekshiring." . ($near ? '' : " Boshqa summa tushsa: Admin panel → Cheklar.");
+        $k = $k->btn($auto ? '✅ Hisobdagi: ' . uzs($inv['amount']) : '✅ Tasdiqlash', "adm:ok:{$inv['id']}")->row()->btn('❌ Rad etish', "adm:no:{$inv['id']}")->get();
         foreach (cfg('admin_ids') as $a) {
             tg('sendPhoto', ['chat_id' => $a, 'photo' => $ph, 'reply_markup' => $k,
-                'caption' => "🧾 Chek #{$inv['id']}\n👤 {$this->from['id']} @" . ($this->from['username'] ?? '-') . "\n💰 {$inv['amount']} {$inv['currency']}"]);
+                'caption' => "🧾 Chek #{$inv['id']}\n👤 {$this->from['id']} @" . ($this->from['username'] ?? '-') . "\n💰 {$inv['amount']} {$inv['currency']}$info"]);
         }
         $this->send($this->t('proof_sent'));
     }
@@ -468,12 +471,12 @@ final class Bot {
 function user_lang(array $u): string { return L::ok($u['lang'] ?? null) ? $u['lang'] : 'uz'; }
 
 // Chekni tasdiqlash/rad etish (bot tugmasi va admin panel uchun umumiy)
-function admin_decide(int $invId, bool $ok): bool {
+function admin_decide(int $invId, bool $ok, int $incomeId = 0): bool {
     $c = core(); $inv = $c->invoice($invId);
     if (!$inv) return false;
     $lang = user_lang($c->user((int)$inv['user_id']) ?: []);
     if ($ok) {
-        $r = $c->settle($invId, 'manual');
+        $r = $c->settle($invId, 'manual', $incomeId);
         if (!$r) return false;
         tg('sendMessage', ['chat_id' => $inv['user_id'], 'parse_mode' => 'HTML', 'reply_markup' => kb()->btn(L::t($lang, 'b_choose'), 'buy')->get(),
             'text' => L::t($lang, 'pay_ok', rub($r['kop'])) . (!empty($r['bonus']) ? L::t($lang, 'pay_bonus', rub($r['bonus'])) : '')]);

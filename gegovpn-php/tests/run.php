@@ -125,16 +125,32 @@ t('bepul kun: faqat tugagach, eslatma, bosish soni', function () {
     $c->bcClick(5, 1); $c->bcClick(5, 1); eq($c->bcClicks(5), 1);
     eq(count($c->monthly(2)), 2);
 });
-t('Humo: chet eldan 2% gacha farq — yagona hisob bo\'lsa tushadi', function () {
-    $c = mk($t); $c->ensureUser(1, 'a'); $c->ensureUser(2, 'b'); $c->ensureUser(3, 'c');
-    $a = $c->createAutoInvoice(1, 'humo', 20000);
-    eq($c->matchHumo(19000), null, '5% farq — yo\'q');
-    $r = $c->matchHumo(19700); ok($r !== null, '1.5% farq — tushdi'); eq((int)$r['inv']['user_id'], 1);
-    eq($c->user(1)['balance'], (int)floor(19700 * 100 / 150), 'aslida kelgan summa bo\'yicha');
-    $c->createAutoInvoice(2, 'humo', 30000); $c->createAutoInvoice(3, 'humo', 30200);
-    eq($c->matchHumo(29900), null, 'ikki nomzod — avtomatik emas');
-    ok($c->matchHumo(30200) !== null, 'aniq summa baribir ishlaydi');
-    eq($c->matchHumo(30200), null, 'takror to\'lov boshqa hisobga (30000) o\'tmaydi');
+t('Humo va Uzcard: faqat aniq summa avtomatik; farq qilgani chek bilan, aslida tushgan summa bo\'yicha', function () {
+    foreach (['humo', 'uzauto'] as $meth) {
+        $c = mk($t); $c->ijOn = true; $c->ensureUser(1, 'a'); $c->ensureUser(2, 'b'); $a = $c->createAutoInvoice(1, $meth, 20000); $id = (int)$a['id'];
+        foreach ([19700, 19999, 20001, 20099] as $x) { eq($c->matchHumo($x, $meth), null, "$x tushmasligi kerak"); $c->noteIncome($x, $meth); }
+        $c->noteIncome(5000, $meth); eq($c->user(1)['balance'], 0); eq($c->pendingInvoices(), [], 'cheksiz ko\'rinmaydi');
+        $t += 600; $c->createAutoInvoice(2, $meth, 50000); eq($c->invoice($id)['status'], 'expired');
+        $c->attachProof((int)$c->awaitingProof(1)['id'], 'F'); eq($c->awaitingProof(1), null); eq(count($c->pendingInvoices()), 1); eq($c->stats()['pending'], 1);
+        $c->createAutoInvoice(1, $meth, 60000); eq($c->invoice($id)['status'], 'pending', 'chekli hisob yopilib qolmaydi'); ok(!$c->cancelInvoice($id, 1));
+        $n = $c->nearIncomes($c->invoice($id)); eq(count($n), 3); eq(array_filter($n, function ($r) { return $r['amount'] == 5000; }), []);
+        $pick = array_values(array_filter($n, function ($r) { return $r['amount'] == 20099; }))[0]; $at = (int)$pick['at'];
+        ok($c->settle($id, 'manual', (int)$pick['id']) !== null); eq($c->user(1)['balance'], (int)floor(20099 * 100 / 150), 'aslida tushgan summa'); eq($c->settle($id, 'manual'), null, 'bir marta');
+        eq($c->db->query('SELECT amount, at FROM ij_used')->fetchAll(), $meth === 'humo' ? [['amount' => 20099, 'at' => $at]] : [], 'IjaragaOl\'ga faqat Humo');
+        $b = $c->createAutoInvoice(2, $meth, 1); ok($c->matchHumo((int)$b['amount'], $meth) !== null, 'aniq summa ishlaydi');
+    }
+});
+t('bot: avto-to\'lov cheki adminga keladi, tushgan summa tugmasi bilan', function () {
+    $c = mk($t, $mz); $GLOBALS['CORE'] = $c; $calls = []; $adm = (int)cfg('admin_ids')[0];
+    $GLOBALS['TG_HOOK'] = function ($m, $p) use (&$calls) { $calls[] = [$m, $p]; return ['ok' => true, 'result' => ['message_id' => 1, 'photo' => [['file_id' => 'B']]]]; };
+    $bot = new Bot($c); $c->ensureUser(31, 'u'); $inv = $c->createHumoInvoice(31, 30000); $c->noteIncome(29600, 'humo');
+    $bot->handle(['message' => ['message_id' => 3, 'chat' => ['id' => 31, 'type' => 'private'], 'from' => ['id' => 31, 'first_name' => 'U'], 'photo' => [['file_id' => 'P']]]]);
+    $s = array_values(array_filter($calls, function ($x) use ($adm) { return $x[0] === 'sendPhoto' && $x[1]['chat_id'] === $adm; }))[0][1] ?? null; ok($s && $s['photo'] === 'P', 'adminga chek');
+    $d = $s['reply_markup']['inline_keyboard'][0][0]['callback_data']; eq($d, "adm:ok:{$inv['id']}:1");
+    $press = function ($who) use ($bot, $d) { $bot->handle(['callback_query' => ['id' => 'q', 'from' => ['id' => $who], 'data' => $d, 'message' => ['message_id' => 1, 'chat' => ['id' => $who]]]]); };
+    $press(31); eq($c->user(31)['balance'], 0, 'admin emas'); $press($adm); $press($adm); eq($c->user(31)['balance'], (int)floor(29600 * 100 / 150));
+    foreach (['uz', 'ru', 'en'] as $l) ok(strpos(L::t($l, 'auto_t', 'Humo', '1', 'A', '5', 5), '2%') === false);
+    $GLOBALS['TG_HOOK'] = null; unset($GLOBALS['CORE']);
 });
 t('avto-to\'lov: bitta ochiq hisob, 5 daqiqa, bekor qilish, Uzcard', function () {
     $c = mk($t); $c->ensureUser(1, 'a'); $c->ensureUser(2, 'b');
