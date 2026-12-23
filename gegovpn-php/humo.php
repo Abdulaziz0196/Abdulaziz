@@ -8,5 +8,6 @@ $amount = (int)round((float)($in['amount'] ?? 0));
 $method = in_array(strtolower((string)($in['card'] ?? 'humo')), ['uz', 'uzcard', 'uzauto'], true) ? 'uzauto' : 'humo';   // {"amount":30045,"card":"uzcard"} — Uzcard'ga tushgan pul
 if ($amount <= 0) { json_out(400, ['error' => 'amount']); exit; }
 $r = core()->matchHumo($amount, $method);
+if (!$r) core()->noteIncome($amount, $method);
 if ($r) tg('sendMessage', ['chat_id' => $r['inv']['user_id'], 'parse_mode' => 'HTML', 'text' => L::t(user_lang(core()->user((int)$r['inv']['user_id']) ?: []), 'pay_ok', rub($r['kop']))]);
 json_out(200, ['matched' => (bool)$r]);

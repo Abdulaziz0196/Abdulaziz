@@ -1,6 +1,7 @@
 <?php
 // Testlar: php tests/run.php   (hostingga yuklash shart emas)
 require_once __DIR__ . '/../inc/bot.php';
+require_once __DIR__ . '/../inc/ijaragaol.php';
 
 $pass = 0; $fail = 0; $GLOBALS['PUBLIC_URL'] = 'https://gego.test';
 function t(string $name, callable $fn) {
@@ -277,6 +278,53 @@ t('admin: to\'liq tozalash faqat to\'g\'ri kod bilan, 5 xato urinishdan keyin bl
     eq($c->resetConfirm($code, true)['ok'], false, 'kod bir marta ishlaydi');
     $c->ensureUser(2, 'b'); $code = $c->resetRequest(); $t += 301; eq($c->resetConfirm($code, false)['ok'], false, 'muddati tugagan'); eq($c->stats()['users'], 1);
     $code = $c->resetRequest(); for ($i = 0; $i < 5; $i++) $c->resetConfirm('x' . $i, false); eq($c->resetConfirm($code, false)['ok'], false, '5 xatodan keyin kod bekor'); eq($c->stats()['users'], 1);
+});
+// ---- IjaragaOl
+function ij($c, $b, $key = 'K') { return (new Ijaragaol($c))->handle('K', $key, 'POST', json_encode($b)); }
+t('ijaragaol: noto\'g\'ri kalit 401, ping, xato so\'rov', function () {
+    $c = mk($t, $mz); $new = ['action' => 'create', 'order_id' => 'ijaragaol-1', 'days' => 30, 'gb' => 0];
+    eq(ij($c, $new, 'X')[0], 401); eq(ij($c, $new, '')[0], 401); eq(count($mz->users), 0, 'hech narsa ochilmasin');
+    eq((new Ijaragaol($c))->handle('', '', 'POST', '{"action":"ping"}')[0], 401, 'kalit sozlanmagan');
+    eq(ij($c, ['action' => 'ping']), [200, ['ok' => true]]); eq(ij($c, ['action' => 'x'])[0], 400);
+    eq((new Ijaragaol($c))->handle('K', 'K', 'GET', '')[0], 405); eq((new Ijaragaol($c))->handle('K', 'K', 'POST', 'zz')[0], 400);
+});
+t('ijaragaol: takror order_id bitta VPN; Marzban o\'chiq bo\'lsa 500 va qayta urinish', function () {
+    $c = mk($t, $mz); $c->shortFn = 'public_url'; $new = ['action' => 'create', 'order_id' => 'ijaragaol-12', 'days' => 30, 'gb' => 0]; $t0 = $t;
+    $mz->down = true; eq(ij($c, $new)[0], 500); $mz->down = false; $t += 30;
+    [$h, $r] = ij($c, $new); eq($h, 200); ok($r['ok'] === true); eq($r['expires_at'], $t0 + 30 * DAY); eq($mz->users, ['ij_12' => $t0 + 30 * DAY]); eq($mz->limits['ij_12'], 0);
+    ok(preg_match('#^https://gego\.test/s\.php\?([A-Za-z0-9]{12})$#', $r['link'], $m), $r['link']); eq($c->keyByCode($m[1]), 'https://sub.test/ij_12');
+    $t += 5 * DAY; eq(ij($c, $new)[1], $r, 'avvalgi havola'); eq(count($mz->users), 1); eq($mz->users['ij_12'], $t0 + 30 * DAY); eq($c->stats()['users'], 0);
+    $u = false; try { $c->db->exec("INSERT INTO ij_orders(order_id,root,days,gb,status,created) VALUES('ijaragaol-12','x',1,0,'done',1)"); } catch (PDOException $e) { $u = true; } ok($u, 'UNIQUE');
+    eq(ij($c, ['action' => 'create', 'order_id' => 'ijaragaol-13', 'days' => 0])[1]['ok'], false); eq(ij($c, ['action' => 'create', 'order_id' => 'ijaragaol-13', 'days' => 30])[1]['ok'], false, 'rad etilgan qayta ochilmaydi');
+});
+t('ijaragaol: uzaytirish bir marta qo\'shiladi, yangi VPN ochilmaydi', function () {
+    $c = mk($t, $mz); $t0 = $t; $mkO = function ($n, $d, $gb = 0, $rn = null) { return ['action' => 'create', 'order_id' => "ijaragaol-$n", 'days' => $d, 'gb' => $gb] + ($rn ? ['renew' => "ijaragaol-$rn"] : []); };
+    $a = ij($c, $mkO(5, 30, 10))[1]; $t += 10 * DAY;
+    $mz->down = true; eq(ij($c, $mkO(6, 30, 10, 5))[0], 500); eq(ij($c, $mkO(6, 30, 10, 5))[0], 500); $mz->down = false;
+    $b = ij($c, $mkO(6, 30, 10, 5))[1]; eq(ij($c, $mkO(6, 30, 10, 5))[1], $b);
+    eq($b['link'], $a['link']); eq($b['expires_at'], $t0 + 60 * DAY); eq($mz->users, ['ij_5' => $t0 + 60 * DAY]); eq($mz->limits['ij_5'], 20 * 1073741824);
+    $t = $t0 + 100 * DAY; $r = ij($c, $mkO(7, 7, 0, 6))[1]; eq($r['expires_at'], $t + 7 * DAY, 'tugagan bo\'lsa bugundan'); eq($mz->limits['ij_5'], 0);
+    eq(ij($c, $mkO(8, 30, 0, 99))[1]['ok'], false, 'noma\'lum buyurtma'); eq(count($mz->users), 1);
+});
+t('ijaragaol: bekor qilish', function () {
+    $c = mk($t, $mz); $t0 = $t; $cr = function ($n, $rn = null) use ($c) { return ij($c, ['action' => 'create', 'order_id' => "ijaragaol-$n", 'days' => 30, 'gb' => 0] + ($rn ? ['renew' => "ijaragaol-$rn"] : [])); };
+    $x = function ($n) use ($c) { return ij($c, ['action' => 'cancel', 'order_id' => "ijaragaol-$n"]); };
+    $cr(1); $cr(2, 1); eq($mz->users['ij_1'], $t0 + 60 * DAY);
+    eq($x(2), [200, ['ok' => true]]); eq($mz->users['ij_1'], $t0 + 30 * DAY, 'faqat uzaytirish olinadi'); eq($cr(2, 1)[1]['ok'], false);
+    eq($x(1)[1]['ok'], true); eq(count($mz->users), 0); eq($x(1)[1]['ok'], true); eq($cr(1)[1]['ok'], false); eq($cr(3, 1)[1]['ok'], false); eq(count($mz->users), 0);
+    eq($x(9)[1]['ok'], true); eq($cr(9)[1]['ok'], false, 'create kech keldi'); eq(count($mz->users), 0);
+});
+t('ijaragaol: card-used qayta yuborish va ping', function () {
+    $c = mk($t, $mz); $c->ijOn = true; $c->ensureUser(1, 'a'); $up = false; $log = [];
+    $n = new IjNotify($c, function ($b) use (&$up, &$log) { $log[] = $b; return $up; });
+    $n->tick(); eq($log, [['ping' => true]]); $up = true; $t += 30; $n->tick(); eq(count($log), 2, 'ping qayta'); $t += 1799; $n->tick(); eq(count($log), 2); $t += 1; $n->tick(); eq(count($log), 3);
+    $log = []; $up = false; $i = $c->createHumoInvoice(1, 30000); $c->matchHumo(30000); $t1 = $t;
+    $want = ['id' => "gego-{$i['id']}-{$i['created']}", 'amount' => 30000, 'at' => $t1];
+    $n->tick(); $t += 10; $n->tick(); eq($log, [$want], '30 soniyagacha kutadi'); $t += 20; $up = true; $n->tick(); $t += 60; $n->tick(); eq($log, [$want, $want], 'ok kelgach to\'xtaydi');
+    $log = []; $c->matchHumo(77777); $c->createAutoInvoice(1, 'uzauto', 40000); $c->matchHumo(40000, 'uzauto'); $c->settle((int)$c->createManualInvoice(1, 'RUB', 100)['id']); $n->tick(); eq($log, [], 'begona, Uzcard va rubl yuborilmaydi');
+    $m = $c->createManualInvoice(1, 'UZS', 55000); $t += 60; $c->noteIncome(55000, 'humo'); $ta = $t; $t += 3600; $c->settle((int)$m['id'], 'manual'); $up = true; $log = []; $n->tick();
+    ok(in_array(['id' => "gego-{$m['id']}-{$m['created']}", 'amount' => 55000, 'at' => $ta], $log), 'chek: pul tushgan vaqt');
+    $c2 = mk(); $c2->ensureUser(1, 'a'); $c2->createHumoInvoice(1, 30000); $c2->matchHumo(30000); eq((int)$c2->db->query('SELECT COUNT(*) FROM ij_used')->fetchColumn(), 0, 'kalit yo\'q — navbat yo\'q');
 });
 echo "\n$pass ta o'tdi, $fail ta xato\n";
 exit($fail ? 1 : 0);

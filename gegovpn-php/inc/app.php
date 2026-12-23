@@ -31,8 +31,17 @@ function core(): Core {
         $core = new Core(gego_db(cfg('db_path')), $mz, cfg('default_rate') ?: 150);
         $mz->bind($core);
         $core->shortFn = 'public_url';
+        $core->ijOn = ijaragaol_key() !== '';
     }
     return $core;
+}
+// IjaragaOl kaliti: muhit o'zgaruvchisi yoki /etc/gegovpn.env (IJARAGAOL_KEY=...). Kodda va config.php da saqlanmaydi.
+function ijaragaol_key(): string {
+    static $k = null;
+    if ($k !== null) return $k;
+    $k = trim((string)getenv('IJARAGAOL_KEY'));
+    if ($k === '' && is_readable('/etc/gegovpn.env') && preg_match('/^IJARAGAOL_KEY=(.*)$/m', (string)file_get_contents('/etc/gegovpn.env'), $m)) $k = trim($m[1], " \t\r\"'");
+    return $k;
 }
 function is_admin($id): bool { return in_array((int)$id, cfg('admin_ids'), true); }
 // Sayt manzili: config.php da bo'sh bo'lsa, setup.php ochilganda o'zi aniqlab saqlaydi

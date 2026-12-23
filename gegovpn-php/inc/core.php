@@ -76,6 +76,10 @@ function gego_db(string $path): PDO {
       CREATE TABLE IF NOT EXISTS trial_ips(ip TEXT NOT NULL, user_id INTEGER NOT NULL, ts INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS trial_ips_ip ON trial_ips(ip, ts);
       CREATE TABLE IF NOT EXISTS expenses(id INTEGER PRIMARY KEY AUTOINCREMENT, kop INTEGER NOT NULL, note TEXT NOT NULL, ts INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS ij_orders(seq INTEGER PRIMARY KEY AUTOINCREMENT, order_id TEXT NOT NULL UNIQUE, root TEXT NOT NULL, days INTEGER NOT NULL, gb INTEGER NOT NULL,
+        status TEXT NOT NULL, expire INTEGER NOT NULL DEFAULT 0, code TEXT UNIQUE, sub_url TEXT, error TEXT, created INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS ij_used(id TEXT PRIMARY KEY, amount INTEGER NOT NULL, at INTEGER NOT NULL, sent INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS ij_in(id INTEGER PRIMARY KEY AUTOINCREMENT, amount INTEGER NOT NULL, method TEXT NOT NULL, at INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0);
     ");
     // eski bazaga yangi ustunlar (yangilanganda ma'lumot yo'qolmaydi)
     $cols = array_column($db->query('PRAGMA table_info(users)')->fetchAll(), 'name');
@@ -85,7 +89,7 @@ function gego_db(string $path): PDO {
 }
 
 final class Core {
-    public $db; public $mz; public $shortFn = null; private $clock; private $defaultRate;
+    public $db; public $mz; public $shortFn = null; public $ijOn = false; private $clock; private $defaultRate;
 
     function __construct(PDO $db, $marzban, $defaultRate = 150, ?callable $clock = null) {
         $this->db = $db; $this->mz = $marzban; $this->defaultRate = $defaultRate;
@@ -166,6 +170,7 @@ final class Core {
     }
     function keyByCode(string $code) {
         $r = $this->one('SELECT k.* FROM shorts s JOIN keys k ON k.user_id=s.user_id AND k.idx=s.idx WHERE s.code=?', [$code]);
+        if (!$r) $r = $this->one("SELECT sub_url FROM ij_orders WHERE code=? AND status='done'", [$code]);   // IjaragaOl orqali sotilgan VPN
         return $r ? $this->realUrl((string)$r['sub_url']) : null;
     }
     private function realUrl(string $u): string { return method_exists($this->mz, 'pub') ? $this->mz->pub($u) : $u; }
@@ -339,11 +344,31 @@ final class Core {
             if (!$inv || $inv['status'] !== 'pending') return null;
             $k = $this->kopFor($inv);
             $this->q("UPDATE invoices SET status='paid' WHERE id=?", [$id]);
+            if ($this->ijOn) $this->queueCardUsed($inv);
             $this->ledger((int)$inv['user_id'], $k, "$note #$id {$inv['amount']} {$inv['currency']}");
             $bonus = (int)floor($k * $this->topupBonus() / 100);
             if ($bonus > 0) $this->ledger((int)$inv['user_id'], $bonus, "bonus topup #$id");
             return ['inv' => $inv, 'kop' => $k, 'bonus' => $bonus];
         });
+    }
+    // Humo karta IjaragaOl boti bilan umumiy: shu bot qabul qilgan to'lov navbatga yoziladi (bitta chek ikki botda ishlatilmasin).
+    // Uzcard, rubl va Stars umumiy kartaga tushmaydi — yuborilmaydi.
+    private function queueCardUsed(array $inv): void {
+        if ($inv['currency'] !== 'UZS' || $inv['method'] === 'uzauto') return;
+        $at = $this->now();
+        if ($inv['method'] === 'manual') {      // chek qo'lda tasdiqlandi: pul tushgan haqiqiy vaqt (karta xabari kelgan bo'lsa)
+            $in = $this->one('SELECT * FROM ij_in WHERE amount=? AND used=0 AND at>=? ORDER BY id LIMIT 1', [$inv['amount'], $inv['created']]);
+            if ($in) $this->q('UPDATE ij_in SET used=1 WHERE id=?', [$in['id']]);
+            if ($in && $in['method'] !== 'humo') return;
+            $at = (int)($in ? $in['at'] : $inv['created']);
+        }
+        // hisob raqami bazani tozalagandan keyin qaytadan boshlanadi, shuning uchun yaratilgan vaqti ham qo'shiladi
+        $this->q('INSERT OR IGNORE INTO ij_used(id,amount,at) VALUES(?,?,?)', ["gego-{$inv['id']}-{$inv['created']}", $inv['amount'], $at]);
+    }
+    /** Hech qaysi hisobga mos kelmagan tushum (keyin chek qo'lda tasdiqlansa, vaqti kerak bo'ladi) */
+    function noteIncome(int $amount, string $method): void {
+        $this->q('DELETE FROM ij_in WHERE at<?', [$this->now() - 7 * DAY]);
+        $this->q('INSERT INTO ij_in(amount,method,at) VALUES(?,?,?)', [$amount, $method, $this->now()]);
     }
     // Telegram Stars to'lovi: charge_id bo'yicha bir marta hisoblanadi
     function creditStars(int $userId, int $stars, string $chargeId): ?array {
@@ -530,6 +555,7 @@ final class Core {
 
 // ---- Marzban REST API (token settings jadvalida saqlanadi — PHP har so'rovda qaytadan ishga tushadi)
 final class Marzban {
+    public $deadline = null;   // shu vaqtdan (microtime) keyin kutilmaydi
     private $url, $user, $pass, $inbounds, $flow, $core;
     function __construct(array $cfg) {
         $this->url = rtrim($cfg['marzban_url'] ?? '', '/'); $this->user = $cfg['marzban_user'] ?? ''; $this->pass = $cfg['marzban_pass'] ?? '';
@@ -537,8 +563,10 @@ final class Marzban {
     }
     function bind(Core $core): void { $this->core = $core; }
     private function http(string $method, string $path, $body = null, array $headers = []): array {
+        $ms = 20000;
+        if ($this->deadline !== null && ($ms = (int)min($ms, ($this->deadline - microtime(true)) * 1000)) < 200) throw new RuntimeException('Marzban: vaqt tugadi');
         $ch = curl_init($this->url . $path);
-        curl_setopt_array($ch, [CURLOPT_CUSTOMREQUEST => $method, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_HTTPHEADER => $headers]);
+        curl_setopt_array($ch, [CURLOPT_CUSTOMREQUEST => $method, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT_MS => $ms, CURLOPT_HTTPHEADER => $headers]);
         if ($body !== null) curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
         $res = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $err = curl_error($ch); curl_close($ch);
         if ($res === false) throw new RuntimeException("Marzban ulanmadi: $err");
