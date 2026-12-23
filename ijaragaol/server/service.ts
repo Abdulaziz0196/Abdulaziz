@@ -801,7 +801,8 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     { slug: 'genshin', name: 'Genshin Impact', cur: 'Kristal', zones: ['Europe', 'Asia', 'America', 'TW, HK, MO'] }, { slug: 'royale', name: 'Clash Royale', cur: 'Gems' },
   ];
   const RATE_DEF: Record<string, number> = { USD: 12700, EUR: 14800, RUB: 155, KZT: 25, UZS: 1 };
-  const donatRate = (cur: string) => setting(`rate_${String(cur).toUpperCase()}`, RATE_DEF[String(cur).toUpperCase()] ?? 0);
+  /** Admin yozgani va bank kursidan kattasi (kurs ko'tarilsa zarar bo'lmasin); 0 yoki bo'sh = faqat bank kursi */
+  const donatRate = (cur: string) => { const c = String(cur).toUpperCase(), own = setting(`rate_${c}`, 0), bank = Number(textSetting(`auto_${c}`)) || 0; return Math.max(own, bank) || (RATE_DEF[c] ?? 0); };
   /** Tannarx (so'm): provayder narxi × kurs */
   const donatCostSom = (cost: number, cur: string) => Math.ceil(cost * donatRate(cur));
   /** Sotuv narxi: avto paketda tannarx + ustama %, 100 so'mgacha yuqoriga; qo'lda paketda — o'zi qo'ygan narx */

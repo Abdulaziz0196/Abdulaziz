@@ -261,7 +261,7 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
     r.sample = cat(TELEGRAM).filter(c => TOP.includes(c.cc) && !c.name.includes('(')).map(c => line(`${flag(c.cc)} ${c.name}`, c.low)).sort((a, b) => a.cost - b.cost);
     const s = svc.get<any>("SELECT COUNT(*) n, COALESCE(SUM(m.state='done'),0) d, COALESCE(SUM(m.state='refunded'),0) b, COALESCE(SUM(CASE WHEN m.state='done' THEN o.price END),0) t, COALESCE(SUM(CASE WHEN m.state='done' THEN m.cost END),0) c FROM sms_num m JOIN orders o ON o.id=m.order_id")!;
     r.stats = { n: s.n, done: s.d, back: s.b, total: s.t, profit: s.t - svc.donatCostSom(s.c, 'USD') };
-    r.cfg = { spOn: svc.setting('sp_on', 1), spPct: svc.setting('sp_pct', 40), spPctPro: svc.setting('sp_pct_pro', 25), spDay: svc.setting('sp_day', 2), rateUSD: svc.donatCostSom(1, 'USD') };
+    r.cfg = { spOn: svc.setting('sp_on', 1), spPct: svc.setting('sp_pct', 40), spPctPro: svc.setting('sp_pct_pro', 25), spDay: svc.setting('sp_day', 2), rateUSD: svc.setting('rate_USD', 0), rateNow: svc.donatCostSom(1, 'USD') };
     return r;
   }
   return { info, buy, stop, status: (uid: number, id: number) => view(own(uid, id)), tick, watch, setKey, admin, price, enabled };

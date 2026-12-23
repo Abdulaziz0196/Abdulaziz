@@ -52,5 +52,5 @@ export async function tonRate(fetcher: typeof fetch = fetch): Promise<number> {
     const v = Number((await r.json() as any)?.rates?.TON?.prices?.UZS);
     if (v > 0) { rateCache = { v, t: Date.now() }; return v; }
   } catch { /* fall through */ }
-  return rateCache?.v ?? 0;
+  return lastTonRate(); // 30 daqiqadan eski kursda sotmaymiz: 0 = kurs yo'q
 }

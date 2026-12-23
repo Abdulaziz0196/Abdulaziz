@@ -1,4 +1,5 @@
-import { tonRate, costRate } from './marketapp.ts';
+import { tonRate, tonRateAge, costRate } from './marketapp.ts';
+import { makeRates, rateWatch } from './rates.ts';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { mkdirSync, existsSync, readdirSync, unlinkSync } from 'node:fs';
@@ -81,10 +82,12 @@ const stars = makeStarGifts(realBot, config.botToken, svc);
 const app = buildApi(svc, join(root, 'web', 'dist'), join(dirname(config.dbFile), 'uploads'),
   realBot ? async (uid, chat) => { const m = await realBot.api.getChatMember(chat, uid); return !['left', 'kicked'].includes(m.status) && !(m.status === 'restricted' && (m as any).is_member === false); } : undefined, ton, makeMediaSender(realBot), mk, at, { ...stars, send: giftSender(svc, hub, stars.send, t => config.adminIds.forEach(a => notify(a, t))) }, t => config.adminIds.forEach(a => notify(a, t)), gd,
   realBot ? async (uid, result) => (await realBot.api.savePreparedInlineMessage(uid, result, { allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true })).id : undefined, support, hub, tonpay, realBot ? makeProfileSender(realBot, svc, config.adminIds) : undefined, sp, journal ?? undefined);
-setInterval(() => { tonRate().catch(() => {}); }, 120_000).unref(); tonRate().catch(() => {}); // AI va to'ldirish oynasi uchun kurs doim yangi
-// Rubl kursi (faqat ruscha ilovada narxni ko'rsatish uchun): Markaziy bankdan
-const rubTick = async () => { const j: any = await (await fetch('https://cbu.uz/uz/arkhiv-kursov-valyut/json/RUB/', { signal: AbortSignal.timeout(10_000) })).json(), v = Number(j?.[0]?.Rate) / (Number(j?.[0]?.Nominal) || 1); if (v > 20 && v < 2000) svc.run("INSERT INTO settings(key,value) VALUES('rub_som_auto',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", String(v)); };
-rubTick().catch(e => console.error('rubl kursi', (e as Error).message)); setInterval(() => { rubTick().catch(() => {}); }, 3 * 3600_000).unref();
+// Kurslar: TON har daqiqada, dollar/yevro/rubl/tenge Markaziy bankdan (u kuniga bir marta o'zgaradi, 10 daqiqada tekshiriladi)
+const stale = rateWatch(t => config.adminIds.forEach(a => notify(a, t))), started = Date.now();
+const tonTick = () => tonRate().catch(() => 0).then(() => stale('TON kursi', Math.min(tonRateAge(), Date.now() - started)));
+void tonTick(); setInterval(tonTick, 30_000).unref(); // kesh 1 daqiqa
+const bank = makeRates(svc), bankTick = () => bank().catch(e => { console.error('bank kursi', (e as Error).message); });
+void bankTick(); setInterval(bankTick, 10 * 60_000).unref();
 const gdAlert = (t: string) => config.adminIds.forEach(a => notify(a, t));
 setInterval(() => { gdPoll(svc, gd, gdAlert).catch(() => {}); }, 20_000).unref();
 setInterval(() => { gdRefresh(svc, gd).catch(() => {}); }, 15 * 60_000).unref();
@@ -92,7 +95,8 @@ setInterval(() => { at.poll(svc).catch(() => {}); }, 15_000);
 // 1 Stars tannarxi (oddiy sovg'alar narxi uchun) Marketapp narxidan har daqiqada yangilanadi — kurs o'zgarsa zarar bo'lmasin
 setInterval(async () => {
   if (!ma.enabled) return;
-  try { const per = (await mk.pay.fragCost('stars', 500, true)) / 500; if (per > 0) svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'star_som_auto', String(Math.ceil(per))); } catch { /* keyingi daqiqada */ }
+  try { const per = (await mk.pay.fragCost('stars', 500, true)) / 500; if (per > 0) svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'star_som_auto', String(Math.ceil(per))), svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'star_som_at', String(Math.floor(Date.now() / 1000))); } catch { /* keyingi daqiqada */ }
+  const at = svc.setting('star_som_at', 0); if (at) stale('Stars narxi', Math.min(Date.now() - at * 1000, Date.now() - started));
 }, 60_000).unref();
 // Marketapp ijarasidagi gaz xarajati (TON) so'mga: kurs o'zgarsa har daqiqada yangilanadi, ijara narxiga qo'shiladi
 setInterval(async () => {

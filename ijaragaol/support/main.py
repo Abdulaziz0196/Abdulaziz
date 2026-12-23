@@ -5,7 +5,7 @@ from telethon import TelegramClient, events, functions, types, errors, utils
 DIR = os.environ.get("UA_DIR", "/support")
 URL = os.environ.get("APP_URL", "http://app:3000").rstrip("/") + "/api/ua"
 CONF, SESSION = os.path.join(DIR, "acc.json"), os.path.join(DIR, "acc")
-HUMO = {x.strip().lower() for x in os.environ.get("HUMO_BOT", "HUMOCARDSBOT,HUMOcardbot").split(",") if x.strip()}  # kartaga tushgan pul xabari
+HUMO = {x.strip().lower() for x in os.environ.get("HUMO_BOT", "HUMOcardbot").split(",") if x.strip()}  # kartaga tushgan pul xabari. Faqat rasmiy (tasdiqlangan) bot: band bo'lmagan nomni yozmang, uni begona olib soxta kirim yuborishi mumkin
 SERVICE = {777000, 42777, 333000}  # Telegram'ning o'zi: kirish kodlari hech qayerga yuborilmaydi
 
 

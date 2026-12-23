@@ -514,6 +514,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const id = String((req.body as any)?.gift_id ?? '');
       const g = (await sg.list()).find(x => x.id === id);
       if (!g) throw new AppError('Bu sovg\'a hozir mavjud emas', 404);
+      if (svc.setting('star_som_auto', 0) && svc.setting('star_som_at', 0) && Date.now() / 1000 - svc.setting('star_som_at', 0) > 1800) throw new AppError("TON kursi olinmadi, birozdan keyin urinib ko'ring", 503);
       const giftPrice = svc.regional(req.uid, sg.price(g.stars, svc.perkOf(req.uid) === 'sub'));
       const giftCost = g.stars * Math.max(1, svc.setting('star_som_auto', 0) || svc.setting('star_som', 200));
       if (Number((req.body as any)?.price) > 0 && giftPrice > Number((req.body as any).price)) throw new AppError("Narx o'zgardi. Oynani yopib, qayta oching", 409);
@@ -1236,7 +1237,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.get('/smspool', async () => { if (!sp) throw new AppError('Mavjud emas', 404); return sp.admin(); });
     adm.post('/smspool/key', async req => { if (!sp) throw new AppError('Mavjud emas', 404); return sp.setKey(String((req.body as any)?.key ?? '').trim()); });
     adm.get('/gd/status', async () => {
-      const r: any = { enabled: !!gd?.enabled(), tokenTail: (svc.textSetting('gd_token') || process.env.GAMESDROP_TOKEN || '').slice(-4), first: svc.setting('donat_first_pct', 10), firstMax: svc.setting('donat_first_max', 3000), rates: { USD: svc.setting('rate_USD', 12700), EUR: svc.setting('rate_EUR', 14800), RUB: svc.setting('rate_RUB', 155), KZT: svc.setting('rate_KZT', 25) }, markup: svc.setting('donat_markup', 8) };
+      const r: any = { enabled: !!gd?.enabled(), tokenTail: (svc.textSetting('gd_token') || process.env.GAMESDROP_TOKEN || '').slice(-4), first: svc.setting('donat_first_pct', 10), firstMax: svc.setting('donat_first_max', 3000), rates: { USD: svc.setting('rate_USD', 0), EUR: svc.setting('rate_EUR', 0), RUB: svc.setting('rate_RUB', 0), KZT: svc.setting('rate_KZT', 0) }, markup: svc.setting('donat_markup', 8), bank: Object.fromEntries(['USD', 'EUR', 'RUB', 'KZT'].map(c => [c, Math.round((Number(svc.textSetting('auto_' + c)) || 0) * 100) / 100])) };
       if (gd?.enabled()) { try { r.balance = await gd.balance(); } catch (e: any) { r.error = String(e?.message || e).slice(0, 120); } }
       return r;
     });
