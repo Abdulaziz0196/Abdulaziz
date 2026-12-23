@@ -194,7 +194,7 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
       svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_paid_${rentalId}`, '1');
       svc.confirmDelivered(rentalId, 'admin');
       tell(`✅ Ijara #${rentalId} «${r.title}»: Marketapp'ga ${ton.toFixed(3)} TON (narx) / haqiqatda ${real.toFixed(3)} TON yuborildi (gaz bilan).`);
-      notify(r.renter_id, `✅ «${r.title}» tayyor! Ilovada «Ijaralar» bo'limini oching va «${meta(r.lmeta).marketapp?.kind === 'gifts' ? 'Boshlash' : meta(r.lmeta).marketapp?.kind === 'numbers' ? 'Kodni olish' : 'Ulash'}» tugmasini bosing.`);
+      notify(r.renter_id, `✅ «${r.title}» tayyor! Ilovada «Ijaralar» bo'limini oching va ${meta(r.lmeta).marketapp?.kind === 'numbers' ? '«Kodni olish» tugmasini bosing' : "ko'rsatilgan qadamlarni bajaring"}.`);
     } catch (e: any) {
       const msg = String(e?.message || e);
       if (paid) { tell(`🚨 DIQQAT: ijara #${rentalId} «${r.title}» uchun TON yuborilgan (yoki yuborilgan bo'lishi mumkin), lekin keyin xato: ${msg}\nMijoz puli AVTOMATIK QAYTARILMADI (zarar bo'lmasligi uchun). Hamyoningizdagi tranzaksiyani tekshiring: agar ketgan bo'lsa Marketapp'da narsani qo'lda bering va «Berdim» bosing; ketmagan bo'lsa ijarani bekor qiling.`); return; }
@@ -251,7 +251,7 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
       await raw(`/v1/rent/${m.nft_address}/toggle-login-code/`, { can_receive: 1 });
       return raw(`/v1/rent/${m.nft_address}/login-code/`, {});
     }
-    if (m.kind === 'gifts') {
+    if (m.kind === 'gifts' && !String(body.link ?? '').trim()) {
       const cid = String(userId);
       // Marketapp umumiy (barcha mijozlar uchun bitta) tokenida 429 chiqib qolishining oldini olish uchun:
       // har bir ijara uchun so'rovlar orasida minimal tanaffus (3s, poll va tugma alohida) qo'yamiz,
@@ -286,14 +286,15 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
       // Ba'zi Android'larda t.me/oauth havolasi ilova ichidan ochilmaydi: uni bot chatiga ham yuboramiz va natijani o'zimiz kuzatamiz
       if (sendLink && st?.link && (body.chat || svc.textSetting(`ma_sent_${rentalId}`) !== st.link)) {
         svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_sent_${rentalId}`, st.link);
-        await sendLink(userId, `🎁 «${r.title}» ni profilingizga ulash\n\nPastdagi tugmani bosing va Telegram so'ragan kirishni tasdiqlang. Havola 2 daqiqa ishlaydi.`, st.link).then(() => { st.in_chat = true; }, () => {});
+        await sendLink(userId, `🎁 «${r.title}» ni profilingizga ulash\n\nPastdagi tugmani bosing va Telegram so'ragan kirishni tasdiqlang. Havola 2 daqiqa ishlaydi.`, st.link).then(() => { st.in_chat = true; svc.run('UPDATE settings SET value=? WHERE key=?', JSON.stringify(st).slice(0, 2000), cacheKey); }, () => {});
         if (!body.poll) void follow(userId, rentalId);
       }
       return st;
     }
     const link = String(body.link ?? '').trim();
     if (!/^(tc|https):\/\//.test(link)) throw new AppError("Havola noto'g'ri");
-    return raw(`/v1/rent/${m.nft_address}/tonconnect/`, { tonconnect_url: link });
+    try { return { ...(await raw(`/v1/rent/${m.nft_address}/tonconnect/`, { tonconnect_url: link })), connected: true }; }
+    catch (e: any) { if (/^Marketapp 4/.test(String(e?.message))) { console.error('tonconnect', rentalId, e.message); throw new AppError("Ulanib bo'lmadi. Havola eskirgan bo'lishi mumkin: Fragment'da yangi «Copy Link» oling va darhol yuboring"); } throw e; }
   }
   return { onRateShift, fulfil, extend, access, dry, address, raw, fragPct, fragTon, fragCost, fragSom, fragRecipient, fragBuy };
 }

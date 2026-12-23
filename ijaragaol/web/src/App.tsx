@@ -511,24 +511,34 @@ const MOCKS: React.ReactNode[] = [
 ];
 const STEP_TXT = ["«Fragment'ni ochish» ni bosing. Sayt ochilgach, o'ng tepadagi «Log in» ni bosing.", "Telegram'dagi telefon raqamingizni kiriting va «NEXT» ni bosing.", "Telegram'ga xabar keladi: «Confirm» ni bosing, keyin Fragment saytiga qayting.", "Fragment saytida o'ng tepadagi «Connect TON» tugmasini bosing.", "QR kodli oyna ochiladi. Uning ostidagi «Copy Link» ni bosing. Hamyon (Tonkeeper) tanlamang va QR ni skanerlamang, faqat havolani nusxalang."];
 
-function ConnectPanel({ id, onDone }: { id: number; onDone: () => void }) {
+function ConnectPanel({ id, onDone, gift }: { id: number; onDone: () => void; gift?: string }) {
   const [link, setLink] = useState(''), [busy, setBusy] = useState(false);
   const paste = async () => { try { setLink(await navigator.clipboard.readText()); } catch { toast("Maydonni bosib, qo'lda qo'ying"); } };
-  const send = async () => { setBusy(true); try { await api(`/rentals/${id}/connect`, { body: { link } }); toast('Yuborildi! Fragment sahifasini yangilab tekshiring'); setLink(''); onDone(); } catch (e) { fail(e); } finally { setBusy(false); } };
+  const send = async () => { setBusy(true); try { await api(`/rentals/${id}/${gift ? 'access' : 'connect'}`, { body: { link } }); toast(gift ? "Ulandi! Endi Fragment'da 7-qadamni bajaring" : 'Yuborildi! Fragment sahifasini yangilab tekshiring'); setLink(''); onDone(); } catch (e) { fail(e); } finally { setBusy(false); } };
   const open = (e: React.MouseEvent) => { e.preventDefault(); tg?.openLink ? tg.openLink('https://fragment.com') : window.open('https://fragment.com'); };
   return (<div className="conn">
-    <h3>Usernameni Telegram profilingizga ulang</h3>
+    <h3>{gift ? 'Giftni Telegram profilingizga ulang' : 'Usernameni Telegram profilingizga ulang'}</h3>
     <p className="sub">Taxminan 2 daqiqa oladi. Sariq belgilangan tugmalarni ketma-ket bosing.</p>
     <div className="tl">
-      {STEP_TXT.map((t, i) => (<div className="tl-i" key={i}><i>{i + 1}</i><div><p>{t}</p><div className="mk">{MOCKS[i]}</div>
+      {STEP_TXT.map((t, i) => (<div className="tl-i" key={i}><i>{i + 1}</i><div><p>{t}</p><div className="mk">{MOCKS[i]}</div>{gift && i === 3 && <small className="warn">Fragment'ga oldin boshqa hamyon ulangan bo'lsa (masalan, username uchun), avval menyudan uni uzing (Disconnect), keyin «Connect TON» ni bosing.</small>}
         {i === 0 && <a className="btn full alt" href="https://fragment.com" onClick={open} style={{ textDecoration: 'none', marginTop: 8 }}><Icon n="link" size={16} /> Fragment'ni ochish</a>}</div></div>))}
       <div className="tl-i"><i>6</i><div><p>Shu yerga qayting, havolani pastdagi maydonga qo'ying va «Yuborish» ni bosing.</p>
         <textarea className="field" rows={3} placeholder="Havolani shu yerga qo'ying (tc://…)" value={link} onChange={e => setLink(e.target.value)} />
         <div style={{ display: 'flex', gap: 8 }}><button className="btn alt" onClick={link ? () => setLink('') : paste}>{link ? 'Tozalash ✕' : "Qo'yish"}</button><button className="btn" style={{ flex: 1 }} disabled={busy || link.length < 20} onClick={send}>{busy ? 'Kuting…' : 'Yuborish'}</button></div>
         <small className="warn">Havola bir necha daqiqada eskiradi: nusxalagach darhol yuboring.</small></div></div>
-      <div className="tl-i"><i className="ok"><Icon n="check" size={14} sw={3} /></i><div><p>Tayyor! Username bir necha soniyada ulanadi. Agar Fragment Telegram'ingizga so'rov yuborsa, «Accept» ni bosing.</p></div></div>
+      {gift && <div className="tl-i"><i>7</i><div><p>Fragment sahifasini yangilang: menyu → «My Assets» → «Gifts». «{gift}» yonidagi ⋮ ni bosib, «Display on Telegram» ni tanlang va akkauntingizni belgilang.</p></div></div>}
+      <div className="tl-i"><i className="ok"><Icon n="check" size={14} sw={3} /></i><div><p>{gift ? 'Tayyor! Gift bir necha daqiqada profilingizda ko\'rinadi.' : <>Tayyor! Username bir necha soniyada ulanadi. Agar Fragment Telegram'ingizga so'rov yuborsa, «Accept» ni bosing.</>}</p></div></div>
     </div>
   </div>);
+}
+const isAndroid = () => /android/i.test((tg as any)?.platform || '') || /android/i.test(navigator.userAgent);
+/** Gift ulashning ikki yo'li: tez (Telegram tasdig'i) va Fragment. Android'da birinchisi ochilmasligi mumkin, shuning uchun Fragment oldinda */
+function GiftAccess({ id, title }: { id: number; title: string }) {
+  const [frag, setFrag] = useState(isAndroid());
+  return (<>
+    <div className="chips" style={{ margin: '12px 0 0' }}><button className={'chip' + (frag ? '' : ' on')} onClick={() => setFrag(false)}>⚡ Tez yo'l (iPhone)</button><button className={'chip' + (frag ? ' on' : '')} onClick={() => setFrag(true)}>Fragment (Android)</button></div>
+    {frag ? <ConnectPanel id={id} gift={title} onDone={() => {}} /> : <MaAccess id={id} kind="gift" />}
+  </>);
 }
 function MaAccess({ id, kind }: { id: number; kind: string }) {
   const [res, setRes] = useState<any>(null), [busy, setBusy] = useState(false), [link, setLink] = useState('');
@@ -545,7 +555,7 @@ function MaAccess({ id, kind }: { id: number; kind: string }) {
     return () => clearInterval(t);
   }, [kind, !!res, done, stop]);
   const openTg = (url: string) => { try { if (/^https:\/\/t\.me\//.test(url) && (tg as any)?.openTelegramLink) (tg as any).openTelegramLink(url); else if (tg?.openLink) tg.openLink(url); else window.open(url); } catch { window.open(url); } };
-  const android = /android/i.test((tg as any)?.platform || '') || /android/i.test(navigator.userAgent);
+  const android = isAndroid();
   // Android ilova ichidan t.me/oauth havolasini ochmasligi mumkin: bot chatida tugma bo'lib turadi
   const viaChat = async () => { const r: any = await go(false, true); if (r?.status === 'confirmed' || r?.status === 'ready' || !r?.link) return; if (r.in_chat) { toast("Bot chatiga yubordik: «Tasdiqlash» ni bosing"); setTimeout(() => (tg as any)?.close?.(), 900); } else toast("Botga yozib bo'lmadi: chatda /start bosing"); };
   const val = res && (res.code ?? res.login_code);
@@ -608,7 +618,7 @@ function Rentals({ goMarket, canList, me, onOpen }: { goMarket: () => void; canL
       {role === 'renter' && <Steps status={r.status} />}
       {r.status === 'active' && r.ends_at && <small style={{ color: 'var(--blue, #7aa7ff)', fontWeight: 700 }}>⏳ <Countdown secs={Math.max(0, r.ends_at - Math.floor(Date.now() / 1000))} /></small>}
       {role === 'renter' && (r.status === 'pending' || r.status === 'active') && /"auto":true/.test(r.lmeta || '') && <ConnectPanel id={r.id} onDone={load} />}
-      {role === 'renter' && r.status === 'active' && /"marketapp"/.test(r.lmeta || '') && <MaAccess id={r.id} kind={r.lkind || (/"kind":"numbers"/.test(r.lmeta) ? 'number' : /"kind":"gifts"/.test(r.lmeta) ? 'gift' : 'username')} />}
+      {role === 'renter' && r.status === 'active' && /"marketapp"/.test(r.lmeta || '') && ((r.lkind === 'gift' || /"kind":"gifts"/.test(r.lmeta)) ? <GiftAccess id={r.id} title={r.title} /> : <MaAccess id={r.id} kind={r.lkind || (/"kind":"numbers"/.test(r.lmeta) ? 'number' : /"kind":"gifts"/.test(r.lmeta) ? 'gift' : 'username')} />)}
       {r.deposit > 0 && (r.status === 'pending' || r.status === 'active' || r.status === 'ended') && <small style={{ color: 'var(--mute)' }}>Garov: {som(r.deposit)} {role === 'renter' ? '(narsa qaytsa sizga qaytariladi)' : '(narsa qaytmasa sizga beriladi)'}</small>}
       {r.starts_at && <small style={{ color: 'var(--mute)' }}>{t('Boshlandi:')} {fmtDate(r.starts_at)}</small>}
       {r.ends_at && <small style={{ color: 'var(--mute)' }}>{t('Tugaydi:')} {fmtDate(r.ends_at)}</small>}

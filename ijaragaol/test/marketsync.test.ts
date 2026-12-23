@@ -165,3 +165,14 @@ test("gift ulanishi: havola bot chatiga ham boradi, chatdan tasdiqlansa server o
   st = { detail: 'Confirmation timed out. Connect again.' }; code = 400; await until(() => /vaqti o'tdi/.test(msgs.at(-1)![1])); assert.match(msgs.at(-1)![1], /vaqti o'tdi/);
   st = { status: 'confirmed' }; code = 200; gap(); await new Promise(r => setTimeout(r, 30)); await pay.access(2, rental.id, { chat: true }); await until(() => /profilingizga ulandi/.test(msgs.at(-1)![1])); assert.equal(shown, 1); assert.match(msgs.at(-1)![1], /ulandi/);
 });
+
+test("gift Fragment orqali ham ulanadi (Android): havola Marketapp'ga ketadi, xato tushunarli", async () => {
+  const { svc, sync, msgs, ma } = setup(() => [item('A', 1)]); await sync.sync(); svc.adjustBalance(2, 1_000_000, 't');
+  const rental = svc.rent(2, svc.get<any>('SELECT id FROM listings LIMIT 1')!.id, 2); svc.run("UPDATE rentals SET status='active' WHERE id=?", rental.id);
+  svc.run("INSERT INTO settings(key,value) VALUES(?,'1') ON CONFLICT(key) DO UPDATE SET value='1'", `ma_paid_${rental.id}`);
+  const got: any[] = []; let code = 200; const f = (async (u: string, i: any) => { got.push([u, i.body]); return new Response('{"status":"ok"}', { status: code }); }) as any;
+  const pay = makeMarketPay(svc, ma, (u, t) => msgs.push([u, t]), [1], { MARKETAPP_TOKEN: 'tok' } as any, f);
+  assert.equal((await pay.access(2, rental.id, { link: 'tc://?v=2&id=abc' })).connected, true); assert.match(got[0][0], /\/tonconnect\/$/); assert.match(got[0][1], /tc:/);
+  await assert.rejects(pay.access(2, rental.id, { link: 'salom' }), /noto'g'ri/); code = 400; await assert.rejects(pay.access(2, rental.id, { link: 'tc://x' }), /Copy Link/);
+  await assert.rejects(pay.access(3, rental.id, { link: 'tc://x' }), /topilmadi/);
+});
