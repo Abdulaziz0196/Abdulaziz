@@ -97,9 +97,22 @@ export function makeTon(svc: Service, dataDir: string, notifyAdmin: (t: string) 
     if (!fromEnv && !existsSync(walletFile)) writeFileSync(walletFile, JSON.stringify({ mnemonic: await mnemonicNew(24) }), { mode: 0o600 });
     await load(savedWords());
   })();
-  const client = new TonClient({ endpoint: API, apiKey: process.env.TON_API_KEY });
-  const sessions = new Map<number, Session>();
   const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+  const client = new TonClient({ endpoint: API, apiKey: process.env.TON_API_KEY });
+  { // toncenter kalitsiz soniyasiga 1 ta so'rov beradi: so'rovlar navbat bilan ketadi, rad etilsa (429/5xx) kutib qayta uriniladi
+    const http = (client as any).api, call = http.doCall.bind(http), gap = /toncenter\.com/.test(API) && !process.env.TON_API_KEY ? 1100 : 0;
+    let q: Promise<unknown> = Promise.resolve();
+    http.doCall = (...a: unknown[]) => {
+      const run = async () => {
+        for (let i = 0; ; i++) {
+          try { const r = await call(...a); if (gap) await sleep(gap); return r; }
+          catch (e: any) { const st = Number(e?.response?.status); if (i >= 5 || !(st === 429 || st >= 500 || /429/.test(String(e?.message)))) throw e; await sleep((gap || 50) * (i + 1)); }
+        }
+      };
+      const p = q.then(run, run); q = p.catch(() => {}); return p;
+    };
+  }
+  const sessions = new Map<number, Session>();
   const log = (rentalId: number | null, kind: string, status: string, data: unknown) =>
     svc.run('INSERT INTO ton_log(rental_id,kind,status,data,created_at) VALUES(?,?,?,?,?)', rentalId, kind, status, JSON.stringify(data).slice(0, 6000), Math.floor(Date.now() / 1000));
 

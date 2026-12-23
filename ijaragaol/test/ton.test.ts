@@ -20,13 +20,14 @@ const bridge = createServer((req, res) => {
 await new Promise<void>(r => bridge.listen(0, r));
 process.env.TON_BRIDGE_URL = `http://127.0.0.1:${(bridge.address() as any).port}/bridge`;
 // soxta toncenter + tonapi: NFT egasi va balanslarni test o'zi boshqaradi
-const chain = { owner: '', sent: 0, bal: '1000000000', nft: '0:' + '5c'.repeat(32), name: '@vip_iiv', col: '0:80d78a35f955a14b679faa887ff4cd5bfc0f43b4a4eea2a7e6927f3701b273c2' };
+const chain = { busy: 0, owner: '', sent: 0, bal: '1000000000', nft: '0:' + '5c'.repeat(32), name: '@vip_iiv', col: '0:80d78a35f955a14b679faa887ff4cd5bfc0f43b4a4eea2a7e6927f3701b273c2' };
 const node = createServer((req, res) => {
   let b = ''; req.on('data', c => b += c); req.on('end', () => {
     const item = { address: chain.nft, owner: { address: chain.owner }, metadata: { name: chain.name }, collection: { address: chain.col } };
     let out: any;
     if (req.url!.includes('/nfts?')) out = { nft_items: req.url!.includes(chain.owner) ? [item] : [] };
     else if (req.url!.startsWith('/v2/nfts/')) out = item;
+    else if (++chain.busy % 2) { res.statusCode = 429; return res.end('{"ok":false,"error":"Ratelimit exceed"}'); } // har so'rov avval rad etiladi, qayta urinishda o'tadi
     else { const q = JSON.parse(b); if (q.method.startsWith('sendBoc')) chain.sent++;
       out = { ok: true, id: 1, jsonrpc: '2.0', result: q.method.startsWith('sendBoc') ? { '@type': 'ok' } : { balance: chain.bal, state: 'uninitialized', data: '', code: '', last_transaction_id: { '@type': 'internal.transactionId', lt: '0', hash: '' }, block_id: { '@type': 'ton.blockIdExt', workchain: -1, shard: '0', seqno: 1, root_hash: '', file_hash: '' }, sync_utime: 1 } }; }
     res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(out));
