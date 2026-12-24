@@ -827,7 +827,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.get('/users', async req => {
       const s = `%${String(q(req).search || '').trim().replace(/^@/, '')}%`;
       const sort = String(q(req).sort || 'new'), order = sort === 'active' ? 'u.last_seen DESC' : sort === 'spent' ? 'spent DESC' : sort === 'balance' ? 'u.balance DESC' : sort === 'debt' ? 'u.balance ASC' : 'u.created_at DESC';
-      return svc.all(`SELECT u.*, (u.sub_until>${Math.floor(Date.now() / 1000)}) AS pro, (SELECT COUNT(*) FROM rentals r WHERE r.renter_id=u.id AND r.status!='cancelled') AS cnt, (SELECT COALESCE(SUM(total),0) FROM rentals r WHERE r.renter_id=u.id AND r.status!='cancelled') AS spent FROM users u WHERE u.first_name LIKE ? OR u.username LIKE ? OR CAST(u.id AS TEXT) LIKE ? ORDER BY ${order} LIMIT 300`, s, s, s);
+      return svc.all(`SELECT u.*, (u.sub_until>${Math.floor(Date.now() / 1000)}) AS pro, (SELECT COUNT(*) FROM rentals r WHERE r.renter_id=u.id AND r.status!='cancelled') + (SELECT COUNT(*) FROM orders o WHERE o.user_id=u.id AND o.status IN ('done','pending')) AS cnt, (SELECT COALESCE(SUM(total),0) FROM rentals r WHERE r.renter_id=u.id AND r.status!='cancelled') + (SELECT COALESCE(SUM(price),0) FROM orders o WHERE o.user_id=u.id AND o.status IN ('done','pending')) AS spent FROM users u WHERE u.first_name LIKE ? OR u.username LIKE ? OR CAST(u.id AS TEXT) LIKE ? ORDER BY ${order} LIMIT 300`, s, s, s);
     });
     adm.get('/user-stats', async () => svc.userStats());
     adm.post('/users/:id/gift', async req => {

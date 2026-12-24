@@ -345,6 +345,11 @@ test('weekly contest: ranking, min points, prizes paid once, nothing retroactive
   assert.equal(c.me!.rank, 1);
   assert.equal(c.rows[0].prize, 45000); // 3/6 of the pool
   assert.equal(svc.contest(1).me, null);
+  svc.upsertUser({ id: 77, first_name: 'Yulduz' }); svc.adjustBalance(77, 200000, 't');
+  svc.createDirectOrder(77, '⭐ 500 Stars', 150000, '@x');
+  for (const p of ['week', 'month'] as const) { const s = svc.contest(77, undefined, p); assert.equal(s.me!.rank, 1); assert.equal(s.me!.points, 150000); assert.equal(s.me!.prize, 0); }
+  assert.equal(svc.contest(2).me!.rank, 2); assert.equal(svc.contest(2).me!.prize, 45000); // sovrin ijarachida qoladi
+  assert.equal(svc.userCard(77).spent, 150000);
   const t = Math.floor(Date.now() / 1000);
   assert.deepEqual(svc.payPrizes(t), []); // first run only records the week
   const before = svc.user(2)!.balance;

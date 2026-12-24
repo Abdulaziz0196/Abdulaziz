@@ -947,15 +947,16 @@ function Top({ ny, admin }: { ny: boolean; admin: boolean }) {
         <div className="row" style={{ justifyContent: 'space-between' }}><b style={{ fontSize: 20 }}>{wk ? t('Haftalik reyting') : t('Oylik reyting')}</b><button className="chip" onClick={() => setHelp(v => !v)}>?</button></div>
         <small style={{ whiteSpace: 'normal' }}>{wk ? t("Ko'proq ijara qiling, hafta g'oliblari sovrin oladi!") : t("Ko'proq ijara qiling, oy g'oliblari sovrin oladi!")}</small>
         {help && <div className="note" style={{ marginTop: 8 }}>1 so'm sarf = 1 ball. {wk ? 'Hafta dushanba 00:00 da' : "Oy har oyning 1-sanasi 00:00 da"} yangilanadi. Eng ko'p ball to'plaganlar sovrinni balansiga oladi (sovrin uchun kamida {pts(c.min)} ball kerak). Bekor qilingan ijaralar hisoblanmaydi.</div>}
+        {help && <div className="note" style={{ marginTop: 8 }}>Stars, Premium va boshqa xaridlar ham reytingda sanaladi. Sovrin esa faqat ijara balliga qarab beriladi.</div>}
         <div className="grid" style={{ marginTop: 10 }}>
           <div className="card"><small className="sub">{t('TUGASHIGA')}</small><b style={{ fontSize: 18 }}><Countdown secs={c.secondsLeft} /></b></div>
           <div className="card"><small className="sub">{t("SOVRIN JAMG'ARMASI")}</small><b style={{ fontSize: 18 }}>{c.pool > 0 ? som(c.pool) : '—'}</b><small>{c.winners} ta g'olib · {c.participants} ishtirokchi</small></div>
         </div>
-        {c.pool > 0 && <div className="note" style={{ marginTop: 10 }}>🎯 Sovrin uchun kamida {pts(c.min)} ball</div>}
+        {c.pool > 0 && <div className="note" style={{ marginTop: 10 }}>🎯 Sovrin uchun kamida {pts(c.min)} ijara balli</div>}
       </div>
       <div className="card" style={{ marginBottom: 12 }}>
         <div className="row" style={{ justifyContent: 'space-between' }}><div><small className="sub">{t("SIZNING O'RNINGIZ")}</small><div style={{ fontSize: 22, fontWeight: 800 }}>{c.me ? c.me.rank + '-o\'rin' : '—'}</div></div><div style={{ textAlign: 'right' }}><small className="sub">{t('BALL')}</small><div style={{ fontSize: 22, fontWeight: 800 }}>{pts(c.me?.points ?? 0)}</div></div></div>
-        {c.pool > 0 && <small style={{ whiteSpace: 'normal' }}>{c.need > 0 ? `Sovrin olish uchun yana ${pts(c.need)} ball kerak` : c.me?.prize > 0 ? `Hozirgi sovringiz: ${som(c.me.prize)}` : "Sovrin olish uchun g'oliblar qatoriga kiring"}</small>}
+        {c.pool > 0 && <small style={{ whiteSpace: 'normal' }}>{c.need > 0 ? `Sovrin olish uchun yana ${pts(c.need)} ijara balli kerak` : c.me?.prize > 0 ? `Hozirgi sovringiz: ${som(c.me.prize)}` : "Sovrin olish uchun g'oliblar qatoriga kiring"}</small>}
       </div>
     </>}
     {rows.length === 0 && c && <div className="empty"><div className="ic"><Icon n="trophy" size={38} sw={1.6} /></div><b>{t("Reyting hozircha bo'sh")}</b></div>}

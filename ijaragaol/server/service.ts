@@ -651,13 +651,20 @@ export function makeService(db: DB, notify: Notify = () => {}) {
      WHERE r.status ${delivered ? "IN ('active','ended','returned')" : "!='cancelled'"} AND r.created_at>=? AND r.created_at<? GROUP BY u.id HAVING spent>0 ORDER BY spent DESC, MIN(r.created_at) ASC`, from, to);
   function contest(userId?: number, t = now(), period: Period = 'week') {
     const { start, end } = bounds(period, t), c = prizeCfg(period);
-    const all_ = weekScores(start, end);
+    // Reytingda Stars/Premium va boshqa xaridlar ham ko'rinadi, SOVRIN esa faqat ijara balliga qarab (payPeriod bilan bir xil): Stars ustamasi sovrinni qoplamaydi
+    const rent = weekScores(start, end), adm = config.adminIds.map(Number).join(',') || '0';
     const shares = prizeShares(c.winners, c.pool);
-    const eligible = (spent: number) => spent >= c.min;
-    const rows = all_.slice(0, 10).map((r, i) => ({ rank: i + 1, ...r, prize: i < c.winners && eligible(r.spent) ? shares[i] : 0 }));
+    const won = new Map(rent.slice(0, c.winners).map((r, i) => [r.id, r.spent >= c.min ? shares[i] : 0]));
+    const by = new Map(rent.map(r => [r.id, { ...r, rent: r.spent }]));
+    for (const o of all<(typeof rent)[number]>(`SELECT u.id,u.first_name,u.username,u.photo_url,(u.sub_until>${now()}) AS pro,SUM(o.price) AS spent,COUNT(*) AS cnt FROM orders o JOIN users u ON u.id=o.user_id
+      WHERE o.status IN ('done','pending') AND o.created_at>=? AND o.created_at<? AND u.banned=0 AND u.id NOT IN (${adm}) GROUP BY u.id HAVING spent>0`, start, end)) {
+      const r = by.get(o.id); if (r) { r.spent += o.spent; r.cnt += o.cnt; } else by.set(o.id, { ...o, rent: 0 });
+    }
+    const all_ = [...by.values()].sort((a, b) => b.spent - a.spent);
+    const rows = all_.slice(0, 10).map((r, i) => ({ rank: i + 1, ...r, prize: won.get(r.id) ?? 0 }));
     const idx = userId ? all_.findIndex(r => r.id === userId) : -1;
-    const mine = idx >= 0 ? { rank: idx + 1, points: all_[idx].spent, prize: idx < c.winners && eligible(all_[idx].spent) ? shares[idx] : 0 } : null;
-    return { period, secondsLeft: end - t, pool: c.pool, winners: c.winners, min: c.min, shares, participants: all_.length, rows, me: mine, need: Math.max(0, c.min - (mine?.points ?? 0)) };
+    const mine = idx >= 0 ? { rank: idx + 1, points: all_[idx].spent, rent: all_[idx].rent, prize: won.get(all_[idx].id) ?? 0 } : null;
+    return { period, secondsLeft: end - t, pool: c.pool, winners: c.winners, min: c.min, shares, participants: all_.length, rows, me: mine, need: Math.max(0, c.min - (mine?.rent ?? 0)) };
   }
   /** O'tgan hafta/oy mukofotlarini bir marta beradi (birinchi ishga tushishda faqat yozib qo'yadi — orqaga qarab berilmaydi). */
   function payPrizes(t = now(), period: Period = 'week'): { id: number; amount: number }[] {
@@ -679,7 +686,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
         if (r.spent < c.min || shares[i] <= 0) return;
         ledger(r.id, shares[i], 'prize', prev, `${nm} reyting: ${i + 1}-o'rin mukofoti`);
         paid.push({ id: r.id, amount: shares[i] });
-        notify(r.id, `🏆 ${nm} reytingda ${i + 1}-o'rin! Balansingizga ${shares[i]} so'm mukofot qo'shildi.`);
+        notify(r.id, `🏆 ${nm} reytingda ijara bo'yicha ${i + 1}-o'rin! Balansingizga ${shares[i]} so'm mukofot qo'shildi.`);
       });
     });
     if (paid.length) for (const a of config.adminIds) notify(a, `🏆 ${nm} mukofotlar berildi: ${paid.length} ta g'olib, jami ${paid.reduce((x, y) => x + y.amount, 0)} so'm.`);
@@ -1213,7 +1220,8 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       .map((r: any) => { const vat = split(r.rent).vat, cost = setting(`ma_cost_${r.id}`, 0), live = r.status !== 'cancelled'; return { ...r, vat, cost, profit: live ? r.total - vat - cost : 0 }; });
     return {
       user: u, asRenter: rentalsAs('renter_id'), asOwner: rentalsAs('owner_id'), ledger: all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 30', id),
-      spent: get<{ c: number | null }>("SELECT SUM(total) c FROM rentals WHERE renter_id=? AND status!='cancelled'", id)?.c ?? 0,
+      spent: (get<{ c: number | null }>("SELECT SUM(total) c FROM rentals WHERE renter_id=? AND status!='cancelled'", id)?.c ?? 0) + (get<{ c: number | null }>("SELECT SUM(price) c FROM orders WHERE user_id=? AND status IN ('done','pending')", id)?.c ?? 0),
+      orders: all('SELECT id,title,price,status,created_at FROM orders WHERE user_id=? ORDER BY id DESC LIMIT 20', id),
       referrals: get<{ c: number }>('SELECT COUNT(*) c FROM users WHERE referrer_id=?', id)?.c ?? 0,
       sums: (() => { const rows = rentalsAs('renter_id').filter((r: any) => r.status !== 'cancelled'); const t = (k: string) => rows.reduce((a: number, r: any) => a + r[k], 0); return { total: t('total'), vat: t('vat'), cost: t('cost'), profit: t('profit') }; })(),
     };
