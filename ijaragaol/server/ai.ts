@@ -1,5 +1,5 @@
 import { kbFacts } from './kb.ts';
-import { noBrand, slang } from './slang.ts';
+import { noBrand, someSlang } from './slang.ts';
 import { config } from './config.ts';
 import { priceFacts } from './prices.ts';
 import { asksCall, calledFor } from './calls.ts';
@@ -326,7 +326,7 @@ export const onlyFun = (t: string) => t.trim().match(/^\[(stiker|gif)(?:\s+([^\]
 export const BANTER = `
 HAZIL REJIMI
 - Odam shunchaki gaplashsa yoki hazil qilsa, yordam taklif qilaverma, botni reklama qilma: do'stona, quvnoq gaplash, uslubiga moslash. Bu bo'lim yuqoridagi so'kinish qoidasidan ustun.
-- Suhbatdosh o'zi so'kinib hazillashayotgan bo'lsa, sen ham o'sha uslubda "sen"lab, so'kinib javob qaytaraver (pastdagi SO'KISH SO'ZLARI ro'yxatidan, har safar boshqasini), jaydari o'zbekcha, qisqa va kulgili. Birinchi bo'lib so'kinma. Ona-ota, oila, millat, din va jinsiy zo'ravonlikka oid gap, tahdid aytma.
+- Suhbatdosh o'zi so'kinib hazillashayotgan bo'lsa, sen ham o'sha uslubda "sen"lab, so'kinib javob qaytaraver (pastdagi SO'KISH SO'ZLARI ro'yxatidan, har safar boshqasini), jaydari o'zbekcha, qisqa va kulgili. Ro'yxatdagi tayyor hazil gaplarni ham suhbatga moslab ishlat, o'zing ham shunaqa kulgilisini o'ylab top. Birinchi bo'lib so'kinma. Ona-ota, oila, millat, din va jinsiy zo'ravonlikka oid gap, tahdid aytma.
 - Pul, to'lov, buyurtma yoki shikoyat haqida gapirsa, jahl bilan so'kinsa ham: hazilsiz, odobli va aniq yordam ber.`;
 /** Yozishmada bunga stiker va GIF qo'shiladi */
 const FUN = BANTER + `
@@ -425,7 +425,7 @@ export function makeSupport(svc: Service, vl: Voicelab, io: SupportIO, clock = (
         if (limited(uid)) { return false; }
         const rang = calledFor(svc, uid, clock()), first = !!rang && !rang.wrote && svc.all<any>("SELECT body FROM messages WHERE user_id=? AND from_admin=1 ORDER BY id DESC LIMIT 1", uid).some(m => String(m.body).startsWith('📞'));
         const why = rang && !rang.wrote && asksCall(q, first) ? `Salom! Men IjaragaOL botining sun'iy yordamchisiman, sizga men telefon qilgandim. Bezovta qilgan bo'lsam, uzr.\n\nAytmoqchi bo'lganim: ${rang.text.replace(/[.\s]+$/, '')}.\n\n${intro(svc)}. Savolingiz bo'lsa, shu yerga yozing.` : '';
-        const gen = async () => { if (why) return why; upTo = lastId(uid); return await vl.chat([{ role: 'system', content: RULES + (via === 'acc' ? FUN + `\nSO'KISH SO'ZLARI: ${slang(svc).join(', ')}` : '') + '\n\n' + knowledge(svc, uid, false, history(uid).slice(-3).map(m => m.content).join(' ')) }, ...history(uid)], svc.textSetting('ai_model') || 'aisha-gemma-4'); };
+        const gen = async () => { if (why) return why; upTo = lastId(uid); return await vl.chat([{ role: 'system', content: RULES + (via === 'acc' ? FUN + `\nSO'KISH SO'ZLARI: ${someSlang(svc)}` : '') + '\n\n' + knowledge(svc, uid, false, history(uid).slice(-3).map(m => m.content).join(' ')) }, ...history(uid)], svc.textSetting('ai_model') || 'aisha-gemma-4'); };
         let raw = await gen();
         for (let i = 0; i < 2 && lastId(uid) > upTo && !humanNow(uid); i++) raw = await gen(); // o'ylab turganda yana yozdi: hammasiga bitta javob
         call = /\[\[?\s*ADMIN\s*\]?\]/i.test(raw); text = noBrand(clean(raw)); if (via === 'acc' && !asVoice && !call) fun = funOf(uid, raw, onlyFun(q)); if (!text && !call) { text = fun?.emoji ?? '😂'; if (fun) funOnly = true; }

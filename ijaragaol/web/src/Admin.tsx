@@ -905,7 +905,7 @@ function AiBox({ toast }: { toast: (t: string) => void }) {
       </details>
       <details style={{ margin: '12px 0' }}><summary>🗿 So'kish so'zlari ({s.slang.split(',').length} ta)</summary>
         <p className="muted">AI faqat suhbatdosh o'zi so'kinib hazillashsa ishlatadi. So'zlarni vergul bilan yozing. Bo'sh qoldirsangiz tayyor ro'yxat qaytadi.</p>
-        <textarea rows={7} maxLength={12000} defaultValue={s.slang} onBlur={e => { if (e.target.value !== s.slang) save({ slang: e.target.value }); }} />
+        <textarea rows={7} maxLength={30000} defaultValue={s.slang} onBlur={e => { if (e.target.value !== s.slang) save({ slang: e.target.value }); }} />
       </details>
       <details style={{ margin: '12px 0' }}><summary>🧠 AI xotirasi ({s.mem.length} ta)</summary>
         <p className="muted">Support akkauntga «eslab qol: …» deb yozing.</p>

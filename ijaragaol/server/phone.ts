@@ -1,4 +1,4 @@
-import { noBrand, slang } from './slang.ts';
+import { noBrand, someSlang } from './slang.ts';
 import type { Service } from './service.ts';
 import { intro, knowledge, RULES, BANTER, wantsAdmin, type Support } from './ai.ts';
 
@@ -126,7 +126,7 @@ export function makePhone(svc: Service, s: Support, clock = () => Math.floor(Dat
     const swapped = await voice(uid, heard); if (swapped) { seen(); return fin(swapped); }
     let text = '', call = wantsAdmin(heard), end = false;
     if (!call) {
-      const raw = await s.llm([{ role: 'system', content: RULES + '\n' + BANTER + `\nSO'KISH SO'ZLARI: ${slang(svc).join(', ')}\n` + PHONE + await names() + '\n\n' + knowledge(svc, uid, false, s.history(uid).slice(-3).map((m: any) => m.content).join(' ')) }, ...s.history(uid)], true);
+      const raw = await s.llm([{ role: 'system', content: RULES + '\n' + BANTER + `\nSO'KISH SO'ZLARI: ${someSlang(svc)}\n` + PHONE + await names() + '\n\n' + knowledge(svc, uid, false, s.history(uid).slice(-3).map((m: any) => m.content).join(' ')) }, ...s.history(uid)], true);
       const v = await mark(uid, raw); if (v) { seen(); return fin(v); }
       call = /\[\[?\s*ADMIN\s*\]?\]/i.test(raw); end = /\[\[\s*TAMOM\s*\]\]/i.test(raw);
       text = noBrand(raw.replace(/\[\[?[^\]]*\]\]?/g, '').replace(/\*\*|__|📞/g, '').trim());

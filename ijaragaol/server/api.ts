@@ -863,7 +863,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
         } else put('llm_key', '');
         put('llm_url', u); put('llm_model', m);
       }
-      if (b.slang !== undefined) { const r = setSlang(svc, words(String(b.slang).slice(0, 12_000))); if (r.bad.length) throw new AppError(`Qolganlari saqlandi. Bular qo'shilmadi (og'ir haqorat): ${r.bad.join(', ')}`); }
+      if (b.slang !== undefined) { const r = setSlang(svc, words(String(b.slang).slice(0, 30_000))); if (r.bad.length) throw new AppError(`Qolganlari saqlandi. Bular qo'shilmadi (og'ir haqorat): ${r.bad.join(', ')}`); }
       if (b.kbDel !== undefined) svc.run('DELETE FROM ai_kb WHERE id=?', int(b.kbDel));
       if (b.kbQ !== undefined) { const q = String(b.kbQ).trim().slice(0, 200), a = String(b.kbA ?? '').trim().slice(0, 800); if (q.length < 2 || a.length < 2) throw new AppError('Savol va javobni yozing'); try { kbAdd(svc, q, a); } catch (e) { throw new AppError((e as Error).message); } }
       if (b.memDel !== undefined) svc.run('DELETE FROM ai_mem WHERE id=?', int(b.memDel));
