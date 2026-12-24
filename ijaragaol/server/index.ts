@@ -7,6 +7,7 @@ import { config } from './config.ts';
 import { openDb } from './db.ts';
 import { makeService } from './service.ts';
 import { buildApi } from './api.ts';
+import { placed, refreshGifts } from './segment.ts';
 import { makeAvtotolov } from './avtotolov.ts';
 import { makeProfileSender } from './profile.ts';
 import { makeStarGifts } from './stargifts.ts';
@@ -120,6 +121,7 @@ if (ton) { let busy = false; const go = () => { if (busy) return; busy = true; t
 
 // Ijara tugashi bilan: Fragment ulanishi darhol uziladi (ton.disconnect), avtomatik (username) ijaralarni
 // hisob-kitob qilib qaytadan bozorga chiqarishni esa svc.sweep() o'zi ichida bajaradi.
+let checking = false;
 setInterval(() => {
   try {
     svc.sweep().endedIds.forEach(id => {
@@ -129,11 +131,13 @@ setInterval(() => {
     });
     // Marketapp gifti 15 daqiqada profilga qo'yilmasa — adminga xabar
     const nowS = Math.floor(Date.now() / 1000);
-    for (const r of svc.all<{ id: number; title: string; renter_id: number }>("SELECT r.id, l.title, r.renter_id FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.status='active' AND l.kind='gift' AND l.meta LIKE '%\"marketapp\"%' AND r.starts_at IS NOT NULL AND r.starts_at<?", nowS - 900)) {
-      if (svc.setting(`ma_disp_${r.id}`, 0) === 1 || svc.setting(`ma_warn_${r.id}`, 0) === 1) continue;
+    const late = svc.all<{ id: number; title: string; renter_id: number; kind: string }>("SELECT r.id, l.title, l.kind, r.renter_id FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.status='active' AND l.kind='gift' AND l.meta LIKE '%\"marketapp\"%' AND r.starts_at IS NOT NULL AND r.starts_at<?", nowS - 900).filter(r => placed(svc, r) !== true && svc.setting(`ma_warn_${r.id}`, 0) !== 1);
+    // Avval Telegram'dan so'raladi: ilovadan tashqari qo'yganlar uchun behuda ogohlantirish kelmasin
+    if (late.length && !checking) { checking = true; void refreshGifts(svc, async slugs => ((await hub.push('giftwhere', { slugs }, 45_000)) as any).where ?? {}, Number(hub.info().id) || 0).catch(() => {}).then(() => { for (const r of late) {
+      if (placed(svc, r) === true) continue;
       svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_warn_${r.id}`, '1');
-      config.adminIds.forEach(a => notify(a, `⚠️ Ijara #${r.id}: ${r.title}\nFoydalanuvchi (${r.renter_id}) giftni 15 daqiqada profiliga qo'ya olmadi. Chatni tekshiring.`));
-    }
+      config.adminIds.forEach(a => notify(a, `⚠️ Ijara #${r.id}: ${r.title}\nFoydalanuvchi (${r.renter_id}) giftni 15 daqiqada profiliga qo'ymadi${placed(svc, r) === null ? " (aniq tekshira olmadim)" : ''}. Chatni tekshiring.`));
+    } }).catch(e => console.error('profil holati', e)).finally(() => { checking = false; }); }
   } catch (e) { console.error('sweep', e); }
 }, 60_000).unref();
 

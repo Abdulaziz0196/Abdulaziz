@@ -6,7 +6,7 @@ import { makeService } from '../server/service.ts';
 import { knowledge, makeSupport, makeVoicelab, tonFacts } from '../server/ai.ts';
 import { makeOwner } from '../server/account.ts';
 import { lookup } from '../server/lookup.ts';
-import { segment, SEGMENTS, wantsNudge } from '../server/segment.ts';
+import { giftSlug, segment, SEGMENTS, wantsNudge } from '../server/segment.ts';
 import { resetRateCache, tonRate } from '../server/marketapp.ts';
 
 const rate = (v: number) => { resetRateCache(); return tonRate((async () => Response.json({ rates: { TON: { prices: { UZS: v } } } })) as any); };
@@ -40,13 +40,14 @@ test("«qo'yolmaganlarga yoz»: odamlarni kod topadi, qo'yganga bormaydi, bitta 
   const svc = rig(), sent: [number, string][] = [], seen: any[][] = []; let out = 'x';
   for (const [id, n] of [[6, 'Vali'], [7, 'Gani'], [8, 'Soli']] as const) { svc.upsertUser({ id, first_name: n, username: n.toLowerCase() }); svc.adjustBalance(id, 50_000, 's'); }
   const put = (uid: number, kind: string, title: string) => { const l = svc.saveListing(1, { kind, title, price_per_day: 500, min_days: 1, max_days: 30, meta: kind === 'gift' ? '{"marketapp":{"kind":"gifts"}}' : '{}' } as any), r = svc.rent(uid, l.id, 3); svc.confirmDelivered(r.id, 'admin'); return r.id; };
-  put(6, 'gift', 'Cake #1'); const ok = put(7, 'gift', 'Cake #2'); put(8, 'username', '@solijon'); put(7, 'username', '@ganijon'); svc.run('INSERT INTO settings(key,value) VALUES(?,1)', `ma_disp_${ok}`);
-  const vl = makeVoicelab(() => 'vlk_test_test_test_1', (async (_: any, i: any) => { seen.push(JSON.parse(i.body).messages); return Response.json({ choices: [{ message: { content: out } }] }); }) as any), asked: string[] = [];
+  put(6, 'gift', 'Cake #1'); put(8, 'gift', 'Cake #3'); put(6, 'gift', 'Cake #4'); const ok = put(7, 'gift', 'Cake #2'); put(8, 'username', '@solijon'); put(7, 'username', '@ganijon'); svc.run('INSERT INTO settings(key,value) VALUES(?,1)', `ma_disp_${ok}`);
+  const vl = makeVoicelab(() => 'vlk_test_test_test_1', (async (_: any, i: any) => { seen.push(JSON.parse(i.body).messages); return Response.json({ choices: [{ message: { content: out } }] }); }) as any), asked: string[] = [], slugs: string[] = [];
   const s = makeSupport(svc, vl, { text: (u, t) => { sent.push([u, t]); }, ring: () => {} }), note: string[] = [];
-  const o = makeOwner(svc, s, undefined, { holder: async n => { asked.push(n); return n === 'ganijon' ? 7 : 0; }, self: () => 99, later: (_a, t) => { note.push(t); } }), say = async (t: string) => (await o.ask(1, t)).text;
+  const o = makeOwner(svc, s, undefined, { holder: async n => { asked.push(n); return n === 'ganijon' ? 7 : 0; }, self: () => 99, gifts: async l => { slugs.push(...l); return { 'Cake-1': 0, 'Cake-3': 777 }; }, // #3 boshqa akkauntida, #4 ga javob kelmadi
+    later: (_a, t) => { note.push(t); } }), say = async (t: string) => (await o.ask(1, t)).text;
   out = '[[AMAL {"a":"xabar","kim":"7","matn":"yordam kerakmi"}]]'; // AI adashib qo'ygan odamni tanladi
   const q = await say('Yoq u qoyganku hulas qoymagan odamga dedim profiliga gift userini qoymagan bolsa yoz dedim');
-  assert.match(q, /2 kishiga[\s\S]*Vali @vali[\s\S]*Cake #1[\s\S]*Soli @soli[\s\S]*Yordam kerakmi[\s\S]*Tasdiqlaysizmi/); assert.doesNotMatch(q, /Gani/); assert.deepEqual(asked, ['solijon', 'ganijon']);
+  assert.match(q, /2 kishiga[\s\S]*Vali @vali[\s\S]*Cake #1[\s\S]*Soli @soli[\s\S]*Yordam kerakmi[\s\S]*Tasdiqlaysizmi/); assert.doesNotMatch(q, /Gani|Cake #3|Cake #4/); assert.deepEqual(slugs, ['Cake-1', 'Cake-3', 'Cake-4']); assert.deepEqual(asked, ['solijon', 'ganijon']);
   assert.match(seen[0][0].content, /QO'YMAGANLAR[\s\S]*2 kishi/);
   assert.equal(svc.get<any>('SELECT COUNT(*) n FROM messages WHERE from_admin=1').n, 0);
   svc.run('INSERT INTO settings(key,value) SELECT ?||id,1 FROM rentals WHERE renter_id=8', 'un_on_'); // Soli shu orada qo'yib bo'ldi
@@ -55,6 +56,7 @@ test("«qo'yolmaganlarga yoz»: odamlarni kod topadi, qo'yganga bormaydi, bitta 
   assert.match(await say('Mijozlar qoyolmaganiga yoz yordam kerek bolsa'), /6 soatda yozilgan/);
   assert.match(lookup(svc, { nima: 'toifa', kimlar: 'qoymagan' }), /1 kishi[\s\S]*Vali/); assert.match(lookup(svc, { nima: 'mijoz', soz: 'vali' }), /QO'YMAGAN/); assert.match(lookup(svc, { nima: 'suhbat', soz: 'qoyganku' }), /ega: Yoq u/);
   for (const k of Object.keys(SEGMENTS)) assert.ok(!segment(svc, k).some(z => z.u.id === 1), k); assert.equal(segment(svc, 'constructor').length, 0); assert.ok(segment(svc, 'ijarachi').length === 3);
+  assert.equal(giftSlug("Durov's Cap #12"), 'DurovsCap-12'); assert.equal(giftSlug('@ali'), null);
 });
 test("AI «tekshiryapman» deb qo'ymaydi va ro'yxatni egadan so'ramaydi", async () => {
   const svc = rig(), seen: any[][] = [], out = ['Mijoz profillarini tekshiryapman.', "Qo'ymagan odam yo'q."];

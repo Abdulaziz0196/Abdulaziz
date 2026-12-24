@@ -205,6 +205,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     { cast: t => cast(svc.audience('all'), t, true), resync: () => { mk?.sync.sync().catch(() => {}); },
       groups: groups!, later, phone,
       holder: async name => Number((await hub.push('holder', { username: name }) as { holder: number }).holder), self: () => Number(hub.info().id) || 0,
+      gifts: async slugs => ((await hub.push('giftwhere', { slugs }, 45_000)) as { where?: Record<string, number> }).where ?? {},
       sendMedia: (uid, t, m, admin) => {
         support.add(uid, `🖼 ${m.kind}${t ? ': ' + t : ''}`, { admin: true, human: true });
         hub.push('media', { uid, username: svc.user(uid)?.username, from: admin, msg: m.id, text: t }).catch(e => later(admin, `❌ ${svc.user(uid)?.first_name ?? uid} ga ${m.kind} ketmadi: ${(e as Error).message}`));
@@ -365,7 +366,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     });
 
     api.get('/rentals', async req => {
-      const mark = (rows: any[]) => rows.map(r => ({ ...r, displayed: svc.setting(`ma_disp_${r.id}`, 0) === 1 }));
+      const mark = (rows: any[]) => rows.map(r => ({ ...r, displayed: svc.setting(`ma_disp_${r.id}`, 0) === 1 || svc.setting(`gift_on_${r.id}`, 0) === 1 }));
       return { asRenter: mark(svc.rentalsOf(req.uid, 'renter')), asOwner: svc.rentalsOf(req.uid, 'owner') };
     });
     api.post('/rentals/:id/auto', async req => { const r = svc.setAutoRenew(req.uid, int((req.params as any).id), !!(req.body as any)?.on); return { ok: true, auto_renew: (r as any).auto_renew, ext_days: (r as any).ext_days }; });

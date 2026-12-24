@@ -11,13 +11,28 @@ interface Rent { id: number; renter_id: number; title: string; kind: string; sta
 
 const clean = (t: string) => String(t).replace(/[\s\[\]]+/g, ' ').trim().slice(0, 60);
 const active = (svc: Service) => svc.all<Rent>("SELECT r.id, r.renter_id, l.title, l.kind, r.starts_at, r.ends_at FROM rentals r JOIN listings l ON l.id=r.listing_id JOIN users u ON u.id=r.renter_id WHERE r.status='active' AND u.banned=0 AND ((l.kind='gift' AND l.meta LIKE '%\"marketapp\"%') OR l.kind='username') ORDER BY r.id").filter(r => !config.adminIds.includes(r.renter_id));
-/** Username kimda: ijara raqami → tekshirilgan vaqt va joyida ekani */
+/** Gift yoki username kimda: ijara raqami → tekshirilgan vaqt va joyida ekani. Faqat Telegram javobi yoziladi, taxmin emas */
 const seen = new Map<number, { t: number; on: boolean }>();
 /** true = profilida, false = qo'yilmagan, null = tekshirilmagan (raqamni bilib bo'lmaydi) */
 export function placed(svc: Service, r: { id: number; kind: string }): boolean | null {
-  if (r.kind === 'gift') return svc.setting(`ma_disp_${r.id}`, 0) === 1;
+  if (r.kind === 'gift') return svc.setting(`ma_disp_${r.id}`, 0) === 1 || svc.setting(`gift_on_${r.id}`, 0) === 1 ? true : seen.get(r.id)?.on ?? null;
   if (r.kind !== 'username') return null;
   return svc.setting(`un_on_${r.id}`, 0) === 1 ? true : seen.get(r.id)?.on ?? null;
+}
+/** «Desk Calendar #84713» → DeskCalendar-84713 */
+export const giftSlug = (title: string) => { const m = title.match(/^(.+?)\s*#\s*(\d+)\s*$/), n = m?.[1].replace(/[^A-Za-z0-9]/g, ''); return n ? `${n}-${m![2]}` : null; };
+export type GiftWhere = (slugs: string[]) => Promise<Record<string, number>>;
+/** Gift kimning profilida ko'rinib turibdi: Telegram'ning o'zidan so'raladi (3 daqiqada bir marta) */
+export async function refreshGifts(svc: Service, where: GiftWhere, self = 0, now = Math.floor(Date.now() / 1000)) {
+  const l = active(svc).filter(r => r.kind === 'gift' && placed(svc, r) !== true && now - (seen.get(r.id)?.t ?? 0) > 180).map(r => ({ r, s: giftSlug(r.title) })).filter((x): x is { r: Rent; s: string } => !!x.s).slice(0, 40);
+  if (!l.length) return;
+  const got = await where(l.map(x => x.s));
+  for (const { r, s } of l) {
+    if (!Object.hasOwn(got, s)) { seen.delete(r.id); continue; } // javob yo'q: «qo'ymagan» deyilmaydi
+    const h = Number(got[s]), on = h !== 0 && h !== self && !config.adminIds.includes(h); // boshqa akkauntiga yoki kanaliga qo'ygan bo'lsa ham joyida
+    seen.set(r.id, { t: now, on });
+    if (on) svc.run('INSERT INTO settings(key,value) VALUES(?,1) ON CONFLICT(key) DO UPDATE SET value=1', `gift_on_${r.id}`);
+  }
 }
 /** Username'lar Telegram'da kimda turganini so'raydi: ko'pi bilan 10 ta, har biri 30 daqiqada bir marta (Telegram cheklamasin) */
 export async function refreshPlaces(svc: Service, holder: (name: string) => Promise<number>, self = 0, now = Math.floor(Date.now() / 1000)) {
@@ -45,7 +60,7 @@ export const segName = (s: Seg) => `${clean(s.u?.first_name || 'Mijoz')}${s.u?.u
 /** Ega uchun doim ko'rinib turadigan qator */
 export function placeFacts(svc: Service): string {
   const off = segment(svc, 'qoymagan'), unk = active(svc).filter(r => placed(svc, r) === null).length;
-  return `PROFILIGA QO'YMAGANLAR (hozir, gift va username): ${off.length ? `${off.length} kishi\n${off.slice(0, 25).map(s => '- ' + segName(s)).join('\n')}` : "yo'q, hamma qo'ygan"}${unk ? `\n(${unk} ta username hali tekshirilmagan)` : ''}`;
+  return `PROFILIGA QO'YMAGANLAR (hozir, gift va username): ${off.length ? `${off.length} kishi\n${off.slice(0, 25).map(s => '- ' + segName(s)).join('\n')}` : unk ? 'aniqlangani yo\'q' : "yo'q, hamma qo'ygan"}${unk ? `\n(${unk} tasi hali tekshirilmagan, ularni qo'ymagan DEMA)` : ''}`;
 }
 /** «Qo'yolmaganlarga yoz» deyilsa va matn aytilmasa */
 export function helpText(s: Seg): string {

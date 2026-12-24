@@ -390,6 +390,21 @@ class Support:
         p = r.peer
         return {"holder": getattr(p, "user_id", 0) or getattr(p, "channel_id", 0) or getattr(p, "chat_id", 0)}
 
+    async def giftwhere(self, job):
+        """Har bir gift hozir kimning profilida ko'rinib turibdi (0 = hech kimda). Javob kelmagani ro'yxatga kirmaydi"""
+        out = {}
+        for slug in job["slugs"][:40]:
+            try:
+                r = await asyncio.wait_for(self.tg(functions.payments.GetUniqueStarGiftRequest(slug=str(slug))), 10)
+            except errors.FloodWaitError as x:
+                log("gift holati:", x); break
+            except Exception as x:
+                log("gift holati:", slug, type(x).__name__, x); continue
+            p = getattr(r.gift, "host_id", None) or getattr(r.gift, "owner_id", None)
+            out[slug] = utils.get_peer_id(p) if p else 0
+            await asyncio.sleep(0.25)
+        return {"where": out}
+
     # ---------- Fragment saytiga kirish (faqat shu sayt, faqat uning rasmiy boti) ----------
     async def fraglogin(self, job):
         url, site = str(job["url"]), "https://fragment.com"
@@ -539,7 +554,7 @@ class Support:
         try:
             if job["type"] in ("send", "post", "forward", "media", "fun", "gift", "call"):
                 await self.status(True)
-            r = await {"send": self.send, "gift": self.gift, "call": self.call, "holder": self.holder, "fraglogin": self.fraglogin, "groups": self.groups, "join": self.join, "post": self.post, "forward": self.forward, "fun": self.fun, "sent": self.sent, "channel": self.channel, "media": self.media}[job["type"]](job)
+            r = await {"send": self.send, "gift": self.gift, "call": self.call, "holder": self.holder, "giftwhere": self.giftwhere, "fraglogin": self.fraglogin, "groups": self.groups, "join": self.join, "post": self.post, "forward": self.forward, "fun": self.fun, "sent": self.sent, "channel": self.channel, "media": self.media}[job["type"]](job)
         except Exception as x:
             name = type(x).__name__
             txt = "go'shakni qo'yib yubordi (rad etdi)" if name == "CallDeclined" else "javob bermadi (go'shak ko'tarilmadi)" if name == "TimedOutAnswer" else "Telegram maxfiyligi qo'ng'iroqqa ruxsat bermadi" if "PRIVACY" in str(x).upper() and job["type"] == "call" else f"{name}: {x}"

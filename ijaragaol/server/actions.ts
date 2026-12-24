@@ -31,7 +31,7 @@ export function verbatim(own: string): string | null {
   const v = (m ?? nl)?.[1].trim().replace(/^[«"“](.*)[»"”]$/s, '$1').trim(); return v && !SWEAR.test(v) ? v : null;
 }
 export interface Act { text: string; media?: boolean; run: (admin: number) => string | void; /** egasining gapida shulardan biri bo'lsa, so'ramay bajariladi */ now?: string[] }
-export interface ActDeps { /** username hozir kimda (0 = hech kimda) */ holder?: (name: string) => Promise<number>; /** support akkaunt ID'si */ self?: () => number; phone?: import('./phone.ts').Phone; cast?: (text: string) => number; resync?: () => void; call?: (uid: number, text: string, admin: number) => void; groups?: Groups; /** keyin ma'lum bo'ladigan natija */ later?: (admin: number, t: string) => void; media?: Media | null; /** buyruq berayotgan ega: «menga», «meniki» */ me?: number; /** egasi hozirgina forvard qilgan kanal postlari */ fwds?: Post[]; sendMedia?: (uid: number, text: string, m: Media, admin: number) => void }
+export interface ActDeps { /** username hozir kimda (0 = hech kimda) */ holder?: (name: string) => Promise<number>; /** giftlar kimning profilida */ gifts?: import('./segment.ts').GiftWhere; /** support akkaunt ID'si */ self?: () => number; phone?: import('./phone.ts').Phone; cast?: (text: string) => number; resync?: () => void; call?: (uid: number, text: string, admin: number) => void; groups?: Groups; /** keyin ma'lum bo'ladigan natija */ later?: (admin: number, t: string) => void; media?: Media | null; /** buyruq berayotgan ega: «menga», «meniki» */ me?: number; /** egasi hozirgina forvard qilgan kanal postlari */ fwds?: Post[]; sendMedia?: (uid: number, text: string, m: Media, admin: number) => void }
 
 const som = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ' ') + " so'm";
 class Bad extends Error {}
@@ -121,7 +121,7 @@ export function parseAct(svc: Service, s: Support, d: ActDeps, x: any): Act {
       const k = Object.hasOwn(SEGMENTS, String(x.kimlar)) ? String(x.kimlar) : ''; if (!k) throw new Bad("qaysi mijozlar ekanini tushunmadim");
       const own = String(x.matn ?? '').trim(); if (!own && k !== 'qoymagan') throw new Bad("nima deb yozishni aytmadingiz"); const t = own ? str(own, 1500) : '';
       const at = () => Math.floor(Date.now() / 1000), key = (z: Seg) => `seg_${k}_${z.u.id}`, all = segment(svc, k), l = all.filter(z => at() - svc.setting(key(z), 0) > 6 * 3600), skip = all.length - l.length;
-      if (!l.length) throw new Bad(skip ? `ularning hammasiga (${skip} kishi) oxirgi 6 soatda yozilgan` : `${SEGMENTS[k]}: hozir bunday odam yo'q`);
+      if (!l.length) throw new Bad(skip ? `ularning hammasiga (${skip} kishi) oxirgi 6 soatda yozilgan` : `${SEGMENTS[k]}: hozir bunday odam ${k === 'qoymagan' ? "topilmadi (tekshirib bo'lmaganlari bo'lsa, ularga yozmayman)" : "yo'q"}`);
       return { text: `${l.length} kishiga yozish (${SEGMENTS[k]}):\n${l.slice(0, 15).map(z => '• ' + segName(z)).join('\n')}${l.length > 15 ? `\n… yana ${l.length - 15} kishi` : ''}${skip ? `\n(yana ${skip} kishiga yaqinda yozilgan, ularga ketmaydi)` : ''}\nMatn: «${t || helpText(l[0])}»`, run: a => {
         const now = new Set(segment(svc, k).map(z => z.u.id)), go = l.filter(z => now.has(z.u.id)); // «ha» deguncha qo'yib bo'lganlarga bormaydi
         if (!go.length) return "endi bunday odam qolmabdi, hech kimga yozilmadi";
