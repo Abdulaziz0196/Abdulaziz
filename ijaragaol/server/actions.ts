@@ -1,6 +1,7 @@
 import { config } from './config.ts';
 import type { Service } from './service.ts';
 import { clientTon, findUsers, type Support } from './ai.ts';
+import { helpText, segment, SEGMENTS, segName, type Seg } from './segment.ts';
 import { GAP_MIN, LINK, postsIn, type Post, type Groups } from './groups.ts';
 
 /**
@@ -30,7 +31,7 @@ export function verbatim(own: string): string | null {
   const v = (m ?? nl)?.[1].trim().replace(/^[«"“](.*)[»"”]$/s, '$1').trim(); return v && !SWEAR.test(v) ? v : null;
 }
 export interface Act { text: string; media?: boolean; run: (admin: number) => string | void; /** egasining gapida shulardan biri bo'lsa, so'ramay bajariladi */ now?: string[] }
-export interface ActDeps { phone?: import('./phone.ts').Phone; cast?: (text: string) => number; resync?: () => void; call?: (uid: number, text: string, admin: number) => void; groups?: Groups; /** keyin ma'lum bo'ladigan natija */ later?: (admin: number, t: string) => void; media?: Media | null; /** buyruq berayotgan ega: «menga», «meniki» */ me?: number; /** egasi hozirgina forvard qilgan kanal postlari */ fwds?: Post[]; sendMedia?: (uid: number, text: string, m: Media, admin: number) => void }
+export interface ActDeps { /** username hozir kimda (0 = hech kimda) */ holder?: (name: string) => Promise<number>; /** support akkaunt ID'si */ self?: () => number; phone?: import('./phone.ts').Phone; cast?: (text: string) => number; resync?: () => void; call?: (uid: number, text: string, admin: number) => void; groups?: Groups; /** keyin ma'lum bo'ladigan natija */ later?: (admin: number, t: string) => void; media?: Media | null; /** buyruq berayotgan ega: «menga», «meniki» */ me?: number; /** egasi hozirgina forvard qilgan kanal postlari */ fwds?: Post[]; sendMedia?: (uid: number, text: string, m: Media, admin: number) => void }
 
 const som = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ' ') + " so'm";
 class Bad extends Error {}
@@ -50,7 +51,7 @@ const PRICES: Record<string, { key: string; name: string; max: number; pct?: boo
 export const ACTIONS_HELP = `BUYRUQ BAJARISH
 Ega biror ishni QILISHNI buyursa, javobing o'rniga har bir ish uchun alohida qatorda [[AMAL {json}]] yoz (JSON bir qatorda). Dastur kerak bo'lsa o'zi tasdiq so'raydi va bajaradi, shuning uchun sen "qilaymi?", "rostdanmi?" deb SO'RAMA, darhol AMAL yoz. Sen hech qachon "qildim", "bajardim" dema.
 Faqat shu amallar bor ("kim" = mijoz ID yoki @username yoki ismi, "nomer" = pastdagi ro'yxatdagi raqam):
-{"a":"xabar","kim":"5","matn":"..."} mijozga yozish; {"a":"hammaga","matn":"..."} barcha mijozlarga e'lon; {"a":"qongiroq","kim":"5","matn":"..."} mijozga telefon qilib shu gapni aytish
+{"a":"xabar","kim":"5","matn":"..."} mijozga yozish; {"a":"hammaga","matn":"..."} barcha mijozlarga e'lon; {"a":"toifa","kimlar":"qoymagan","matn":"..."} bir toifadagi HAMMAGA yozish, kimligini dastur o'zi topadi (ro'yxat yoki ID so'rama!). kimlar: ${Object.entries(SEGMENTS).map(([k, v]) => `${k} = ${v}`).join('; ')}. "qoymagan"da "matn" bo'sh bo'lsa dastur o'zi yordam matnini yozadi; {"a":"qongiroq","kim":"5","matn":"..."} mijozga telefon qilib shu gapni aytish
 {"a":"balans","kim":"5","summa":10000,"izoh":"..."} balansga qo'shish (ayirish uchun manfiy summa); ega TON'da aytsa summa o'rniga "ton":1.5 yoz, dastur kursni o'zi hisoblaydi
 {"a":"toldirish","nomer":1,"ha":true} to'ldirishni tasdiqlash (false = rad etish)
 {"a":"yechish","nomer":1,"ha":true} pul yechishni to'langan deb belgilash (false = rad etish)
@@ -66,6 +67,8 @@ Faqat shu amallar bor ("kim" = mijoz ID yoki @username yoki ismi, "nomer" = past
 {"a":"reklama_havola"} guruhlarga ketgan reklama xabarlarining havolasini berish ("tashagan reklamani silkasini ber", "qani reklama", "reklama ketdimi" desa)
 {"a":"reklama_post"} ega shu yerga forvard qilgan kanal postlarini rasmi bilan guruhlarga forvard qilib reklama qilish, eski reklama o'rniga o'tadi (post forvard qilingan bo'lsa "shuni reklama qil" = shu amal, matnini reklama_matn'ga KO'CHIRMA); havola bo'lsa "link":"https://t.me/kanal/12 https://t.me/kanal/15"; "link":"asl" = postlarni olib tashlab oddiy matnga qaytish
 Misollar:
+Ega: "gift qoyolmaganlarga yoz yordam kerek bolsa beraman dep" → [[AMAL {"a":"toifa","kimlar":"qoymagan","matn":""}]]
+Ega: "ijarasi tugayotganlarga ayt uzaytirsin" → [[AMAL {"a":"toifa","kimlar":"tugayapti","matn":"Ijarangiz tez orada tugaydi. Davom ettirmoqchi bo'lsangiz, Ijaralar bo'limida uzaytiring."}]]
 Ega: "kamilga tel qlb ayt bugun ishga chiqsin" → [[AMAL {"a":"qongiroq","kim":"kamil","matn":"Bugun ishga chiqar ekansiz"}]]
 Ega: "mani balansimga 5 ming tashla" → [[AMAL {"a":"balans","kim":"men","summa":5000}]]
 Ega: "Menga emas @ali ga" (oldin telefon haqida gap bo'lgan) → [[AMAL {"a":"qongiroq","kim":"@ali","matn":"oldingi gapdagi matn"}]]
@@ -114,6 +117,17 @@ export function parseAct(svc: Service, s: Support, d: ActDeps, x: any): Act {
     case 'xabar': { const u = who(x.kim), M = d.sendMedia ? d.media : null; if (M && !String(x.matn ?? '').trim()) return { text: `${nm(u)} ga ${M.kind} yuborish`, media: true, now: ref(u), run: a => { d.sendMedia!(u.id, '', M, a); } };
       const t = funny(str(x.matn, 1500)); if (M) return { text: `${nm(u)} ga ${M.kind} bilan xabar yuborish: «${t}»`, media: true, now: ref(u), run: a => { d.sendMedia!(u.id, t, M, a); } };
       return { text: `${nm(u)} ga xabar yuborish: «${t}»`, now: ref(u), run: () => { s.reply(u.id, t); } }; }
+    case 'toifa': {
+      const k = Object.hasOwn(SEGMENTS, String(x.kimlar)) ? String(x.kimlar) : ''; if (!k) throw new Bad("qaysi mijozlar ekanini tushunmadim");
+      const own = String(x.matn ?? '').trim(); if (!own && k !== 'qoymagan') throw new Bad("nima deb yozishni aytmadingiz"); const t = own ? str(own, 1500) : '';
+      const at = () => Math.floor(Date.now() / 1000), key = (z: Seg) => `seg_${k}_${z.u.id}`, all = segment(svc, k), l = all.filter(z => at() - svc.setting(key(z), 0) > 6 * 3600), skip = all.length - l.length;
+      if (!l.length) throw new Bad(skip ? `ularning hammasiga (${skip} kishi) oxirgi 6 soatda yozilgan` : `${SEGMENTS[k]}: hozir bunday odam yo'q`);
+      return { text: `${l.length} kishiga yozish (${SEGMENTS[k]}):\n${l.slice(0, 15).map(z => '• ' + segName(z)).join('\n')}${l.length > 15 ? `\n… yana ${l.length - 15} kishi` : ''}${skip ? `\n(yana ${skip} kishiga yaqinda yozilgan, ularga ketmaydi)` : ''}\nMatn: «${t || helpText(l[0])}»`, run: a => {
+        const now = new Set(segment(svc, k).map(z => z.u.id)), go = l.filter(z => now.has(z.u.id)); // «ha» deguncha qo'yib bo'lganlarga bormaydi
+        if (!go.length) return "endi bunday odam qolmabdi, hech kimga yozilmadi";
+        void (async () => { let n = 0; for (const z of go) try { svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key(z), String(at())); const m = t || helpText(z); s.add(z.u.id, m, { admin: true }); s.deliver(z.u.id, m); n++; await new Promise(r => setTimeout(r, s.viaAcc(z.u.id) ? 1500 : 60)); } catch (e) { console.error('toifa', (e as Error).message); } d.later?.(a, `✅ ${n} kishiga yozdim`); })();
+        return `${go.length} kishiga yuborilyapti`; } };
+    }
     case 'qongiroq': { const u = who(x.kim), t = str(x.matn, 400); if (!d.call) throw new Bad('support akkaunt ulanmagan'); return { text: `${nm(u)} ga TELEFON qilib shuni aytish: «${t}»`, now: ref(u), run: a => { d.call!(u.id, t, a); return "telefon qilinyapti, natijasini yozaman"; } }; }
     case 'eslab': { const t = str(x.matn, 500); if (svc.get<any>('SELECT COUNT(*) n FROM ai_mem').n >= 100) throw new Bad("xotira to'la (100 ta), keraksizini o'chiring"); return { text: `Eslab qolish: «${t}»`, now: ['esla', 'yodda', 'yodinda', 'unutma', 'bilib q', 'bundan keyin', 'doim', 'oqit', "o'qit", 'organ', "o'rgan"], run: () => { svc.run('INSERT INTO ai_mem(text,created_at) VALUES(?,?)', t, Math.floor(Date.now() / 1000)); } }; }
     case 'unut': { const r = svc.get<any>('SELECT * FROM ai_mem WHERE id=?', num(x.nomer, 'xotira raqami', 1, 1e12)); if (!r) throw new Bad('xotirada bunday yozuv yo\'q'); return { text: `Xotiradan o'chirish: «${r.text}»`, run: () => { svc.run('DELETE FROM ai_mem WHERE id=?', r.id); } }; }
