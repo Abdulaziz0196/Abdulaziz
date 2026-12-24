@@ -180,10 +180,11 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     return perk && botStock(l) ? Math.min(l.max_days, 31) : botStock(l) ? Math.min(l.max_days, tierCap(l.price_per_day)) : l.max_days;
   }
   /** Rus tilidagi mijozga narx biroz balandroq (ru_pct %, standart 10; VPN, Pro obuna va xizmat haqiga tegmaydi). Narx xariddan oldin ham shunday ko'rinadi */
-  const regionalPct = (userId: number, gift = false) => userId > 0 && get<{ lang: string }>('SELECT lang FROM users WHERE id=?', userId)?.lang === 'ru' ? Math.min(300, Math.max(0, gift ? setting('ru_pct_gift', 200) : setting('ru_pct', 10))) : 0; // NFT gift ijarasi alohida foizda
+  const dear = (l: { kind: string }) => l.kind === 'gift' || l.kind === 'username'; // ruslarga gift va username ijarasi alohida foizda
+  const regionalPct = (userId: number, gift = false) => userId > 0 && get<{ lang: string }>('SELECT lang FROM users WHERE id=?', userId)?.lang === 'ru' ? Math.min(300, Math.max(0, gift ? setting('ru_pct_gift', 300) : setting('ru_pct', 10))) : 0;
   const regional = (userId: number, price: number, step = 100, gift = false) => { const p = regionalPct(userId, gift); return p > 0 && price > 0 ? Math.ceil(price * (100 + p) / 100 / step - 1e-9) * step : price; };
   /** Bozor kartochkasidagi narx. Boshqa odamning e'loniga tegilmaydi: narxni egasi qo'ygan */
-  const regionalListing = (userId: number, l: any) => botStock(l) && regionalPct(userId, l.kind === 'gift') > 0 ? { price_per_day: regional(userId, l.price_per_day, 1, l.kind === 'gift'), meta: l.meta?.base ? { ...l.meta, base: regional(userId, l.meta.base, 1, l.kind === 'gift') } : l.meta } : {};
+  const regionalListing = (userId: number, l: any) => botStock(l) && regionalPct(userId, dear(l)) > 0 ? { price_per_day: regional(userId, l.price_per_day, 1, dear(l)), meta: l.meta?.base ? { ...l.meta, base: regional(userId, l.meta.base, 1, dear(l)) } : l.meta } : {};
   /** Marketapp narsasining haqiqiy tannarxi (so'm): TON narxi + gaz, hozirgi kursda, 2% zaxira bilan. Kurs hali noma'lum bo'lsa 0 */
   const maCost = (meta: string | null | undefined, days: number, gas = true): number => {
     const rate = Number(textSetting('ton_cost_som')) || 0, nano = Number((String(meta).match(/"nano_per_day":"?(\d+)/) || [])[1]) || 0;
@@ -211,7 +212,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       const base = l.price_per_day * days;
       const daysSom = isMa && pro ? Math.ceil((exact > 0 ? Math.min(base, exact * days) : base) * (100 + pct) / (100 + maNormal)) : base;
       const extra = maFee > 0 ? Math.ceil(maFee * (1 + pct / 100)) : 0;
-      const up = (n: number) => botStock(l) ? regional(userId, n, 1, l.kind === 'gift') : n; // kunlik narx × kun aniq chiqsin
+      const up = (n: number) => botStock(l) ? regional(userId, n, 1, dear(l)) : n; // kunlik narx × kun aniq chiqsin
       return { extra, rent: useShort ? f.shortPrice : Math.max(maCost(l.meta, days), extra === 0 && daysSom === base ? up(l.price_per_day) * days : up(daysSom + extra)), fee: pro ? Math.round(f.serviceFee / 2) : f.serviceFee };
     };
     const sub = isSub(userId), { extra, rent, fee } = price(sub);
@@ -220,7 +221,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     const asPro = price(true), proTotal = asPro.rent + asPro.fee + deposit;
     const pro_total = !sub && setting('hide_pro', 0) !== 1 && proTotal < total ? proTotal : 0; // «Pro bilan» ko'rsatish uchun
     const balance = user(userId)?.balance ?? 0;
-    return { listing_id: l.id, minutes: tm, short: useShort, days, price_per_day: botStock(l) ? regional(userId, l.price_per_day, 1, l.kind === 'gift') : l.price_per_day, extra, rent, fee, fee_full: f.serviceFee, deposit, total, pro_total, balance, shortfall: Math.max(0, total - balance), available: l.status === 'active' };
+    return { listing_id: l.id, minutes: tm, short: useShort, days, price_per_day: botStock(l) ? regional(userId, l.price_per_day, 1, dear(l)) : l.price_per_day, extra, rent, fee, fee_full: f.serviceFee, deposit, total, pro_total, balance, shortfall: Math.max(0, total - balance), available: l.status === 'active' };
   }
 
   /** Bozor kartochkasi uchun: Pro bilan shu narsani 30 kunga (yoki ruxsat etilgan eng ko'p muddatga) olganda necha so'm tejaladi */
@@ -852,7 +853,11 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     genshin: [['60 Kristal', 12900, 12500, .99], ['Welkin Moon', 65000, 63000, 4.99], ['330 Kristal', 65000, 63000, 4.99], ['1090 Kristal', 196000, 189500, 14.99]],
   };
   /** Bir marta: ega so'ragan bo'linish — rus tilida NFT gift ijarasi +200%, qolgani +10% */
-  function ruSplit() { if (get("SELECT 1 FROM settings WHERE key='ru_pct_gift'")) return; setKey('ru_pct_gift', '200'); setKey('ru_pct', '10'); }
+  function ruSplit() { // bir marta: ega aytgan foizlar (gift va username 300, qolgani 10). Keyin admin panelda o'zgartirsa tegilmaydi
+    if (get("SELECT 1 FROM settings WHERE key='ru_300'")) return;
+    if (!get("SELECT 1 FROM settings WHERE key='ru_pct_gift'")) setKey('ru_pct', '10');
+    setKey('ru_300', '1'); setKey('ru_pct_gift', '300');
+  }
   function donatSeed(): number {
     if (setting('donat_seeded', 0)) return 0;
     return tx(db, () => {
