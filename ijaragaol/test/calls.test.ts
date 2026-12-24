@@ -81,3 +81,11 @@ test("Telegram limiti: FloodWait'da aytilgan vaqt kutiladi; qolganlariga telefon
   assert.match(r.c.facts(), /BOTDAN o'zi yozib/); const a = parseAct(r.svc, {} as any, { calls: r.c } as any, { a: 'qongiroqlar', yoz: true }); assert.match(a.text, /^3 kishiga/); assert.equal(a.now, undefined, "ko'pchilikka yozish tasdiq so'raydi");
   assert.match(String(a.run(1)), /3 kishiga/); assert.equal(r.c.left(), 0); assert.deepEqual(r.c.counts(), { wait: 0, no: 4 });
 });
+
+test("telefon qilmasdan botdan yoziladi: usersiz mijozga ham, support havolasi bilan; AI «tel qildim» demaydi", async () => {
+  for (const t of ["hammaga qongiroq qmasdan yoz", "barchaga tel qilish o'rniga yoz"]) assert.equal(wantsCallAll(t), false, t);
+  const r = rig(2), sent: [number, string][] = []; r.svc.notify = (u: number, t: string) => { sent.push([u, t]); }; r.svc.upsertUser({ id: 50, first_name: 'Usersiz' }); r.svc.run("INSERT INTO settings(key,value) VALUES('ua_user','yordam_x')");
+  const a = parseAct(r.svc, {} as any, { calls: r.c } as any, { a: 'qongiroqlar', yoz: true, kimlar: 'hamma', matn: 'Raqamlar ishga tushdi' }); assert.match(a.text, /^3 ta mijozga telefon QILMASDAN/); assert.equal(a.now, undefined);
+  a.run(1); await new Promise(z => setTimeout(z, 400)); await r.c.tick(); assert.deepEqual(r.rang, []); assert.deepEqual(sent.map(x => x[0]).sort(), [10, 11, 50]);
+  assert.match(sent[0][1], /Raqamlar ishga tushdi[\s\S]*@yordam_x ga Telegramdan telefon qiling/); assert.doesNotMatch(sent[0][1], /Sizga telefon qildim/); assert.equal(calledFor(r.svc, 10, NOON + 60)!.wrote, true); assert.equal(r.c.left(), 0);
+});

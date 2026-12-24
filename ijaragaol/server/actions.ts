@@ -76,6 +76,7 @@ Ega: "barcha mijozga birma bir tel qilib ayt raqamlar ishga tushdi" → [[AMAL {
 Ega: "mani balansimga 5 ming tashla" → [[AMAL {"a":"balans","kim":"men","summa":5000}]]
 Ega: "Menga emas @ali ga" (oldin telefon haqida gap bo'lgan) → [[AMAL {"a":"qongiroq","kim":"@ali","matn":"oldingi gapdagi matn"}]]
 Ega: "qolganlariga botdan yoz", "tel qilma yozib qoy" → [[AMAL {"a":"qongiroqlar","yoz":true}]]; "kotarmaganlarga qayta yoz" → [[AMAL {"a":"qongiroqlar","yoz":"hamma"}]]
+Ega: "hammaga tel qilmasdan yoz, raqamlar ishga tushdi, ozlari tel qilsa gaplash" → [[AMAL {"a":"qongiroqlar","yoz":true,"kimlar":"hamma","matn":"Botimizda raqamlar bo'limi ishga tushdi"}]]
 Ega: "navbatdagini hozir boshla", "qolgan 25 tasiga bugun qil" → [[AMAL {"a":"qongiroqlar","davom":true}]]
 Ega: "t.me/abc shunga qoshil" → [[AMAL {"a":"qoshil","link":"https://t.me/abc"}]]
 Ega: "hamma gruhga har 5 daqiqada reklama tashla" → [[AMAL {"a":"reklama","guruh":"hamma","ha":true,"daqiqa":5}]]
@@ -137,6 +138,11 @@ export function parseAct(svc: Service, s: Support, d: ActDeps, x: any): Act {
     case 'qongiroqlar': {
       const c = d.calls; if (!c) throw new Bad('support akkaunt ulanmagan');
       if (x.ha === false) return { text: "Navbatdagi qo'ng'iroqlarni to'xtatish", now: [''], run: () => `${c.stop()} ta qo'ng'iroq bekor bo'ldi` };
+      if (x.yoz && x.matn && (x.kimlar || !c.counts().wait)) {
+        const k = String(x.kimlar ?? 'hamma'), seg = Object.hasOwn(SEGMENTS, k) ? k : /^(hamma|barcha)/i.test(k) ? 'hamma' : ''; if (!seg) throw new Bad('qaysi mijozlar ekanini tushunmadim');
+        const t = str(x.matn, 400), ids = c.readers(seg), q = c.counts().wait; if (!ids.length) throw new Bad("yozadigan mijoz topilmadi");
+        return { text: `${ids.length} ta mijozga${seg === 'hamma' ? '' : ` (${SEGMENTS[seg]})`} telefon QILMASDAN botdan yozish: «${t}»\nXizmatlar narxi ham qo'shiladi. Gaplashmoqchi bo'lgani support akkauntga o'zi tel qiladi, men javob beraman.${q ? `\nNavbatdagi ${q} ta qo'ng'iroq bekor bo'ladi` : ''}`, run: a => `${c.write(c.readers(seg), t, a)} kishiga yuborilyapti (botni bloklaganlarga yetmaydi)` };
+      }
       if (x.yoz) { const q = c.counts(), all = x.yoz === 'hamma' || !q.wait, k = q.wait + (all ? q.no : 0); if (!k) throw new Bad("qo'ng'iroq ro'yxati bo'sh, yozadigan odam yo'q"); return { text: `${k} kishiga telefon o'rniga BOTDAN yozish: gapingiz va xizmatlar narxi${q.wait ? `\nNavbatdagi ${q.wait} kishiga telefon qilinmaydi` : ''}${all && q.no ? `\n⚠️ ${q.no} kishiga telefon bo'lmaganda bot allaqachon yozgan, ikkinchi marta boradi` : ''}`, run: () => `${c.writeRest(all)} kishiga botdan yubordim (botni bloklaganlarga yetmaydi)` }; }
       if (x.davom === true || c.left()) { if (!c.left()) throw new Bad("navbatda hech kim qolmagan. Kimga va nima deb telefon qilay?"); const q = c.topic(); return { text: `Qolgan qo'ng'iroqlarni bugun davom ettirish${q ? `: «${q}»` : ''}`, now: [''], run: () => `${c.goOn()}${q ? `. Aytadigan gapim: «${q}» (boshqa gap bo'lsa, avval «qo'ng'iroqlarni to'xtat» deng)` : ''}` }; }
       const k = String(x.kimlar ?? 'hamma'), seg = Object.hasOwn(SEGMENTS, k) ? k : /^(hamma|barcha)/i.test(k) ? 'hamma' : ''; if (!seg) throw new Bad('qaysi mijozlar ekanini tushunmadim');

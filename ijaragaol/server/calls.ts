@@ -13,15 +13,16 @@ const plain = (t: string) => t.toLowerCase().replace(/[‘’ʻʼ`']/g, '');
 /** Mijoz «boshqa tel qilmang» desa, ommaviy qo'ng'iroq unga boshqa bormaydi */
 export const noCall = (t: string) => /(tel\w*|zvon\w*|qo?ng?iroq\w*|bezovta)\s+(qilma|qma|qilmen|qmen|qilish\w* kerak ?mas|kerak ?mas)|не звони/.test(plain(t)) && !/(nega|nima ?uchun|nmaga)/.test(plain(t));
 /** Ega «hamma mijozga birma-bir telefon qil» deyaptimi */
-export const wantsCallAll = (t: string) => { const s = plain(t); return /\b(tel|telefon\w*|qongiroq\w*|qo?ngroq\w*|zvon\w*)\b/.test(s) && /(barcha|barxa|hamma|har bi?ri?\b|mijozlarga|odamlarga)/.test(s) && !/(qilma|toxta|tohta|bekor)/.test(s); };
+export const wantsCallAll = (t: string) => { const s = plain(t); return /\b(tel|telefon\w*|qongiroq\w*|qo?ngroq\w*|zvon\w*)\b/.test(s) && /(barcha|barxa|hamma|har bi?ri?\b|mijozlarga|odamlarga)/.test(s) && !/(qilma|qma|toxta|tohta|bekor|orniga)/.test(s); };
 /** Ega to'xtab turgan navbatni hozir davom ettirishni aytyaptimi: «navbatdagini boshla», «shu 25 tani bugun qil» */
 export const wantsGoOn = (t: string) => { const s = plain(t); return /(navbat|qo?ng?iroq|\b(tel|telefon|zvon)\b|\d+ ?ta)/.test(s) && /(davom|boshla|o?taver|\bhozi?r?\b|bugun|qilaver|qivor|keyingi|qilinma)/.test(s) && !/(to[xh]?ta|bekor|nega|nechta|qancha|qachon|qanday|reklama|gur?uh|gruh|xabar|yoz)/.test(s); };
 /** Bittalab buyurilgan qo'ng'iroq sababi (navbatlisi call_q'da turadi) */
 export const noteCall = (svc: Service, uid: number, text: string, now = Math.floor(Date.now() / 1000)) => svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `called_${uid}`, `${now}|${text}`);
+const WROTE = 'telefon qilinmadi, botdan yozildi';
 /** Shu mijozga oxirgi 3 kunda nima deb tel qilingan: AI «men tel qilmadim» deb yolg'on aytmasin */
-export function calledFor(svc: Service, uid: number, now = Math.floor(Date.now() / 1000)): { text: string; at: number } | null {
-  let r: { text: string; at: number } | undefined;
-  try { r = svc.get<any>("SELECT text, at FROM call_q WHERE user_id=? AND state!='wait'", uid); } catch { /* navbat hali ochilmagan */ }
+export function calledFor(svc: Service, uid: number, now = Math.floor(Date.now() / 1000)): { text: string; at: number; wrote?: boolean } | null {
+  let r: { text: string; at: number; wrote?: boolean } | undefined;
+  try { const q = svc.get<any>("SELECT text, at, note FROM call_q WHERE user_id=? AND state!='wait'", uid); if (q) r = { text: q.text, at: q.at, wrote: q.note === WROTE }; } catch { /* navbat hali ochilmagan */ }
   const m = svc.textSetting(`called_${uid}`).match(/^(\d+)\|([\s\S]+)$/); if (m && Number(m[1]) > (r?.at ?? 0)) r = { at: Number(m[1]), text: m[2] };
   return r && now - r.at < 3 * 86400 ? r : null;
 }
@@ -80,8 +81,19 @@ export function makeCalls(svc: Service, d: CallDeps, clock = () => Math.floor(Da
   /** Telefon o'rniga botdan yozish: navbatdagilar; all = telefon bo'lmaganlarga ham qayta */
   function writeRest(all: boolean): number {
     const l = svc.all<any>(`SELECT * FROM call_q WHERE state='wait'${all ? " OR state='no'" : ''}`);
-    for (const r of l) { svc.run("UPDATE call_q SET state='no', note=CASE WHEN state='wait' THEN 'telefon qilinmadi, botdan yozildi' ELSE note END, at=? WHERE user_id=?", clock(), r.user_id); if (!svc.user(r.user_id)?.banned) svc.notify(r.user_id, missedText(svc, r.user_id, r.text, false)); }
-    return l.length;
+    for (const r of l) { svc.run("UPDATE call_q SET state='no', note=CASE WHEN state='wait' THEN ? ELSE note END, at=? WHERE user_id=?", WROTE, clock(), r.user_id); }
+    void post(l); return l.length;
+  }
+  /** Telegram sekundiga ~30 ta xabarga ruxsat beradi, shuning uchun oraliq bilan */
+  async function post(l: { user_id: number; text: string }[]) {
+    for (const r of l) { if (!svc.user(r.user_id)?.banned) svc.notify(r.user_id, missedText(svc, r.user_id, r.text, false)); await new Promise(z => setTimeout(z, 60)); }
+  }
+  /** Telefonsiz: botdan yoziladi, mijoz xohlasa support akkauntga o'zi tel qiladi. Username shart emas */
+  const readers = (seg: string) => (seg === 'hamma' ? svc.all<any>('SELECT id FROM users WHERE banned=0').map(u => u.id as number) : segment(svc, seg).map(z => z.u.id as number))
+    .filter(id => { const u = svc.user(id) as any; return !config.adminIds.includes(id) && !u.banned && (!u.lang || u.lang === 'uz'); });
+  function write(ids: number[], text: string, admin: number): number {
+    start(ids, text, admin); svc.run("UPDATE call_q SET state='no', note=?, at=?", WROTE, clock());
+    void post(ids.map(user_id => ({ user_id, text }))); return ids.length;
   }
   const counts = () => ({ wait: n('wait'), no: n('no') });
   const topic = () => svc.get<any>("SELECT text FROM call_q WHERE state='wait' LIMIT 1")?.text ?? '';
@@ -117,6 +129,6 @@ export function makeCalls(svc: Service, d: CallDeps, clock = () => Math.floor(Da
       } else if (svc.get<any>("SELECT 1 x FROM call_q WHERE user_id=? AND state='now'", r.user_id)) close(r, 'no', m);
     } finally { busy = false; }
   }
-  return { pick, start, stop, left, ended, tick, facts, held, goOn, topic, writeRest, counts };
+  return { pick, start, stop, left, ended, tick, facts, held, goOn, topic, writeRest, write, readers, counts };
 }
 export type Calls = ReturnType<typeof makeCalls>;

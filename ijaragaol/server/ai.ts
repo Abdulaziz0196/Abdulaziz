@@ -187,7 +187,7 @@ export function knowledge(svc: Service, uid: number, owner = false, said = ''): 
   const tops = svc.all<any>('SELECT id,amount,status,created_at FROM topups WHERE user_id=? ORDER BY id DESC LIMIT 3', uid).map(t => `- #${t.id} ${som(t.amount)}: ${({ pending: "tasdiq kutmoqda", approved: 'tushgan', rejected: 'rad etilgan yoki muddati tugagan' } as any)[t.status] || t.status}, ${when(t.created_at)}`);
   const ords = svc.all<any>('SELECT id,title,price,status FROM orders WHERE user_id=? ORDER BY id DESC LIMIT 3', uid).map(o => `- #${o.id} ${o.title} ${som(o.price)}: ${({ pending: 'kutilmoqda', done: 'bajarilgan', refunded: 'pul qaytarilgan' } as any)[o.status] || o.status}`);
   const rang = owner ? null : calledFor(svc, uid);
-  const text = `${rang ? `QO'NG'IROQ: ${when(rang.at)} da SEN shu mijozga telefon qilgansan (yoki hozir gaplashyapsan). Sababi: «${rang.text}». So'rasa tan ol va sababini ayt.\n` : ''}TANISHTIRUV: ${intro(svc)}.
+  const text = `${rang?.wrote ? `XABAR: ${when(rang.at)} da SEN shu mijozga botdan yozgansan (telefon qilmagansan): «${rang.text}». O'zi yozsa yoki telefon qilsa, shu haqda gaplash.\n` : rang ? `QO'NG'IROQ: ${when(rang.at)} da SEN shu mijozga telefon qilgansan (yoki hozir gaplashyapsan). Sababi: «${rang.text}». So'rasa tan ol va sababini ayt.\n` : ''}TANISHTIRUV: ${intro(svc)}.
 BOT HAVOLASI: https://t.me/${config.botUsername} (so'ralsa ber)
 BOT HAQIDA
 - IjaragaOL: Telegram username, NFT gift va anonim +888 raqamlarni kunlik ijaraga olish. Ilova botdagi «Bozorni ochish» tugmasi bilan ochiladi. Bo'limlar: Bozor, Ijaralar, Top, Profil.
@@ -416,8 +416,8 @@ export function makeSupport(svc: Service, vl: Voicelab, io: SupportIO, clock = (
       let text = '', call = asked, fun: ReturnType<typeof funOf> = null; upTo = lastId(uid);
       if (!asked) {
         if (limited(uid)) { return false; }
-        const rang = calledFor(svc, uid, clock()), first = !!rang && svc.all<any>("SELECT body FROM messages WHERE user_id=? AND from_admin=1 ORDER BY id DESC LIMIT 1", uid).some(m => String(m.body).startsWith('📞'));
-        const why = rang && asksCall(q, first) ? `Salom! Men IjaragaOL botining sun'iy yordamchisiman, sizga men telefon qilgandim. Bezovta qilgan bo'lsam, uzr.\n\nAytmoqchi bo'lganim: ${rang.text.replace(/[.\s]+$/, '')}.\n\n${intro(svc)}. Savolingiz bo'lsa, shu yerga yozing.` : '';
+        const rang = calledFor(svc, uid, clock()), first = !!rang && !rang.wrote && svc.all<any>("SELECT body FROM messages WHERE user_id=? AND from_admin=1 ORDER BY id DESC LIMIT 1", uid).some(m => String(m.body).startsWith('📞'));
+        const why = rang && !rang.wrote && asksCall(q, first) ? `Salom! Men IjaragaOL botining sun'iy yordamchisiman, sizga men telefon qilgandim. Bezovta qilgan bo'lsam, uzr.\n\nAytmoqchi bo'lganim: ${rang.text.replace(/[.\s]+$/, '')}.\n\n${intro(svc)}. Savolingiz bo'lsa, shu yerga yozing.` : '';
         const gen = async () => { if (why) return why; upTo = lastId(uid); return await vl.chat([{ role: 'system', content: RULES + (via === 'acc' ? FUN : '') + '\n\n' + knowledge(svc, uid, false, history(uid).slice(-3).map(m => m.content).join(' ')) }, ...history(uid)], svc.textSetting('ai_model') || 'aisha-gemma-4'); };
         let raw = await gen();
         for (let i = 0; i < 2 && lastId(uid) > upTo && !humanNow(uid); i++) raw = await gen(); // o'ylab turganda yana yozdi: hammasiga bitta javob

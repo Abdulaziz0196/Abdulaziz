@@ -65,6 +65,7 @@ ${fresh ? '' : "- Stars, Premium, sovg'a narxi hozir yangilanyapti: raqam aytma,
 export function missedText(svc: Service, uid: number, why: string, rang = true): string {
   const l = groups(svc, uid).list.map(g => g.l.reduce((a, b) => (b.full < a.full ? b : a))), pro = svc.setting('hide_pro', 0) !== 1 && l.some(x => x.pro > 0 && x.pro < x.full);
   const name = String(svc.user(uid)?.first_name ?? '').slice(0, 40).trim();
+  const ua = svc.textSetting('ua_user').replace(/^@/, '');
   return `${rang ? '📞' : '👋'} Assalomu alaykum${name ? ', ' + name : ''}! Men IjaragaOL botining sun'iy yordamchisiman.${rang ? " Sizga telefon qildim, lekin bog'lana olmadim." : ''}
 
 Aytmoqchi bo'lganim: ${why.replace(/[.!?\s]+$/, '')}.${l.length ? `
@@ -74,5 +75,5 @@ ${l.slice(0, 14).map(x => `• ${x.short}: ${som(x.full)}${pro && x.pro < x.full
 
 💎 Pro obuna ${som(svc.subInfo(uid).price)}, 25 kunga: hammasi arzonroq.` : ''}
 
-Savolingiz bo'lsa, yozing. Telefon kerak bo'lmasa, «tel qilmang» deng.`;
+${ua ? `📞 Gaplashib olmoqchi bo'lsangiz, @${ua} ga Telegramdan telefon qiling, o'zim javob beraman.\n` : ''}Savolingiz bo'lsa, yozing. Telefon kerak bo'lmasa, «tel qilmang» deng.`;
 }
