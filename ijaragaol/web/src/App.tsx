@@ -573,11 +573,12 @@ function TonTopup({ info, onClose }: { info: { rate: number; min: number; max: n
 }
 function TopupSheet({ preset, onClose }: { preset: number; onClose: () => void }) {
   const [amount, setAmount] = useState(String(Math.max(5000, Math.ceil(preset / 1000) * 1000))), [res, setRes] = useState<any>(null), [busy, setBusy] = useState(false);
-  const ru = getLang() === 'ru', [rub, setRubl] = useState(() => String(Math.max(50, Math.ceil(preset / rubToSom(100) * 100)))), [claim, setClaim] = useState(false);
+  const ru = getLang() === 'ru', [rub, setRubl] = useState(() => String(Math.max(50, Math.ceil(preset / rubToSom(100) * 100)))), [claim, setClaim] = useState(false), [uzCard, setUzCard] = useState(false), inR = isRub() && !uzCard;
   useEffect(() => { if (isRub()) setAmount(String(Math.max(5000, rubToSom(Number(rub))))); }, [rub]);
   const [ti, setTi] = useState<any>(null), [way, setWay] = useState<'card' | 'ton'>('card');
   useEffect(() => { api<any>('/topup/ton').then(setTi).catch(() => {}); }, []);
   useEffect(() => { api<any>('/topup/open').then(r => r && setRes(r)).catch(() => {}); }, []);
+  useEffect(() => { if (res && isRub()) setRubl(String(Math.max(1, Math.floor(res.amount / (rubToSom(1000) / 1000))))); }, [res]); // qayta ochilganda ham o'sha summa
   const send = async () => {
     setBusy(true);
     try { const r = await api('/topup', { body: { amount: Number(amount) } }); setRes(r); if (r.payUrl) (tg?.openLink ? tg.openLink(r.payUrl) : window.open(r.payUrl)); } catch (e) { fail(e); } finally { setBusy(false); }
@@ -585,62 +586,64 @@ function TopupSheet({ preset, onClose }: { preset: number; onClose: () => void }
   return (<Sheet onClose={onClose}>
     <h2>{t("Balansni to'ldirish")}</h2>
     {ti?.on && <div className="chips" style={{ marginTop: 12 }}><button className={'chip' + (way === 'card' ? ' on' : '')} onClick={() => setWay('card')}>💳 Karta</button><button className={'chip' + (way === 'ton' ? ' on' : '')} onClick={() => setWay('ton')}>💎 TON</button></div>}
-    {way === 'ton' && ti?.on ? ti.why ? <p className="note">TON bilan to'lov hozir vaqtincha ishlamayapti ({ti.why === 'wallet' ? "bot hamyoni ulanmagan" : "kurs olinmadi"}). Karta bilan to'ldiring yoki birozdan keyin kiring.</p> : <TonTopup info={ti} onClose={onClose} /> : claim ? <ClaimForm amount={res?.amount} onClose={onClose} /> : res ? <><div className="note" style={{ margin: '16px 0' }}><b>So'rov #{res.id}</b></div>
-      {res.other ? <div className="note" style={{ marginBottom: 12, borderColor: '#f5a524' }}>Sizda to'lanmagan <b>{som(res.other)}</b> lik to'lov bor. Avval uni to'lang yoki «Bekor qilish» ni bosing, keyin boshqa summa yozing.</div> : null}
+    {way === 'ton' && ti?.on ? ti.why ? <p className="note">TON bilan to'lov hozir vaqtincha ishlamayapti ({ti.why === 'wallet' ? "bot hamyoni ulanmagan" : "kurs olinmadi"}). Karta bilan to'ldiring yoki birozdan keyin kiring.</p> : <TonTopup info={ti} onClose={onClose} /> : claim ? <ClaimForm amount={res?.amount} rub={isRub() ? Number(rub) || 0 : undefined} onClose={onClose} /> : res ? <><div className="note" style={{ margin: '16px 0' }}><b>So'rov #{res.id}</b></div>
+      {res.other ? <div className="note" style={{ marginBottom: 12, borderColor: '#f5a524' }}>Sizda to'lanmagan <b>{isRub() ? exactSom(res.other) : som(res.other)}</b> lik to'lov bor. Avval uni to'lang yoki «Bekor qilish» ni bosing, keyin boshqa summa yozing.</div> : null}
       {res.card ? <div className="sum">
         <div>Karta<b className="copy" onClick={() => { navigator.clipboard?.writeText(res.card.number.replace(/\s/g, '')); toast('Karta raqami nusxalandi'); }}>{res.card.number} <Icon n="copy" size={15} /></b></div>
         {res.card.holder && <div>Egasi<b>{res.card.holder}</b></div>}
-        <div>Aniq summa<b className="copy" onClick={() => { navigator.clipboard?.writeText(String(res.amount)); toast('Summa nusxalandi'); }}>{exactSom(res.amount)} <Icon n="copy" size={15} /></b></div>
+        {inR ? <div>Переведите<b className="copy" onClick={async () => { toast(await copyText(rub) ? 'Summa nusxalandi' : "Nusxalab bo'lmadi"); }}>{rub} ₽ <Icon n="copy" size={15} /></b></div> : <div>Aniq summa<b className="copy" onClick={() => { navigator.clipboard?.writeText(String(res.amount)); toast('Summa nusxalandi'); }}>{exactSom(res.amount)} <Icon n="copy" size={15} /></b></div>}
       </div> : <p className="sub">To'lov rekvizitlari hali kiritilmagan, administrator siz bilan bog'lanadi.</p>}
-      {ru ? <div className="note" style={{ marginBottom: 14 }}><b>Как оплатить из России</b><ol style={{ margin: '6px 0 0', paddingLeft: 18, lineHeight: 1.5 }}><li>В приложении банка: переводы за границу → Узбекистан → по номеру карты.</li><li>Вставьте номер карты. Получатель должен получить <b>{exactSom(res.amount)}</b> (≈{inRub(res.amount)}, плюс комиссия банка).</li><li>Пришла точная сумма за 5 минут? Баланс пополнится сам.</li><li>Банк перевёл другую сумму или не успели? Нажмите кнопку ниже и пришлите чек.</li></ol></div>
-      : <div className="note" style={{ marginBottom: 14 }}>Kartaga aynan <b>{som(res.amount)}</b> o'tkazing, summa to'liq balansingizga tushadi. Bu summa <b>5 daqiqa</b> faqat sizga ajratilgan: shu vaqt ichida o'tkazing. To'lov tasdiqlangach xabar keladi.</div>}
-      {ru && <button className="btn full" style={{ marginBottom: 8 }} onClick={() => setClaim(true)}>Сумма пришла другая, отправить чек</button>}
+      {inR ? <div className="note" style={{ marginBottom: 14 }}><b>Как оплатить из России</b><ol style={{ margin: '6px 0 0', paddingLeft: 18, lineHeight: 1.5 }}><li>В приложении банка: переводы за границу → Узбекистан → по номеру карты.</li><li>Вставьте номер карты и отправьте <b>{rub} ₽</b>. Комиссия банка оплачивается отдельно.</li><li>Нажмите кнопку ниже и пришлите чек. Зачислим столько, сколько придёт на карту.</li></ol></div>
+      : <div className="note" style={{ marginBottom: 14 }}>Kartaga aynan <b>{isRub() ? exactSom(res.amount) : som(res.amount)}</b> o'tkazing, summa to'liq balansingizga tushadi. Bu summa <b>5 daqiqa</b> faqat sizga ajratilgan: shu vaqt ichida o'tkazing. To'lov tasdiqlangach xabar keladi.</div>}
+      {ru && <button className="btn full" style={{ marginBottom: 8 }} onClick={() => setClaim(true)}>{inR ? 'Я перевёл, отправить чек' : 'Сумма пришла другая, отправить чек'}</button>}
+      {isRub() && <p className="sub" style={{ textAlign: 'center' }}><a onClick={() => setUzCard(v => !v)}>{uzCard ? 'Плачу из России, в рублях' : 'Плачу с карты Узбекистана (HUMO, UZCARD)'}</a></p>}
       <button className={ru ? 'btn full alt' : 'btn full'} onClick={onClose}>Tushunarli</button>
       <button className="btn sm alt" style={{ marginTop: 8 }} onClick={async () => { try { const c = await api<any>(`/topup/${res.id}/cancel`, { body: {} }); toast(c.paid ? "To'lovingiz tushgan ekan, balansga qo'shildi" : "To'lov bekor qilindi"); onClose(); } catch (e) { fail(e); } }}>Bekor qilish</button></> : <>
       <p className="sub">Summani kiriting</p>
       {isRub() ? <><input className="field" inputMode="numeric" value={rub} onChange={e => setRubl(e.target.value.replace(/\D/g, '').slice(0, 6))} />
-        <p className="sub" style={{ marginTop: -6 }}>{rub || 0} ₽ ≈ {exactSom(Number(amount))}. Курс ЦБ Узбекистана, у банка может немного отличаться.</p>
+        <p className="sub" style={{ marginTop: -6 }}>Минимум 50 ₽. На баланс зачислится сумма, которая придёт на карту.</p>
         <div className="chips">{[100, 300, 500, 1000, 3000].map(a => <button key={a} className="chip" onClick={() => setRubl(String(a))}>{a} ₽</button>)}</div></>
       : <><input className="field" inputMode="numeric" value={amount} onChange={e => setAmount(e.target.value.replace(/\D/g, '').slice(0, 8))} />
       <div className="chips">{[5000, 10000, 25000, 50000, 100000].map(a => <button key={a} className="chip" onClick={() => setAmount(String(a))}>{exactSom(a)}</button>)}</div></>}
-      <button className="btn full" disabled={busy || Number(amount) < 5000} onClick={send}>{busy ? t('Kuting…') : t("So'rov yuborish")}</button>
+      <button className="btn full" disabled={busy || Number(amount) < 5000 || (isRub() && Number(rub) < 50)} onClick={send}>{busy ? t('Kuting…') : t("So'rov yuborish")}</button>
       {ru && <button className="btn sm alt" style={{ marginTop: 8 }} onClick={() => setClaim(true)}>Уже перевёл, отправить чек</button>}
     </>}
   </Sheet>);
 }
 
 /** Rossiyadan o'tkazma: bank summani o'zi aylantiradi, shuning uchun chek bilan tasdiqlanadi */
-function ClaimForm({ amount, onClose }: { amount?: number; onClose: () => void }) {
-  const [sum, setSum] = useState(amount ? String(amount) : ''), [pic, setPic] = useState<{ mime: string; data: string } | null>(null), [busy, setBusy] = useState(false);
-  const send = async () => { setBusy(true); try { await api('/topup/claim', { body: { amount: Number(sum), ...pic } }); toast("Chek yuborildi. Admin tekshirib, balansga qo'shadi"); onClose(); } catch (e) { fail(e); } finally { setBusy(false); } };
+function ClaimForm({ amount, rub, onClose }: { amount?: number; rub?: number; onClose: () => void }) {
+  const [sum, setSum] = useState(rub ? String(rub) : rub === undefined && amount ? String(amount) : ''), inR = rub !== undefined, [pic, setPic] = useState<{ mime: string; data: string } | null>(null), [busy, setBusy] = useState(false);
+  const send = async () => { setBusy(true); try { await api('/topup/claim', { body: { ...(inR ? { rub: Number(sum) } : { amount: Number(sum) }), ...pic } }); toast("Chek yuborildi. Admin tekshirib, balansga qo'shadi"); onClose(); } catch (e) { fail(e); } finally { setBusy(false); } };
   return (<>
     <h3 className="stt">Чек перевода</h3>
-    <p className="sub">Сколько сумов получил получатель? Эта сумма указана в чеке банка.</p>
-    <input className="field" inputMode="numeric" placeholder="Сумма в сумах" value={sum} onChange={e => setSum(e.target.value.replace(/\D/g, '').slice(0, 8))} />
+    <p className="sub">{inR ? 'Сколько рублей вы перевели, без комиссии банка?' : 'Сколько сумов получил получатель? Эта сумма указана в чеке банка.'}</p>
+    <input className="field" inputMode="numeric" placeholder={inR ? 'Сумма в рублях' : 'Сумма в сумах'} value={sum} onChange={e => setSum(e.target.value.replace(/\D/g, '').slice(0, 8))} />
     <label className="btn full alt" style={{ marginBottom: 10 }}>{pic ? '✓ Чек прикреплён, заменить' : 'Прикрепить скриншот чека'}<input type="file" accept="image/*" hidden onChange={async e => { const f = e.target.files?.[0]; if (f) try { setPic(await shrink(f)); } catch (x) { fail(x); } }} /></label>
     <div className="note" style={{ marginBottom: 12 }}>Админ проверит поступление на карту и зачислит деньги. Бот пришлёт сообщение.</div>
-    <button className="btn full" disabled={busy || Number(sum) < 5000 || !pic} onClick={send}>{busy ? t('Kuting…') : 'Отправить чек'}</button>
+    <button className="btn full" disabled={busy || Number(sum) < (inR ? 50 : 5000) || !pic} onClick={send}>{busy ? t('Kuting…') : 'Отправить чек'}</button>
   </>);
 }
 
 function WithdrawSheet({ onClose }: { onClose: () => void }) {
-  const [d, setD] = useState<any>(null), [amount, setAmount] = useState(''), [card, setCard] = useState(() => localStorage.getItem('wcard') || ''), [busy, setBusy] = useState(false);
+  const [d, setD] = useState<any>(null), [amount, setAmount] = useState(''), [all, setAll] = useState(false), [card, setCard] = useState(() => localStorage.getItem('wcard') || ''), [busy, setBusy] = useState(false);
   const load = () => api('/withdrawals').then(setD).catch(fail);
   useEffect(() => { load(); }, []);
   const fmtCard = (v: string) => v.replace(/\D/g, '').slice(0, 19).replace(/(.{4})/g, '$1 ').trim();
+  const want = !d ? 0 : all ? d.can : isRub() ? Math.min(d.can, rubToSom(Number(amount))) : Number(amount); // rublda yozilsa ham so'rov so'mda ketadi
   const send = async () => {
     setBusy(true);
-    try { await api('/withdraw', { body: { amount: Number(amount), card } }); localStorage.setItem('wcard', card); toast("So'rov yuborildi. Admin tasdiqlab kartangizga o'tkazadi"); setAmount(''); load(); } catch (e) { fail(e); } finally { setBusy(false); }
+    try { await api('/withdraw', { body: { amount: want, card } }); localStorage.setItem('wcard', card); toast("So'rov yuborildi. Admin tasdiqlab kartangizga o'tkazadi"); setAmount(''); setAll(false); load(); } catch (e) { fail(e); } finally { setBusy(false); }
   };
   const ST: Record<string, string> = { pending: 'Kutilmoqda', paid: "O'tkazildi", rejected: 'Rad etildi' };
   return (<Sheet onClose={onClose}>
     <h2>{t('Pul yechish')}</h2>
     {d && <>
       <p className="sub">Yechish mumkin: <b>{som(d.can)}</b> · minimal {som(d.min)}</p>
-      <input className="field" inputMode="numeric" placeholder="Summa" value={amount} onChange={e => setAmount(e.target.value.replace(/\D/g, '').slice(0, 8))} />
-      <div className="chips"><button className="chip" onClick={() => setAmount(String(d.can))}>Hammasi</button></div>
+      <input className="field" inputMode="numeric" placeholder={isRub() ? 'Сумма в рублях' : 'Summa'} value={amount} onChange={e => { setAll(false); setAmount(e.target.value.replace(/\D/g, '').slice(0, 8)); }} />
+      <div className="chips"><button className="chip" onClick={() => { setAll(true); setAmount(isRub() ? inRub(d.can).replace(' ₽', '') : String(d.can)); }}>Hammasi</button></div>
       <input className="field" inputMode="numeric" placeholder="Karta raqami" value={fmtCard(card)} onChange={e => setCard(e.target.value.replace(/\D/g, '').slice(0, 19))} />
-      <button className="btn full" disabled={busy || Number(amount) < d.min || Number(amount) > d.can || card.length < 16} onClick={send}>{busy ? t('Kuting…') : t("So'rov yuborish")}</button>
+      <button className="btn full" disabled={busy || want < d.min || want > d.can || card.length < 16} onClick={send}>{busy ? t('Kuting…') : t("So'rov yuborish")}</button>
       <div className="note" style={{ marginTop: 12 }}>Faqat ijaradan va referaldan tushgan pulni yechish mumkin. Administrator tasdiqlab, kartangizga qo'lda o'tkazadi.</div>
       {d.list.map((w: any) => <div className="row" key={w.id}><div className="mid"><b style={{ fontSize: 14 }}>{som(w.amount)}</b><small>…{w.card.slice(-4)} · {fmtDate(w.created_at)}</small></div><small>{ST[w.status]}</small></div>)}
     </>}

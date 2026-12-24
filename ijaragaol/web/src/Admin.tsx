@@ -258,6 +258,7 @@ const SGROUPS: { id: string; ic: IconName; name: string; sub: string; f: SF[] }[
     ["marketappMarkupGifts", "Faqat NFT gift uchun (%)", "Bo'sh = umumiy foiz"],
     ["marketappMarkupUsernames", "Faqat username uchun (%)", "Bo'sh = umumiy foiz"],
     ["marketappMarkupNumbers", "Faqat raqam (+888) uchun (%)", "Bo'sh = umumiy foiz"],
+    ["rubSom", "1 rubl kartangizga necha so'm bo'lib tushadi", "Masalan Sber 100 ₽ ni 11 000 so'm qilsa: 110. Ruslarga hamma narx shu kursda rublda ko'rinadi. 0 = bank kursidan 25% past"],
     ["ruPctGift", "Ruslarga NFT gift ijarasi qimmatroq (%)", "Faqat ilovasi rus tilida turganlarga. 100 = 2 barobar, 200 = 3 barobar, ko'pi 300. 0 = o'chiq"],
     ["ruPct", "Ruslarga qolgan hammasi qimmatroq (%)", "Username va raqam ijarasi, Stars, Premium, oddiy sovg'a, donat, raqamlar. VPN, Pro obuna, xizmat haqi va odamlarning e'lonlariga tegmaydi. Standart 10"],
     ["marketappGasMton", "Gaz xarajati (1/1000 TON)", "Har Marketapp ijarasiga ketadigan gaz. 100 = 0.1 TON. Narxga avtomatik (kurs bilan) va ustama foiz bilan qo'shiladi. 0 = qo'shilmaydi"],
@@ -996,7 +997,7 @@ export default function Admin() {
       {tab === 'broadcast' && <Broadcast />}
 
       {tab === 'topups' && <Table rows={data} empty="To'lov so'rovlari yo'q" cols={[['#', r => r.id], ['Kim', r => <a style={{ cursor: 'pointer' }} onClick={() => setUid(r.user_id)}>{r.first_name} {r.username && <span className="muted">@{r.username}</span>}</a>], ['Summa', r => <b>{som(r.amount)}</b>], ["Yo'li", r => r.provider === 'ton' ? `💎 ${r.note}` : r.provider === 'admin' ? `👤 ${r.note || 'Admin'}` : '💳 Karta'], ['Holat', r => <Badge s={r.status} />], ['Vaqt', r => dt(r.created_at)],
-        ['', r => r.status === 'pending' && r.provider !== 'ton' && <div className="acts">{r.provider === 'chek' && <a className="btn sm alt" href={String(r.note).replace('chek:', '')} target="_blank" rel="noreferrer">🇷🇺 Chek</a>}<B onClick={act(`/topups/${r.id}/approve`, {}, `${som(r.amount)} ni ${r.first_name} balansiga qo'shilsinmi? To'lov kelganini tekshirdingizmi?`)}><Icon n="check" size={14} sw={2.4} /> Tasdiqlash</B><B cls="r" onClick={act(`/topups/${r.id}/reject`)}>Rad</B></div>]]} />}
+        ['', r => r.status === 'pending' && r.provider !== 'ton' && <div className="acts">{r.provider === 'chek' && <a className="btn sm alt" href={String(r.note).replace('chek:', '')} target="_blank" rel="noreferrer">🇷🇺 Chek</a>}<B onClick={r.provider === 'chek' ? async () => { const v = prompt(`${r.first_name}: kartangizga aslida necha so'm tushdi? Balansiga shuncha qo'shiladi.`, String(r.amount)); if (v === null) return; const got = Number(v.replace(/\D/g, '')); if (!got) { alert('Summani yozing'); return; } await act(`/topups/${r.id}/approve`, { got })(); } : act(`/topups/${r.id}/approve`, {}, `${som(r.amount)} ni ${r.first_name} balansiga qo'shilsinmi? To'lov kelganini tekshirdingizmi?`)}><Icon n="check" size={14} sw={2.4} /> Tasdiqlash</B><B cls="r" onClick={act(`/topups/${r.id}/reject`)}>Rad</B></div>]]} />}
 
       {tab === 'buy' && <BuyTab />}
       {tab === 'services' && <ServicesTab />}

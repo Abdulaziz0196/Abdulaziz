@@ -10,7 +10,7 @@ test('ruscha: butun gap, sonlar, bir nechta gap va davlat nomi', () => {
   assert.equal(ruText('@market'), null); // foydalanuvchi matni tegilmaydi
 });
 test('ruscha bot xabari: so\'m aniq turadi, yonida taxminiy rubl', () => {
-  assert.equal(ruBot("✅ Balansingiz 15 000 so'mga to'ldirildi. Balansingiz: 30 000 so'm.", 150), '✅ Баланс пополнен на 15 000 сум (≈100 ₽). Ваш баланс: 30 000 сум (≈200 ₽).');
+  assert.equal(ruBot("✅ Balansingiz 15 000 so'mga to'ldirildi. Balansingiz: 30 000 so'm.", 150), '✅ Баланс пополнен на 100 ₽. Ваш баланс: 200 ₽.');
   const long = ruBot("🔑 Telegram kodingiz: 12345\nRaqam: +628000\n\nKirgan zahoti:\n1. Sozlamalar → Maxfiylik → Ikki bosqichli parol qo'ying\n2. Tiklash uchun email yozing\nRaqam bir martalik: keyin unga kod olib bo'lmaydi. Kodni hech kimga bermang.", 150);
   assert.ok(long.includes('12345') && long.includes('+628000')); assert.ok(!/[a-z]*(ladi|ing|mang)\b/.test(long.replace(/email|Telegram/g, '')), long);
   assert.equal(rubText(-15000, 150).replace('-', '−'), '−100 ₽');

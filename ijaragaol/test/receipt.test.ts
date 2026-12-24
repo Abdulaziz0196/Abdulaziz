@@ -32,3 +32,11 @@ test('Moskva vaqtidagi chek ham mos; AI javobini o\'qish', () => {
   const t = Math.floor(Date.now() / 1000), s = readSeen('```json\n{"receipt":true,"ok":true,"amount_uzs":"74 300,00","amount_rub":0,"date":"01.01.2026","time":"10:00","text":"chek"}\n```')!;
   assert.equal(s.amount, 74300); assert.equal(timeFits({ ...s, ...at(t, 3) }, t), true); assert.equal(timeFits({ ...s, ...at(t, 9) }, t), false); assert.equal(readSeen('salom'), null);
 });
+test("rublda yozilgan chek: balansga kartaga haqiqatan tushgan so'm qo'shiladi, taxmin emas", () => {
+  const rubChek = (x: ReturnType<typeof rig>, est: number, rub: number, o: Partial<Seen>) => { const t = x.svc.requestTopup(2, est, 'chek'); x.r.keep(t.id, Buffer.from('r' + t.id), { receipt: true, ok: true, amount: 0, rub, text: '', ...at(x.T0), ...o }, rub); return t.id; };
+  const a = rig(); a.humo('a', 10870); rubChek(a, 11000, 100, { amount: 10870 }); a.go(200); assert.equal(a.bal(2), 10870);
+  const b = rig(); b.humo('a', 10870); rubChek(b, 11000, 100, { amount: 11500 }); b.go(200); b.go(1000); assert.equal(b.bal(2), 0); // chekda boshqa, kartada boshqa
+  const c = rig(); c.humo('a', 10870); const id = rubChek(c, 11000, 100, {}); c.go(200); assert.equal(c.bal(2), 0); assert.match(c.said.at(-1)!, /100 ₽ yuborgan. Kartaga shu vaqtda 10870 so'm/);
+  c.svc.decideTopup(id, true, 10870); assert.equal(c.bal(2), 10870);
+  const d = rig(); rubChek(d, 11000, 100, { amount: 99000 }); d.go(1000); assert.match(d.said.at(-1)!, /mijoz 11000 so'm/); assert.equal(d.bal(2), 0);
+});

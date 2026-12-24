@@ -8,7 +8,7 @@ test('bank kursi: kattasi ishlatiladi, buzuq javob kursni buzmaydi', async () =>
   const svc = rig(), own = (v: number) => svc.run("INSERT INTO settings(key,value) VALUES('rate_USD',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", String(v));
   assert.equal(svc.donatCostSom(1, 'USD'), 12700, "bank ham, admin ham yo'q: zaxira kurs");
   assert.equal(await makeRates(svc, bank([{ Ccy: 'USD', Rate: '12058.04', Nominal: '1' }, { Ccy: 'KZT', Rate: '26.01', Nominal: '1' }, { Ccy: 'RUB', Rate: '1460.8', Nominal: '10' }, { Ccy: 'AED', Rate: '3283', Nominal: '1' }]))(), 3);
-  assert.equal(svc.donatCostSom(1, 'USD'), 12059); assert.equal(svc.rubRate().toFixed(2), '146.08');
+  assert.equal(svc.donatCostSom(1, 'USD'), 12059); assert.equal(svc.rubRate(), 110); svc.run("INSERT INTO settings(key,value) VALUES('rub_som','0')"); assert.equal(svc.rubRate().toFixed(2), '109.56'); svc.run("UPDATE settings SET value='900' WHERE key='rub_som'"); assert.equal(svc.rubRate().toFixed(2), '146.08'); // bank kursidan oshmaydi
   own(12200); assert.equal(svc.donatCostSom(1, 'USD'), 12200); own(11000); assert.equal(svc.donatCostSom(1, 'USD'), 12059); own(0); assert.equal(svc.donatCostSom(1, 'USD'), 12059);
   for (const bad of [{ error: 1 }, [{ Ccy: 'USD', Rate: '0', Nominal: '1' }], [{ Ccy: 'USD', Rate: 'x' }]]) assert.equal(await makeRates(svc, bank(bad))(), 0);
   assert.equal(svc.donatCostSom(1, 'USD'), 12059);

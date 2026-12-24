@@ -54,8 +54,9 @@ export function makeService(db: DB, notify: Notify = () => {}) {
 
   const som = (n: number) => `${n < 0 ? '−' : ''}${String(Math.abs(Math.round(n))).replace(/\B(?=(\d{3})+$)/g, ' ')} so'm`;
   /** Balans o'zgargani haqidagi xabarning oxiri */
-  /** 1 ₽ necha so'm: Markaziy bank kursi (o'zi yangilanadi), bo'lmasa sozlamadagi. Faqat ko'rsatish uchun */
-  const rubRate = () => { const v = Number(textSetting('rub_som_auto')); return v > 20 && v < 2000 ? v : setting('rate_RUB', 155); };
+  /** 1 ₽ yuborilganda kartaga necha so'm tushadi (rub_som, standart 110). Markaziy bank kursi emas: banklar undan ancha past beradi, farqni ega yo'qotmasin.
+   *  Bank kursi undan ham tushib ketsa, o'sha ishlatiladi; 0 yozilsa bank kursidan 25% past olinadi */
+  const rubRate = () => { const v = Number(textSetting('rub_som_auto')), cb = v > 20 && v < 2000 ? v : 0, own = setting('rub_som', 110); return own > 20 && own < 2000 ? (cb ? Math.min(own, cb) : own) : cb ? cb * 0.75 : 110; };
   const left = (userId: number) => `Balansingiz: ${som(user(userId)?.balance ?? 0)}.`;
 
   function upsertUser(u: TgUser, referrerId?: number, src = ''): User {
@@ -1079,12 +1080,13 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     });
   }
 
-  function decideTopup(id: number, approve: boolean) {
+  function decideTopup(id: number, approve: boolean, got = 0) { // got: chekda kartaga aslida tushgan summa (admin yozgan)
     return tx(db, () => {
       const t = get<any>('SELECT * FROM topups WHERE id=?', id);
       if (!t) throw new AppError('So\'rov topilmadi', 404);
       if (t.status !== 'pending') throw new AppError('So\'rov allaqachon ko\'rilgan');
       if (approve && t.provider === 'ton' && !get('SELECT 1 FROM ton_tx WHERE topup_id=?', id)) throw new AppError("TON hali kelmagan. Kelsa, bot o'zi qo'shadi");
+      if (approve && got && t.provider === 'chek') { if (!(Number.isSafeInteger(got) && got >= 100 && got <= 50_000_000)) throw new AppError("Summa noto'g'ri"); run('UPDATE topups SET amount=? WHERE id=?', got, id); t.amount = got; }
       run('UPDATE topups SET status=?, decided_at=? WHERE id=?', approve ? 'approved' : 'rejected', now(), id);
       if (approve) { ledger(t.user_id, t.amount, 'topup', id, 'Balans to\'ldirildi'); notify(t.user_id, `✅ Balansingiz ${som(t.amount)}ga to'ldirildi. ${left(t.user_id)}`); }
       else notify(t.user_id, `❌ Balans to'ldirish so'rovi #${id} rad etildi.`);

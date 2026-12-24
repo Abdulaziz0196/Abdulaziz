@@ -28,6 +28,7 @@ export function timeFits(s: Seen, at: number): boolean {
 export function makeReceipts(svc: Service, see: See, alert: (t: string) => void, clock = () => Math.floor(Date.now() / 1000)) {
   svc.run('CREATE TABLE IF NOT EXISTS card_in(ref TEXT PRIMARY KEY, amount INTEGER NOT NULL, at INTEGER NOT NULL, topup_id INTEGER)');
   svc.run('CREATE TABLE IF NOT EXISTS chek_seen(topup_id INTEGER PRIMARY KEY, hash TEXT NOT NULL, data TEXT NOT NULL, told INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL)');
+  if (!svc.all<any>('PRAGMA table_info(chek_seen)').some(c => c.name === 'rub')) svc.run('ALTER TABLE chek_seen ADD COLUMN rub INTEGER NOT NULL DEFAULT 0'); // mijoz rublda yozgan chek
   svc.run('CREATE TABLE IF NOT EXISTS card_used(ref TEXT PRIMARY KEY, amount INTEGER NOT NULL, at INTEGER NOT NULL)');
   const seenNow = () => svc.run("INSERT INTO settings(key,value) VALUES('card_used_seen',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", String(clock()));
   /** Shu kartaga pul oladigan boshqa bot (VPN): qaysi kirimni o'zi olganini aytadi, chek bilan qayta olinmaydi */
@@ -44,7 +45,9 @@ export function makeReceipts(svc: Service, see: See, alert: (t: string) => void,
     return Number(svc.run('INSERT OR IGNORE INTO card_in(ref,amount,at) VALUES(?,?,?)', ref, amount, at).changes) > 0;
   }
   const look = async (b64: string, mime: string): Promise<Seen | null> => { try { return readSeen(await see(ASK, b64, mime)); } catch (e) { console.error('chek, rasm', (e as Error).message); return null; } };
-  const keep = (id: number, buf: Buffer, s: Seen | null) => svc.run('INSERT OR REPLACE INTO chek_seen(topup_id,hash,data,at) VALUES(?,?,?,?)', id, createHash('sha256').update(buf).digest('hex'), JSON.stringify(s), clock());
+  const keep = (id: number, buf: Buffer, s: Seen | null, rub = 0) => svc.run('INSERT OR REPLACE INTO chek_seen(topup_id,hash,data,at,rub) VALUES(?,?,?,?,?)', id, createHash('sha256').update(buf).digest('hex'), JSON.stringify(s), clock(), rub);
+  /** Rublda yozilgan chek: chekda so'm ko'rinmasa, shu vaqtda kartaga tushgan yaqin summa (faqat bitta bo'lsa). O'zi tasdiqlanmaydi, egaga aytiladi */
+  const guess = (est: number, s: Seen) => { const l = svc.all<{ amount: number; at: number }>('SELECT amount,at FROM card_in WHERE topup_id IS NULL AND at>? AND amount BETWEEN ? AND ?', clock() - WINDOW, Math.floor(est * 0.8), Math.ceil(est * 1.4)).filter(r => timeFits(s, r.at)); return l.length === 1 ? l[0].amount : 0; };
   /** Shu kirimni avto-to'lov allaqachon hisobga olganmi: bir pul ikki marta qo'shilmasin */
   function freeIncome(amount: number, s: Seen): { ref: string } | 'wait' | null {
     const now = clock(), rows = svc.all<{ ref: string; at: number }>('SELECT ref,at FROM card_in WHERE amount=? AND topup_id IS NULL AND at>? ORDER BY at', amount, now - WINDOW);
@@ -59,12 +62,15 @@ export function makeReceipts(svc: Service, see: See, alert: (t: string) => void,
   /** Kutayotgan cheklar: pul tushgan bo'lsa qo'shiladi, 15 daqiqada mos kelmasa egaga sababi yoziladi */
   function tick() {
     if (!auto()) return;
-    for (const r of svc.all<any>("SELECT t.id,t.user_id,t.amount,c.hash,c.data,c.told,c.at FROM topups t JOIN chek_seen c ON c.topup_id=t.id WHERE t.provider='chek' AND t.status='pending' AND c.at>?", clock() - WINDOW)) {
+    for (const r of svc.all<any>("SELECT t.id,t.user_id,t.amount,c.hash,c.data,c.told,c.at,c.rub FROM topups t JOIN chek_seen c ON c.topup_id=t.id WHERE t.provider='chek' AND t.status='pending' AND c.at>?", clock() - WINDOW)) {
       const s = JSON.parse(r.data) as Seen | null; let why = '', wait = false;
+      // Rublda yozgan: bank qancha so'm tushirgan bo'lsa, shuncha qo'shiladi (chekdagi so'm; u baribir kartadagi kirim bilan solishtiriladi)
+      if (r.rub && s?.receipt && s.ok && s.amount && s.amount !== r.amount && s.amount >= r.amount * 0.6 && s.amount <= r.amount * 1.5) { svc.run("UPDATE topups SET amount=? WHERE id=? AND status='pending'", s.amount, r.id); r.amount = s.amount; }
       if (!s) why = "AI rasmni o'qiy olmadi";
       else if (!s.receipt) why = 'bu rasm chekka o\'xshamaydi';
       else if (!s.ok) why = "chekda o'tkazma yakunlangani ko'rinmaydi";
       else if (s.amount && s.amount !== r.amount) why = `chekda ${s.amount} so'm, mijoz ${r.amount} so'm deb yozgan`;
+      else if (r.rub && !s.amount) { const g = guess(r.amount, s); why = `chekda so'm summasi ko'rinmaydi, mijoz ${r.rub} ₽ yuborgan. ${g ? `Kartaga shu vaqtda ${g} so'm tushgan, o'sha bo'lsa ${g} deb tasdiqlang` : "Kartaga tushgan summani ko'ring"}`; wait = !g && clock() - r.at < GIVEUP; }
       else if (!safe()) why = 'VPN bot hali ulanmagan (kartaga u ham pul oladi)';
       else if (r.amount > max()) why = `summa avtomatik chegaradan (${max()} so'm) katta`;
       else if (svc.get('SELECT 1 x FROM chek_seen WHERE hash=? AND topup_id<>?', r.hash, r.id)) why = 'aynan shu rasm oldin ham yuborilgan';
@@ -79,7 +85,7 @@ export function makeReceipts(svc: Service, see: See, alert: (t: string) => void,
         }
         why = "kartaga shu summa va shu vaqtda kirim ko'rinmadi"; wait = f === 'wait' || clock() - r.at < GIVEUP;
       }
-      if (!wait && !r.told) { svc.run('UPDATE chek_seen SET told=1 WHERE topup_id=?', r.id); alert(`🤖 Chek #${r.id} o'zi tasdiqlanmadi: ${why}. Kartani ko'rib, o'zingiz tasdiqlang yoki rad eting.`); }
+      if (!wait && !r.told) { svc.run('UPDATE chek_seen SET told=1 WHERE topup_id=?', r.id); alert(`🤖 Chek #${r.id} o'zi tasdiqlanmadi: ${why}. Kartani ko'rib, admin panel → To'ldirishlarda kartaga tushgan summani yozib tasdiqlang yoki rad eting.`); }
     }
   }
   const last = () => svc.get<{ at: number }>('SELECT MAX(at) at FROM card_in')?.at ?? 0;

@@ -171,10 +171,10 @@ export function makeTopupAlert(bot: Bot | null, svc: Service) {
 /** Yangi xizmat buyurtmasi (Stars / Premium): adminlarga tugmali xabar. */
 /** Chet eldan o'tkazma cheki: rasm bilan, kassir kartani tekshirib tasdiqlaydi */
 export function makeClaimAlert(bot: Bot | null, svc: Service) {
-  return (t: { id: number; user_id: number; amount: number }, file: string) => {
+  return (t: { id: number; user_id: number; amount: number; rub?: number }, file: string) => {
     if (!bot) return;
     const u = svc.user(t.user_id), old = svc.all<any>("SELECT id,amount,provider FROM topups WHERE user_id=? AND id<>? AND status='approved' AND created_at>? ORDER BY id DESC LIMIT 5", t.user_id, t.id, Math.floor(Date.now() / 1000) - 86400);
-    const caption = `🇷🇺 Chet eldan o'tkazma, chek #${t.id}\nSumma: ${t.amount} so'm\nKim: ${u?.first_name ?? ''}${u?.username ? ' @' + u.username : ''} (ID ${t.user_id})\n\n⚠️ Chekka ishonmang: kartangizga aynan shu summa tushganini ko'ring, keyin tasdiqlang. Boshqa summa tushgan bo'lsa, rad eting va to'g'risini yozishini ayting.${old.length ? `\n\nBugun tushganlari (ikki marta qo'shib yubormang): ${old.map(o => `#${o.id} ${o.amount} so'm`).join(', ')}` : ''}`;
+    const caption = `🇷🇺 Chet eldan o'tkazma, chek #${t.id}\nSumma: ${t.rub ? `${t.rub} ₽ yuborgan, taxminan ${t.amount} so'm tushadi` : `${t.amount} so'm`}\nKim: ${u?.first_name ?? ''}${u?.username ? ' @' + u.username : ''} (ID ${t.user_id})\n\n⚠️ Chekka ishonmang: avval pul kartangizga tushganini ko'ring. Boshqa summa tushgan bo'lsa, bu tugmani bosmang: admin panel → To'ldirishlar → Tasdiqlash, u yerda tushgan summani yozasiz.${old.length ? `\n\nBugun tushganlari (ikki marta qo'shib yubormang): ${old.map(o => `#${o.id} ${o.amount} so'm`).join(', ')}` : ''}`;
     const kb = new InlineKeyboard().text('✅ Pul tushgan', `tp:ok:${t.id}`).text('❌ Rad etish', `tp:no:${t.id}`);
     for (const id of svc.cashiers()) bot.api.sendPhoto(id, new InputFile(file), { caption: caption.slice(0, 1000), reply_markup: kb }).catch(() => bot.api.sendMessage(id, caption + '\n(Chek rasmi: admin panel → To\'ldirishlar)', { reply_markup: kb }).catch(() => {}));
   };

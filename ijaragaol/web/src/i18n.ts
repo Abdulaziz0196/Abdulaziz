@@ -41,7 +41,7 @@ const D: Record<string, [string, string]> = {
 export const t = (s: string): string => { if (cur === 'uz') return s; const v = D[s]; return v ? v[cur === 'ru' ? 0 : 1] : tr(s); };
 
 // ---- rus tili: ekranga chiqadigan har matn (server xabarlari ham) shu yerdan o'tadi ----
-let rate = 155, rub = (() => { try { return localStorage.getItem('cur') !== 'uzs'; } catch { return true; } })();
+let rate = 110, rub = (() => { try { return localStorage.getItem('cur') !== 'uzs'; } catch { return true; } })();
 export const setRate = (v: unknown) => { const n = Number(v); if (n > 0 && n !== rate) { rate = n; memo.clear(); } };
 export const isRub = () => cur === 'ru' && rub;
 export const setRub = (on: boolean) => { rub = on; memo.clear(); try { localStorage.setItem('cur', on ? 'rub' : 'uzs'); } catch { /* ignore */ } };

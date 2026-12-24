@@ -902,7 +902,6 @@ export const ruText = makeDict(DICT, 'ru');
 const MONEY = /([−-]?)(\d[\d\s\u00a0\u202f]*)\s?so'm/g;
 export const rubText = (som: number, rate: number) => { const v = som / rate, a = Math.abs(v); return (a < 100 ? String(Math.round(v * 10) / 10).replace('.', ',') : String(Math.round(v)).replace(/\B(?=(\d{3})+$)/g, ' ')) + ' ₽'; };
 export const money = (s: string, f: (som: number, raw: string) => string) => s.replace(MONEY, (_m, sign, n) => sign + f(Number(n.replace(/\D/g, '')), n.trim()));
-/** Bot xabari: сум aniq turadi, yonida taxminiy rubl */
 /** Bot xabari mijoz tilida */
 export const inLang = (lang: string | undefined, s: string, rate: number) => lang === 'ru' ? ruBot(s, rate) : lang === 'en' ? enText(s) ?? s : s;
-export const ruBot = (s: string, rate: number) => money(ruText(s) ?? s, (n, raw) => `${raw} сум (≈${rubText(n, rate)})`);
+export const ruBot = (s: string, rate: number) => money(ruText(s) ?? s, n => rubText(n, rate)); // ruslarga faqat rubl
