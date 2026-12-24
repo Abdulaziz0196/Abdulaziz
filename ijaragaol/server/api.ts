@@ -614,7 +614,9 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
         throw new AppError("Hozir bajarib bo'lmadi, pul qaytarildi. Birozdan keyin urinib ko'ring", 503);
       }
     });
-    api.get('/products', async () => svc.products());
+    // Avtomatik narx bor joyda qo'lda yozilgan (eskirgan) Stars/Premium narxi ko'rinmaydi ham, sotilmaydi ham
+    const stale = (p: any) => fragOn() && (p?.kind === 'stars' || (p?.kind === 'premium' && [3, 6, 12].includes(Number(/\d+/.exec(String(p.title))?.[0]))));
+    api.get('/products', async () => svc.products().filter(p => !stale(p)));
     // ---------- Telegram akkaunt uchun raqamlar (SMSPool) ----------
     api.get('/numbers', async req => sp ? sp.info(req.uid, (req.query as any)?.app ? int((req.query as any).app) : undefined) : { on: false, items: [], mine: [], limit: 0, left: 0 });
     api.get('/numbers/:id', async req => { if (!sp) throw new AppError('Topilmadi', 404); return sp.status(req.uid, int((req.params as any).id)); });
@@ -667,7 +669,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     api.get('/vpn', async req => vpn.catalog(req.uid));
     api.post('/vpn/buy', async req => { const b = (req.body ?? {}) as any; await needSub(req.uid); return vpn.buy(req.uid, String(b.plan ?? ''), int(b.price), int(b.renew)); });
     api.get('/my/orders', async req => svc.all('SELECT * FROM orders WHERE user_id=? ORDER BY id DESC LIMIT 30', req.uid));
-    api.post('/order', async req => { await needSub(req.uid); const b = req.body as any; return svc.createOrder(req.uid, int(b?.product_id), String(b?.target ?? '')); });
+    api.post('/order', async req => { await needSub(req.uid); const b = req.body as any; if (stale(svc.products().find(p => p.id === int(b?.product_id)))) throw new AppError("Narx o'zgardi. Oynani yopib, qayta oching", 409); return svc.createOrder(req.uid, int(b?.product_id), String(b?.target ?? '')); });
     api.get('/topup/open', async req => {
       if (!at.enabled()) return null;
       const nowS = Math.floor(Date.now() / 1000);

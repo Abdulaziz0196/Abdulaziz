@@ -24,6 +24,8 @@ test("TON ketgan bo'lishi mumkin ijara o'zi pul qaytarmaydi; referal bonusi foyd
 test("Foyda tekshiruvi: minus savdo va arzon paket ko'rinadi, VPN kirmaydi", async () => {
   const x = rig(); x.set('rate_USD', 12200); x.svc.run("INSERT INTO donat_packs(game,title,price,price_pro,cost,cur) VALUES('pubgm','60 UC',11000,9000,0.85,'USD')");
   const o = x.svc.createDirectOrder(2, '50 Stars', 9700, '@a'); x.svc.decideOrder(o.id, true); x.set(`ocost_${o.id}`, 10300); const v = x.svc.createDirectOrder(2, 'VPN: 30 kun', 20000, 'x'); x.svc.decideOrder(v.id, true);
-  const r = await makeMargin(x.svc)(); assert.equal(r.minus.length, 1); assert.equal(r.days30.cats.length, 1); assert.equal(r.days30.cats[0].profit, -600); assert.equal(r.rows.find(z => z.name.startsWith('Donat'))!.st, 'bad'); assert.ok(r.tips.some(t => /tannarxdan arzon/.test(t.text)));
+  const r = await makeMargin(x.svc)(); assert.equal(r.minus.length, 1); assert.equal(r.days30.cats.length, 1); assert.equal(r.days30.cats[0].profit, -600); assert.equal(r.rows.find(z => z.name.startsWith('Donat'))!.st, 'warn'); assert.ok(r.tips.some(t => /tannarxdan arzon/.test(t.text)));
   const p = x.svc.get<any>('SELECT id FROM donat_packs').id; x.svc.run('UPDATE donat_packs SET price=10500'); const c = x.svc.donatCatalog(false, 4).find((g: any) => g.slug === 'pubgm')!.packs.find((q: any) => q.id === p)!; assert.equal(c.price, 10400, 'birinchi chegirma tannarxda to\'xtaydi');
+  const pk = () => x.svc.get<any>('SELECT * FROM donat_packs WHERE id=?', p); assert.deepEqual(x.svc.donatBoth(pk()), { full: 10500, pro: 10400 }, 'Pro narxi 9 000 yozilgan, tannarxida sotiladi');
+  x.set('rate_USD', 14000); assert.equal(x.svc.donatPrice(pk()), 11900, "dollar ko'tarilsa narx tannarxdan tushmaydi"); assert.equal(x.svc.donatCatalog(true).find((g: any) => g.slug === 'pubgm')!.packs.find((q: any) => q.id === p)!.price, 10500, 'admin o\'zi yozganini ko\'radi');
 });

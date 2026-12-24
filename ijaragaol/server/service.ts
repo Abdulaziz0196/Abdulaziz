@@ -427,7 +427,8 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   // ---------- «Keyin to'laysiz»: ishonch darajasiga qarab qarz (balans manfiy bo'ladi). Faqat o'z (Marketapp emas) narsalar ----------
   const laterOn = () => setting('later_on', 1) === 1;
   const laterPct = () => Math.max(0, setting('later_pct', 10));
-  const trustCount = (userId: number) => get<{ n: number }>("SELECT COUNT(*) n FROM rentals WHERE renter_id=? AND status='returned' AND NOT EXISTS(SELECT 1 FROM settings s WHERE s.key='coin_rental_'||rentals.id)", userId)?.n ?? 0;
+  /** Faqat BOTNING narsalaridan olingan, puli to'langan ijaralar: do'stining 1 so'mlik e'loni bilan limit ochib bo'lmaydi */
+  const trustCount = (userId: number) => all<Listing>("SELECT l.* FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.renter_id=? AND r.status='returned' AND NOT EXISTS(SELECT 1 FROM settings s WHERE s.key='coin_rental_'||r.id)", userId).filter(botStock).length;
   /** Qarz limiti: kamida `later_min_rentals` ta muvaffaqiyatli tugagan ijaradan keyin, har keyingisiga `later_step` so'mdan, ko'pi bilan `later_max` */
   function creditLimit(userId: number) {
     const o = setting(`credit_${userId}`, -1); if (o >= 0) return o;
@@ -465,7 +466,8 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   const SUB_DAYS = 25, SG_DAYS = 5, SG_KEYS = { username: 'subgift_username', gift: 'subgift_gift' } as const;
   type SgKind = keyof typeof SG_KEYS;
   const sgListing = (k: SgKind) => { const id = setting(SG_KEYS[k], 0); return id > 0 ? get<Listing>("SELECT * FROM listings WHERE id=? AND status!='hidden'", id) : undefined; };
-  const sgUsed = (userId: number, k: SgKind) => { const u = get<{ sub_until: number }>('SELECT sub_until FROM users WHERE id=?', userId); return setting(`sg_${k}_${userId}`, 0) >= (u?.sub_until ?? 0) - SUB_DAYS * DAY; }; // shu obuna davrida olingan
+  /** Shu 25 kunlik davrda olinganmi. Obuna oldindan bir necha marta olingan bo'lsa ham har davrga bittadan */
+  const sgUsed = (userId: number, k: SgKind) => { const until = get<{ sub_until: number }>('SELECT sub_until FROM users WHERE id=?', userId)?.sub_until ?? 0, P = SUB_DAYS * DAY; return setting(`sg_${k}_${userId}`, 0) >= until - Math.max(1, Math.ceil((until - now()) / P)) * P; };
   function subGifts(userId: number) {
     if (!isSub(userId)) return [];
     return (Object.keys(SG_KEYS) as SgKind[]).flatMap(k => {
@@ -816,18 +818,20 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   const donatRate = (cur: string) => { const c = String(cur).toUpperCase(), own = setting(`rate_${c}`, 0), bank = Number(textSetting(`auto_${c}`)) || 0; return Math.max(own, bank) || (RATE_DEF[c] ?? 0); };
   /** Tannarx (so'm): provayder narxi × kurs */
   const donatCostSom = (cost: number, cur: string) => Math.ceil(cost * donatRate(cur));
+  /** Qo'lda yozilgan narx, lekin tannarxdan past emas (dollar ko'tarilsa ham minus bo'lmaydi). Tannarx yozilmagan bo'lsa yozilgani */
+  const handPrice = (p: any, pro: boolean) => Math.max(pro && p.price_pro > 0 ? Math.min(p.price, p.price_pro) : p.price, p.cost > 0 && p.cur ? Math.ceil(donatCostSom(p.cost, p.cur) / 100) * 100 : 0);
   /** Sotuv narxi: avto paketda tannarx + ustama %, 100 so'mgacha yuqoriga; qo'lda paketda — o'zi qo'ygan narx */
-  const donatPrice = (p: any, userId = 0) => regional(userId, p.offer_id ? Math.max(100, Math.ceil(donatCostSom(p.cost, p.cur) * (1 + proMarkup(userId, setting('donat_markup', 8)) / 100) / 100) * 100) : isSub(userId) && p.price_pro > 0 ? Math.min(p.price, p.price_pro) : p.price);
+  const donatPrice = (p: any, userId = 0) => regional(userId, p.offer_id ? Math.max(100, Math.ceil(donatCostSom(p.cost, p.cur) * (1 + proMarkup(userId, setting('donat_markup', 8)) / 100) / 100) * 100) : handPrice(p, isSub(userId)));
   /** Hammaga oddiy narx va Pro narxi (ilovada solishtirib ko'rsatiladi) */
   const donatBoth = (p: any, uid = 0) => {
-    if (!p.offer_id) return { full: regional(uid, p.price), pro: regional(uid, p.price_pro > 0 ? Math.min(p.price, p.price_pro) : p.price) };
+    if (!p.offer_id) return { full: regional(uid, handPrice(p, false)), pro: regional(uid, handPrice(p, true)) };
     const at = (pct: number) => regional(uid, Math.max(100, Math.ceil(donatCostSom(p.cost, p.cur) * (1 + Math.max(0, pct) / 100) / 100) * 100)), n = setting('donat_markup', 8);
     return { full: at(n), pro: at(Math.min(n, subMarkupPct())) };
   };
   /** Birinchi donatga chegirma: har mijoz va har o'yin ID'siga bir marta. Chegirma eng ko'pi bilan donat_first_max so'm (katta paketda minus bo'lmasin) */
   const donatNew = (userId: number) => userId > 0 && setting('donat_first_pct', 10) > 0 && !get("SELECT 1 x FROM orders WHERE user_id=? AND meta<>'' AND status<>'refunded'", userId);
   const donatIdUsed = (game: string, uid: string) => !!get("SELECT 1 x FROM orders WHERE status<>'refunded' AND CASE WHEN meta<>'' THEN json_extract(meta,'$.game')=? AND json_extract(meta,'$.uid')=? ELSE 0 END", game, uid);
-  const donatFirstPrice = (p: any, uid = 0) => p.offer_id ? 0 : regional(uid, Math.ceil(Math.max(Math.min(p.price, p.cost > 0 && p.cur ? donatCostSom(p.cost, p.cur) : 0), p.price - Math.min(p.price * Math.min(50, setting('donat_first_pct', 10)) / 100, Math.max(0, setting('donat_first_max', 3000)))) / 100) * 100);
+  const donatFirstPrice = (p: any, uid = 0) => p.offer_id ? 0 : regional(uid, Math.ceil(Math.max(p.cost > 0 && p.cur ? donatCostSom(p.cost, p.cur) : 0, p.price - Math.min(p.price * Math.min(50, setting('donat_first_pct', 10)) / 100, Math.max(0, setting('donat_first_max', 3000)))) / 100) * 100);
   /** «Yana olish»: oxirgi donatlar (o'sha paket hali sotuvda bo'lsa) */
   function donatAgain(userId: number) {
     const seen = new Set<string>();
@@ -836,7 +840,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   function donatCatalog(all_ = false, userId = 0) {
     const fresh = !all_ && donatNew(userId);
     const packs = all<any>(`SELECT * FROM donat_packs ${all_ ? '' : 'WHERE active=1 AND (offer_id IS NULL OR (stock=1 AND cost>0 AND cur<>\'\'))'} ORDER BY game, sort, id`).map(p => all_
-      ? { ...p, price: donatPrice(p), cost_som: p.cost > 0 && p.cur ? donatCostSom(p.cost, p.cur) : 0, auto: !!p.offer_id }
+      ? { ...p, price: p.offer_id ? donatPrice(p) : p.price, cost_som: p.cost > 0 && p.cur ? donatCostSom(p.cost, p.cur) : 0, auto: !!p.offer_id }
       : { id: p.id, game: p.game, title: p.title, ...(() => { const own = donatPrice(p, userId), f = fresh ? donatFirstPrice(p, userId) : 0; return f > 0 && f < own ? { price: f, first: own - f } : { price: own }; })(), ...donatBoth(p, userId), auto: !!p.offer_id, needs_server: p.needs_server, needs_user: p.needs_user } // tannarx mijozga yuborilmaydi
     ).sort((x, y) => x.price - y.price);
     return DONAT_GAMES.map(g => ({ ...g, packs: packs.filter(p => p.game === g.slug) }));
@@ -1452,7 +1456,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     }
   }
 
-  return { undoRenewal, ruSplit, maCost, regional, regionalListing, setDiscount, nyJoined, nyGiftCap, nyCfg, nyContest, nyVisible, nyVoucher, nyGiftOk, claimNyGift, payNy, donatCostSom, donatPrice, donatSeed, donatAgain, rubRate, proMiss, proStat, reviewListing, donatAddAuto, donatCost, donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, proSave, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { undoRenewal, ruSplit, maCost, regional, regionalListing, setDiscount, nyJoined, nyGiftCap, nyCfg, nyContest, nyVisible, nyVoucher, nyGiftOk, claimNyGift, payNy, donatCostSom, donatPrice, donatBoth, donatSeed, donatAgain, rubRate, proMiss, proStat, reviewListing, donatAddAuto, donatCost, donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, proSave, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;

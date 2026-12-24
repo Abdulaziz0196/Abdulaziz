@@ -698,7 +698,7 @@ function PackRow({ p, load, setMsg }: { p: any; load: () => void; setMsg: (m: st
   return (<div className="dn-row" style={{ opacity: p.active ? 1 : .5 }}>
     {p.auto ? <p><b>{p.title}</b> · {som(p.price)} <small className="muted">avto · tannarx {som(p.cost_som)} ({p.cost} {p.cur}){!p.stock ? " · OMBORDA YO'Q" : ''}</small></p>
       : <><input className="dn-t" value={v.title} onChange={e => setV({ ...v, title: e.target.value })} /><div className="dn-f">{F('price', "Narx, so'm")}{F('price_pro', "Pro, so'm")}{F('cost', 'Tannarx, $')}</div>
-        {p.cost_som > 0 && <small className={low < p.cost_som ? 'dn-bad' : 'muted'}>Tannarx ~{som(p.cost_som)} · foyda ~{som(p.price - p.cost_som)}{p.price_pro > 0 && `, Pro ~${som(p.price_pro - p.cost_som)}`}</small>}</>}
+        {p.cost_som > 0 && <small className={low < p.cost_som ? 'dn-bad' : 'muted'}>Tannarx ~{som(p.cost_som)} · foyda ~{som(p.price - p.cost_som)}{p.price_pro > 0 && `, Pro ~${som(p.price_pro - p.cost_som)}`}{low < p.cost_som && ". Tannarxdan arzon: mijozga tannarxida sotiladi"}</small>}</>}
     <span>{dirty && <button className="btn sm" onClick={() => save({ title: v.title, price: Number(v.price), price_pro: Number(v.price_pro) || 0, cost: Number(v.cost) || 0 })}>Saqlash</button>}
       <button className="btn sm alt" onClick={() => save({ price: p.auto ? 1 : p.price, active: p.active ? 0 : 1 })}>{p.active ? "O'chirish" : 'Yoqish'}</button>
       <button className="btn sm alt" aria-label="Paketni butunlay o'chirish" onClick={() => confirm("Paket butunlay o'chirilsinmi?") && ad('/donat/delete', { id: p.id }).then(load)}>✕</button></span>

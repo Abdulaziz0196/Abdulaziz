@@ -647,6 +647,9 @@ test('obuna sovg\'asi: o\'z e\'lon 5 kunga bepul, oyiga bir marta; band bo\'lsa 
   assert.equal((svc.user(9) as any).balance, before); // pul yechilmadi
   assert.equal(svc.subGifts(9)[0].state, 'used');
   assert.throws(() => svc.claimSubGift(9, 'username'), AppError);
+  // obunani oldindan yana 2 marta olsa ham shu davrda ikkinchi sovg'a yo'q; keyingi davrda bor
+  svc.buySub(9); svc.buySub(9); assert.equal(svc.subGifts(9)[0].state, 'used');
+  svc.run('UPDATE users SET sub_until=sub_until-26*86400 WHERE id=9'); svc.run("UPDATE settings SET value=CAST(value AS INTEGER)-26*86400 WHERE key='sg_username_9'"); assert.notEqual(svc.subGifts(9)[0].state, 'used');
 });
 
 test('muddat tugashiga 1 kun qolganda 3 mahal eslatma (har biri bir martadan)', () => {
@@ -715,6 +718,9 @@ test('keyin to\'laysiz: limit ishonchga qarab, faqat o\'z narsa, qarz manfiy bal
     // yangi odam: limit yo'q
     assert.equal(svc.creditLimit(2), 0);
     assert.equal(svc.laterQuote(2, own.id, 1).ok, false);
+    svc.upsertUser({ id: 77, first_name: "Do'st" }); const fr = svc.saveListing(77, { kind: 'other', title: "do'stniki", price_per_day: 1, min_days: 1, max_days: 5 }); svc.adjustBalance(2, 20000, 't'); // do'stining 1 so'mlik narsasi limit ochmaydi
+    for (let i = 0; i < 3; i++) { const r = svc.rent(2, fr.id, 1); svc.confirmDelivered(r.id, 'admin'); svc.confirmReturned(r.id, 'admin'); }
+    assert.equal(svc.creditLimit(2), 0); svc.adjustBalance(2, -svc.user(2)!.balance, 'zero');
     // 2 ta ijarani muvaffaqiyatli tugatadi -> limit 5000
     svc.adjustBalance(2, 20000, 't');
     for (let i = 0; i < 2; i++) { const r = svc.rent(2, own.id, 1); svc.confirmDelivered(r.id, 'admin'); svc.confirmReturned(r.id, 'admin'); }
@@ -995,7 +1001,7 @@ test('balans o\'zgarsa odamga botdan xabar boradi', () => {
 
 test('donat: tayyor paketlar bir marta qo\'shiladi, Pro arzonroq, tannarx mijozga ketmaydi', () => {
   const { svc } = setup();
-  svc.donatSave({ game: 'mlbb', title: 'Meniki', price: 5000 });
+  svc.run("INSERT INTO settings(key,value) VALUES('rate_USD','12100')"); svc.donatSave({ game: 'mlbb', title: 'Meniki', price: 5000 });
   svc.run("INSERT INTO settings(key,value) VALUES('donat_first_pct','0')");
   assert.ok(svc.donatSeed() > 15); assert.equal(svc.donatSeed(), 0);
   const cat = svc.donatCatalog(false, 2), g = (s: string) => cat.find(x => x.slug === s)!;
