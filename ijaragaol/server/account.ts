@@ -8,7 +8,7 @@ import type { Service } from './service.ts';
 import type { Support } from './ai.ts';
 import type { Phone } from './phone.ts';
 import { LIVELY, SWAP } from './phone.ts';
-import { noCall, wantsCallAll } from './calls.ts';
+import { noCall, wantsCallAll, wantsGoOn } from './calls.ts';
 import { people, knowledge, ownerFacts, som } from './ai.ts';
 import { LOOKUP_HELP, runLookups } from './lookup.ts';
 import { config } from './config.ts';
@@ -90,7 +90,7 @@ export function sentences(t: string): string[] {
   return out;
 }
 /** Egasi «menga telefon qil» deyaptimi */
-export const wantsCall = (t: string) => { const s = t.toLowerCase().replace(/[‘’ʻʼ`']/g, ''); return s.split(/\s+/).length <= 10 && /(tel(e?fon)?|teelfon|q[o]?ng?iro\S*|zvon\S*|позвони|call)\s*(qil|qi|q\b|et|ber|me|мне)|позвони/.test(s) && !/(qil|qi|et|ber)(di|gan|yap|vot|sa\b|ma)|\bqma/.test(s); };
+export const wantsCall = (t: string) => { const s = t.toLowerCase().replace(/[‘’ʻʼ`']/g, ''); return s.split(/\s+/).length <= 10 && /(tel(e?fon)?|teelfon|q[o]?ng?iro\S*|zvon\S*|позвони|call)\s*(qil|qi|q\b|et|ber|me|мне)|позвони/.test(s) && !/(qil|qi|et|ber)(in)?(di|gan|yap|vot|sa\b|ma)|\bqma/.test(s); };
 
 /** «Aliga telefon qil»: egasining o'ziga emas, boshqa odamga */
 export const callsOther = (t: string) => /@|\d{5,}/.test(t) || t.toLowerCase().split(/[^\p{L}'’‘ʻ`]+/u).some(w => w.length > 3 && /(ga|ka|qa)$/.test(w) && !/^(menga|manga|akkga|akkimga|akimga|raqamimga|nomerimga|ozimga|o.zimga|bittaga)$/.test(w));
@@ -134,6 +134,7 @@ export function makeOwner(svc: Service, s: Support, clock = () => Math.floor(Dat
     // «Tekshiryapman» deb qo'yib hech narsa qilmasa yoki ro'yxatni egadan so'rasa: o'zi topib bajaradi
     if (!call && !foreign && !/\[\[/.test(raw) && /(tekshir|qidir|aniqla)\S*(yapman|moqdaman|aman)\b|(\bID\b|username)[^.!?]*(yubors?angiz|yuboring|aytsangiz|ayting|bering|bersangiz)/i.test(raw)) raw = await s.llm([...msgs, { role: 'assistant', content: raw }, { role: 'user', content: "(dastur) Va'da berma va egadan ro'yxat so'rama. Kerakli narsa pastdagi ma'lumotda bo'lsa hozir javob ber; bo'lmasa [[QIDIR]] yoz; ish buyurilgan bo'lsa [[AMAL]] yoz (bir guruh odam uchun «toifa»). Faqat bitta aniq odam noma'lum bo'lsagina kimligini so'ra." }]);
     if (!foreign && acts.on() && wantsNudge(text) && !(/"toifa"/.test(raw) && /[«"“:]/.test(text))) raw = '[[AMAL {"a":"toifa","kimlar":"qoymagan","matn":""}]]'; // boshqa odamga ilashib ketmasin; matn tayyori ketadi, ega aniq matnni qo'shtirnoqda bersa o'shaniki
+    if (!foreign && acts.on() && deps.calls?.held() && wantsGoOn(text) && !/"qongiroq/.test(raw)) raw = '[[AMAL {"a":"qongiroqlar","davom":true}]]';
     if (!foreign && acts.on() && deps.calls && !deps.calls.left() && wantsCallAll(text) && !/"qongiroq/.test(raw)) raw = await s.llm([...msgs, { role: 'assistant', content: raw }, { role: 'user', content: "(dastur) Bu ish bor: hammaga navbat bilan telefon qilish = [[AMAL {\"a\":\"qongiroqlar\",\"kimlar\":\"hamma\",\"matn\":\"...\"}]]. Matnni eganing shu yoki oldingi gaplaridan ol va faqat AMAL yoz. Nima deyish hech aytilmagan bo'lsagina shuni so'ra." }], call);
     // Buzuq buyruq: egani ovora qilmay, bir marta o'zi tuzatadi
     if (!call && [...raw.matchAll(/\[\[\s*AMAL\b\s*([\s\S]*?)\]\]/gi)].some(m => { try { JSON.parse(m[1]); return false; } catch { return true; } })) raw = await s.llm([...msgs, { role: 'assistant', content: raw }, { role: 'user', content: "(dastur) JSON xato. Faqat to'g'ri [[AMAL {...}]] qatorlarini qayta yoz." }]);

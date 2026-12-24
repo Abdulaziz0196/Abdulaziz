@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { config } from '../server/config.ts';
 import { openDb } from '../server/db.ts';
 import { makeService } from '../server/service.ts';
-import { asksCall, calledFor, noteCall, makeCalls, noCall, wantsCallAll, CALL_DAY } from '../server/calls.ts';
+import { asksCall, calledFor, noteCall, makeCalls, noCall, wantsCallAll, wantsGoOn, CALL_DAY } from '../server/calls.ts';
 import { wantsCall } from '../server/account.ts';
 import { ACT_NAMES, parseAct } from '../server/actions.ts';
 
@@ -42,7 +42,7 @@ test("ega gapi: hammaga tel qilish tasdiq so'raydi, «kim: barchasi» ham navbat
   assert.ok(noCall('Menga tel qilmang')); assert.ok(!noCall('nega tel qilmayapsiz')); assert.ok(!noCall('telefon raqam kerak'));
   const r = rig(), a = parseAct(r.svc, {} as any, { calls: r.c } as any, { a: 'qongiroq', kim: 'barchasi', matn: 'Raqamlar bor' });
   assert.match(a.text, /3 ta mijozga NAVBAT/); assert.equal(a.now, undefined); a.run(1); assert.equal(r.c.left(), 3);
-  assert.throws(() => parseAct(r.svc, {} as any, { calls: r.c } as any, { a: 'qongiroqlar', kimlar: 'hamma', matn: 'yana' }), /tugamagan/);
+  assert.match(String(parseAct(r.svc, {} as any, { calls: r.c } as any, { a: 'qongiroqlar', kimlar: 'nimadur', matn: 'yana' }).run(1)), /3 kishiga hozir boshladim[\s\S]*Raqamlar bor/, 'xato emas, navbat davom etadi');
   assert.match(String(parseAct(r.svc, {} as any, { calls: r.c } as any, { a: 'qongiroqlar', ha: false }).run(1)), /3 ta/);
 });
 
@@ -64,4 +64,12 @@ test("tel qilingan mijoz so'rasa: AI rad etmaydi, sababini aytadi", async () => 
   assert.match(String(r.svc.get<any>('SELECT body FROM messages WHERE user_id=10 ORDER BY id DESC LIMIT 1')!.body), /men telefon qilgandim[\s\S]*Raqamlar ishga tushdi[\s\S]*NFT gift/);
   const { makePhone } = await import('../server/phone.ts'), p = makePhone(r.svc, s); p.topic(10, "Raqamlar bor. Bunday qo'ng'iroq kerak bo'lmasa, ayting"); assert.match(p.start(10), /yordamchisiman\. Ijaraga Ol Telegramdagi bot[\s\S]*Raqamlar bor/);
   p.topic(10, 'Giftingiz tayyor'); assert.doesNotMatch(p.start(10), /Telegramdagi bot/);
+});
+
+test("bugungi chegara tugasa ham ega «hozir boshla» desa davom etadi; sabablari ko'rinadi", async () => {
+  for (const x of ['Navbatdagiga otaver', 'Navbatdagini hoz boshladinmi boshla', 'Shuni 25 tani hozir boshla diman ertagamas bugun boshlayver qilishni', '25 ta tel qilinmangan etvoman']) { assert.ok(wantsGoOn(x), x); assert.ok(!wantsCall(x), x); }
+  for (const x of ["Qo'ng'iroqlar qanday ketyapti?", "qongiroqlarni toxtat", 'hozir hamma guruhga reklama tashla', 'menga tel qil']) assert.ok(!wantsGoOn(x), x);
+  const r = rig(CALL_DAY + 3); r.c.start(r.c.pick('hamma').ids, 'Salom hammaga', 1); r.fail("javob bermadi (go'shak ko'tarilmadi)");
+  for (let i = 0; i < CALL_DAY + 5; i++) { r.go(61); await r.c.tick(); } assert.equal(r.rang.length, CALL_DAY); assert.ok(r.c.held()); assert.match(r.c.facts(), /ko'tarilmadi\): 40 ta/);
+  assert.match(r.c.goOn(), /3 kishiga hozir boshladim/); assert.ok(!r.c.held()); for (let i = 0; i < 5; i++) { r.go(61); await r.c.tick(); } assert.equal(r.rang.length, CALL_DAY + 3); assert.equal(r.c.left(), 0);
 });

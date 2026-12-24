@@ -75,6 +75,7 @@ Ega: "kamilga tel qlb ayt bugun ishga chiqsin" → [[AMAL {"a":"qongiroq","kim":
 Ega: "barcha mijozga birma bir tel qilib ayt raqamlar ishga tushdi" → [[AMAL {"a":"qongiroqlar","kimlar":"hamma","matn":"Botimizda raqamlar bo'limi ishga tushdi"}]]
 Ega: "mani balansimga 5 ming tashla" → [[AMAL {"a":"balans","kim":"men","summa":5000}]]
 Ega: "Menga emas @ali ga" (oldin telefon haqida gap bo'lgan) → [[AMAL {"a":"qongiroq","kim":"@ali","matn":"oldingi gapdagi matn"}]]
+Ega: "navbatdagini hozir boshla", "qolgan 25 tasiga bugun qil" → [[AMAL {"a":"qongiroqlar","davom":true}]]
 Ega: "t.me/abc shunga qoshil" → [[AMAL {"a":"qoshil","link":"https://t.me/abc"}]]
 Ega: "hamma gruhga har 5 daqiqada reklama tashla" → [[AMAL {"a":"reklama","guruh":"hamma","ha":true,"daqiqa":5}]]
 Ega: "gruhga qoshdim endi reklama qil" (oldin t.me/abc tashlangan) → [[AMAL {"a":"reklama","guruh":"https://t.me/abc","ha":true}]]
@@ -135,8 +136,9 @@ export function parseAct(svc: Service, s: Support, d: ActDeps, x: any): Act {
     case 'qongiroqlar': {
       const c = d.calls; if (!c) throw new Bad('support akkaunt ulanmagan');
       if (x.ha === false) return { text: "Navbatdagi qo'ng'iroqlarni to'xtatish", now: [''], run: () => `${c.stop()} ta qo'ng'iroq bekor bo'ldi` };
+      if (x.davom === true || c.left()) { if (!c.left()) throw new Bad("navbatda hech kim qolmagan. Kimga va nima deb telefon qilay?"); const q = c.topic(); return { text: `Qolgan qo'ng'iroqlarni bugun davom ettirish${q ? `: «${q}»` : ''}`, now: [''], run: () => `${c.goOn()}${q ? `. Aytadigan gapim: «${q}» (boshqa gap bo'lsa, avval «qo'ng'iroqlarni to'xtat» deng)` : ''}` }; }
       const k = String(x.kimlar ?? 'hamma'), seg = Object.hasOwn(SEGMENTS, k) ? k : /^(hamma|barcha)/i.test(k) ? 'hamma' : ''; if (!seg) throw new Bad('qaysi mijozlar ekanini tushunmadim');
-      const t = str(x.matn, 400); if (c.left()) throw new Bad(`oldingi qo'ng'iroqlar hali tugamagan (${c.left()} ta qoldi). Avval «qo'ng'iroqlarni to'xtat» deng`);
+      const t = str(x.matn, 400);
       const p = c.pick(seg); if (!p.ids.length) throw new Bad("telefon qilsa bo'ladigan mijoz topilmadi (username'i yo'q, yaqinda tel qilingan yoki rad etgan)");
       return { text: `${p.ids.length} ta mijozga NAVBAT bilan telefon qilish${seg === 'hamma' ? '' : ` (${SEGMENTS[seg]})`}: «${t}»\nBittasi tugagach, 1 daqiqadan keyin keyingisi. 9:00 dan 21:00 gacha, kuniga ${CALL_DAY} tagacha, taxminan ${Math.ceil(p.ids.length / CALL_DAY)} kun. Ko'tarmaganiga shu gap botdan yoziladi.${p.skip ? `\n${p.skip} kishiga tel qilinmaydi (username'i yo'q, ruscha/inglizcha, yaqinda tel qilingan yoki «tel qilmang» degan).` : ''}\n⚠️ Ko'p odam shikoyat qilsa, Telegram support akkauntni cheklashi mumkin`, run: a => { c.start(c.pick(seg).ids, t, a); return "boshlandi, tugagach natijasini yozaman. To'xtatish: «qo'ng'iroqlarni to'xtat»"; } };
     }

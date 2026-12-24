@@ -14,6 +14,8 @@ const plain = (t: string) => t.toLowerCase().replace(/[‘’ʻʼ`']/g, '');
 export const noCall = (t: string) => /(tel\w*|zvon\w*|qo?ng?iroq\w*|bezovta)\s+(qilma|qma|qilmen|qmen|qilish\w* kerak ?mas|kerak ?mas)|не звони/.test(plain(t)) && !/(nega|nima ?uchun|nmaga)/.test(plain(t));
 /** Ega «hamma mijozga birma-bir telefon qil» deyaptimi */
 export const wantsCallAll = (t: string) => { const s = plain(t); return /\b(tel|telefon\w*|qongiroq\w*|qo?ngroq\w*|zvon\w*)\b/.test(s) && /(barcha|barxa|hamma|har bi?ri?\b|mijozlarga|odamlarga)/.test(s) && !/(qilma|toxta|tohta|bekor)/.test(s); };
+/** Ega to'xtab turgan navbatni hozir davom ettirishni aytyaptimi: «navbatdagini boshla», «shu 25 tani bugun qil» */
+export const wantsGoOn = (t: string) => { const s = plain(t); return /(navbat|qo?ng?iroq|\b(tel|telefon|zvon)\b|\d+ ?ta)/.test(s) && /(davom|boshla|o?taver|\bhozi?r?\b|bugun|qilaver|qivor|keyingi|qilinma)/.test(s) && !/(to[xh]?ta|bekor|nega|nechta|qancha|qachon|qanday|reklama|gur?uh|gruh|xabar|yoz)/.test(s); };
 /** Bittalab buyurilgan qo'ng'iroq sababi (navbatlisi call_q'da turadi) */
 export const noteCall = (svc: Service, uid: number, text: string, now = Math.floor(Date.now() / 1000)) => svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `called_${uid}`, `${now}|${text}`);
 /** Shu mijozga oxirgi 3 kunda nima deb tel qilingan: AI «men tel qilmadim» deb yolg'on aytmasin */
@@ -40,6 +42,8 @@ export function makeCalls(svc: Service, d: CallDeps, clock = () => Math.floor(Da
   const n = (st: string) => svc.get<any>('SELECT COUNT(*) n FROM call_q WHERE state=?', st)!.n as number;
   const refused = (uid: number) => svc.all<any>('SELECT body FROM messages WHERE user_id=? AND from_admin=0 ORDER BY id DESC LIMIT 300', uid).some(m => noCall(String(m.body ?? '')));
   const today = () => (svc.setting('call_d', 0) === day() ? svc.setting('call_n', 0) : 0);
+  /** Kunlik chegara; ega «bugun davom et» desa, shu kunga ko'payadi */
+  const limit = () => CALL_DAY + (svc.setting('call_xd', 0) === day() ? svc.setting('call_x', 0) : 0);
   /** Kimga tel qilsa bo'ladi: support akkaunt topa oladigan, o'zbekcha gaplashadigan, rad etmagan mijozlar */
   function pick(seg: string) {
     const ids = seg === 'hamma' ? svc.all<any>('SELECT id FROM users WHERE banned=0').map(u => u.id as number) : segment(svc, seg).map(z => z.u.id as number);
@@ -58,10 +62,22 @@ export function makeCalls(svc: Service, d: CallDeps, clock = () => Math.floor(Da
   }
   const report = () => {
     const talked = svc.all<any>("SELECT q.note, u.first_name nm, u.id FROM call_q q JOIN users u ON u.id=q.user_id WHERE q.state='ok' AND q.note!='' ORDER BY q.at DESC LIMIT 10");
-    return `gaplashildi ${n('ok')}, ko'tarmadi yoki bo'lmadi ${n('no')}${n('wait') ? `, navbatda ${n('wait')}` : ''}${talked.length ? '\nJavoblar:\n' + talked.map(r => `• ${String(r.nm || 'Mijoz').slice(0, 30)} (ID ${r.id}): «${r.note.slice(0, 150)}»`).join('\n') : ''}`;
+    const why = svc.all<any>("SELECT note, COUNT(*) c FROM call_q WHERE state='no' AND note!='' GROUP BY note ORDER BY c DESC LIMIT 4").map(r => `${String(r.note).slice(0, 70)}: ${r.c} ta`).join('; ');
+    return `gaplashildi ${n('ok')}, ko'tarmadi yoki bo'lmadi ${n('no')}${why ? ` (${why})` : ''}${n('wait') ? `, navbatda ${n('wait')}` : ''}${talked.length ? '\nJavoblar:\n' + talked.map(r => `• ${String(r.nm || 'Mijoz').slice(0, 30)} (ID ${r.id}): «${r.note.slice(0, 150)}»`).join('\n') : ''}`;
   };
   /** AI egaga holatini ayta olsin */
-  const facts = () => (left() || n('ok') || n('no') ? `NAVBATLI QO'NG'IROQLAR (${left() ? hour() < 9 || hour() >= 21 ? 'kechasi kutyapti, 9:00 da davom etadi' : svc.setting('call_pause', 0) > clock() ? 'Telegram cheklagani uchun kutyapti' : today() >= CALL_DAY ? 'bugungisi tugadi, ertaga davom etadi' : 'ketyapti' : 'tugagan'}): ${report()}\n` : '');
+  const facts = () => (left() || n('ok') || n('no') ? `NAVBATLI QO'NG'IROQLAR (${left() ? hour() < 9 || hour() >= 21 ? 'kechasi kutyapti, 9:00 da davom etadi' : svc.setting('call_pause', 0) > clock() ? 'Telegram cheklagani uchun kutyapti' : today() >= limit() ? 'bugungisi tugadi, ertaga davom etadi; ega hozir davom et desa: qongiroqlar davom:true' : 'ketyapti' : 'tugagan'}): ${report()}\n` : '');
+  /** Bugungi chegara tugab, navbat ertaga qolganmi */
+  const held = () => n('wait') > 0 && today() >= limit();
+  /** Ega buyurdi: qolganlari ham bugun. Kechasi va Telegram cheklovida baribir kutadi */
+  function goOn(): string {
+    const c = n('wait'); if (!c) return "navbatda hech kim qolmagan";
+    put('call_xd', day()); put('call_x', Math.max(0, today() + c - CALL_DAY));
+    if (svc.setting('call_pause', 0) > clock()) return `Telegram support akkauntni cheklagan, shuning uchun ${c} kishiga hozir tel qilib bo'lmaydi. Cheklov tugagach o'zi davom etadi`;
+    if (hour() < 9 || hour() >= 21) return `Toshkentda hozir kech. ${c} kishiga soat 9:00 da boshlayman`;
+    return `qolgan ${c} kishiga hozir boshladim, har biridan keyin 1 daqiqa oraliq. Tugagach natijasini yozaman`;
+  }
+  const topic = () => svc.get<any>("SELECT text FROM call_q WHERE state='wait' LIMIT 1")?.text ?? '';
   const stop = () => { const c = n('wait'); svc.run("DELETE FROM call_q WHERE state='wait'"); return c; };
   function close(r: Row, state: 'ok' | 'no', note: string) {
     svc.run('UPDATE call_q SET state=?, note=?, at=? WHERE user_id=?', state, note.slice(0, 400), clock(), r.user_id); put('call_last', clock());
@@ -77,7 +93,7 @@ export function makeCalls(svc: Service, d: CallDeps, clock = () => Math.floor(Da
   async function tick() {
     if (busy) return; const cur = svc.get<any>("SELECT * FROM call_q WHERE state='now'");
     if (cur) { if (clock() - cur.at > STUCK) { d.drop(cur.user_id); svc.run("UPDATE call_q SET state='no', note='natijasi noma''lum' WHERE user_id=?", cur.user_id); if (!left()) d.later(cur.admin, `📞 Qo'ng'iroqlar tugadi: ${report()}`); } return; }
-    if (!d.online() || hour() < 9 || hour() >= 21 || clock() < svc.setting('call_pause', 0) || clock() - svc.setting('call_last', 0) < CALL_GAP || today() >= CALL_DAY) return;
+    if (!d.online() || hour() < 9 || hour() >= 21 || clock() < svc.setting('call_pause', 0) || clock() - svc.setting('call_last', 0) < CALL_GAP || today() >= limit()) return;
     const r = svc.get<any>("SELECT * FROM call_q WHERE state='wait' ORDER BY pos LIMIT 1"); if (!r) return;
     if (svc.user(r.user_id)?.banned || refused(r.user_id)) { svc.run('DELETE FROM call_q WHERE user_id=?', r.user_id); if (!left()) d.later(r.admin, `📞 Qo'ng'iroqlar tugadi: ${report()}`); return; }
     busy = true;
@@ -92,6 +108,6 @@ export function makeCalls(svc: Service, d: CallDeps, clock = () => Math.floor(Da
       } else if (svc.get<any>("SELECT 1 x FROM call_q WHERE user_id=? AND state='now'", r.user_id)) close(r, 'no', m);
     } finally { busy = false; }
   }
-  return { pick, start, stop, left, ended, tick, facts };
+  return { pick, start, stop, left, ended, tick, facts, held, goOn, topic };
 }
 export type Calls = ReturnType<typeof makeCalls>;
