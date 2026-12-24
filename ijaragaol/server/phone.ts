@@ -1,5 +1,5 @@
 import type { Service } from './service.ts';
-import { knowledge, RULES, BANTER, wantsAdmin, type Support } from './ai.ts';
+import { intro, knowledge, RULES, BANTER, wantsAdmin, type Support } from './ai.ts';
 
 /**
  * Mijoz bilan telefon suhbati. Bu yerda buyruq bajarish YO'Q: AI faqat gapiradi, adminni chaqiradi va ovozini almashtiradi.
@@ -67,8 +67,8 @@ export function makePhone(svc: Service, s: Support, clock = () => Math.floor(Dat
   function start(uid: number): string {
     for (const k of [`pcall_${uid}`, 'pcall_all']) set(k, `${day()}|${used(k) + 1}`);
     live.set(uid, { voice: '' }); // har yangi qo'ng'iroq asosiy ovozdan boshlanadi
-    const name = String(svc.user(uid)?.first_name ?? '').replace(/[^\p{L}\s]/gu, '').trim().slice(0, 30), topic = topics.get(uid); topics.delete(uid);
-    const text = `Assalomu alaykum${name ? ', ' + name : ''}! Men Ijaraga Ol botining sun'iy yordamchisiman. ${topic ? `Admin sizga shuni aytishimni so'radi: ${topic}` : 'Eshitaman, qanday yordam kerak?'}`;
+    const name = String(svc.user(uid)?.first_name ?? '').replace(/[^\p{L}\s]/gu, '').trim().slice(0, 30), topic = topics.get(uid), all = !!topic && /Bunday qo'ng'iroq kerak bo'lmasa/.test(topic); topics.delete(uid); // ommaviy qo'ng'iroqda notanish odamga avval bot tanishtiriladi
+    const text = `Assalomu alaykum${name ? ', ' + name : ''}! Men Ijaraga Ol botining sun'iy yordamchisiman. ${topic ? `${all ? intro(svc) + '. ' : ''}Admin sizga shuni aytishimni so'radi: ${topic}` : 'Eshitaman, qanday yordam kerak?'}`;
     s.add(uid, '📞 ' + text, { admin: true });
     return text;
   }

@@ -61,5 +61,7 @@ test("tel qilingan mijoz so'rasa: AI rad etmaydi, sababini aytadi", async () => 
   assert.equal(calledFor(r.svc, 10), null); noteCall(r.svc, 10, 'Raqamlar ishga tushdi'); assert.match(knowledge(r.svc, 10), /telefon qilgansan[\s\S]*Raqamlar ishga tushdi/); assert.equal(calledFor(r.svc, 10, now + 4 * 86400), null);
   const s = makeSupport(r.svc, makeVoicelab(() => 'vlk_test_test_test_1', (async () => Response.json({ choices: [{ message: { content: 'Men telefon qila olmayman' } }] })) as any), { text: () => {}, acc: async (_u, t) => { said.push(t); return true; }, ring: () => {} });
   s.channel(10, true); s.add(10, '📞 Assalomu alaykum', { admin: true }); s.add(10, 'xov'); await s.answer(10, 'acc');
-  assert.match(String(r.svc.get<any>('SELECT body FROM messages WHERE user_id=10 ORDER BY id DESC LIMIT 1')!.body), /men telefon qilgandim[\s\S]*Raqamlar ishga tushdi/);
+  assert.match(String(r.svc.get<any>('SELECT body FROM messages WHERE user_id=10 ORDER BY id DESC LIMIT 1')!.body), /men telefon qilgandim[\s\S]*Raqamlar ishga tushdi[\s\S]*NFT gift/);
+  const { makePhone } = await import('../server/phone.ts'), p = makePhone(r.svc, s); p.topic(10, "Raqamlar bor. Bunday qo'ng'iroq kerak bo'lmasa, ayting"); assert.match(p.start(10), /yordamchisiman\. Ijaraga Ol Telegramdagi bot[\s\S]*Raqamlar bor/);
+  p.topic(10, 'Giftingiz tayyor'); assert.doesNotMatch(p.start(10), /Telegramdagi bot/);
 });
