@@ -22,7 +22,7 @@ test("TON qaytib kelsa mijozga pul qaytadi", async () => {
 });
 test("eski «bajarildi»: bormagani topiladi, egasi qaytaradi yoki qayta yuboradi, bir marta", async () => {
   const x = rig(), old = () => { const o = x.svc.createDirectOrder(2, '50 Stars', 10_000, '@emel'); x.svc.decideOrder(o.id, true); x.svc.run('INSERT INTO settings(key,value) VALUES(?,?)', `ocost_${o.id}`, '9000'); return o.id; };
-  const a = old(), b = old(); await x.go(5); assert.equal(x.w.state(a)!.state, 'none'); assert.match(x.told[0], /@emel[\s\S]*BORMAGAN/); assert.equal(x.bal(), 80_000, "o'zi qaytarmaydi, egasi hal qiladi");
+  x.inn(-9000, 'Z', 1e9); const a = old(), b = old(); await x.go(5); assert.equal(x.w.state(a)!.state, 'none'); assert.match(x.told[0], /@emel[\s\S]*BORMAGAN/); assert.equal(x.bal(), 80_000, "o'zi qaytarmaydi, egasi hal qiladi");
   x.w.undo(a); assert.equal(x.bal(), 90_000); assert.throws(() => x.w.undo(a)); assert.equal(x.st(a), 'refunded');
   const bought: any[] = [], f = async (k: string, t: string, n: number, bf: any) => { bf('FR', 5e8); bought.push([k, t, n]); };
   const r = await Promise.allSettled([x.w.resend(b, f), x.w.resend(b, f)]); assert.deepEqual(r.map(z => z.status), ['fulfilled', 'rejected']); assert.deepEqual(bought, [['stars', '@emel', 50]]);
@@ -34,4 +34,9 @@ test("foyda va tahlil: Stars, VPN, Pro hammasi kiradi, tekin berilgan pul ayrila
   buy('50 Stars', 11_000, 10_000); buy('VPN: 30 kun', 20_000); buy('Raqam: X', 5_000); svc.buySub(2); svc.run("INSERT INTO ledger(user_id,amount,kind,note,created_at) VALUES(2,300,'promo','',unixepoch())");
   const sub = svc.deals().find(d => d.cat === 'Pro obuna')!.total, s = svc.sales(7), a = svc.analytics();
   assert.ok(sub > 0); assert.equal(s.profit, 1_000 + 20_000 + sub - 300); assert.equal(s.unknown, 1); assert.equal(s.count, 4); assert.equal(a.periods.today.income, s.profit); assert.equal(a.periods.today.sales, 4); assert.equal(a.periods.today.rentals, 0); assert.equal(a.periods.today.turnover, s.total);
+});
+test("hamyon almashgan bo'lsa «bormagan» demaydi; TON yo'ldaligida qo'lda pul qaytarilmaydi; hisobot tozalansa buyurtmalar ham 0", async () => {
+  const x = rig(), o = x.svc.createDirectOrder(2, '50 Stars', 10_000, '@a'); x.svc.decideOrder(o.id, true); x.svc.run('INSERT INTO settings(key,value) VALUES(?,?)', `ocost_${o.id}`, '9000'); await x.go(5); assert.equal(x.w.state(o.id)!.state, 'check'); assert.equal(x.told.length, 0);
+  const a = x.buy(); assert.throws(() => x.svc.decideOrder(a, false), /yo'lda/); await x.go(800); assert.equal(x.st(a), 'refunded');
+  assert.equal(x.svc.sales(0).count, 1); x.svc.run('UPDATE orders SET created_at=created_at-5'); x.svc.reset(true); assert.equal(x.svc.sales(0).count, 0); assert.equal(x.svc.stats().turnover, 0);
 });

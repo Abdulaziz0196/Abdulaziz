@@ -55,7 +55,7 @@ export function makeFragWatch(svc: Service, address: () => Promise<string | null
   async function tick() {
     const now = clock(); if (busy) return;
     const wait = svc.all<Row>("SELECT * FROM frag_tx WHERE state IN ('wait','seen') ORDER BY order_id"), past = now - last > 600 ? old() : [];
-    if (!past.length && now - last > 600) last = now;
+    if (now - last > 600) last = now; // xato bo'lsa ham keyingi urinish 10 daqiqadan keyin
     if (!wait.length && !past.length) return;
     if (!past.length && now - read < 12 && !wait.some(r => r.state === 'wait' && now - r.at < 90)) return; // yangi to'lov: har 3 soniyada, qolgani sekinroq
     read = now;
@@ -73,13 +73,14 @@ export function makeFragWatch(svc: Service, address: () => Promise<string | null
         if (order(r.order_id)?.status === 'pending') svc.decideOrder(r.order_id, true);
       }
       if (past.length) {
-        last = now; const rate = Number(svc.textSetting('ton_cost_som')) || 0;
+        const rate = Number(svc.textSetting('ton_cost_som')) || 0;
         for (const o of past) {
           const n = /\d+/.exec(o.title)?.[0], near = out.filter(x => !used.has(x.hash) && x.t >= o.created_at - 10 && x.t <= (o.decided_at || o.created_at) + 180);
           const kind = /Stars/.test(o.title) ? /stars/i : /premium/i, est = rate ? svc.setting(`ocost_${o.id}`, 0) / rate * 1e9 : 0;
           const hit = near.find(x => kind.test(x.text) && x.text.includes(String(n))) ?? near.find(x => est && Math.abs(x.nano - est) < est * .25);
           const r: Row = { order_id: o.id, dest: hit?.dest ?? '', nano: hit?.nano ?? 0, at: o.created_at, hash: '', state: 'check' };
           svc.run("INSERT OR IGNORE INTO frag_tx(order_id,dest,nano,at,state) VALUES(?,?,?,?,'check')", r.order_id, r.dest, r.nano, r.at);
+          if (!near.length && Math.min(...[...out, ...back].map(x => x.t)) > o.created_at) continue; // hamyon o'shandan keyin ochilgan (almashgan): bilib bo'lmaydi
           if (!near.length) { lost(r, 'none'); continue; } // shu paytda hamyondan umuman pul chiqmagan
           if (!hit) continue; // noaniq: adminda «tekshirib bo'lmadi»
           used.add(hit.hash);

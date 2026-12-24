@@ -927,6 +927,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       const o = get<any>('SELECT * FROM orders WHERE id=?', id);
       if (!o) throw new AppError('Buyurtma topilmadi', 404);
       if (o.status !== 'pending') throw new AppError('Bu buyurtma allaqachon hal qilingan');
+      if (!ok && get("SELECT 1 FROM sqlite_master WHERE name='frag_tx'") && get("SELECT 1 FROM frag_tx WHERE order_id=? AND state IN ('send','wait')", id)) throw new AppError("TON yo'lda, tekshirilyapti. Ketmagan bo'lsa pul o'zi qaytadi", 409);
       run('UPDATE orders SET status=?, decided_at=? WHERE id=?', ok ? 'done' : 'refunded', now(), id);
       if (!ok) ledger(o.user_id, o.price, 'refund', id, `${o.title} (qaytarildi)`);
       notify(o.user_id, ok ? `✅ Buyurtma #${id} bajarildi: ${o.title}` : `↩️ Buyurtma #${id} bekor qilindi, ${o.price} so'm balansingizga qaytarildi.`);
@@ -1163,7 +1164,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       pendingOrders: n("SELECT COUNT(*) c FROM orders WHERE status='pending'"),
       pendingWithdrawals: n("SELECT COUNT(*) c FROM withdrawals WHERE status='pending'"),
       endedRentals: n("SELECT COUNT(*) c FROM rentals WHERE status='ended'"),
-      turnover: n("SELECT SUM(total) c FROM rentals WHERE status='returned'") + n("SELECT SUM(price) c FROM orders WHERE status='done'"),
+      turnover: n("SELECT SUM(total) c FROM rentals WHERE status='returned'") + n(`SELECT SUM(price) c FROM orders WHERE status='done' AND created_at>=${setting('stat_from', 0)}`),
       balances: n('SELECT SUM(balance) c FROM users'),
       fees: n("SELECT SUM(fee) c FROM rentals WHERE status='returned'"),
     };
@@ -1220,7 +1221,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       const income = free ? 0 : p2p ? r.fee + sp.platform : r.rent - sp.vat + r.fee, unknown = ma && !cost;
       out.push({ cat: ma ? 'Marketapp ijarasi' : p2p ? "Odamlar e'lonidan ulush" : "O'z narsalaringiz ijarasi", rental: true, id: r.id, key: 'l' + r.listing_id, item: r.listing_id, title: r.title, kind: r.kind, user_id: r.renter_id, created_at: r.created_at, days: r.days, total: free ? 0 : r.total, vat: free ? 0 : sp.vat, income, cost, unknown, free, profit: unknown ? 0 : income - cost });
     }
-    for (const o of all<any>(`SELECT id,user_id,title,price,meta,created_at FROM orders WHERE status='done' AND created_at>=?${by('user_id')}`, from)) {
+    for (const o of all<any>(`SELECT id,user_id,title,price,meta,created_at FROM orders WHERE status='done' AND created_at>=?${by('user_id')}`, Math.max(from, setting('stat_from', 0)))) {
       const vpn = /^VPN/i.test(o.title), cat = vpn ? 'VPN' : /Stars$/.test(o.title) ? 'Stars' : /^Premium/.test(o.title) ? 'Premium' : /^Raqam:/.test(o.title) ? 'Raqamlar' : /^Telegram sovg/.test(o.title) ? "Oddiy sovg'alar" : /"game"/.test(String(o.meta)) ? 'Donat' : 'Boshqa';
       let cost = setting(`ocost_${o.id}`, 0);
       if (!cost && cat === 'Donat') { try { const p = get<any>('SELECT cost,cur FROM donat_packs WHERE id=?', JSON.parse(o.meta).pack); if (p?.cost > 0 && p.cur) cost = donatCostSom(p.cost, p.cur); } catch { /* yo'q */ } }
@@ -1356,6 +1357,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       run('UPDATE users SET balance=0, referral_paid=0');
       // Balanslar saqlansa: hisobot 0 dan boshlanadi, lekin har kimning pul qoldig'i "boshlang'ich qoldiq" yozuvi bilan qoladi
       for (const u of bal) { run('UPDATE users SET balance=? WHERE id=?', u.balance, u.id); ledger(u.id, 0, 'opening', null, `Boshlang'ich qoldiq ${u.balance}`); }
+      setKey('stat_from', String(now())); // buyurtmalar o'chmaydi (mijoz tarixi), lekin hisobot 0 dan boshlanadi
       run('DELETE FROM promo_uses'); run('UPDATE promo_codes SET used=0');
       run("DELETE FROM settings WHERE key LIKE 'ma_cost_%' OR key LIKE 'ma_paid_%' OR key LIKE 'ma_spent_%'");
       run("UPDATE listings SET status='active' WHERE status='rented' AND id NOT IN (SELECT listing_id FROM rentals WHERE status IN ('pending','active','ended'))");
