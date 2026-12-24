@@ -894,6 +894,10 @@ function AiBox({ toast }: { toast: (t: string) => void }) {
         {s.adPosts.length > 0 ? <div className="acts" style={{ margin: '6px 0' }}><span>Kanaldan forvard: {s.adPosts.map((p: any) => '#' + p.post).join(', ')} (matn o'rniga shu ketadi)</span><B cls="r" onClick={() => save({ adPostsClear: true }, "Endi oddiy matn ketadi")}>Olib tashlash</B></div> : <p className="muted">Kanal postini reklama qilish: uni support akkauntga forvard qilib, «ha» deng.</p>}
         <Field label="Reklama matni (bo'sh = tayyor matnlar: bot va konkurs navbat bilan)"><textarea rows={4} maxLength={2000} defaultValue={s.adText} onBlur={e => { if (e.target.value !== s.adText) save({ adText: e.target.value }); }} /></Field>
       </details>
+      <details style={{ margin: '12px 0' }}><summary>🗿 So'kish so'zlari ({s.slang.split(',').length} ta)</summary>
+        <p className="muted">AI faqat suhbatdosh o'zi so'kinib hazillashsa ishlatadi. So'zlarni vergul bilan yozing. Bo'sh qoldirsangiz tayyor ro'yxat qaytadi.</p>
+        <textarea rows={7} maxLength={12000} defaultValue={s.slang} onBlur={e => { if (e.target.value !== s.slang) save({ slang: e.target.value }); }} />
+      </details>
       <details style={{ margin: '12px 0' }}><summary>🧠 AI xotirasi ({s.mem.length} ta)</summary>
         <p className="muted">Support akkauntga «eslab qol: …» deb yozing.</p>
         {s.mem.map((m: any) => <div key={m.id} className="acts" style={{ margin: '6px 0' }}><span>{m.text}</span><B cls="r" onClick={() => save({ memDel: m.id }, "O'chirildi")}>O'chirish</B></div>)}

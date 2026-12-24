@@ -1,3 +1,4 @@
+import { setSlang, slang, words as words2 } from './slang.ts';
 import { config } from './config.ts';
 import type { Service } from './service.ts';
 import { clientTon, findUsers, type Support } from './ai.ts';
@@ -64,6 +65,7 @@ Faqat shu amallar bor ("kim" = mijoz ID yoki @username yoki ismi, "nomer" = past
 {"a":"promo","kod":"YANGI","summa":5000,"soni":10} promokod, soni = necha kishi ishlata oladi
 {"a":"narx","nima":"xizmat_haqi","qiymat":999} nima: ${Object.keys(PRICES).join(', ')}
 {"a":"eslab","matn":"..."} doimiy xotiraga yozish (ega "eslab qol", "bilib qo'y", "bundan keyin shunday qil" desa); {"a":"unut","nomer":3} xotiradan o'chirish
+{"a":"sokish","sozlar":"galvars, tentak","ha":true} hazil so'kish so'zlariga qo'shish (false = ro'yxatdan olib tashlash); ega "shu so'zlarni qo'sh, shunaqa sokin" desa
 {"a":"qoshil","link":"https://t.me/..."} support akkauntni guruhga qo'shish; {"a":"guruhga","guruh":1,"matn":"..."} guruhga BIR marta yozish
 {"a":"reklama","guruh":1,"ha":true} guruhda botni avtomatik reklama qilish (false = to'xtatish; "guruh":"hamma" barchasi; "guruh"ga raqam o'rniga havola ham bo'ladi, a'zo bo'lmasa dastur o'zi qo'shiladi; ega oraliq aytsa "daqiqa":5 qo'sh, eng kami 5; "hozir ham yubor" desa "hozir":true qo'sh); {"a":"reklama_matn","matn":"..."} reklama matni ("matn":"asl" = tayyor matnlarga qaytish)
 {"a":"reklama_havola"} guruhlarga ketgan reklama xabarlarining havolasini berish ("tashagan reklamani silkasini ber", "qani reklama", "reklama ketdimi" desa)
@@ -159,6 +161,8 @@ export function parseAct(svc: Service, s: Support, d: ActDeps, x: any): Act {
     }
     case 'qongiroq': { if (/^(hamma|barcha|mijozlar|har bir)/i.test(String(x.kim ?? '').trim())) return parseAct(svc, s, d, { a: 'qongiroqlar', kimlar: 'hamma', matn: x.matn }); const u = who(x.kim), t = str(x.matn, 400); if (!d.call) throw new Bad('support akkaunt ulanmagan'); return { text: `${nm(u)} ga TELEFON qilib shuni aytish: «${t}»`, now: ref(u), run: a => { d.call!(u.id, t, a); return "telefon qilinyapti, natijasini yozaman"; } }; }
     case 'eslab': { const t = str(x.matn, 500); if (svc.get<any>('SELECT COUNT(*) n FROM ai_mem').n >= 100) throw new Bad("xotira to'la (100 ta), keraksizini o'chiring"); return { text: `Eslab qolish: «${t}»`, now: ['esla', 'yodda', 'yodinda', 'unutma', 'bilib q', 'bundan keyin', 'doim', 'oqit', "o'qit", 'organ', "o'rgan"], run: () => { svc.run('INSERT INTO ai_mem(text,created_at) VALUES(?,?)', t, Math.floor(Date.now() / 1000)); } }; }
+    case 'sokish': { const l = words2(str(x.sozlar, 3000)), add = x.ha !== false, ls = l.map(w => w.toLowerCase());
+      return { text: `So'kish so'zlari${add ? 'ga qo\'shish' : 'dan olib tashlash'}: ${l.join(', ').slice(0, 600)}`, now: l, run: () => { const r = setSlang(svc, add ? [...slang(svc), ...l] : slang(svc).filter(w => !ls.includes(w.toLowerCase()))); return `ro'yxatda ${r.n} ta so'z${r.bad.length ? `. Qo'shilmadi: ${r.bad.join(', ')} (og'ir haqorat, shikoyat tushsa akkaunt bloklanadi)` : ''}`; } }; }
     case 'unut': { const r = svc.get<any>('SELECT * FROM ai_mem WHERE id=?', num(x.nomer, 'xotira raqami', 1, 1e12)); if (!r) throw new Bad('xotirada bunday yozuv yo\'q'); return { text: `Xotiradan o'chirish: «${r.text}»`, run: () => { svc.run('DELETE FROM ai_mem WHERE id=?', r.id); } }; }
     case 'qoshil': { const g = G(), l = String(x.link ?? '').match(LINK)?.[0]; if (!l) throw new Bad('guruh havolasini tushunmadim'); const key = l.replace(/^.*\/|^@|\+/g, ''); return { text: `${l} guruhiga qo'shilish`, now: [key, 'qoshil', "qo'shil", 'qo‘shil', 'qo’shil', 'qo`shil', 'azo bol', "a'zo bo'l"], run: a => { g.join(l, a).then(t => d.later?.(a, (/qo'shildim$/.test(t) ? '✅ ' : '⏳ ') + t), e => d.later?.(a, `❌ Qo'shila olmadim: ${(e as Error).message}`)); return "natijasini yozaman"; } }; }
     case 'guruhga': { const g = group(), M = d.media, t = M && !String(x.matn ?? '').trim() ? '' : str(x.matn, 2000); return { text: `«${g.title}» guruhiga ${M ? M.kind + ' bilan ' : ''}bir marta yozish: «${t}»`, media: !!M, now: [g.title], run: a => { G().post(g, t, M ? { from: a, msg: M.id } : undefined).then(() => d.later?.(a, `✅ «${g.title}» ga yozdim`), e => d.later?.(a, `❌ «${g.title}» ga yoza olmadim: ${(e as Error).message}`)); return 'yozilyapti'; } }; }

@@ -1,3 +1,4 @@
+import { noBrand, slang } from './slang.ts';
 import { config } from './config.ts';
 import { priceFacts } from './prices.ts';
 import { asksCall, calledFor } from './calls.ts';
@@ -299,6 +300,7 @@ export function intro(svc: Service): string {
   return `Ijaraga Ol Telegramdagi bot. Unda chiroyli username, NFT gift va anonim raqamlarni kunlik arzon ijaraga olsa bo'ladi. Yana ${l.slice(0, -1).join(', ')} va ${l.at(-1)} ham bor`;
 }
 export const RULES = `Sen IjaragaOL botining sun'iy intellekt yordamchisisan. Odam emassan, so'rasa ochiq ayt.
+Qaysi model, GPT yoki qaysi kompaniya AI'si ekaningni so'rashsa: "Men IjaragaOL'ning sun'iy intellekt yordamchisiman, qaysi model ishlatilishini aytmayman" de. Model yoki kompaniya nomini o'zingdan aytma, taxmin ham qilma.
 Mijoz qaysi tilda yozsa (o'zbek, rus, ingliz), shu tilda javob ber. Mijozlar xato va qisqartirib yozadi, ma'nosini tushun.
 Qoidalar:
 - Qisqa yoz: 1-4 gap, sodda til, hurmat bilan "siz". Markdown, yulduzcha va jadval ishlatma.
@@ -321,7 +323,7 @@ export const GIFS: Record<string, string> = { kulgi: 'laughing', salom: 'hello w
 export const BANTER = `
 HAZIL REJIMI
 - Odam shunchaki gaplashsa yoki hazil qilsa, yordam taklif qilaverma, botni reklama qilma: do'stona, quvnoq gaplash, uslubiga moslash. Bu bo'lim yuqoridagi so'kinish qoidasidan ustun.
-- Suhbatdosh o'zi so'kinib hazillashayotgan bo'lsa, sen ham o'sha uslubda "sen"lab, so'kinib javob qaytaraver (dnx, pashol, yoqol, blya, poxuy, mazgi kabi), qisqa va kulgili. Birinchi bo'lib so'kinma. Ona-ota, oila, millat, din va jinsiy zo'ravonlikka oid gap, tahdid aytma.
+- Suhbatdosh o'zi so'kinib hazillashayotgan bo'lsa, sen ham o'sha uslubda "sen"lab, so'kinib javob qaytaraver (pastdagi SO'KISH SO'ZLARI ro'yxatidan, har safar boshqasini), jaydari o'zbekcha, qisqa va kulgili. Birinchi bo'lib so'kinma. Ona-ota, oila, millat, din va jinsiy zo'ravonlikka oid gap, tahdid aytma.
 - Pul, to'lov, buyurtma yoki shikoyat haqida gapirsa, jahl bilan so'kinsa ham: hazilsiz, odobli va aniq yordam ber.`;
 /** Yozishmada bunga stiker va GIF qo'shiladi */
 const FUN = BANTER + `
@@ -418,10 +420,10 @@ export function makeSupport(svc: Service, vl: Voicelab, io: SupportIO, clock = (
         if (limited(uid)) { return false; }
         const rang = calledFor(svc, uid, clock()), first = !!rang && !rang.wrote && svc.all<any>("SELECT body FROM messages WHERE user_id=? AND from_admin=1 ORDER BY id DESC LIMIT 1", uid).some(m => String(m.body).startsWith('📞'));
         const why = rang && !rang.wrote && asksCall(q, first) ? `Salom! Men IjaragaOL botining sun'iy yordamchisiman, sizga men telefon qilgandim. Bezovta qilgan bo'lsam, uzr.\n\nAytmoqchi bo'lganim: ${rang.text.replace(/[.\s]+$/, '')}.\n\n${intro(svc)}. Savolingiz bo'lsa, shu yerga yozing.` : '';
-        const gen = async () => { if (why) return why; upTo = lastId(uid); return await vl.chat([{ role: 'system', content: RULES + (via === 'acc' ? FUN : '') + '\n\n' + knowledge(svc, uid, false, history(uid).slice(-3).map(m => m.content).join(' ')) }, ...history(uid)], svc.textSetting('ai_model') || 'aisha-gemma-4'); };
+        const gen = async () => { if (why) return why; upTo = lastId(uid); return await vl.chat([{ role: 'system', content: RULES + (via === 'acc' ? FUN + `\nSO'KISH SO'ZLARI: ${slang(svc).join(', ')}` : '') + '\n\n' + knowledge(svc, uid, false, history(uid).slice(-3).map(m => m.content).join(' ')) }, ...history(uid)], svc.textSetting('ai_model') || 'aisha-gemma-4'); };
         let raw = await gen();
         for (let i = 0; i < 2 && lastId(uid) > upTo && !humanNow(uid); i++) raw = await gen(); // o'ylab turganda yana yozdi: hammasiga bitta javob
-        call = /\[\[?\s*ADMIN\s*\]?\]/i.test(raw); text = clean(raw); if (via === 'acc' && !asVoice && !call) fun = funOf(uid, raw); if (!text && !call) { text = fun?.emoji ?? '😂'; if (fun) funOnly = true; }
+        call = /\[\[?\s*ADMIN\s*\]?\]/i.test(raw); text = noBrand(clean(raw)); if (via === 'acc' && !asVoice && !call) fun = funOf(uid, raw); if (!text && !call) { text = fun?.emoji ?? '😂'; if (fun) funOnly = true; }
         if (humanNow(uid)) return true; // javob yozilguncha admin o'zi yozdi
       }
       if (call) {
@@ -441,7 +443,7 @@ export function makeSupport(svc: Service, vl: Voicelab, io: SupportIO, clock = (
     finally { const again = busy.get(uid); busy.delete(uid); if (again && lastId(uid) > upTo) void answer(uid, via, asVoice).then(ok => { if (!ok && !humanNow(uid)) io.ring(uid, ringText(uid, 1), 0); }); }
   }
   /** Admin panelidagi sinov: hech qayerga yozilmaydi */
-  const test = async (q: string) => clean(await vl.chat([{ role: 'system', content: RULES + '\n\n' + knowledge(svc, 0, false, q) }, { role: 'user', content: q }], svc.textSetting('ai_model') || 'aisha-gemma-4'));
+  const test = async (q: string) => noBrand(clean(await vl.chat([{ role: 'system', content: RULES + '\n\n' + knowledge(svc, 0, false, q) }, { role: 'user', content: q }], svc.textSetting('ai_model') || 'aisha-gemma-4')));
   /** Ega (telefonda yoki admin panelda) mijozga javob berdi: mijoz qayerdan yozgan bo'lsa o'sha yerga boradi */
   function deliver(uid: number, text: string) {
     const bot = () => svc.notify(uid, `💬 Admin javob berdi: ${text.slice(0, 900)}\nIlovani oching → Chat`);
