@@ -4,9 +4,9 @@ import type { Service } from './service.ts';
 
 /**
  * Mijozlarga navbat bilan qo'ng'iroq: bittasi tugagach keyingisi. Navbat bazada, server qayta yonsa ham davom etadi.
- * Cheklovlar akkaunt spamga tushmasligi va odamlar bezovta bo'lmasligi uchun: 9:00-21:00, kuniga 40 ta, oraliq 2,5 daqiqa.
+ * Cheklovlar akkaunt spamga tushmasligi va odamlar bezovta bo'lmasligi uchun: 9:00-21:00, kuniga 40 ta, oraliq 1 daqiqa.
  */
-export const CALL_DAY = 40, CALL_GAP = 150;
+export const CALL_DAY = 40, CALL_GAP = 60;
 const STUCK = 13 * 60, AGAIN = 3 * 86400;
 const plain = (t: string) => t.toLowerCase().replace(/[‘’ʻʼ`']/g, '');
 /** Mijoz «boshqa tel qilmang» desa, ommaviy qo'ng'iroq unga boshqa bormaydi */
@@ -18,6 +18,7 @@ interface Row { user_id: number; text: string; admin: number; state: string; not
 export interface CallDeps { call: (uid: number, topic: string) => Promise<unknown>; drop: (uid: number) => void; online: () => boolean; later: (admin: number, t: string) => void; known: (uid: number) => boolean }
 export function makeCalls(svc: Service, d: CallDeps, clock = () => Math.floor(Date.now() / 1000)) {
   svc.run("CREATE TABLE IF NOT EXISTS call_q(user_id INTEGER PRIMARY KEY, text TEXT NOT NULL, admin INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'wait', note TEXT NOT NULL DEFAULT '', pos INTEGER NOT NULL DEFAULT 0, from_id INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0)");
+  svc.run("UPDATE call_q SET state='no', note='server yangilanayotganda uzildi' WHERE state='now'"); // eski suhbat endi yo'q, navbat kutib qolmasin
   const put = (k: string, v: number) => svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, String(v));
   const day = () => Math.floor((clock() + 5 * 3600) / 86400), hour = () => Math.floor(((clock() + 5 * 3600) % 86400) / 3600);
   const n = (st: string) => svc.get<any>('SELECT COUNT(*) n FROM call_q WHERE state=?', st)!.n as number;

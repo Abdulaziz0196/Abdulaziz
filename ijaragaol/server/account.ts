@@ -1,5 +1,5 @@
 import type { Post } from './groups.ts';
-import { ACTIONS_HELP, makeActs, queue, type ActDeps, MEDIA, type Media } from './actions.ts';
+import { ACTIONS_HELP, ACT_NAMES, makeActs, queue, type ActDeps, MEDIA, type Media } from './actions.ts';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -137,6 +137,9 @@ export function makeOwner(svc: Service, s: Support, clock = () => Math.floor(Dat
     if (!foreign && acts.on() && deps.calls && !deps.calls.left() && wantsCallAll(text) && !/"qongiroq/.test(raw)) raw = await s.llm([...msgs, { role: 'assistant', content: raw }, { role: 'user', content: "(dastur) Bu ish bor: hammaga navbat bilan telefon qilish = [[AMAL {\"a\":\"qongiroqlar\",\"kimlar\":\"hamma\",\"matn\":\"...\"}]]. Matnni eganing shu yoki oldingi gaplaridan ol va faqat AMAL yoz. Nima deyish hech aytilmagan bo'lsagina shuni so'ra." }], call);
     // Buzuq buyruq: egani ovora qilmay, bir marta o'zi tuzatadi
     if (!call && [...raw.matchAll(/\[\[\s*AMAL\b\s*([\s\S]*?)\]\]/gi)].some(m => { try { JSON.parse(m[1]); return false; } catch { return true; } })) raw = await s.llm([...msgs, { role: 'assistant', content: raw }, { role: 'user', content: "(dastur) JSON xato. Faqat to'g'ri [[AMAL {...}]] qatorlarini qayta yoz." }]);
+    // O'ylab topilgan amal («natijasini ayt» kabi oddiy gapga ham AMAL yozib yuboradi): oddiy javob so'raladi
+    const fake = () => [...raw.matchAll(/\[\[\s*AMAL\b\s*([\s\S]*?)\]\]/gi)].some(m => { try { return !ACT_NAMES.has(String(JSON.parse(m[1])?.a)); } catch { return false; } });
+    if (fake()) { raw = await s.llm([...msgs, { role: 'assistant', content: raw }, { role: 'user', content: "(dastur) Bunday amal yo'q. Ega ish buyurmagan bo'lsa (rozilik, eslatma, savol), AMALsiz qisqa oddiy javob ber. Navbatli qo'ng'iroqlar tugagach natijasini dastur o'zi yozadi." }], call); }
     // Bazadan qidirish: topilgani bilan qayta so'raladi (telefonda 1 marta, tez bo'lsin)
     for (let i = 0; i < (call ? 1 : 3); i++) {
       const got = runLookups(svc, raw); if (!got) break;

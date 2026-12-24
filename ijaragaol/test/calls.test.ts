@@ -4,7 +4,7 @@ import { config } from '../server/config.ts';
 import { openDb } from '../server/db.ts';
 import { makeService } from '../server/service.ts';
 import { makeCalls, noCall, wantsCallAll, CALL_DAY } from '../server/calls.ts';
-import { parseAct } from '../server/actions.ts';
+import { ACT_NAMES, parseAct } from '../server/actions.ts';
 
 const NOON = 86400 * 20000 + 7 * 3600; // 12:00 Toshkent
 function rig(users = 3) {
@@ -20,7 +20,7 @@ test("navbatli telefon: bittasi tugamaguncha keyingisiga o'tmaydi, oxirida natij
   const p = r.c.pick('hamma'); assert.deepEqual(p.ids, [12, 10, 11]); assert.equal(p.skip, 1); // ega yo'q, usersiz qolmaydi, support bilan yozishgan oldinda
   r.c.start(p.ids, 'Raqamlar ishga tushdi', 1);
   await r.c.tick(); r.go(300); await r.c.tick(); assert.deepEqual(r.rang, [12]);
-  assert.equal(r.c.ended(10), false); assert.equal(r.c.ended(12), true); r.go(60); await r.c.tick(); assert.equal(r.rang.length, 1, 'oraliq'); r.go(120); await r.c.tick(); assert.deepEqual(r.rang, [12, 10]);
+  assert.equal(r.c.ended(10), false); assert.equal(r.c.ended(12), true); r.go(50); await r.c.tick(); assert.equal(r.rang.length, 1, 'oraliq'); r.go(10); await r.c.tick(); assert.deepEqual(r.rang, [12, 10]);
   r.c.ended(10); r.go(200); r.fail("javob bermadi (go'shak ko'tarilmadi)"); await r.c.tick(); assert.equal(r.c.left(), 0); assert.match(r.told.at(-1)!, /tugadi: gaplashildi 2, ko'tarmadi yoki bo'lmadi 1/);
   assert.equal(r.c.pick('hamma').ids.length, 0, '3 kun ichida qayta tel qilinmaydi');
 });
@@ -42,4 +42,10 @@ test("ega gapi: hammaga tel qilish tasdiq so'raydi, «kim: barchasi» ham navbat
   assert.match(a.text, /3 ta mijozga NAVBAT/); assert.equal(a.now, undefined); a.run(1); assert.equal(r.c.left(), 3);
   assert.throws(() => parseAct(r.svc, {} as any, { calls: r.c } as any, { a: 'qongiroqlar', kimlar: 'hamma', matn: 'yana' }), /tugamagan/);
   assert.match(String(parseAct(r.svc, {} as any, { calls: r.c } as any, { a: 'qongiroqlar', ha: false }).run(1)), /3 ta/);
+});
+
+test("har amal nomi ro'yxatda: haqiqiy buyruq «yo'q amal» deb tashlab yuborilmaydi", async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../server/actions.ts', import.meta.url), 'utf8');
+  const cases = [...src.slice(src.indexOf('export function parseAct')).matchAll(/case '(\w+)':/g)].map(m => m[1]); assert.ok(cases.length > 15);
+  assert.deepEqual(cases.filter(c => !ACT_NAMES.has(c)), []);
 });

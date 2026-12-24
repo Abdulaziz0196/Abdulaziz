@@ -209,6 +209,7 @@ test("ega buyrug'i: aniq aytgan odamiga darhol, mijoz matnidagi hiyla tasdiqsiz 
   out = '[[AMAL {"a":"eslab","matn":"Ega Kamilni Kot deydi"}]]'; assert.match(await say('eslab qol kamil bu kot'), /^✅ Eslab/);
   o.note(1, "📞 Ali telefonni ko'tarmadi"); out = "Ko'tarmadi"; await mk().ask(1, 'nma boldi', false, false, 'telefon qilinyapti'); // server qayta yonsa ham eslaydi
   const last = seen.at(-1); assert.match(last[0].content, /XOTIRA[\s\S]*Kamilni Kot/); assert.ok(last.some((m: any) => /ko'tarmadi/.test(m.content))); assert.match(last.at(-1).content, /telefon qilinyapti.*nma boldi/);
+  let k = 0; const odd = rig(() => (k++ ? "Xo'p, tugagach yozaman" : '[[AMAL {"a":"malumot"}]]')); assert.equal((await makeOwner(odd.svc, odd.s).ask(1, 'bolgach malumot berasan hop')).text, "Xo'p, tugagach yozaman");
   let n = 0; const fix = rig(() => (n++ ? '[[AMAL {"a":"xabar","kim":"5","matn":"Salom"}]]' : '[[AMAL {buzuq]]')); assert.match((await makeOwner(fix.svc, fix.s).ask(1, 'aliga salom de')).text, /Ali/); assert.equal(n, 2);
 });
 

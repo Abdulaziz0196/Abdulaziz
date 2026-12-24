@@ -199,7 +199,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
   const later = (admin: number, t: string) => { owner.note(admin, t); hub.push('send', { uid: admin, text: t }).catch(() => svc.notify(admin, t)); };
   const ordered = new Map<number, { admin: number; from: number }>();
   const calls = makeCalls(svc, { call: (uid, t) => { phone.topic(uid, t); return callCustomer(hub, svc, uid); }, drop: uid => phone.drop(uid), online: () => hub.online(), later, known: uid => support.viaAcc(uid) });
-  setInterval(() => { calls.tick().catch(e => console.error('navbatli telefon', (e as Error).message)); }, 20_000).unref();
+  setInterval(() => { calls.tick().catch(e => console.error('navbatli telefon', (e as Error).message)); }, 10_000).unref();
   const ended = (uid: number) => {
     if (calls.ended(uid)) return;
     const o = ordered.get(uid); if (!o) return; ordered.delete(uid);
