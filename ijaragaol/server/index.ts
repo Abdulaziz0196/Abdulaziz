@@ -75,7 +75,7 @@ if (!svc.get('SELECT 1 FROM settings WHERE key=?', 'prize_v2')) {
 const mk = { sync: makeMarketSync(svc, ma, (u, t) => notify(u, t)), pay: makeMarketPay(svc, ma, (u, t) => notify(u, t), config.adminIds, process.env, fetch, tokenOf, realBot ? (u, t, url) => realBot!.api.sendMessage(u, inLang(svc.user(u)?.lang, t, svc.rubRate()), { reply_markup: { inline_keyboard: [[{ text: svc.user(u)?.lang === 'ru' ? '✅ Подтвердить' : '✅ Tasdiqlash', url }]] } }) : undefined) };
 const fragWatch = makeFragWatch(svc, () => mk.pay.address(), a => { try { return Address.parse(a).toRawString(); } catch { return a; } }, t => config.adminIds.forEach(a => notify(a, t)));
 Object.assign(mk, { watch: fragWatch });
-setInterval(() => { fragWatch.tick().catch(e => console.error('stars tekshiruvi', (e as Error).message)); }, 15_000).unref();
+setInterval(() => { fragWatch.tick().catch(e => console.error('stars tekshiruvi', (e as Error).message)); }, 3_000).unref();
 mk.pay.onRateShift(() => { mk.sync.sync().catch(() => {}); }); // kurs keskin o'zgarsa narxlar darhol yangilanadi
 const tonpay = makeTonpay(svc, () => mk.pay.address(), t => config.adminIds.forEach(a => notify(a, t)));
 setInterval(() => { tonpay.tick().catch(e => console.error('ton to\'lov', (e as Error).message)); }, 15_000).unref();

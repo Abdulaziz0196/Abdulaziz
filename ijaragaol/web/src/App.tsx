@@ -486,7 +486,7 @@ function ServicesSheet({ title, products, cat, me, onClose, onTopup, onDone, onP
     if (short > 0) return onTopup(short);
     setBusy(true);
     try {
-      if (sel.auto) { const r = await api<any>('/fragment/order', { body: { kind: sel.kind, n: sel.n, target, price: sel.price } }); toast(r.status === 'sent' ? `⏳ ${sel.title} yuborilyapti, 1-2 daqiqada tushadi` : r.status === 'done' ? `✅ ${sel.title} yuborildi!` : 'Buyurtma qabul qilindi. Tez orada beriladi'); }
+      if (sel.auto) { const r = await api<any>('/fragment/order', { body: { kind: sel.kind, n: sel.n, target, price: sel.price } }); toast(r.status === 'sent' ? `⏳ ${sel.title} yuborilyapti, hozir tushadi` : r.status === 'done' ? `✅ ${sel.title} yuborildi!` : 'Buyurtma qabul qilindi. Tez orada beriladi'); }
       else { await api('/order', { body: { product_id: sel.id, target } }); toast('Buyurtma qabul qilindi. Admin tez orada beradi'); }
       onDone();
     } catch (e) { fail(e); } finally { setBusy(false); }

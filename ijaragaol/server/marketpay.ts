@@ -42,7 +42,7 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     try { return (await wallet()).w.address.toString({ bounceable: false }); } catch { return null; }
   }
 
-  let chain: Promise<unknown> = Promise.resolve(), lastSeq = -1;
+  let chain: Promise<unknown> = Promise.resolve(), lastSeq = -1, lastAt = 0;
   /** Hamyondan to'lovlar navbat bilan ketadi: ikkitasi bir vaqtda ketsa, bittasi blokcheynda yo'qolib qolardi */
   function sendTx(tx: Parameters<typeof sendNow>[0]): Promise<void> { const p = chain.then(() => sendNow(tx)); chain = p.catch(() => {}); return p; }
   async function sendNow(tx: { validUntil?: number; messages: { address: string; amount: string; payload?: string | null; stateInit?: string | null }[] }) {
@@ -62,19 +62,23 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
         }
       }
     };
+    // Qoldiq boshqa manbadan (TonAPI) seqno bilan BIR VAQTDA olinadi: navbat kutilmaydi, Stars tezroq ketadi
+    const quick = fetcher(`${process.env.TONAPI_URL || 'https://tonapi.io'}/v2/accounts/${w.address.toRawString()}`, { signal: AbortSignal.timeout(4000) }).then(async r => r.ok ? BigInt((await r.json() as any).balance) : null).catch(() => null);
     let seqno: number = await retry(() => c.getSeqno());
     for (let i = 0; seqno <= lastSeq && i < 20; i++) { await new Promise(r => setTimeout(r, 3000)); seqno = await retry(() => c.getSeqno()); } // oldingi to'lov blokka tushguncha
     if (seqno <= lastSeq) lastSeq = -1; // 1 daqiqada tushmadi: o'sha to'lov eskirgan, shu raqam bilan davom etamiz
-    await new Promise(r => setTimeout(r, 1200));
     // IGNORE_ERRORS: hamyonda TON yetmasa tarmoq to'lovni JIMGINA tashlab ketadi. Shuning uchun oldindan qaraymiz
-    const bal = await retry(() => client.getBalance(w.address)).catch(() => null), need = tx.messages.reduce((a, m) => a + BigInt(m.amount), 0n) + 20_000_000n;
+    const queued = Date.now() - lastAt < 60_000; // oldingi to'lov hozirgina ketgan: tez qoldiq eskirgan bo'lishi mumkin
+    let bal = queued ? null : await quick;
+    if (bal === null) { await new Promise(r => setTimeout(r, 1200)); bal = await retry(() => client.getBalance(w.address)).catch(() => null); }
+    const need = tx.messages.reduce((a, m) => a + BigInt(m.amount), 0n) + 20_000_000n;
     if (bal !== null && bal < need) throw new AppError(`Bot hamyonida TON yetmaydi: kerak ${(Number(need) / 1e9).toFixed(2)}, bor ${(Number(bal) / 1e9).toFixed(2)} TON. Hamyonni to'ldiring`, 503);
     await new Promise(r => setTimeout(r, 1200));
     await retry(() => c.sendTransfer({
       seqno, secretKey: kp.secretKey, sendMode: SendMode.PAY_GAS_SEPARATELY + SendMode.IGNORE_ERRORS,
       messages: tx.messages.map(m => internal({ to: m.address, value: BigInt(m.amount), bounce: true, body: m.payload ? Cell.fromBase64(m.payload) : undefined })),
     }));
-    lastSeq = seqno;
+    lastSeq = seqno; lastAt = Date.now();
   }
 
 

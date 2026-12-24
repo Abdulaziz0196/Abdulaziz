@@ -1,11 +1,11 @@
 /**
  * Stars/Premium haqiqatan ketdimi: TON yuborilgach zanjirdan (TonAPI) tekshiriladi. Zanjir faqat O'QILADI.
- * Buyurtma TON hamyondan chiqqani ko'ringandagina «bajarildi» bo'ladi. Ketmagan yoki qaytib kelgan bo'lsa, mijozga pul o'zi qaytadi.
+ * Buyurtma TON hamyondan chiqqani ko'rinishi bilan «bajarildi» bo'ladi, yana 1 daqiqa qaytib kelmasligi kuzatiladi (seen → ok). Ketmagan yoki qaytib kelgan bo'lsa, mijozga pul o'zi qaytadi.
  */
 import { AppError, type Service } from './service.ts';
 
 const API = process.env.TONAPI_URL || 'https://tonapi.io';
-export type FragState = 'send' | 'wait' | 'ok' | 'none' | 'back' | 'check' | 'undone';
+export type FragState = 'send' | 'wait' | 'seen' | 'ok' | 'none' | 'back' | 'check' | 'undone';
 interface Row { order_id: number; dest: string; nano: number; at: number; hash: string; state: FragState }
 interface Out { hash: string; t: number; dest: string; nano: number; text: string }
 const GIVE_UP = 720; // tranzaksiya 60 soniyada eskiradi: 12 daqiqada ham ko'rinmasa, ketmagan
@@ -44,29 +44,32 @@ export function makeFragWatch(svc: Service, address: () => Promise<string | null
   function lost(r: Row, state: 'none' | 'back') {
     set(r.order_id, state); const o = order(r.order_id); if (!o) return;
     const why = state === 'none' ? "TON hamyondan ketmagan (hamyonda TON yetmagan yoki tarmoq qabul qilmagan)" : 'TON qaytib kelgan, Telegram buyurtmani qabul qilmagan';
-    if (o.status === 'pending') { svc.decideOrder(o.id, false); alert(`⚠️ ${line(o)}\n${why}. Mijozga pul avtomatik qaytarildi.`); }
+    if (state === 'back' && r.state === 'seen' && o.status === 'done') { undo(o.id); alert(`⚠️ ${line(o)}\n${why}. Mijozga pul avtomatik qaytarildi.`); }
+    else if (o.status === 'pending') { svc.decideOrder(o.id, false); alert(`⚠️ ${line(o)}\n${why}. Mijozga pul avtomatik qaytarildi.`); }
     else if (o.status === 'done') alert(`❗️ ${line(o)}\nMijozga BORMAGAN: ${why}, lekin «bajarildi» deb yozilgan.\nAdmin → Xizmatlar → Buyurtmalar: «Qayta yuborish» yoki «Pulni qaytarish».`);
   }
   /** Eski buyurtmalar (tekshiruvsiz «bajarildi» bo'lgan, 14 kun): bir marta ko'riladi */
   const old = () => svc.all<any>("SELECT o.id, o.title, o.price, o.created_at, o.decided_at FROM orders o JOIN settings s ON s.key='ocost_'||o.id WHERE o.status='done' AND (o.title LIKE '% Stars' OR o.title LIKE 'Premium %') AND o.created_at>? AND o.id NOT IN (SELECT order_id FROM frag_tx) ORDER BY o.id", clock() - 14 * 86400);
 
-  let busy = false, last = 0;
+  let busy = false, last = 0, read = 0;
   async function tick() {
     const now = clock(); if (busy) return;
-    const wait = svc.all<Row>("SELECT * FROM frag_tx WHERE state='wait' ORDER BY order_id"), past = now - last > 600 ? old() : [];
+    const wait = svc.all<Row>("SELECT * FROM frag_tx WHERE state IN ('wait','seen') ORDER BY order_id"), past = now - last > 600 ? old() : [];
+    if (!past.length && now - last > 600) last = now;
     if (!wait.length && !past.length) return;
+    if (!past.length && now - read < 12 && !wait.some(r => r.state === 'wait' && now - r.at < 90)) return; // yangi to'lov: har 3 soniyada, qolgani sekinroq
+    read = now;
     busy = true;
     try {
       const made = (id: number) => Number(order(id)?.created_at ?? now);
       const { out, back } = await chain(Math.min(...wait.map(r => made(r.order_id)), ...wait.map(r => r.at), ...past.map(o => o.created_at)) - 60);
       const used = new Set(svc.all<any>("SELECT hash FROM frag_tx WHERE hash<>''").map(x => x.hash));
       for (const r of wait) {
-        const hit = out.find(x => !used.has(x.hash) && x.t >= r.at - 180 && raw(x.dest) === raw(r.dest) && x.nano === r.nano);
-        if (!hit) { if (now - r.at > GIVE_UP) lost(r, 'none'); continue; }
-        if (now - hit.t < 40) continue; // rad etilsa pul shu orada qaytadi
+        const hit = r.state === 'seen' ? out.find(x => x.hash === r.hash) : out.find(x => !used.has(x.hash) && x.t >= r.at - 180 && raw(x.dest) === raw(r.dest) && x.nano === r.nano);
+        if (!hit) { if (r.state === 'wait' && now - r.at > GIVE_UP) lost(r, 'none'); continue; }
         used.add(hit.hash);
         if (back.some(b => b.t >= hit.t && b.t < hit.t + 900 && raw(b.dest) === raw(r.dest) && b.nano >= r.nano * .8)) { lost(r, 'back'); continue; }
-        set(r.order_id, 'ok', hit.hash);
+        set(r.order_id, now - hit.t < 60 ? 'seen' : 'ok', hit.hash); // rad etilsa pul shu 1 daqiqada qaytadi
         if (order(r.order_id)?.status === 'pending') svc.decideOrder(r.order_id, true);
       }
       if (past.length) {
