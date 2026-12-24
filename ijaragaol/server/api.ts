@@ -331,6 +331,12 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       return rental;
     });
     api.get('/new-items', async () => ({ at: svc.setting('ma_new_at', 0), n: svc.setting('ma_new_n', 0), txt: svc.textSetting('ma_new_txt') }));
+    api.post('/rentals/:id/device', async req => { // telefon turi: admin ogohlantirishida ko'rinadi
+      const id = int((req.params as any).id), dev = String((req.body as any)?.dev);
+      if (!['ios', 'android'].includes(dev) || !svc.get('SELECT 1 FROM rentals WHERE id=? AND renter_id=?', id, req.uid)) throw new AppError('Topilmadi', 404);
+      svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_dev_${id}`, dev);
+      return { ok: true };
+    });
     api.post('/rentals/:id/access', async req => {
       if (!mk) throw new AppError('Avtomatik berish yoqilmagan', 503);
       return mk.pay.access(req.uid, int((req.params as any).id), (req.body ?? {}) as any);

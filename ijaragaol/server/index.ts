@@ -21,6 +21,7 @@ import { Fragment, telegramLogin } from './fragment.ts';
 import { makeMarketapp } from './marketapp.ts';
 import { makeMarketSync } from './marketsync.ts';
 import { Address } from '@ton/ton';
+import { makeSaleTell } from './saletell.ts';
 import { makeFragWatch } from './fragwatch.ts';
 import { makeMarketPay } from './marketpay.ts';
 import { makeSmspool } from './smspool.ts';
@@ -45,7 +46,7 @@ let support: Support | null = null;
 const hub = makeHub();
 const realBot = config.botToken ? makeBot(svc, root, () => support) : null;
 let journal: Journal | null = null; // maxfiy kanal
-{ const send = makeNotifier(realBot); notify = (u, t) => { send(u, inLang(svc.user(u)?.lang, t, svc.rubRate())); if (u === config.adminIds[0] && !t.startsWith('🔐')) journal?.note(t); }; }
+{ const send = makeNotifier(realBot); notify = (u, t) => { send(u, inLang(svc.user(u)?.lang, t, svc.rubRate())); if (u === config.adminIds[0] && !/^(🔐|🛒 Sotildi)/u.test(t)) journal?.note(t); }; }
 const botRing = makeRing(realBot);
 support = makeSupport(svc, makeVoicelab(() => svc.textSetting('vl_key'), fetch, undefined, () => { const url = svc.textSetting('llm_url'); return url ? { url, key: svc.textSetting('llm_key'), model: svc.textSetting('llm_model') } : null; }), { text: (u, t) => notify(u, t), voice: makeVoiceSender(realBot), fun: (uid, x) => { hub.push('fun', { uid, username: svc.user(uid)?.username ?? '', ...x }).catch(e => console.error('stiker', (e as Error).message)); }, acc: (uid, text, wav) => hub.push('send', { uid, text, wav: wav?.toString('base64') ?? null }).then(() => true, e => { console.error('akkaunt', (e as Error).message); return false; }),
   ring: (uid, text, n) => { botRing(uid, text); if (hub.online() && svc.setting('ua_ring', 1) === 1 && [1, 4, 8].includes(n) && config.adminIds[0]) callOwner(hub, config.adminIds[0], uid).catch(e => console.error('telefon', (e as Error).message)); } });
@@ -75,6 +76,8 @@ if (!svc.get('SELECT 1 FROM settings WHERE key=?', 'prize_v2')) {
 const mk = { sync: makeMarketSync(svc, ma, (u, t) => notify(u, t)), pay: makeMarketPay(svc, ma, (u, t) => notify(u, t), config.adminIds, process.env, fetch, tokenOf, realBot ? (u, t, url) => realBot!.api.sendMessage(u, inLang(svc.user(u)?.lang, t, svc.rubRate()), { reply_markup: { inline_keyboard: [[{ text: svc.user(u)?.lang === 'ru' ? '✅ Подтвердить' : '✅ Tasdiqlash', url }]] } }) : undefined) };
 const fragWatch = makeFragWatch(svc, () => mk.pay.address(), a => { try { return Address.parse(a).toRawString(); } catch { return a; } }, t => config.adminIds.forEach(a => notify(a, t)));
 Object.assign(mk, { watch: fragWatch });
+const saleTell = makeSaleTell(svc, t => config.adminIds.forEach(a => notify(a, t)));
+setInterval(() => { try { saleTell.tick(); } catch (e) { console.error('savdo xabari', (e as Error).message); } }, 10_000).unref();
 setInterval(() => { fragWatch.tick().catch(e => console.error('stars tekshiruvi', (e as Error).message)); }, 3_000).unref();
 mk.pay.onRateShift(() => { mk.sync.sync().catch(() => {}); }); // kurs keskin o'zgarsa narxlar darhol yangilanadi
 const tonpay = makeTonpay(svc, () => mk.pay.address(), t => config.adminIds.forEach(a => notify(a, t)));
@@ -145,7 +148,7 @@ setInterval(() => {
     if (late.length && !checking) { checking = true; void refreshGifts(svc, async slugs => ((await hub.push('giftwhere', { slugs }, 45_000)) as any).where ?? {}, Number(hub.info().id) || 0).catch(() => {}).then(() => { for (const r of late) {
       if (placed(svc, r) === true) continue;
       svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_warn_${r.id}`, '1');
-      config.adminIds.forEach(a => notify(a, `⚠️ Ijara #${r.id}: ${r.title}\nFoydalanuvchi (${r.renter_id}) giftni 15 daqiqada profiliga qo'ymadi${placed(svc, r) === null ? " (aniq tekshira olmadim)" : ''}. Chatni tekshiring.`));
+      config.adminIds.forEach(a => notify(a, `⚠️ Ijara #${r.id}: ${r.title}\nFoydalanuvchi (${r.renter_id}) giftni 15 daqiqada profiliga qo'ymadi${placed(svc, r) === null ? " (aniq tekshira olmadim)" : ''}.\n📱 Telefoni: ${({ ios: 'iPhone', android: 'Android' } as Record<string, string>)[svc.textSetting(`ma_dev_${r.id}`)] ?? "tanlamagan (ulash oynasini ochmagan)"}\nChatni tekshiring.`));
     } }).catch(e => console.error('profil holati', e)).finally(() => { checking = false; }); }
   } catch (e) { console.error('sweep', e); }
 }, 60_000).unref();

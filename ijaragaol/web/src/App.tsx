@@ -725,19 +725,26 @@ function ConnectPanel({ id, onDone, gift }: { id: number; onDone: () => void; gi
   </div>);
 }
 const isAndroid = () => /android/i.test((tg as any)?.platform || '') || /android/i.test(navigator.userAgent);
-/** Gift ulashning ikki yo'li: tez (Telegram tasdig'i) va Fragment. Android'da birinchisi ochilmasligi mumkin, shuning uchun Fragment oldinda */
+/** Gift qo'yishdan oldin telefon so'raladi: iPhone'da Telegram tasdig'i bilan o'zi ulanadi, Android'da Fragment havolasi bilan. Bo'lmasa ikkinchi yo'l bir bosishda */
 function GiftAccess({ id, title }: { id: number; title: string }) {
-  const [frag, setFrag] = useState(isAndroid());
+  const [way, setWay] = useState<'' | 'ios' | 'android'>(''), mine = isAndroid() ? 'android' : /iPhone|iPad/i.test(navigator.userAgent) || (tg as any)?.platform === 'ios' ? 'ios' : '';
+  const pick = (w: 'ios' | 'android') => { setWay(w); api(`/rentals/${id}/device`, { body: { dev: w } }).catch(() => {}); };
+  if (!way) return (<div className="conn">
+    <h3>Telefoningiz qaysi?</h3>
+    <p className="sub">Giftni profilga qo'yish yo'li telefonga qarab farq qiladi.</p>
+    <div style={{ display: 'flex', gap: 8 }}>{([['ios', 'iPhone'], ['android', 'Android']] as const).map(([k, n]) => <button key={k} className={'btn' + (mine === k ? '' : ' alt')} style={{ flex: 1 }} onClick={() => pick(k)}>{n}</button>)}</div>
+  </div>);
   return (<>
-    <div className="chips" style={{ margin: '12px 0 0' }}><button className={'chip' + (frag ? '' : ' on')} onClick={() => setFrag(false)}>⚡ Tez yo'l (iPhone)</button><button className={'chip' + (frag ? ' on' : '')} onClick={() => setFrag(true)}>Fragment (Android)</button></div>
-    {frag ? <ConnectPanel id={id} gift={title} onDone={() => {}} /> : <MaAccess id={id} kind="gift" />}
+    {way === 'android' ? <ConnectPanel id={id} gift={title} onDone={() => {}} /> : <MaAccess id={id} kind="gift" auto />}
+    <button className="btn sm alt full" style={{ marginTop: 8 }} onClick={() => pick(way === 'ios' ? 'android' : 'ios')}>{way === 'ios' ? "Bo'lmadimi? Havola bilan qo'yish" : "Bo'lmadimi? Tasdiqlash bilan qo'yish"}</button>
   </>);
 }
-function MaAccess({ id, kind }: { id: number; kind: string }) {
+function MaAccess({ id, kind, auto }: { id: number; kind: string; auto?: boolean }) {
   const [res, setRes] = useState<any>(null), [busy, setBusy] = useState(false), [link, setLink] = useState('');
   const [stop, setStop] = useState(false), triesRef = useRef(0);
   const go = async (quiet = false, chat = false) => { if (!quiet) setBusy(true); try { const r: any = await api(`/rentals/${id}/access`, { body: { link, poll: quiet, chat, display: !quiet && !!res?.display_error } }); setRes((o: any) => ({ ...r, in_chat: r?.in_chat || o?.in_chat, link: r?.status === 'expired' ? '' : r?.link ?? o?.link })); if (r?.status === 'expired') setStop(true); else if (r?.status !== 'rate_limited') setStop(false); return r; } catch (e) { if (quiet) setStop(true); else fail(e); } finally { setBusy(false); } };
-  const done = res && (res.status === 'confirmed' || res.status === 'ready');
+  const done = res && (res.status === 'confirmed' || res.status === 'ready'), began = useRef(false);
+  useEffect(() => { if (auto && !began.current) { began.current = true; go(); } }, []); // iPhone tanlandi: havola darhol olinadi
   // gift: Marketapp Telegram login holati o'zgarishini kuzatamiz (waiting -> consumed -> confirmed).
   // Ko'p mijoz bir vaqtda ulanganda Marketapp'ning umumiy limitiga tegib qolmaslik uchun kam-kam (5s) so'raymiz
   // va 5 daqiqadan (60 marta) keyin avtomatik to'xtab, mijozga tugmani qo'lda bosishni taklif qilamiz.
