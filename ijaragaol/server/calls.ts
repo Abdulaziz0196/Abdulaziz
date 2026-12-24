@@ -13,6 +13,21 @@ const plain = (t: string) => t.toLowerCase().replace(/[‘’ʻʼ`']/g, '');
 export const noCall = (t: string) => /(tel\w*|zvon\w*|qo?ng?iroq\w*|bezovta)\s+(qilma|qma|qilmen|qmen|qilish\w* kerak ?mas|kerak ?mas)|не звони/.test(plain(t)) && !/(nega|nima ?uchun|nmaga)/.test(plain(t));
 /** Ega «hamma mijozga birma-bir telefon qil» deyaptimi */
 export const wantsCallAll = (t: string) => { const s = plain(t); return /\b(tel|telefon\w*|qongiroq\w*|qo?ngroq\w*|zvon\w*)\b/.test(s) && /(barcha|barxa|hamma|har bi?ri?\b|mijozlarga|odamlarga)/.test(s) && !/(qilma|toxta|tohta|bekor)/.test(s); };
+/** Bittalab buyurilgan qo'ng'iroq sababi (navbatlisi call_q'da turadi) */
+export const noteCall = (svc: Service, uid: number, text: string, now = Math.floor(Date.now() / 1000)) => svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `called_${uid}`, `${now}|${text}`);
+/** Shu mijozga oxirgi 3 kunda nima deb tel qilingan: AI «men tel qilmadim» deb yolg'on aytmasin */
+export function calledFor(svc: Service, uid: number, now = Math.floor(Date.now() / 1000)): { text: string; at: number } | null {
+  let r: { text: string; at: number } | undefined;
+  try { r = svc.get<any>("SELECT text, at FROM call_q WHERE user_id=? AND state!='wait'", uid); } catch { /* navbat hali ochilmagan */ }
+  const m = svc.textSetting(`called_${uid}`).match(/^(\d+)\|([\s\S]+)$/); if (m && Number(m[1]) > (r?.at ?? 0)) r = { at: Number(m[1]), text: m[2] };
+  return r && now - r.at < 3 * 86400 ? r : null;
+}
+/** «Nimaga tel qilyapsiz?», «kim bu tel qilgan»; first = qo'ng'iroqdan keyingi birinchi gap: «xov», «nima gap», «?» ham shu haqda */
+export function asksCall(t: string, first = false): boolean {
+  const s = plain(t).trim(), w = s.split(/\s+/).length;
+  if (first && w <= 3 && /^(xo+v|ho+v|xo+y|ho+y|alo+|allo+|nima|nma|kim|nega|nimaga|tinchlikmi|eshitaman|gapiring|labbay|lab+ay|\?)/.test(s)) return true;
+  return w <= 12 && /\b(tel|telefon|zvon\w*|qo?ng?iroq\w*)\s+(qil|qip|qivo|qv|bol)/.test(s) && /\b(nega|nimaga|nmaga|nimadi|nma|nima|nechun|kim|kimsiz|kimsan)\b/.test(s) && !/(raqam|nomer|qilma|qma)/.test(s);
+}
 interface Row { user_id: number; text: string; admin: number; state: string; note: string; at: number }
 
 export interface CallDeps { call: (uid: number, topic: string) => Promise<unknown>; drop: (uid: number) => void; online: () => boolean; later: (admin: number, t: string) => void; known: (uid: number) => boolean }

@@ -14,7 +14,7 @@ import { unlinkSync } from 'node:fs';
 import { config } from './config.ts';
 import { som, type Support } from './ai.ts';
 import { makePhone } from './phone.ts';
-import { makeCalls } from './calls.ts';
+import { makeCalls, noteCall } from './calls.ts';
 import { makeGroups } from './groups.ts';
 import { callCustomer, callOwner, makeOwner, registerAccount, type AccError, type Hub } from './account.ts';
 import { validateInitData, signToken, verifyToken, type TgUser } from './auth.ts';
@@ -215,7 +215,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
         support.add(uid, `🖼 ${m.kind}${t ? ': ' + t : ''}`, { admin: true, human: true });
         hub.push('media', { uid, username: svc.user(uid)?.username, from: admin, msg: m.id, text: t }).catch(e => later(admin, `❌ ${svc.user(uid)?.first_name ?? uid} ga ${m.kind} ketmadi: ${(e as Error).message}`));
       },
-      call: (uid, t, admin) => { if (!hub.online()) throw new AppError('support akkaunt ulanmagan'); phone.topic(uid, t); ordered.set(uid, { admin, from: svc.get<any>('SELECT COALESCE(MAX(id),0) m FROM messages').m }); callCustomer(hub, svc, uid).catch(e => { phone.drop(uid); ordered.delete(uid); later(admin, `📞 ${svc.user(uid)?.first_name ?? 'Mijoz'} (ID ${uid}) ga telefon bo'lmadi: ${(e as Error).message}. Xohlasangiz, yozib yuboraman.`); }); } },
+      call: (uid, t, admin) => { if (!hub.online()) throw new AppError('support akkaunt ulanmagan'); phone.topic(uid, t); noteCall(svc, uid, t); ordered.set(uid, { admin, from: svc.get<any>('SELECT COALESCE(MAX(id),0) m FROM messages').m }); callCustomer(hub, svc, uid).catch(e => { phone.drop(uid); ordered.delete(uid); later(admin, `📞 ${svc.user(uid)?.first_name ?? 'Mijoz'} (ID ${uid}) ga telefon bo'lmadi: ${(e as Error).message}. Xohlasangiz, yozib yuboraman.`); }); } },
     // Buyruq bergan adminning o'ziga botdan takror yozilmaydi (javob support chatda bor); boshqa adminlar xabardor bo'ladi
     (t, admin, voice) => { console.log(t); config.adminIds.filter(a => a !== admin).forEach(a => svc.notify(a, t)); if (voice) later(admin, t); });
   registerAccount(app, svc, hub, support, owner, phone, t => alertAdmins?.(t), ended, { income: receipts.income, photo: payPhoto });

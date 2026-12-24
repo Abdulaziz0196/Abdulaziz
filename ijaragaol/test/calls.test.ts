@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { config } from '../server/config.ts';
 import { openDb } from '../server/db.ts';
 import { makeService } from '../server/service.ts';
-import { makeCalls, noCall, wantsCallAll, CALL_DAY } from '../server/calls.ts';
+import { asksCall, calledFor, noteCall, makeCalls, noCall, wantsCallAll, CALL_DAY } from '../server/calls.ts';
+import { wantsCall } from '../server/account.ts';
 import { ACT_NAMES, parseAct } from '../server/actions.ts';
 
 const NOON = 86400 * 20000 + 7 * 3600; // 12:00 Toshkent
@@ -37,6 +38,7 @@ test("navbatli telefon: kechasi, kunlik chegara, spam cheklovi, rad etgan mijoz,
 
 test("ega gapi: hammaga tel qilish tasdiq so'raydi, «kim: barchasi» ham navbatga tushadi", () => {
   assert.ok(wantsCallAll('Hulas sen mijozlarga qongiroq qilib ayt raqam atiga 3600 som')); assert.ok(!wantsCallAll('Aliga tel qil')); assert.ok(!wantsCallAll("hamma qongiroqni toxtat"));
+  for (const x of ['menga boshqa tel qilmang', 'tel qilma', 'nega menga tel qilmadingiz']) assert.ok(!wantsCall(x), x); assert.ok(wantsCall('menga tel qiling'));
   assert.ok(noCall('Menga tel qilmang')); assert.ok(!noCall('nega tel qilmayapsiz')); assert.ok(!noCall('telefon raqam kerak'));
   const r = rig(), a = parseAct(r.svc, {} as any, { calls: r.c } as any, { a: 'qongiroq', kim: 'barchasi', matn: 'Raqamlar bor' });
   assert.match(a.text, /3 ta mijozga NAVBAT/); assert.equal(a.now, undefined); a.run(1); assert.equal(r.c.left(), 3);
@@ -48,4 +50,16 @@ test("har amal nomi ro'yxatda: haqiqiy buyruq «yo'q amal» deb tashlab yuborilm
   const src = (await import('node:fs')).readFileSync(new URL('../server/actions.ts', import.meta.url), 'utf8');
   const cases = [...src.slice(src.indexOf('export function parseAct')).matchAll(/case '(\w+)':/g)].map(m => m[1]); assert.ok(cases.length > 15);
   assert.deepEqual(cases.filter(c => !ACT_NAMES.has(c)), []);
+});
+
+test("tel qilingan mijoz so'rasa: AI rad etmaydi, sababini aytadi", async () => {
+  const { makeSupport, makeVoicelab, knowledge } = await import('../server/ai.ts');
+  for (const x of ['chotam nimaga tel qilyapsiz', "kim bu qo'ng'iroq qilgan"]) assert.ok(asksCall(x), x);
+  for (const x of ['nega raqam kelmadi', 'menga tel qiling', 'xov', 'telefonimga nima bolgan gift chiqmayapti']) assert.ok(!asksCall(x), x);
+  assert.ok(asksCall('xov', true)); assert.ok(!asksCall('raqam qancha turadi', true));
+  const r = rig(1), now = Math.floor(Date.now() / 1000), said: string[] = [];
+  assert.equal(calledFor(r.svc, 10), null); noteCall(r.svc, 10, 'Raqamlar ishga tushdi'); assert.match(knowledge(r.svc, 10), /telefon qilgansan[\s\S]*Raqamlar ishga tushdi/); assert.equal(calledFor(r.svc, 10, now + 4 * 86400), null);
+  const s = makeSupport(r.svc, makeVoicelab(() => 'vlk_test_test_test_1', (async () => Response.json({ choices: [{ message: { content: 'Men telefon qila olmayman' } }] })) as any), { text: () => {}, acc: async (_u, t) => { said.push(t); return true; }, ring: () => {} });
+  s.channel(10, true); s.add(10, '📞 Assalomu alaykum', { admin: true }); s.add(10, 'xov'); await s.answer(10, 'acc');
+  assert.match(String(r.svc.get<any>('SELECT body FROM messages WHERE user_id=10 ORDER BY id DESC LIMIT 1')!.body), /men telefon qilgandim[\s\S]*Raqamlar ishga tushdi/);
 });

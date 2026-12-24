@@ -8,7 +8,7 @@ import type { Service } from './service.ts';
 import type { Support } from './ai.ts';
 import type { Phone } from './phone.ts';
 import { LIVELY, SWAP } from './phone.ts';
-import { wantsCallAll } from './calls.ts';
+import { noCall, wantsCallAll } from './calls.ts';
 import { people, knowledge, ownerFacts, som } from './ai.ts';
 import { LOOKUP_HELP, runLookups } from './lookup.ts';
 import { config } from './config.ts';
@@ -90,7 +90,7 @@ export function sentences(t: string): string[] {
   return out;
 }
 /** Egasi «menga telefon qil» deyaptimi */
-export const wantsCall = (t: string) => { const s = t.toLowerCase().replace(/[‘’ʻʼ`']/g, ''); return s.split(/\s+/).length <= 10 && /(tel(e?fon)?|teelfon|q[o]?ng?iro\S*|zvon\S*|позвони|call)\s*(qil|qi|q\b|et|ber|me|мне)|позвони/.test(s) && !/(qil|qi|et|ber)(di|gan|yap|vot|sa\b)/.test(s); };
+export const wantsCall = (t: string) => { const s = t.toLowerCase().replace(/[‘’ʻʼ`']/g, ''); return s.split(/\s+/).length <= 10 && /(tel(e?fon)?|teelfon|q[o]?ng?iro\S*|zvon\S*|позвони|call)\s*(qil|qi|q\b|et|ber|me|мне)|позвони/.test(s) && !/(qil|qi|et|ber)(di|gan|yap|vot|sa\b|ma)|\bqma/.test(s); };
 
 /** «Aliga telefon qil»: egasining o'ziga emas, boshqa odamga */
 export const callsOther = (t: string) => /@|\d{5,}/.test(t) || t.toLowerCase().split(/[^\p{L}'’‘ʻ`]+/u).some(w => w.length > 3 && /(ga|ka|qa)$/.test(w) && !/^(menga|manga|akkga|akkimga|akimga|raqamimga|nomerimga|ozimga|o.zimga|bittaga)$/.test(w));
@@ -224,6 +224,7 @@ export function registerAccount(app: FastifyInstance, svc: Service, hub: Hub, s:
         const u = svc.upsertUser({ id, first_name: String(b.from.first_name || 'Mijoz').slice(0, 60), username: b.from.username || undefined } as any);
         if (u.banned) return;
         s.channel(id, true); s.add(id, text);
+        if (noCall(text)) { const t = "Xo'p, sizga boshqa telefon qilmayman. Bezovta qilgan bo'lsam, uzr."; s.add(id, t, { admin: true }); svc.run('UPDATE messages SET read=1 WHERE user_id=? AND from_admin=0 AND read=0', id); return void await send(t); }
         if (wantsCall(text)) {
           const say = (t: string) => { s.add(id, t, { admin: true }); return hub.push('send', { uid: id, text: t }); }, no = phone.deny(id);
           if (no) return void await say(no);
