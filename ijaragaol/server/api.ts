@@ -24,6 +24,7 @@ import { makeGroups } from './groups.ts';
 import { callCustomer, callOwner, makeOwner, registerAccount, type AccError, type Hub } from './account.ts';
 import { validateInitData, signToken, verifyToken, type TgUser } from './auth.ts';
 import { AppError, type Service } from './service.ts';
+import { checkUser } from './segment.ts';
 import type { Tonpay } from './tonpay.ts';
 import { Address } from '@ton/core';
 import { providers } from './payments.ts';
@@ -337,6 +338,12 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_dev_${id}`, dev);
       return { ok: true };
     });
+    api.post('/rentals/:id/check', async req => { // username rostdan profiliga o'tdimi: Telegram'ning o'zidan so'raladi
+      const r = svc.get<any>("SELECT r.id, r.renter_id, l.title FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=? AND r.renter_id=? AND r.status='active' AND l.kind='username'", int((req.params as any).id), req.uid);
+      if (!r) throw new AppError('Topilmadi', 404);
+      if (!hub?.online()) return { on: null };
+      return { on: await checkUser(svc, r, async name => Number((await hub.push('holder', { username: name }) as { holder: number }).holder)) };
+    });
     api.post('/rentals/:id/access', async req => {
       if (!mk) throw new AppError('Avtomatik berish yoqilmagan', 503);
       return mk.pay.access(req.uid, int((req.params as any).id), (req.body ?? {}) as any);
@@ -382,7 +389,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     });
 
     api.get('/rentals', async req => {
-      const mark = (rows: any[]) => rows.map(r => ({ ...r, displayed: svc.setting(`ma_disp_${r.id}`, 0) === 1 || svc.setting(`gift_on_${r.id}`, 0) === 1 }));
+      const mark = (rows: any[]) => rows.map(r => ({ ...r, displayed: svc.setting(`ma_disp_${r.id}`, 0) === 1 || svc.setting(`gift_on_${r.id}`, 0) === 1 || svc.setting(`un_on_${r.id}`, 0) === 1 }));
       return { asRenter: mark(svc.rentalsOf(req.uid, 'renter')), asOwner: svc.rentalsOf(req.uid, 'owner') };
     });
     api.post('/rentals/:id/auto', async req => { const r = svc.setAutoRenew(req.uid, int((req.params as any).id), !!(req.body as any)?.on); return { ok: true, auto_renew: (r as any).auto_renew, ext_days: (r as any).ext_days }; });

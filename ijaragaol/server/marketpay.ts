@@ -263,7 +263,7 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     } catch (e) { console.error('gift ulanishi', rentalId, (e as Error).message); } finally { following.delete(rentalId); }
   }
   /** Access data for the renter: numbers -> login code, gifts -> Telegram login link, usernames -> TonConnect. */
-  async function access(userId: number, rentalId: number, body: { link?: string; poll?: boolean; display?: boolean; chat?: boolean } = {}): Promise<any> {
+  async function access(userId: number, rentalId: number, body: { link?: string; poll?: boolean; display?: boolean; chat?: boolean; redo?: boolean } = {}): Promise<any> {
     const r = svc.get<any>('SELECT r.*, l.meta lmeta, l.kind, l.title FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=?', rentalId);
     const m = meta(r?.lmeta).marketapp;
     if (!r || r.renter_id !== userId || !m) throw new AppError('Ijara topilmadi', 404);
@@ -274,6 +274,7 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     }
     if (m.kind === 'gifts' && !String(body.link ?? '').trim()) {
       const cid = String(userId);
+      if (body.redo && !body.poll) svc.run('DELETE FROM settings WHERE key=?', `ma_disp_${rentalId}`); // mijoz giftni olib tashlagan: qaytadan ko'rsatiladi
       // Marketapp umumiy (barcha mijozlar uchun bitta) tokenida 429 chiqib qolishining oldini olish uchun:
       // har bir ijara uchun so'rovlar orasida minimal tanaffus (3s, poll va tugma alohida) qo'yamiz,
       // tez-tez kelgan so'rovlarga esa Marketapp'ga yangi murojaat qilmay, saqlangan oxirgi holatni qaytaramiz.
@@ -303,6 +304,7 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
           st = { ...st, displayed: d?.displayed || true, display_message: d?.message || '' };
         } catch (e: any) { st = { ...st, display_error: e instanceof AppError && e.status === 429 ? "Juda ko'p urinish bo'ldi, biroz kuting" : String(e?.message || e) }; }
       }
+      else if (st && (st.status === 'confirmed' || st.status === 'ready')) st = { ...st, displayed: true }; // oldin qo'yilgan
       svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', cacheKey, JSON.stringify(st).slice(0, 2000));
       // Ba'zi Android'larda t.me/oauth havolasi ilova ichidan ochilmaydi: uni bot chatiga ham yuboramiz va natijani o'zimiz kuzatamiz
       if (sendLink && st?.link && (body.chat || svc.textSetting(`ma_sent_${rentalId}`) !== st.link)) {

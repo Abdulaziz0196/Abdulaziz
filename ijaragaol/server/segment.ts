@@ -44,6 +44,19 @@ export async function refreshPlaces(svc: Service, holder: (name: string) => Prom
     if (on) svc.run('INSERT INTO settings(key,value) VALUES(?,1) ON CONFLICT(key) DO UPDATE SET value=1', `un_on_${r.id}`);
   }
 }
+/** Bitta ijaradagi username hozir shu mijozdami (ulash oynasi so'raydi). null = hozir bilib bo'lmadi. Telegram cheklamasin: bittasi 15 soniyada bir, hammasi soatiga 60 marta */
+const asked: number[] = [], last = new Map<number, { t: number; v: boolean | 'other' }>();
+export async function checkUser(svc: Service, r: { id: number; title: string; renter_id: number }, holder: (name: string) => Promise<number>, now = Math.floor(Date.now() / 1000)): Promise<boolean | 'other' | null> {
+  const s = last.get(r.id); if (s && now - s.t < 15) return s.v;
+  while (asked.length && now - asked[0] > 3600) asked.shift();
+  if (asked.length >= 60 || !/^@?\w{4,32}$/.test(r.title.trim())) return null;
+  asked.push(now);
+  let h: number; try { h = await holder(r.title.trim().replace(/^@/, '')); } catch { return null; }
+  const v = h === r.renter_id ? true : h > 0 ? 'other' : false; last.set(r.id, { t: now, v }); seen.set(r.id, { t: now, on: v === true });
+  if (v === true) svc.run('INSERT INTO settings(key,value) VALUES(?,1) ON CONFLICT(key) DO UPDATE SET value=1', `un_on_${r.id}`);
+  else svc.run('DELETE FROM settings WHERE key=?', `un_on_${r.id}`);
+  return v;
+}
 export function segment(svc: Service, name: string, now = Math.floor(Date.now() / 1000)): Seg[] {
   const group = (rs: Rent[]) => { const m = new Map<number, Seg>(); for (const r of rs) { const s = m.get(r.renter_id) ?? { u: svc.user(r.renter_id), items: [] }; s.items.push(clean(r.title)); m.set(r.renter_id, s); } return [...m.values()]; };
   if (name === 'qoymagan') return group(active(svc).filter(r => placed(svc, r) === false));

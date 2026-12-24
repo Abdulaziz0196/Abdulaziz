@@ -704,46 +704,65 @@ const MOCKS: React.ReactNode[] = [
 ];
 const STEP_TXT = ["«Fragment'ni ochish» ni bosing. Sayt ochilgach, o'ng tepadagi «Log in» ni bosing.", "Telegram'dagi telefon raqamingizni kiriting va «NEXT» ni bosing.", "Telegram'ga xabar keladi: «Confirm» ni bosing, keyin Fragment saytiga qayting.", "Fragment saytida o'ng tepadagi «Connect TON» tugmasini bosing.", "QR kodli oyna ochiladi. Uning ostidagi «Copy Link» ni bosing. Hamyon (Tonkeeper) tanlamang va QR ni skanerlamang, faqat havolani nusxalang."];
 
-function ConnectPanel({ id, onDone, gift }: { id: number; onDone: () => void; gift?: string }) {
+function ConnectPanel({ id, onDone, gift, name }: { id: number; onDone: () => void; gift?: string; name?: string }) {
   const [link, setLink] = useState(''), [busy, setBusy] = useState(false);
   const paste = async () => { try { setLink(await navigator.clipboard.readText()); } catch { toast("Maydonni bosib, qo'lda qo'ying"); } };
-  const send = async () => { setBusy(true); try { await api(`/rentals/${id}/${gift ? 'access' : 'connect'}`, { body: { link } }); toast(gift ? "Ulandi! Endi Fragment'da 7-qadamni bajaring" : 'Yuborildi! Fragment sahifasini yangilab tekshiring'); setLink(''); onDone(); } catch (e) { fail(e); } finally { setBusy(false); } };
+  const send = async () => { setBusy(true); try { await api(`/rentals/${id}/${gift || name ? 'access' : 'connect'}`, { body: { link } }); toast(gift || name ? "Ulandi! Endi Fragment'da 7-qadamni bajaring" : 'Yuborildi! Fragment sahifasini yangilab tekshiring'); setLink(''); onDone(); } catch (e) { fail(e); } finally { setBusy(false); } };
   const open = (e: React.MouseEvent) => { e.preventDefault(); tg?.openLink ? tg.openLink('https://fragment.com') : window.open('https://fragment.com'); };
   return (<div className="conn">
     <h3>{gift ? 'Giftni Telegram profilingizga ulang' : 'Usernameni Telegram profilingizga ulang'}</h3>
     <p className="sub">Taxminan 2 daqiqa oladi. Sariq belgilangan tugmalarni ketma-ket bosing.</p>
     <div className="tl">
-      {STEP_TXT.map((t, i) => (<div className="tl-i" key={i}><i>{i + 1}</i><div><p>{t}</p><div className="mk">{MOCKS[i]}</div>{gift && i === 3 && <small className="warn">Fragment'ga oldin boshqa hamyon ulangan bo'lsa (masalan, username uchun), avval menyudan uni uzing (Disconnect), keyin «Connect TON» ni bosing.</small>}
+      {STEP_TXT.map((t, i) => (<div className="tl-i" key={i}><i>{i + 1}</i><div><p>{t}</p><div className="mk">{MOCKS[i]}</div>{(gift || name) && i === 3 && <small className="warn">Fragment'ga oldin boshqa hamyon ulangan bo'lsa (masalan, username uchun), avval menyudan uni uzing (Disconnect), keyin «Connect TON» ni bosing.</small>}
         {i === 0 && <a className="btn full alt" href="https://fragment.com" onClick={open} style={{ textDecoration: 'none', marginTop: 8 }}><Icon n="link" size={16} /> Fragment'ni ochish</a>}</div></div>))}
       <div className="tl-i"><i>6</i><div><p>Shu yerga qayting, havolani pastdagi maydonga qo'ying va «Yuborish» ni bosing.</p>
         <textarea className="field" rows={3} placeholder="Havolani shu yerga qo'ying (tc://…)" value={link} onChange={e => setLink(e.target.value)} />
         <div style={{ display: 'flex', gap: 8 }}><button className="btn alt" onClick={link ? () => setLink('') : paste}>{link ? 'Tozalash ✕' : "Qo'yish"}</button><button className="btn" style={{ flex: 1 }} disabled={busy || link.length < 20} onClick={send}>{busy ? 'Kuting…' : 'Yuborish'}</button></div>
         <small className="warn">Havola bir necha daqiqada eskiradi: nusxalagach darhol yuboring.</small></div></div>
       {gift && <div className="tl-i"><i>7</i><div><p>Fragment sahifasini yangilang: menyu → «My Assets» → «Gifts». «{gift}» yonidagi ⋮ ni bosib, «Display on Telegram» ni tanlang va akkauntingizni belgilang.</p></div></div>}
+      {name && <div className="tl-i"><i>7</i><div><p>Fragment sahifasini yangilang: menyu → «My Assets» → «Usernames». «{name}» ni oching, «Assign to Telegram» ni bosib, o'z akkauntingizni tanlang. Shu qadamsiz username profilda chiqmaydi.</p></div></div>}
       <div className="tl-i"><i className="ok"><Icon n="check" size={14} sw={3} /></i><div><p>{gift ? 'Tayyor! Gift bir necha daqiqada profilingizda ko\'rinadi.' : <>Tayyor! Username bir necha soniyada ulanadi. Agar Fragment Telegram'ingizga so'rov yuborsa, «Accept» ni bosing.</>}</p></div></div>
     </div>
   </div>);
 }
 const isAndroid = () => /android/i.test((tg as any)?.platform || '') || /android/i.test(navigator.userAgent);
 /** Gift qo'yishdan oldin telefon so'raladi: iPhone'da Telegram tasdig'i bilan o'zi ulanadi, Android'da Fragment havolasi bilan. Bo'lmasa ikkinchi yo'l bir bosishda */
-function GiftAccess({ id, title }: { id: number; title: string }) {
+function GiftAccess({ id, title, on, onDone }: { id: number; title: string; on?: boolean; onDone: () => void }) {
   const [way, setWay] = useState<'' | 'ios' | 'android'>(''), mine = isAndroid() ? 'android' : /iPhone|iPad/i.test(navigator.userAgent) || (tg as any)?.platform === 'ios' ? 'ios' : '';
+  const [redo, setRedo] = useState(false);
   const pick = (w: 'ios' | 'android') => { setWay(w); api(`/rentals/${id}/device`, { body: { dev: w } }).catch(() => {}); };
+  if (on && !way && !redo) return (<div className="conn">
+    <p className="sub">✅ Gift profilingizda turibdi, hech narsa qilish shart emas.</p>
+    <button className="btn sm alt" onClick={() => setRedo(true)}>Ko'rinmayaptimi? Qayta qo'yish</button>
+  </div>);
   if (!way) return (<div className="conn">
     <h3>Telefoningiz qaysi?</h3>
     <p className="sub">Giftni profilga qo'yish yo'li telefonga qarab farq qiladi.</p>
     <div style={{ display: 'flex', gap: 8 }}>{([['ios', 'iPhone'], ['android', 'Android']] as const).map(([k, n]) => <button key={k} className={'btn' + (mine === k ? '' : ' alt')} style={{ flex: 1 }} onClick={() => pick(k)}>{n}</button>)}</div>
   </div>);
   return (<>
-    {way === 'android' ? <ConnectPanel id={id} gift={title} onDone={() => {}} /> : <MaAccess id={id} kind="gift" auto />}
+    {way === 'android' ? <ConnectPanel id={id} gift={title} onDone={() => {}} /> : <MaAccess id={id} kind="gift" auto redo={redo} onDone={onDone} />}
     <button className="btn sm alt full" style={{ marginTop: 8 }} onClick={() => pick(way === 'ios' ? 'android' : 'ios')}>{way === 'ios' ? "Bo'lmadimi? Havola bilan qo'yish" : "Bo'lmadimi? Tasdiqlash bilan qo'yish"}</button>
   </>);
 }
-function MaAccess({ id, kind, auto }: { id: number; kind: string; auto?: boolean }) {
+/** Username'ni ulash (Marketapp): qadamlar va Telegram'dan haqiqiy tekshiruv. Tekshirilmaguncha «ulandi» deyilmaydi */
+function UserAccess({ id, title, on, onDone }: { id: number; title: string; on: boolean; onDone: () => void }) {
+  const [st, setSt] = useState<boolean | 'other' | null | undefined>(on ? true : undefined), [busy, setBusy] = useState(false), [open, setOpen] = useState(false);
+  const check = async () => { setBusy(true); try { const r: any = await api(`/rentals/${id}/check`, { body: {} }); setSt(r.on); if (r.on === true && !on) onDone(); } catch (e) { fail(e); } finally { setBusy(false); } };
+  return (<>
+    <div className="conn">
+      <p className="sub">{st === true ? '✅ Username profilingizda turibdi.' : st === false ? "❌ Username hali profilingizda emas. Pastdagi 7 ta qadamni oxirigacha bajaring." : st === 'other' ? '⚠️ Username hozir boshqa akkaunt yoki kanalda turibdi.' : st === null ? "Hozir tekshirib bo'lmadi, birozdan keyin qayta bosing." : 'Username olindi. Endi uni profilingizga ulang: pastdagi 7 ta qadam.'}</p>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button className="btn sm" disabled={busy} onClick={check}>{busy ? 'Kuting…' : 'Tekshirish'}</button>{st === true && !open && <button className="btn sm alt" onClick={() => setOpen(true)}>Qayta ulash</button>}</div>
+    </div>
+    {(st !== true || open) && <ConnectPanel id={id} name={title} onDone={() => {}} />}
+  </>);
+}
+function MaAccess({ id, kind, auto, redo, onDone }: { id: number; kind: string; auto?: boolean; redo?: boolean; onDone?: () => void }) {
   const [res, setRes] = useState<any>(null), [busy, setBusy] = useState(false), [link, setLink] = useState('');
   const [stop, setStop] = useState(false), triesRef = useRef(0);
-  const go = async (quiet = false, chat = false) => { if (!quiet) setBusy(true); try { const r: any = await api(`/rentals/${id}/access`, { body: { link, poll: quiet, chat, display: !quiet && !!res?.display_error } }); setRes((o: any) => ({ ...r, in_chat: r?.in_chat || o?.in_chat, link: r?.status === 'expired' ? '' : r?.link ?? o?.link })); if (r?.status === 'expired') setStop(true); else if (r?.status !== 'rate_limited') setStop(false); return r; } catch (e) { if (quiet) setStop(true); else fail(e); } finally { setBusy(false); } };
+  const go = async (quiet = false, chat = false) => { if (!quiet) setBusy(true); try { const r: any = await api(`/rentals/${id}/access`, { body: { link, poll: quiet, chat, display: !quiet && !!res?.display_error, redo: !!redo && !quiet && !res } }); setRes((o: any) => ({ ...r, in_chat: r?.in_chat || o?.in_chat, link: r?.status === 'expired' ? '' : r?.link ?? o?.link })); if (r?.status === 'expired') setStop(true); else if (r?.status !== 'rate_limited') setStop(false); return r; } catch (e) { if (quiet) setStop(true); else fail(e); } finally { setBusy(false); } };
   const done = res && (res.status === 'confirmed' || res.status === 'ready'), began = useRef(false);
+  useEffect(() => { if (done && res.displayed) onDone?.(); }, [done && !!res.displayed]);
   useEffect(() => { if (auto && !began.current) { began.current = true; go(); } }, []); // iPhone tanlandi: havola darhol olinadi
   // gift: Marketapp Telegram login holati o'zgarishini kuzatamiz (waiting -> consumed -> confirmed).
   // Ko'p mijoz bir vaqtda ulanganda Marketapp'ning umumiy limitiga tegib qolmaslik uchun kam-kam (5s) so'raymiz
@@ -814,11 +833,11 @@ function Rentals({ goMarket, canList, me, onOpen }: { goMarket: () => void; canL
     {list.length === 0 && data && <div className="empty"><div className="ic"><Icon n="gift" size={38} sw={1.6} /></div><b>{t("Hali ijara yo'q")}</b><p className="sub">{role === 'renter' ? "Bozordan tanlang — bir necha daqiqada sizniki bo'ladi." : ""}</p>{role === 'renter' && <button className="btn" onClick={goMarket}>Bozorga o'tish</button>}</div>}
     {list.map((r, i) => (<Fragment key={r.id}>{(i === 0 || GROUP(list[i - 1]) !== GROUP(r)) && <h3 className="grp">{t(GROUP_NAME[GROUP(r)])}</h3>}<div className="row" style={{ alignItems: 'flex-start', flexDirection: 'column' }}>
       <div style={{ display: 'flex', width: '100%', gap: 10, alignItems: 'center' }}><div className="mid"><b>{r.title}</b><small>#{r.id} · {r.days} kun · {som(role === 'renter' ? r.total : r.rent)} · {role === 'renter' ? 'Egasi' : 'Ijarachi'}: {r.other_name}</small></div><span className={'status s-' + r.status}>{STATUS[r.status]}</span></div>
-      {role === 'renter' && r.status === 'active' && /"marketapp"/.test(r.lmeta || '') && (r.lkind === 'gift' || r.kind === 'gift' ? r.displayed : true) && <span className="onprof">🟢 {(r.kind === 'gift' || r.lkind === 'gift') ? t('Profilda') : t('Ulangan')}</span>}
+      {role === 'renter' && r.status === 'active' && /"marketapp"/.test(r.lmeta || '') && r.displayed && <span className="onprof">🟢 {(r.kind === 'gift' || r.lkind === 'gift') ? t('Profilda') : t('Ulangan')}</span>}
       {role === 'renter' && <Steps status={r.status} />}
       {r.status === 'active' && r.ends_at && <small style={{ color: 'var(--blue, #7aa7ff)', fontWeight: 700 }}>⏳ <Countdown secs={Math.max(0, r.ends_at - Math.floor(Date.now() / 1000))} /></small>}
       {role === 'renter' && (r.status === 'pending' || r.status === 'active') && /"auto":true/.test(r.lmeta || '') && <ConnectPanel id={r.id} onDone={load} />}
-      {role === 'renter' && r.status === 'active' && /"marketapp"/.test(r.lmeta || '') && ((r.lkind === 'gift' || /"kind":"gifts"/.test(r.lmeta)) ? <GiftAccess id={r.id} title={r.title} /> : <MaAccess id={r.id} kind={r.lkind || (/"kind":"numbers"/.test(r.lmeta) ? 'number' : /"kind":"gifts"/.test(r.lmeta) ? 'gift' : 'username')} />)}
+      {role === 'renter' && r.status === 'active' && /"marketapp"/.test(r.lmeta || '') && ((r.lkind === 'gift' || /"kind":"gifts"/.test(r.lmeta)) ? <GiftAccess id={r.id} title={r.title} on={!!r.displayed} onDone={load} /> : r.lkind !== 'number' && !/"kind":"numbers"/.test(r.lmeta) ? <UserAccess id={r.id} title={r.title} on={!!r.displayed} onDone={load} /> : <MaAccess id={r.id} kind="number" />)}
       {r.deposit > 0 && (r.status === 'pending' || r.status === 'active' || r.status === 'ended') && <small style={{ color: 'var(--mute)' }}>Garov: {som(r.deposit)} {role === 'renter' ? '(narsa qaytsa sizga qaytariladi)' : '(narsa qaytmasa sizga beriladi)'}</small>}
       {r.starts_at && <small style={{ color: 'var(--mute)' }}>{t('Boshlandi:')} {fmtDate(r.starts_at)}</small>}
       {r.ends_at && <small style={{ color: 'var(--mute)' }}>{t('Tugaydi:')} {fmtDate(r.ends_at)}</small>}
