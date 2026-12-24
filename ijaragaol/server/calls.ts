@@ -1,4 +1,5 @@
 import { config } from './config.ts';
+import { missedText } from './prices.ts';
 import { segment } from './segment.ts';
 import type { Service } from './service.ts';
 
@@ -64,7 +65,7 @@ export function makeCalls(svc: Service, d: CallDeps, clock = () => Math.floor(Da
   const stop = () => { const c = n('wait'); svc.run("DELETE FROM call_q WHERE state='wait'"); return c; };
   function close(r: Row, state: 'ok' | 'no', note: string) {
     svc.run('UPDATE call_q SET state=?, note=?, at=? WHERE user_id=?', state, note.slice(0, 400), clock(), r.user_id); put('call_last', clock());
-    if (state === 'no') svc.notify(r.user_id, `📢 ${r.text}`); // telefon bo'lmadi: shu gap botdan yozib qo'yiladi
+    if (state === 'no') svc.notify(r.user_id, missedText(svc, r.user_id, r.text)); // telefon bo'lmadi: kim va nima uchun tel qilgani, xizmatlar narxi botdan yoziladi
     if (!left()) d.later(r.admin, `📞 Qo'ng'iroqlar tugadi: ${report()}`);
   }
   /** Suhbat tugadi. Navbatdagi qo'ng'iroq bo'lsa true */

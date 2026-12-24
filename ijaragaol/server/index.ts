@@ -22,6 +22,7 @@ import { makeMarketapp } from './marketapp.ts';
 import { makeMarketSync } from './marketsync.ts';
 import { makeMarketPay } from './marketpay.ts';
 import { makeSmspool } from './smspool.ts';
+import { makePrices } from './prices.ts';
 import { makeTonpay } from './tonpay.ts';
 import { makeJournal, type Journal } from './journal.ts';
 import { InputFile } from 'grammy';
@@ -104,6 +105,9 @@ setInterval(async () => {
   if (!ma.enabled) return;
   try { const r = costRate(svc, await tonRate()); const g = svc.setting('marketapp_gas_mton', 100) / 1000; if (r > 0) svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'marketapp_gas_som', String(Math.ceil(g * r / 100) * 100)); } catch { /* keyingi daqiqada */ }
 }, 60_000).unref();
+// AI mijozga aniq narx aytishi uchun narxlar jadvali
+const priceTick = () => makePrices(svc, ma.enabled ? mk.pay : null, stars)().catch(e => { console.error('narxlar jadvali', (e as Error).message); });
+setTimeout(priceTick, 15_000).unref(); setInterval(priceTick, 5 * 60_000).unref();
 const fragment = new Fragment();
 const reclaim = makeReclaim(svc, hub, ton ? async (listingId, name, still, rentalId) => {
   const sign = await ton.proofFor(listingId, rentalId); if (!sign) return false;
