@@ -277,7 +277,8 @@ const SGROUPS: { id: string; ic: IconName; name: string; sub: string; f: SF[] }[
   ] },
   { id: "pro", ic: "gem", name: "Pro obuna", sub: "Narxi, aksiya, Pro foizi, sovg'alari", f: [
     ["subPrice", "Obuna narxi (so'm / 25 kun)", "Obunali foydalanuvchi hamma narsani 31 kungacha oladi. Standart 15000. 0 = obuna o'chiq"],
-    ["subMarkupPct", "Pro obunachilar uchun ustama foiz (%)", "NFT gift/username/raqam, Stars/Premium, Donat — barchasida Pro bo'lsa shu past foiz ishlaydi (hozirgi ustama o'rniga, lekin hech qachon undan yuqori emas). Haqiqiy tannarx/gaz kamaymaydi — faqat foyda ulushi. Standart 5"],
+    ["subMarkupRent", "Pro uchun IJARA ustamasi (%)", "NFT gift, username va raqam ijarasi. Oddiy ustamadan yuqori bo'lmaydi. Standart 20"],
+    ["subMarkupPct", "Pro uchun Stars/Premium/gift/donat ustamasi (%)", "Ijaraga ta'sir qilmaydi. Oddiy ustamadan yuqori bo'lmaydi. Standart 5"],
     ["subGiftUsernameId", "Obuna sovg'asi: username e'lon ID si", "Obunachilarga oyiga bir marta 5 kunga bepul. O'z (Marketapp emas) e'loningiz ID sini yozing. 0 = o'chiq"],
     ["subGiftGiftId", "Obuna sovg'asi: gift e'lon ID si", "Xuddi shunday, gift uchun. E'lonlar bo'limidagi # raqam. 0 = o'chiq"],
     ["hidePro", "PRO belgisi va «Obuna» qatorini yashirish", "Ko'k PRO belgisi va Profildagi Obuna qatori ko'rinmaydi", 1],

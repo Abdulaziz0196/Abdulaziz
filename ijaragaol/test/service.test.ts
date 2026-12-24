@@ -390,7 +390,7 @@ test('marketapp fee: (500 fee) * 1.30 is added once on top of the per-day price;
 test('Pro obunachi: marketapp ustamasi past (lekin haqiqiy gaz/tannarx o\'zgarmaydi)', () => {
   const { svc } = setup();
   const l = svc.saveListing(1, { kind: 'gift', title: 'Plush', price_per_day: 1300, min_days: 1, max_days: 30, meta: JSON.stringify({ marketapp: { nft_address: 'x', kind: 'gifts', nano_per_day: '1', sellable: false } }) } as any);
-  svc.run("INSERT INTO settings(key,value) VALUES('marketapp_fee','500'),('marketapp_markup','30'),('sub_markup_pct','5')");
+  svc.run("INSERT INTO settings(key,value) VALUES('marketapp_fee','500'),('marketapp_markup','30'),('sub_markup_rent','5')");
   const normal = svc.quote(2, l.id, 1);
   assert.equal(normal.extra, 650); // 500 * 1.30
   svc.adjustBalance(2, 500000, 'test'); svc.buySub(2);
@@ -398,20 +398,22 @@ test('Pro obunachi: marketapp ustamasi past (lekin haqiqiy gaz/tannarx o\'zgarma
   assert.equal(pro.rent, 1050 + 525); // kunlik narx ham Pro foizida: 1300 / 1.30 * 1.05
   assert.deepEqual([normal.fee, pro.fee], [1800, 900]); // xizmat haqi: foizsiz, Pro 50%
   assert.equal(pro.extra, 525); // 500 * 1.05 — haqiqiy 500 so'mlik tannarx o'zgarmadi, faqat ustama 30% -> 5%
-  // sub_markup_pct normaldan yuqori bo'lsa ham Pro hech qachon oddiy narxdan qimmat to'lamaydi
-  svc.run("UPDATE settings SET value='50' WHERE key='sub_markup_pct'");
+  // sub_markup_rent normaldan yuqori bo'lsa ham Pro hech qachon oddiy narxdan qimmat to'lamaydi
+  svc.run("UPDATE settings SET value='50' WHERE key='sub_markup_rent'");
   assert.equal(svc.quote(2, l.id, 1).extra, 650);
 });
 
 test("Pro: aniq kunlik narx (meta.exact), oddiy mijozga pro_total ko'rsatiladi", () => {
   const { svc } = setup();
   const l = svc.saveListing(1, { kind: 'gift', title: 'Plush', price_per_day: 100, min_days: 1, max_days: 30, meta: JSON.stringify({ exact: 30, marketapp: { nft_address: 'x', kind: 'gifts', nano_per_day: '1' } }) } as any);
-  svc.run("INSERT INTO settings(key,value) VALUES('service_fee','999'),('marketapp_markup','15'),('sub_markup_pct','5'),('marketapp_gas_som','900')");
+  svc.run("INSERT INTO settings(key,value) VALUES('service_fee','999'),('marketapp_markup','15'),('sub_markup_rent','5'),('marketapp_gas_som','900')");
   const normal = svc.quote(2, l.id, 30);
   assert.equal(normal.total, 100 * 30 + 1035 + 999);
   svc.adjustBalance(2, 500000, 'test'); svc.buySub(2);
   const pro = svc.quote(2, l.id, 30);
   assert.equal(pro.total, Math.ceil(30 * 30 * 105 / 115) + 945 + 500);
+  svc.run("UPDATE settings SET value='35' WHERE key='marketapp_markup'"); svc.run("DELETE FROM settings WHERE key='sub_markup_rent'"); assert.equal(svc.quote(2, l.id, 30).rent, Math.ceil(30 * 30 * 120 / 135) + 1080, 'standart 20%');
+  svc.run("INSERT INTO settings(key,value) VALUES('sub_markup_rent','5')"); svc.run("UPDATE settings SET value='15' WHERE key='marketapp_markup'");
   assert.equal(normal.pro_total, pro.total);
   assert.equal(svc.proSave(2, svc.listListings({ sort: 'cheap' })[0]).save, 0); // Pro'ning o'ziga «tejaysiz» ko'rsatilmaydi
   assert.ok(svc.proSave(1, svc.listListings({ sort: 'cheap' })[0]).save > 0);

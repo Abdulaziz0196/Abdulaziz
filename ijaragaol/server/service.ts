@@ -208,7 +208,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     const exact = (() => { try { return Number(JSON.parse(l.meta).exact) || 0; } catch { return 0; } })();
     // Pro: past foiz (gaz/tannarx o'zgarmaydi), aniq kunlik narx va xizmat haqiga 50% chegirma
     const price = (pro: boolean) => {
-      const pct = pro ? Math.min(maNormal, subMarkupPct()) : maNormal;
+      const pct = pro ? Math.min(maNormal, subRentPct()) : maNormal;
       const base = l.price_per_day * days;
       const daysSom = isMa && pro ? Math.ceil((exact > 0 ? Math.min(base, exact * days) : base) * (100 + pct) / (100 + maNormal)) : base;
       const extra = maFee > 0 ? Math.ceil(maFee * (1 + pct / 100)) : 0;
@@ -396,6 +396,8 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   /** Imtiyoz: obunasi bor yoki hali hech narsa ijaraga olmagan (birinchi buyurtma) foydalanuvchi — hamma narsani 31 kungacha ola oladi */
   const isSub = (userId: number): boolean => (get<{ sub_until: number }>('SELECT sub_until FROM users WHERE id=?', userId)?.sub_until ?? 0) > now();
   /** Pro obunachilar uchun ustama foiz (foyda qismi) — haqiqiy tannarx/gaz hech qachon kamaytirilmaydi, faqat shu foiz. */
+  /** Ijara uchun Pro ustamasi alohida: Stars Pro'ga juda arzon, farqini ijara qoplaydi */
+  const subRentPct = () => Math.max(0, setting('sub_markup_rent', 20));
   const subMarkupPct = () => Math.max(0, setting('sub_markup_pct', 5));
   const proMarkup = (userId: number, normalPct: number) => isSub(userId) ? Math.min(Math.max(0, normalPct), subMarkupPct()) : Math.max(0, normalPct);
   /** Narx farqi: Pro'siz bo'lsa qancha tejardi, Pro bo'lsa (won) qancha tejadi. Xarid bajarilgachgina hisobga olinadi va mijozga 3 kunda bir martadan ko'p yozilmaydi */
