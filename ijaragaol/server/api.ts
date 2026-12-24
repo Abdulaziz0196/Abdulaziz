@@ -1,5 +1,6 @@
 import type { Smspool } from './smspool.ts';
 import { makeReceipts, type Seen } from './receipt.ts';
+import type { FragWatch } from './fragwatch.ts';
 import { makeMargin } from './margin.ts';
 import { inLang } from './ru.ts';
 import { makeVpn } from './vpn.ts';
@@ -40,7 +41,7 @@ import { createHash } from 'node:crypto';
 
 declare module 'fastify' { interface FastifyRequest { uid: number } }
 
-export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>, ton?: Ton | null, sendMedia?: (userId: number, kind: string, file: string, caption: string) => Promise<void>, mk?: { pay: MarketPay; sync: MarketSync }, avt?: Avtotolov, sg?: StarGifts, alertAdmins?: (t: string) => void, gd?: GamesDrop, prepShare?: (userId: number, result: any) => Promise<string>, support?: Support, hub?: Hub, tonpay?: Tonpay, sendProfile?: (uid: number) => Promise<ProfileInfo>, sp?: Smspool, journal?: Journal) {
+export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>, ton?: Ton | null, sendMedia?: (userId: number, kind: string, file: string, caption: string) => Promise<void>, mk?: { pay: MarketPay; sync: MarketSync; watch?: FragWatch }, avt?: Avtotolov, sg?: StarGifts, alertAdmins?: (t: string) => void, gd?: GamesDrop, prepShare?: (userId: number, result: any) => Promise<string>, support?: Support, hub?: Hub, tonpay?: Tonpay, sendProfile?: (uid: number) => Promise<ProfileInfo>, sp?: Smspool, journal?: Journal) {
   const at = avt ?? makeAvtotolov(process.env, fetch, () => svc.textSetting('avtotolov_key'));
   const app = Fastify({ logger: false, bodyLimit: 64 * 1024, trustProxy: (_a: string, hop: number) => hop === 0 });
 
@@ -610,12 +611,16 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
         // Narx o'zgargan bo'lsa zarar ko'rmaslik uchun: eng yangi tannarx sotuv narxidan (3% zaxira bilan) oshsa — bajarmaymiz, pul qaytadi
         const cost = await mk!.pay.fragCost(kind, n, true);
         if (promo ? cost - price > svc.setting('stars50_loss', 1500) : cost > price * 0.97) throw new AppError(`Narx o'zgardi (tannarx ${Math.round(cost)} so'm)`);
-        await mk!.pay.fragBuy(kind, target, n);
         svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ocost_${o.id}`, String(Math.round(cost)));
+        const w = mk!.watch;
+        await mk!.pay.fragBuy(kind, target, n, w && ((d, nano) => w.begin(o.id, d, nano)));
+        if (w) { w.sent(o.id); return { ok: true, status: 'sent', order: o.id }; } // zanjirda ko'ringach «bajarildi» bo'ladi
         svc.decideOrder(o.id, true);
         return { ok: true, status: 'done', order: o.id };
       } catch (e: any) {
         const msg = String(e?.message || e).slice(0, 200);
+        if (e?.sent && mk!.watch) { mk!.watch.sent(o.id); return { ok: true, status: 'sent', order: o.id }; } // ketgan-ketmaganini zanjir aytadi
+        mk!.watch?.drop(o.id);
         if (e?.sent) return manual(`⚠️ Buyurtma #${o.id} (${title} → ${o.target}): tranzaksiya yuborilishida xato (${msg}). Pul KETGAN bo'lishi mumkin: Marketapp tarixini tekshiring, keyin buyurtmani tasdiqlang yoki qaytaring.`);
         svc.decideOrder(o.id, false);
         alertAdmins?.(`⚠️ Buyurtma #${o.id} (${title} → ${o.target}) bajarilmadi: ${msg}\nMijozga pul qaytarildi.`);
@@ -1279,7 +1284,9 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.post('/donat/delete', async req => svc.donatDelete(int((req.body as any)?.id)));
     adm.get('/products', async () => svc.products(true));
     adm.post('/products', async req => svc.saveProduct((req.body ?? {}) as any));
-    adm.get('/orders', async () => svc.all('SELECT o.*, u.first_name, u.username' + ' FROM orders o LEFT JOIN users u ON u.id=o.user_id ORDER BY (o.status=\'pending\') DESC, o.id DESC LIMIT 200'));
+    adm.get('/orders', async () => svc.all('SELECT o.*, u.first_name, u.username' + (mk?.watch ? ', f.state AS chain, f.hash AS chain_tx' : '') + ' FROM orders o LEFT JOIN users u ON u.id=o.user_id' + (mk?.watch ? ' LEFT JOIN frag_tx f ON f.order_id=o.id' : '') + ' ORDER BY (o.status=\'pending\') DESC, o.id DESC LIMIT 200'));
+    adm.post('/orders/:id/undo', async req => { if (!mk?.watch) throw new AppError('Mavjud emas', 503); return mk.watch.undo(int((req.params as any).id)); });
+    adm.post('/orders/:id/resend', async req => { if (!mk?.watch || mk.pay.dry()) throw new AppError('Hamyon ulanmagan', 503); return mk.watch.resend(int((req.params as any).id), mk.pay.fragBuy); });
     adm.post('/orders/:id/decide', async req => svc.decideOrder(int((req.params as any).id), !!(req.body as any)?.ok));
     // Mijozga sovg'a yuborilmasa: admin shu sovg'ani o'z Telegram ID'siga sinab yuborib ko'radi — muammo botdami (balans/yopiq)
     // yoki o'sha mijozning o'zidami (maxfiylik sozlamasi) ekanini ajratish uchun. Buyurtmaning holatini o'zgartirmaydi.

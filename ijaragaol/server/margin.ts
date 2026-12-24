@@ -3,7 +3,6 @@ import type { Service } from './service.ts';
 import type { MarketPay } from './marketpay.ts';
 import type { StarGifts } from './stargifts.ts';
 import { costRate, lastTonRate } from './marketapp.ts';
-import { config } from './config.ts';
 
 export interface MRow { name: string; cost: number; price: number; pro: number; note?: string; st: 'ok' | 'warn' | 'bad' }
 export interface MTip { st: 'warn' | 'bad'; text: string; key?: string }
@@ -41,22 +40,10 @@ export function makeMargin(svc: Service, pay?: MarketPay, sg?: StarGifts, clock 
     if (noCost) tips.push({ st: 'warn', text: `Donat: ${noCost} ta paketga tannarx yozilmagan, minusmi yo'qmi bilib bo'lmaydi` });
     const usd = svc.donatCostSom(1, 'USD'); if (svc.textSetting('smspool_key') && S('sp_on', 1) === 1) { const f = (p: number) => Math.ceil(usd * .3 * (1 + p / 100) / 100) * 100; add('Raqamlar (0.30 $ lik)', usd * .3, f(S('sp_pct', 40)), f(S('sp_pct_pro', 25))); }
     // ---- oxirgi 30 kun: aslida ----
-    const from = clock() - 30 * 86400, f = svc.fees(), adm = new Set(config.adminIds);
+    const from = clock() - 30 * 86400;
     const cat = new Map<string, { name: string; n: number; income: number; cost: number; unknown: number }>(), minus: { what: string; at: number; income: number; cost: number }[] = [];
     const put = (name: string, what: string, at: number, income: number, cost: number, unknown = false) => { const c = cat.get(name) ?? { name, n: 0, income: 0, cost: 0, unknown: 0 }; c.n++; if (unknown) c.unknown++; else { c.income += income; c.cost += cost; if (cost > income) minus.push({ what, at, income: Math.round(income), cost: Math.round(cost) }); } cat.set(name, c); };
-    for (const r of svc.all<any>("SELECT r.id,r.rent,r.fee,r.owner_id,r.created_at,l.title,l.meta FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.status!='cancelled' AND r.created_at>=?", from)) {
-      const ma = /"marketapp"/.test(String(r.meta)), free = S(`coin_rental_${r.id}`, 0) === 1, cost = S(`ma_cost_${r.id}`, 0), p2p = !ma && !adm.has(r.owner_id);
-      const income = free ? 0 : p2p ? r.fee + r.rent * f.p2pPct / 100 : r.rent + r.fee;
-      if (free && !cost) continue; // o'z narsangiz tekin berilgan: pul chiqmagan
-      put(ma ? 'Marketapp ijarasi' : p2p ? "Odamlar e'lonidan ulush" : "O'z narsalaringiz ijarasi", `Ijara #${r.id} ${r.title}${free ? ' (tekin sovg\'a)' : ''}`, r.created_at, income, cost, ma && !cost);
-    }
-    for (const o of svc.all<any>("SELECT id,title,price,meta,created_at FROM orders WHERE status='done' AND created_at>=?", from)) {
-      if (/"plan"|vpn/i.test(String(o.meta)) || /^VPN/i.test(o.title)) continue;
-      const name = /Stars$/.test(o.title) ? 'Stars' : /^Premium/.test(o.title) ? 'Premium' : /^Raqam:/.test(o.title) ? 'Raqamlar' : /^Telegram sovg/.test(o.title) ? "Oddiy sovg'alar" : /"game"/.test(String(o.meta)) ? 'Donat' : 'Boshqa';
-      let cost = S(`ocost_${o.id}`, 0);
-      if (!cost && name === 'Donat') { try { const p = svc.get<any>('SELECT cost,cur FROM donat_packs WHERE id=?', JSON.parse(o.meta).pack); if (p?.cost > 0 && p.cur) cost = svc.donatCostSom(p.cost, p.cur); } catch { /* yo'q */ } }
-      put(name, `#${o.id} ${o.title}`, o.created_at, o.price, cost, !cost);
-    }
+    for (const d of svc.deals(from)) if (d.cat !== 'VPN' && d.cat !== 'Pro obuna' && !(d.free && !d.cost)) put(d.cat, `${d.rental ? 'Ijara ' : ''}#${d.id} ${d.title}${d.free ? " (tekin sovg'a)" : ''}`, d.created_at, d.income, d.cost, d.unknown);
     const led = (...k: string[]) => svc.get<{ s: number | null }>(`SELECT SUM(amount) s FROM ledger WHERE kind IN (${k.map(() => '?').join(',')}) AND created_at>=?`, ...k, from)?.s ?? 0;
     const subs = -led('subscription'), given = led('referral') + led('prize') + led('promo');
     const cats = [...cat.values()].map(c => ({ ...c, income: Math.round(c.income), profit: Math.round(c.income - c.cost) })).sort((a, b) => a.profit - b.profit);

@@ -573,6 +573,8 @@ function ServicesTab() {
   const load = () => { ad('/products').then(setProds).catch(() => {}); ad('/orders').then(setOrders).catch(() => {}); };
   useEffect(() => { load(); }, []);
   const add = async () => { try { await ad('/products', { ...f, price: Number(f.price) }); setF({ kind: f.kind, title: '', price: '' }); setMsg('Qo\'shildi'); load(); } catch (e: any) { setMsg(e.message); } };
+  const [busy, setBusy] = useState(0);
+  const fix = async (o: any, how: 'resend' | 'undo') => { if (!confirm(how === 'undo' ? `${o.price} so'm mijoz balansiga qaytsinmi?` : `${o.title} → ${o.target}: hamyondan TON to'lab, qayta yuborilsinmi?`)) return; setBusy(o.id); try { await ad(`/orders/${o.id}/${how}`, {}); setMsg(how === 'undo' ? 'Pul qaytarildi' : "Yuborildi, 1-2 daqiqada tekshiriladi"); load(); } catch (e: any) { alert(e.message); } finally { setBusy(0); } };
   const decide = async (id: number, ok: boolean) => { try { await ad(`/orders/${id}/decide`, { ok }); load(); } catch (e: any) { setMsg(e.message); } };
   return (<div style={{ maxWidth: 560 }}>
     <FragBox />
@@ -581,7 +583,9 @@ function ServicesTab() {
     {orders.length === 0 && <p className="muted">Buyurtmalar yo'q</p>}
     {orders.map(o => <div className="card-a" key={o.id} style={{ marginBottom: 8 }}>
       <b>#{o.id} · {o.title}</b> · {o.price} so'm<br /><span className="muted">Kimga: {o.target} · {o.first_name} {o.username ? '@' + o.username : ''} (ID {o.user_id})</span><br />
-      {o.status === 'pending' ? <><button className="b" onClick={() => decide(o.id, true)}>✅ Berdim</button> <button className="b" onClick={() => decide(o.id, false)}>↩️ Qaytarish</button></> : <span className="muted">{o.status === 'done' ? '✅ Bajarilgan' : '↩️ Qaytarilgan'}</span>}
+      {o.chain && <p style={{ margin: '6px 0', color: ['none', 'back'].includes(o.chain) ? 'var(--red)' : undefined }}>{({ send: '⏳ TON yuborilyapti', wait: '⏳ TON ketdimi, zanjirdan tekshirilyapti', ok: "✅ TON hamyondan ketgan, qaytmagan", none: '❗️ TON hamyondan ketmagan: mijozga BORMAGAN', back: '❗️ TON qaytib kelgan: mijozga BORMAGAN', check: "Zanjirdan aniqlab bo'lmadi. Mijozdan so'rang", undone: 'Pul mijozga qaytarilgan' } as any)[o.chain]} {o.chain_tx && <a href={'https://tonviewer.com/transaction/' + o.chain_tx} target="_blank" rel="noreferrer" style={{ color: 'var(--accent, #6aa8ff)' }}>dalil</a>}</p>}
+      {o.status === 'done' && ['none', 'back'].includes(o.chain) && <p style={{ margin: '6px 0' }}><button className="b" disabled={!!busy} onClick={() => fix(o, 'resend')}>🔁 Qayta yuborish</button> <button className="b g" disabled={!!busy} onClick={() => fix(o, 'undo')}>↩️ Pulni qaytarish</button></p>}
+      {o.status === 'pending' && ['send', 'wait'].includes(o.chain) ? <span className="muted">O'zi hal bo'ladi: yetsa «bajarildi», ketmasa pul qaytadi</span> : o.status === 'pending' ? <><button className="b" onClick={() => decide(o.id, true)}>✅ Berdim</button> <button className="b" onClick={() => decide(o.id, false)}>↩️ Qaytarish</button></> : <span className="muted">{o.status === 'done' ? '✅ Bajarilgan' : '↩️ Qaytarilgan'}</span>}
       {o.status === 'pending' && o.title.startsWith('Telegram sovg') && <TestSendRow orderId={o.id} />}
     </div>)}
     <h3 style={{ marginTop: 20 }}>Xizmatlar ro'yxati</h3>
@@ -1004,7 +1008,7 @@ export default function Admin() {
     {msg && <p className="err" style={{ margin: '10px 0' }}>{msg}</p>}
     <main className="am" key={tab}>
       {tab === 'home' && stats && <>
-        {an && <div className="kpis" style={{ marginBottom: 14 }}>{[['Bugun daromad', som(an.periods.today.income)], ['Bugun ijaralar', an.periods.today.rentals + ' ta'], ['7 kun daromad', som(an.periods.d7.income)], ['Prognoz (7 kun)', som(an.forecast.income7)]].map(([k, v]) => <div className="kpi" key={k}><small>{k}</small><b>{v}</b></div>)}</div>}
+        {an && <div className="kpis" style={{ marginBottom: 14 }}>{[['Bugun sof foyda', som(an.periods.today.income)], ['Bugun savdolar', an.periods.today.sales + ' ta'], ['7 kun foyda', som(an.periods.d7.income)], ['Prognoz (7 kun)', som(an.forecast.income7)]].map(([k, v]) => <div className="kpi" key={k}><small>{k}</small><b>{v}</b></div>)}</div>}
         <Dashboard stats={stats} go={go} /></>}
       {tab === 'sales' && <Sales />}
       {tab === 'analytics' && <Analytics an={an} />}

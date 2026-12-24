@@ -42,7 +42,7 @@ function HBars({ items, fmt }: { items: { k: string | number; label: React.React
   return <div className="hbars">{items.map(i => <div key={i.k}><div className="hb-t"><span>{i.label}</span><b>{fmt ? fmt(i.v) : i.v}</b></div><div className="hb"><i style={{ width: i.v / max * 100 + '%' }} /></div>{i.sub && <small>{i.sub}</small>}</div>)}</div>;
 }
 
-const METRICS: [string, string, (n: number) => string][] = [['income', 'Daromad', som], ['rentals', 'Ijaralar', n => num(n) + ' ta'], ['turnover', 'Aylanma', som], ['users', 'Yangi foydalanuvchi', n => num(n) + ' ta']];
+const METRICS: [string, string, (n: number) => string][] = [['income', 'Sof foyda', som], ['sales', 'Savdolar', n => num(n) + ' ta'], ['turnover', 'Aylanma', som], ['users', 'Yangi foydalanuvchi', n => num(n) + ' ta']];
 const PERIODS: [string, string][] = [['today', 'Bugun'], ['d7', '7 kun'], ['d30', '30 kun']];
 
 export function Analytics({ an }: { an: Row | null }) {
@@ -53,8 +53,8 @@ export function Analytics({ an }: { an: Row | null }) {
   const best = an.weekdays.indexOf(Math.max(...an.weekdays));
   const top = an.topListings[0];
   const notes: string[] = [];
-  if (an.periods.d7.prev.income > 0) { const d = Math.round((an.periods.d7.income - an.periods.d7.prev.income) / an.periods.d7.prev.income * 100); notes.push(`Daromad o'tgan haftaga nisbatan ${d >= 0 ? d + '% oshdi' : Math.abs(d) + '% kamaydi'}.`); }
-  if (top) notes.push(`Eng ko'p ijaraga olingan: ${top.title} (${top.rentals} marta, oxirgi 30 kun).`);
+  if (an.periods.d7.prev.income > 0) { const d = Math.round((an.periods.d7.income - an.periods.d7.prev.income) / an.periods.d7.prev.income * 100); notes.push(`Foyda o'tgan haftaga nisbatan ${d >= 0 ? d + '% oshdi' : Math.abs(d) + '% kamaydi'}.`); }
+  if (top) notes.push(`Eng ko'p sotilgan: ${top.title} (${top.rentals} marta, oxirgi 30 kun).`);
   if (an.weekdays.some((x: number) => x > 0)) notes.push(`Eng faol kun: ${DOWL[best]}.`);
   if (an.utilization.total) notes.push(`E'lonlarning ${Math.round(an.utilization.rented / an.utilization.total * 100)}% hozir ijarada (${an.utilization.rented}/${an.utilization.total}).`);
   return (<>
@@ -70,20 +70,20 @@ export function Analytics({ an }: { an: Row | null }) {
 
     <div className="card-a" style={{ marginTop: 14 }}><h3>Prognoz</h3>
       <div className="kpis">
-        <div className="kpi"><small>Keyingi 7 kun daromadi</small><b>{som(f.income7)}</b></div>
-        <div className="kpi"><small>Keyingi 30 kun daromadi</small><b>{som(f.income30)}</b></div>
-        <div className="kpi"><small>Keyingi 7 kun ijaralari</small><b>~{f.rentals7} ta</b></div>
-        <div className="kpi"><small>Keyingi 30 kun ijaralari</small><b>~{f.rentals30} ta</b></div>
+        <div className="kpi"><small>Keyingi 7 kun foydasi</small><b>{som(f.income7)}</b></div>
+        <div className="kpi"><small>Keyingi 30 kun foydasi</small><b>{som(f.income30)}</b></div>
+        <div className="kpi"><small>Keyingi 7 kun savdolari</small><b>~{f.rentals7} ta</b></div>
+        <div className="kpi"><small>Keyingi 30 kun savdolari</small><b>~{f.rentals30} ta</b></div>
       </div>
-      <p className="muted" style={{ marginTop: 10 }}>So'nggi 14 kunning o'rtachasi asosida: kuniga ~{som(f.avgIncome)} daromad, ~{f.avgRentals} ijara.{f.trendPct !== null && <> Haftalik tendensiya: <b className={f.trendPct >= 0 ? 'upc' : 'dnc'}>{f.trendPct >= 0 ? '▲' : '▼'} {Math.abs(f.trendPct)}%</b>.</>}</p>
+      <p className="muted" style={{ marginTop: 10 }}>So'nggi 14 kunning o'rtachasi asosida: kuniga ~{som(f.avgIncome)} foyda, ~{f.avgRentals} savdo.{f.trendPct !== null && <> Haftalik tendensiya: <b className={f.trendPct >= 0 ? 'upc' : 'dnc'}>{f.trendPct >= 0 ? '▲' : '▼'} {Math.abs(f.trendPct)}%</b>.</>}</p>
       {!f.reliable && <p className="warn-a">Hozircha ma'lumot kam ({f.daysOfData} kun). Prognoz kamida 7 kundan keyin ishonchli bo'ladi.</p>}
     </div>
 
     <div className="grid2">
-      <div className="card-a"><h3>Eng ko'p ijaraga olinganlar <small className="muted">30 kun</small></h3>
-        <HBars items={an.topListings.map((l: Row) => ({ k: l.id, label: <>{l.title} <small className="muted">{KIND[l.kind]}</small></>, v: l.rentals, sub: `${som(l.turnover)} · ${l.days} kun` }))} fmt={n => n + ' marta'} /></div>
+      <div className="card-a"><h3>Eng ko'p sotilganlar <small className="muted">30 kun</small></h3>
+        <HBars items={an.topListings.map((l: Row) => ({ k: l.id, label: <>{l.title} <small className="muted">{KIND[l.kind] || l.kind}</small></>, v: l.rentals, sub: som(l.turnover) + (l.days ? ` · ${l.days} kun` : '') }))} fmt={n => n + ' marta'} /></div>
       <div className="card-a"><h3>Kategoriyalar <small className="muted">30 kun</small></h3>
-        <HBars items={an.kinds.map((k: Row) => ({ k: k.kind, label: KIND[k.kind] || k.kind, v: k.rentals, sub: som(k.turnover) }))} fmt={n => n + ' ta'} /></div>
+        <HBars items={an.kinds.map((k: Row) => ({ k: k.kind, label: KIND[k.kind] || k.kind, v: k.rentals, sub: `${som(k.turnover)} · foyda ${som(k.profit)}` }))} fmt={n => n + ' ta'} /></div>
       <div className="card-a"><h3>Hafta kunlari bo'yicha <small className="muted">60 kun</small></h3>
         <HBars items={an.weekdays.map((v: number, i: number) => ({ k: i, label: DOW[i], v }))} fmt={n => n + ' ta'} /></div>
       <div className="card-a"><h3>Eng faol mijozlar <small className="muted">30 kun</small></h3>
@@ -147,13 +147,16 @@ export function Sales() {
     <div className="chips">{[[1, 'Bugun'], [7, '7 kun'], [30, '30 kun'], [0, 'Hammasi']].map(([n, l]) => <button key={n as number} className={'chip' + (days === n ? ' on' : '')} onClick={() => setDays(n as number)}>{l}</button>)}</div>
     {err && <p className="err">{err}</p>}{!d && !err && <p className="muted">Yuklanmoqda…</p>}
     {d && <>
-      <div className="kpis"><div className="kpi"><small>Sotuvlar</small><b>{d.count} ta</b></div><div className="kpi"><small>Mijozlar to'lagan</small><b>{som(d.total)}</b></div><div className="kpi"><small>Soliq (QQS)</small><b>{som(d.vat)}</b></div><div className="kpi"><small>Marketga ketdi</small><b>{som(d.cost)}</b></div><div className="kpi"><small>Bizga qoldi (foyda)</small><b className={d.profit >= 0 ? 'upc' : 'dnc'}>{som(d.profit)}</b></div></div>
+      <div className="kpis"><div className="kpi"><small>Sotuvlar</small><b>{d.count} ta</b></div><div className="kpi"><small>Mijozlar to'lagan</small><b>{som(d.total)}</b></div><div className="kpi"><small>Soliq (QQS)</small><b>{som(d.vat)}</b></div><div className="kpi"><small>Tannarxi (ketdi)</small><b>{som(d.cost)}</b></div><div className="kpi"><small>Bizga qoldi (foyda)</small><b className={d.profit >= 0 ? 'upc' : 'dnc'}>{som(d.profit)}</b></div></div>
+      <p className="muted">Tekin berilgan (referal, sovrin, promokod) {som(d.given)} foydadan ayrilgan. VPN o'zingizniki, tannarxsiz hisoblangan.{d.unknown > 0 && ` ${d.unknown} ta savdoning tannarxi yozilmagan, foydaga qo'shilmadi.`}</p>
+      <h4>Xizmatlar bo'yicha</h4>
+      {d.cats.length ? d.cats.map((c: Row) => <div className="lr" key={c.cat}><span>{c.cat} <small className="muted">{c.n} ta · tushum {som(c.total)}{c.unknown ? ` · ${c.unknown} tasida tannarx yo'q` : ''}</small></span><b className={c.profit >= 0 ? 'upc' : 'dnc'}>{som(c.profit)}</b></div>) : <p className="muted">Savdo yo'q</p>}
       <h4>Eng ko'p sotilganlar</h4>
       {d.top.length ? d.top.map((t: Row, i: number) => <div className="lr" key={t.id}><span>{i + 1}. {t.title} <small className="muted">{KIND[t.kind] || t.kind}</small></span><span><b>{t.n} ta</b> <small className="muted">{som(t.total)} · foyda {som(t.profit)}</small></span></div>) : <p className="muted">Yo'q</p>}
       <h4>Har bir sotuv</h4>
-      {d.rows.map((r: Row) => <div className="lr" key={r.id} style={{ flexWrap: 'wrap' }}><span>#{r.id} {r.title} <small className="muted">{r.days} kun · {dt(r.created_at)} · {r.first_name}{r.username ? ' @' + r.username : ''}</small></span><b>{som(r.total)}</b>
-        <small className="muted" style={{ width: '100%' }}>Soliq {som(r.vat)}{r.cost > 0 ? ` · Marketga ${som(r.cost)}` : ''} · <b>bizga {som(r.profit)}</b></small></div>)}
-      <button className="btn sm alt" onClick={() => downloadCsv('sotuvlar.csv', ['ID', 'Narsa', 'Mijoz', 'Sana', 'Kun', 'Jami', 'QQS', 'Market', 'Foyda'], d.rows.map((r: Row) => [r.id, r.title, r.first_name, dt(r.created_at), r.days, r.total, r.vat, r.cost, r.profit]))}>CSV yuklash</button>
+      {d.rows.map((r: Row) => <div className="lr" key={r.cat + r.id} style={{ flexWrap: 'wrap' }}><span>#{r.id} {r.title} <small className="muted">{r.days ? r.days + ' kun · ' : ''}{dt(r.created_at)} · {r.first_name}{r.username ? ' @' + r.username : ''}</small></span><b>{som(r.total)}</b>
+        <small className="muted" style={{ width: '100%' }}>{r.cat}{r.vat > 0 ? ` · soliq ${som(r.vat)}` : ''}{r.cost > 0 ? ` · tannarx ${som(r.cost)}` : ''} · {r.unknown ? "tannarxi noma'lum" : <b className={r.profit < 0 ? 'dnc' : ''}>bizga {som(r.profit)}</b>}</small></div>)}
+      <button className="btn sm alt" onClick={() => downloadCsv('sotuvlar.csv', ['ID', 'Turi', 'Narsa', 'Mijoz', 'Sana', 'Kun', 'Jami', 'QQS', 'Tannarx', 'Foyda'], d.rows.map((r: Row) => [r.id, r.cat, r.title, r.first_name, dt(r.created_at), r.days, r.total, r.vat, r.cost, r.profit]))}>CSV yuklash</button>
     </>}
   </>);
 }

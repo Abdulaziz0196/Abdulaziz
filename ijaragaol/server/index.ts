@@ -20,6 +20,8 @@ import { makeReclaim } from './reclaim.ts';
 import { Fragment, telegramLogin } from './fragment.ts';
 import { makeMarketapp } from './marketapp.ts';
 import { makeMarketSync } from './marketsync.ts';
+import { Address } from '@ton/ton';
+import { makeFragWatch } from './fragwatch.ts';
 import { makeMarketPay } from './marketpay.ts';
 import { makeSmspool } from './smspool.ts';
 import { makePrices } from './prices.ts';
@@ -71,6 +73,9 @@ if (!svc.get('SELECT 1 FROM settings WHERE key=?', 'prize_v2')) {
   for (const [k, v] of Object.entries({ prize_pool: 50000, prize_winners: 3, prize_min: 70000, prize_pool_month: 100000, prize_winners_month: 3, prize_min_month: 150000, prize_v2: 1 })) svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, String(v));
 }
 const mk = { sync: makeMarketSync(svc, ma, (u, t) => notify(u, t)), pay: makeMarketPay(svc, ma, (u, t) => notify(u, t), config.adminIds, process.env, fetch, tokenOf, realBot ? (u, t, url) => realBot!.api.sendMessage(u, inLang(svc.user(u)?.lang, t, svc.rubRate()), { reply_markup: { inline_keyboard: [[{ text: svc.user(u)?.lang === 'ru' ? '✅ Подтвердить' : '✅ Tasdiqlash', url }]] } }) : undefined) };
+const fragWatch = makeFragWatch(svc, () => mk.pay.address(), a => { try { return Address.parse(a).toRawString(); } catch { return a; } }, t => config.adminIds.forEach(a => notify(a, t)));
+Object.assign(mk, { watch: fragWatch });
+setInterval(() => { fragWatch.tick().catch(e => console.error('stars tekshiruvi', (e as Error).message)); }, 15_000).unref();
 mk.pay.onRateShift(() => { mk.sync.sync().catch(() => {}); }); // kurs keskin o'zgarsa narxlar darhol yangilanadi
 const tonpay = makeTonpay(svc, () => mk.pay.address(), t => config.adminIds.forEach(a => notify(a, t)));
 setInterval(() => { tonpay.tick().catch(e => console.error('ton to\'lov', (e as Error).message)); }, 15_000).unref();

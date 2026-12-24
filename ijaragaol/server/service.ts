@@ -24,6 +24,7 @@ export type Notify = (userId: number, text: string) => void;
 const DAY = 86400;
 const KINDS: Kind[] = ['gift', 'username', 'number', 'other'];
 
+export interface Deal { cat: string; rental: boolean; id: number; key: string; item: number; title: string; kind: string; user_id: number; created_at: number; days: number; total: number; vat: number; income: number; cost: number; unknown: boolean; free: boolean; profit: number }
 export function makeService(db: DB, notify: Notify = () => {}) {
   const get = <T>(sql: string, ...p: any[]) => db.prepare(sql).get(...p) as T | undefined;
   const all = <T>(sql: string, ...p: any[]) => db.prepare(sql).all(...p) as T[];
@@ -934,6 +935,18 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     });
   }
 
+  /** «Bajarildi» deb yozilgan, lekin aslida bormagan buyurtma: pul mijozga qaytadi (tekshiruv fragwatch.ts da) */
+  function undoOrder(id: number) {
+    return tx(db, () => {
+      const o = get<any>('SELECT * FROM orders WHERE id=?', id);
+      if (o?.status !== 'done') throw new AppError('Bu buyurtma bajarilgan emas', 409);
+      run("UPDATE orders SET status='refunded', decided_at=? WHERE id=?", now(), id);
+      ledger(o.user_id, o.price, 'refund', id, `${o.title} (qaytarildi)`);
+      notify(o.user_id, `↩️ Buyurtma #${id} bekor qilindi, ${o.price} so'm balansingizga qaytarildi.`);
+      return { ...o, status: 'refunded' };
+    });
+  }
+
   // ---------- kunlik seriya va coin ----------
   const tzDay = (off = 0) => new Date(Date.now() + 5 * 3600_000 + off * 86_400_000).toISOString().slice(0, 10); // Toshkent kuni
   const COIN_BONUS: Record<number, number> = { 3: 2, 7: 5, 15: 5, 30: 20 };
@@ -1150,7 +1163,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       pendingOrders: n("SELECT COUNT(*) c FROM orders WHERE status='pending'"),
       pendingWithdrawals: n("SELECT COUNT(*) c FROM withdrawals WHERE status='pending'"),
       endedRentals: n("SELECT COUNT(*) c FROM rentals WHERE status='ended'"),
-      turnover: n("SELECT SUM(total) c FROM rentals WHERE status='returned'"),
+      turnover: n("SELECT SUM(total) c FROM rentals WHERE status='returned'") + n("SELECT SUM(price) c FROM orders WHERE status='done'"),
       balances: n('SELECT SUM(balance) c FROM users'),
       fees: n("SELECT SUM(fee) c FROM rentals WHERE status='returned'"),
     };
@@ -1161,56 +1174,73 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     const TZ = 5 * 3600; // Uzbekistan (UTC+5): days start at local midnight
     const today0 = Math.floor((t + TZ) / DAY) * DAY - TZ;
     const from = today0 - 59 * DAY;
-    const rows = all<{ id: number; listing_id: number; renter_id: number; created_at: number; rent: number; fee: number; total: number; days: number; owner_id: number; kind: string; title: string }>(
-      `SELECT r.id, r.listing_id, r.renter_id, r.created_at, r.rent, r.fee, r.total, r.days, r.owner_id, l.kind, l.title FROM rentals r JOIN listings l ON l.id=r.listing_id
-       WHERE r.status!='cancelled' AND r.created_at>=? ORDER BY r.created_at`, from);
-    const income = (r: { rent: number; fee: number; owner_id: number }) => r.fee + split(r.rent, r.owner_id).platform;
+    const rows = deals(from).reverse();
     const users = all<{ created_at: number }>('SELECT created_at FROM users WHERE created_at>=?', from);
     const idx = (ts: number) => Math.floor((ts - from) / DAY);
-    const series = Array.from({ length: 60 }, (_, i) => ({ d: from + i * DAY, rentals: 0, turnover: 0, income: 0, users: 0 }));
-    for (const r of rows) { const s = series[idx(r.created_at)]; if (s) { s.rentals++; s.turnover += r.total; s.income += income(r); } }
+    const series = Array.from({ length: 60 }, (_, i) => ({ d: from + i * DAY, rentals: 0, sales: 0, turnover: 0, income: 0, users: 0 }));
+    for (const r of rows) { const s = series[idx(r.created_at)]; if (s) { if (r.rental) s.rentals++; s.sales++; s.turnover += r.total; s.income += r.profit; } }
+    for (const g of given(from)) { const s = series[idx(g.created_at)]; if (s) s.income -= g.amount; }
     for (const u of users) { const s = series[idx(u.created_at)]; if (s) s.users++; }
-    const sum = (a: number, b: number) => series.slice(a, b).reduce((x, s) => ({ rentals: x.rentals + s.rentals, turnover: x.turnover + s.turnover, income: x.income + s.income, users: x.users + s.users }), { rentals: 0, turnover: 0, income: 0, users: 0 });
+    const sum = (a: number, b: number) => series.slice(a, b).reduce((x, s) => ({ rentals: x.rentals + s.rentals, sales: x.sales + s.sales, turnover: x.turnover + s.turnover, income: x.income + s.income, users: x.users + s.users }), { rentals: 0, sales: 0, turnover: 0, income: 0, users: 0 });
     const periods = {
       today: { ...sum(59, 60), prev: sum(58, 59) },
       d7: { ...sum(53, 60), prev: sum(46, 53) },
       d30: { ...sum(30, 60), prev: sum(0, 30) },
     };
     // forecast: average of the last 14 days, scaled; trend compares the last 7 days with the 7 before
-    const last14 = sum(46, 60), firstDay = all<{ m: number | null }>('SELECT MIN(created_at) m FROM rentals')[0]?.m ?? null;
+    const last14 = sum(46, 60), firstDay = all<{ m: number | null }>("SELECT MIN(m) m FROM (SELECT MIN(created_at) m FROM rentals UNION ALL SELECT MIN(created_at) FROM orders WHERE status='done')")[0]?.m ?? null;
     const daysOfData = firstDay ? Math.min(60, Math.max(1, Math.floor((today0 - (Math.floor((firstDay + TZ) / DAY) * DAY - TZ)) / DAY) + 1)) : 0;
     const span = Math.max(1, Math.min(14, daysOfData));
-    const avgIncome = last14.income / span, avgRentals = last14.rentals / span;
+    const avgIncome = last14.income / span, avgRentals = last14.sales / span;
     const trendPct = periods.d7.prev.income > 0 ? Math.round((periods.d7.income - periods.d7.prev.income) / periods.d7.prev.income * 100) : null;
     const forecast = { daysOfData, avgIncome: Math.round(avgIncome), avgRentals: Math.round(avgRentals * 10) / 10, income7: Math.round(avgIncome * 7), income30: Math.round(avgIncome * 30), rentals7: Math.round(avgRentals * 7), rentals30: Math.round(avgRentals * 30), trendPct, reliable: daysOfData >= 7 };
     // tops (last 30 days)
     const recent = rows.filter(r => r.created_at >= today0 - 29 * DAY);
     const by = <K extends string | number>(key: (r: typeof rows[number]) => K) => {
-      const m = new Map<K, { rentals: number; turnover: number; days: number; r: typeof rows[number] }>();
-      for (const r of recent) { const e = m.get(key(r)) ?? { rentals: 0, turnover: 0, days: 0, r }; e.rentals++; e.turnover += r.total; e.days += r.days; m.set(key(r), e); }
+      const m = new Map<K, { rentals: number; turnover: number; profit: number; days: number; r: typeof rows[number] }>();
+      for (const r of recent) { const e = m.get(key(r)) ?? { rentals: 0, turnover: 0, profit: 0, days: 0, r }; e.rentals++; e.profit += r.profit; e.turnover += r.total; e.days += r.days; m.set(key(r), e); }
       return [...m.entries()];
     };
-    const topListings = by(r => r.listing_id).map(([id, e]) => ({ id, title: e.r.title, kind: e.r.kind, rentals: e.rentals, turnover: e.turnover, days: e.days })).sort((a, b) => b.rentals - a.rentals || b.turnover - a.turnover).slice(0, 10);
-    const kinds = by(r => r.kind).map(([kind, e]) => ({ kind, rentals: e.rentals, turnover: e.turnover })).sort((a, b) => b.rentals - a.rentals);
+    const topListings = by(r => r.key).map(([, e]) => ({ id: e.r.item || e.r.key, title: e.r.title, kind: e.r.kind, rentals: e.rentals, turnover: e.turnover, days: e.days })).sort((a, b) => b.rentals - a.rentals || b.turnover - a.turnover).slice(0, 10);
+    const kinds = by(r => r.kind).map(([kind, e]) => ({ kind, profit: Math.round(e.profit), rentals: e.rentals, turnover: e.turnover })).sort((a, b) => b.rentals - a.rentals);
     const names = new Map(all<{ id: number; first_name: string; username: string | null }>('SELECT id, first_name, username FROM users').map(u => [u.id, u]));
-    const topRenters = by(r => r.renter_id).map(([id, e]) => ({ id, name: names.get(id)?.first_name ?? String(id), username: names.get(id)?.username ?? null, rentals: e.rentals, spent: e.turnover })).sort((a, b) => b.spent - a.spent).slice(0, 5);
+    const topRenters = by(r => r.user_id).map(([id, e]) => ({ id, name: names.get(id)?.first_name ?? String(id), username: names.get(id)?.username ?? null, rentals: e.rentals, spent: e.turnover })).sort((a, b) => b.spent - a.spent).slice(0, 5);
     const weekdays = [0, 0, 0, 0, 0, 0, 0]; // Mon..Sun, rentals in the last 60 days
     for (const r of rows) weekdays[(Math.floor((r.created_at + TZ) / DAY) + 3) % 7]++;
     const total = get<{ c: number }>("SELECT COUNT(*) c FROM listings WHERE status!='hidden'")!.c, rented = get<{ c: number }>("SELECT COUNT(*) c FROM listings WHERE status='rented'")!.c;
     return { series: series.slice(30), periods, forecast, topListings, kinds, topRenters, weekdays, utilization: { rented, total }, commissionPct: fees().commissionPct };
   }
 
+  /** HAMMA savdo bitta ro'yxatda: ijara, Stars, Premium, sovg'a, raqam, donat, VPN, Pro obuna. Sotuvlar, Tahlil, Foyda va AI hisoboti shundan oladi.
+   *  profit = bizga qolgani; unknown = tannarxi yozilmagan (foydaga qo'shilmaydi). VPN o'zimizniki: tannarxsiz. */
+  function deals(from = 0, userId = 0): Deal[] {
+    const out: Deal[] = [], adm = new Set(config.adminIds), w = userId ? ' AND %=' + Math.trunc(userId) : '', by = (c: string) => w.replace('%', c);
+    for (const r of all<any>(`SELECT r.*, l.title, l.kind, l.meta FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.status!='cancelled' AND r.created_at>=?${by('r.renter_id')}`, from)) {
+      const ma = /"marketapp"/.test(String(r.meta)), free = setting(`coin_rental_${r.id}`, 0) === 1, cost = setting(`ma_cost_${r.id}`, 0), p2p = !ma && !adm.has(r.owner_id), sp = split(r.rent, r.owner_id);
+      const income = free ? 0 : p2p ? r.fee + sp.platform : r.rent - sp.vat + r.fee, unknown = ma && !cost;
+      out.push({ cat: ma ? 'Marketapp ijarasi' : p2p ? "Odamlar e'lonidan ulush" : "O'z narsalaringiz ijarasi", rental: true, id: r.id, key: 'l' + r.listing_id, item: r.listing_id, title: r.title, kind: r.kind, user_id: r.renter_id, created_at: r.created_at, days: r.days, total: free ? 0 : r.total, vat: free ? 0 : sp.vat, income, cost, unknown, free, profit: unknown ? 0 : income - cost });
+    }
+    for (const o of all<any>(`SELECT id,user_id,title,price,meta,created_at FROM orders WHERE status='done' AND created_at>=?${by('user_id')}`, from)) {
+      const vpn = /^VPN/i.test(o.title), cat = vpn ? 'VPN' : /Stars$/.test(o.title) ? 'Stars' : /^Premium/.test(o.title) ? 'Premium' : /^Raqam:/.test(o.title) ? 'Raqamlar' : /^Telegram sovg/.test(o.title) ? "Oddiy sovg'alar" : /"game"/.test(String(o.meta)) ? 'Donat' : 'Boshqa';
+      let cost = setting(`ocost_${o.id}`, 0);
+      if (!cost && cat === 'Donat') { try { const p = get<any>('SELECT cost,cur FROM donat_packs WHERE id=?', JSON.parse(o.meta).pack); if (p?.cost > 0 && p.cur) cost = donatCostSom(p.cost, p.cur); } catch { /* yo'q */ } }
+      const unknown = !cost && !vpn;
+      out.push({ cat, rental: false, id: o.id, key: 'o' + o.title, item: 0, title: o.title, kind: cat, user_id: o.user_id, created_at: o.created_at, days: 0, total: o.price, vat: 0, income: o.price, cost, unknown, free: false, profit: unknown ? 0 : o.price - cost });
+    }
+    for (const x of all<any>(`SELECT id,user_id,amount,created_at FROM ledger WHERE kind='subscription' AND amount<0 AND created_at>=?${by('user_id')}`, from)) out.push({ cat: 'Pro obuna', rental: false, id: x.id, key: 'pro', item: 0, title: 'Pro obuna', kind: 'Pro obuna', user_id: x.user_id, created_at: x.created_at, days: 0, total: -x.amount, vat: 0, income: -x.amount, cost: 0, unknown: false, free: false, profit: -x.amount });
+    return out.sort((a, b) => b.created_at - a.created_at || b.id - a.id);
+  }
+  /** Tekin berilgan pul (referal, sovrin, promokod): foydadan ayriladi */
+  const given = (from: number) => all<{ created_at: number; amount: number }>("SELECT created_at, amount FROM ledger WHERE kind IN ('referral','prize','promo') AND created_at>=?", from);
+
   /** Sotuvlar hisoboti: eng ko'p sotilganlar + har bir sotuv bo'yicha taqsimot (QQS / Marketapp / foyda). */
   function sales(days: number) {
     const from = days > 0 ? now() - days * 86400 : 0;
-    const rows = all<any>(`SELECT r.id, r.listing_id, r.renter_id, r.created_at, r.days, r.rent, r.fee, r.total, r.status, l.title, l.kind, u.first_name, u.username
-      FROM rentals r JOIN listings l ON l.id=r.listing_id JOIN users u ON u.id=r.renter_id
-      WHERE r.status!='cancelled' AND r.created_at>=? ORDER BY r.id DESC LIMIT 500`, from)
-      .map(r => { const vat = split(r.rent).vat, cost = setting(`ma_cost_${r.id}`, 0); return { ...r, vat, cost, profit: r.total - vat - cost }; });
-    const sum = (k: string) => rows.reduce((a, r) => a + (r[k] || 0), 0);
-    const byItem = new Map<number, any>();
-    for (const r of rows) { const e = byItem.get(r.listing_id) || { id: r.listing_id, title: r.title, kind: r.kind, n: 0, total: 0, profit: 0 }; e.n++; e.total += r.total; e.profit += r.profit; byItem.set(r.listing_id, e); }
-    return { count: rows.length, total: sum('total'), vat: sum('vat'), cost: sum('cost'), profit: sum('profit'), top: [...byItem.values()].sort((a, b) => b.n - a.n || b.total - a.total).slice(0, 15), rows: rows.slice(0, 200) };
+    const rows = deals(from), sum = (k: 'total' | 'vat' | 'cost' | 'profit') => Math.round(rows.reduce((a, r) => a + (r.unknown && k === 'cost' ? 0 : r[k]), 0));
+    const group = (key: (r: Deal) => string) => { const m = new Map<string, any>(); for (const r of rows) { const k = key(r), e = m.get(k) || { id: k, cat: r.cat, title: r.title, kind: r.kind, n: 0, total: 0, profit: 0, unknown: 0 }; e.n++; e.total += r.total; e.profit += r.profit; if (r.unknown) e.unknown++; m.set(k, e); } return [...m.values()]; };
+    const gave = given(from).reduce((a, x) => a + x.amount, 0), names = new Map(all<any>('SELECT id, first_name, username FROM users').map(u => [u.id, u]));
+    return { count: rows.length, total: sum('total'), vat: sum('vat'), cost: sum('cost'), given: gave, profit: sum('profit') - gave, unknown: rows.filter(r => r.unknown).length, cats: group(r => r.cat).sort((a, b) => b.profit - a.profit),
+      top: group(r => r.key).sort((a, b) => b.n - a.n || b.total - a.total).slice(0, 15), rows: rows.slice(0, 200).map(r => ({ ...r, first_name: names.get(r.user_id)?.first_name ?? '', username: names.get(r.user_id)?.username ?? null })) };
   }
 
   /** One user with history, for the admin user card. */
@@ -1258,14 +1288,12 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       const p: Record<string, { users: number; active: number; buyers: number; income: number }> = {};
       for (const [k, from] of periods) p[k] = { users: us.filter(u => u.created_at >= from).length, active: us.filter(u => u.created_at >= from && u.last_seen >= t - 7 * DAY).length, buyers: 0, income: 0 };
       for (const u of us) {
-        const rs = all<any>("SELECT id, rent, fee, owner_id, created_at FROM rentals WHERE renter_id=? AND status!='cancelled'", u.id);
-        const subs = all<any>("SELECT amount, created_at FROM ledger WHERE user_id=? AND kind='subscription'", u.id);
+        const rs = deals(0, u.id); // ijara, Stars, donat, raqam, VPN, Pro: hammasi
         const top = get<{ c: number }>("SELECT COUNT(*) c FROM topups WHERE user_id=? AND status='approved'", u.id)!.c;
         for (const [k, from] of periods) {
           if (u.created_at < from) continue;
           if (rs.length || top) p[k].buyers++;
-          for (const r of rs) if (r.created_at >= from) p[k].income += r.fee + split(r.rent, r.owner_id).platform - setting(`ma_cost_${r.id}`, 0);
-          for (const x of subs) if (x.created_at >= from) p[k].income += Math.max(0, -x.amount);
+          for (const r of rs) if (r.created_at >= from) p[k].income += Math.round(r.profit);
         }
       }
       return { src: c.src, title: c.title || c.src, cost: c.cost, created_at: c.created_at, link: `https://t.me/${config.botUsername}?start=src_${c.src}`, p, profit: p.all.income - c.cost, pct: c.pct ?? 5, paid: c.paid ?? 0, owed: Math.max(0, Math.round(Math.max(0, p.all.income - c.cost) * (c.pct ?? 5) / 100) - (c.paid ?? 0)), share: Math.round(Math.max(0, p.all.income - c.cost) * (c.pct ?? 5) / 100) };
@@ -1466,7 +1494,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     }
   }
 
-  return { undoRenewal, ruSplit, maCost, regional, regionalListing, setDiscount, nyJoined, nyGiftCap, nyCfg, nyContest, nyVisible, nyVoucher, nyGiftOk, claimNyGift, payNy, donatCostSom, donatPrice, donatBoth, donatSeed, donatAgain, rubRate, proMiss, proStat, reviewListing, donatAddAuto, donatCost, donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, proSave, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { deals, given, undoOrder, undoRenewal, ruSplit, maCost, regional, regionalListing, setDiscount, nyJoined, nyGiftCap, nyCfg, nyContest, nyVisible, nyVoucher, nyGiftOk, claimNyGift, payNy, donatCostSom, donatPrice, donatBoth, donatSeed, donatAgain, rubRate, proMiss, proStat, reviewListing, donatAddAuto, donatCost, donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, proSave, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;

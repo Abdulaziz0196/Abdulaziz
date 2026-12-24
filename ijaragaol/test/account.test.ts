@@ -56,7 +56,7 @@ test('ega: hisobot raqamlari, chaqirgan mijozga javob tasdiqdan keyin, «telefon
   const { svc, s } = rig(m => { seen = m[0].content; return out; }); svc.upsertUser({ id: 7, first_name: 'Begona' });
   const o = makeOwner(svc, s); s.add(5, 'admin chaqir'); s.callAdmin(5);
   const r = await o.ask(1, 'salom', true); assert.deepEqual(r, { text: 'Aytaman.', end: true });
-  assert.match(seen, /Bugun: ijara 0 ta/); assert.match(seen, /Ali \(ID 5\)/);
+  assert.match(seen, /Bugun: savdo 0 ta/); assert.match(seen, /Ali \(ID 5\)/);
   out = '[[AMAL {"a":"xabar","kim":"5","matn":"Pulingiz yo\'lda"}]]';
   assert.match((await o.ask(1, 'ayt unga puli yolda', true)).text, /Ali @ali \(ID 5\) ga xabar.*Pulingiz yo'lda[\s\S]*Tasdiqlaysizmi/);
   const msgs = () => svc.all<any>('SELECT * FROM messages WHERE from_admin=1'); assert.equal(msgs().length, 0);

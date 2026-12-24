@@ -241,11 +241,11 @@ export function watch(svc: Service, tell: (t: string) => void) {
 }
 /** Egasi uchun hisobot raqamlari (jonli) */
 export function ownerFacts(svc: Service, calling: number[] = []): string {
-  const now = Math.floor(Date.now() / 1000), day0 = Math.floor((now + 5 * 3600) / 86400) * 86400 - 5 * 3600, vat = svc.fees().vatPct, one = (q: string, ...a: any[]) => svc.get<any>(q, ...a) ?? {};
+  const now = Math.floor(Date.now() / 1000), day0 = Math.floor((now + 5 * 3600) / 86400) * 86400 - 5 * 3600, all30 = svc.deals(now - 31 * 86400), one = (q: string, ...a: any[]) => svc.get<any>(q, ...a) ?? {};
   const per = (name: string, a: number, b: number) => {
-    const r = one("SELECT COUNT(*) n, COALESCE(SUM(r.total),0) t, COALESCE(SUM(r.total-CAST(r.rent*?/100 AS INTEGER)-COALESCE(CAST(s.value AS REAL),0)),0) p FROM rentals r LEFT JOIN settings s ON s.key='ma_cost_'||r.id WHERE r.status!='cancelled' AND r.created_at>=? AND r.created_at<?", vat, a, b);
-    const o = one("SELECT COUNT(*) n, COALESCE(SUM(price),0) t FROM orders WHERE status='done' AND created_at>=? AND created_at<?", a, b), t = one("SELECT COUNT(*) n, COALESCE(SUM(amount),0) t FROM topups WHERE status='approved' AND created_at>=? AND created_at<?", a, b);
-    return `${name}: ijara ${r.n} ta, ${som(r.t)} (taxminiy foyda ${som(r.p)}); Stars/Premium/gift/donat ${o.n} ta, ${som(o.t)}; balansga tushgan pul ${t.n} ta, ${som(t.t)}; yangi odam ${one('SELECT COUNT(*) n FROM users WHERE created_at>=? AND created_at<?', a, b).n}`;
+    const ds = all30.filter(d => d.created_at >= a && d.created_at < b), gave = svc.given(a).filter(g => g.created_at < b).reduce((x, g) => x + g.amount, 0), t = one("SELECT COUNT(*) n, COALESCE(SUM(amount),0) t FROM topups WHERE status='approved' AND created_at>=? AND created_at<?", a, b);
+    const cats = [...new Set(ds.map(d => d.cat))].map(c => { const x = ds.filter(d => d.cat === c), no = x.filter(d => d.unknown).length; return `${c} ${x.length} ta ${som(x.reduce((q, d) => q + d.total, 0))} (foyda ${som(Math.round(x.reduce((q, d) => q + d.profit, 0)))}${no ? `, ${no} tasining tannarxi noma'lum` : ''})`; });
+    return `${name}: savdo ${ds.length} ta, SOF FOYDA ${som(Math.round(ds.reduce((q, d) => q + d.profit, 0) - gave))}${gave ? ` (tekin berilgan ${som(gave)} ayrilgan)` : ''}${cats.length ? '; ' + cats.join(', ') : ''}; balansga tushgan pul ${t.n} ta, ${som(t.t)}; yangi odam ${one('SELECT COUNT(*) n FROM users WHERE created_at>=? AND created_at<?', a, b).n}`;
   };
   const st = svc.stats(), top = svc.sales(7).top.slice(0, 5).map((x: any) => `${x.title} (${x.n} ta)`).join(', ');
   const last = svc.all<any>("SELECT u.id, u.first_name, u.username, m.body FROM messages m JOIN users u ON u.id=m.user_id WHERE m.id IN (SELECT MAX(id) FROM messages WHERE from_admin=0 AND read=0 GROUP BY user_id) ORDER BY m.id DESC LIMIT 6");

@@ -66,6 +66,10 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     for (let i = 0; seqno <= lastSeq && i < 20; i++) { await new Promise(r => setTimeout(r, 3000)); seqno = await retry(() => c.getSeqno()); } // oldingi to'lov blokka tushguncha
     if (seqno <= lastSeq) lastSeq = -1; // 1 daqiqada tushmadi: o'sha to'lov eskirgan, shu raqam bilan davom etamiz
     await new Promise(r => setTimeout(r, 1200));
+    // IGNORE_ERRORS: hamyonda TON yetmasa tarmoq to'lovni JIMGINA tashlab ketadi. Shuning uchun oldindan qaraymiz
+    const bal = await retry(() => client.getBalance(w.address)).catch(() => null), need = tx.messages.reduce((a, m) => a + BigInt(m.amount), 0n) + 20_000_000n;
+    if (bal !== null && bal < need) throw new AppError(`Bot hamyonida TON yetmaydi: kerak ${(Number(need) / 1e9).toFixed(2)}, bor ${(Number(bal) / 1e9).toFixed(2)} TON. Hamyonni to'ldiring`, 503);
+    await new Promise(r => setTimeout(r, 1200));
     await retry(() => c.sendTransfer({
       seqno, secretKey: kp.secretKey, sendMode: SendMode.PAY_GAS_SEPARATELY + SendMode.IGNORE_ERRORS,
       messages: tx.messages.map(m => internal({ to: m.address, value: BigInt(m.amount), bounce: true, body: m.payload ? Cell.fromBase64(m.payload) : undefined })),
@@ -152,7 +156,7 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     }
   }
   /** Sotib olish: Marketapp tranzaksiya beradi, hamyon imzolab yuboradi. Xato `sent` bayrog'i bilan: tranzaksiya ketgan-ketmaganini bildiradi. */
-  async function fragBuy(kind: 'stars' | 'premium', username: string, n: number): Promise<number> {
+  async function fragBuy(kind: 'stars' | 'premium', username: string, n: number, before?: (dest: string, nano: number) => void): Promise<number> {
     const ton = await fragTon(kind, n);
     if (ton > maxTon()) throw new AppError(`Bir to'lov limiti oshdi (${ton.toFixed(2)} TON)`);
     const spent = svc.setting(today(), 0) / 1000;
@@ -162,7 +166,8 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     const real = (sent.transaction?.messages || []).reduce((a: number, x: any) => a + Number(x.amount || 0), 0) / 1e9;
     if (!(real > 0) || real > maxTon()) throw new AppError(`Tranzaksiya summasi noto'g'ri (${real} TON)`);
     if (real > ton * 1.02 + 0.1) throw new AppError(`Summa kutilganidan qimmat (${real.toFixed(3)} TON, kutilgan ${ton.toFixed(3)})`);
-    try { await sendTx(sent.transaction); } catch (e: any) { e.sent = true; throw e; }
+    const big = [...sent.transaction.messages].sort((a: any, b: any) => Number(b.amount) - Number(a.amount))[0]; before?.(big.address, Number(big.amount));
+    try { await sendTx(sent.transaction); } catch (e: any) { if (!(e instanceof AppError)) e.sent = true; throw e; }
     svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', today(), String(svc.setting(today(), 0) + Math.round(real * 1000)));
     return real;
   }
