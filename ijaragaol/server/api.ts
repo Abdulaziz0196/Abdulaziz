@@ -255,7 +255,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     api.get('/me', async req => {
       const u = svc.user(req.uid)!;
       const mine = svc.rentalsOf(req.uid, 'renter');
-      return { user: u, vpn: vpn.on(), rub: svc.rubRate(), fees: svc.fees(), activeRentals: mine.filter(r => ['pending', 'active', 'ended'].includes(r.status)).length, chatUnread: svc.get<{ n: number }>('SELECT COUNT(*) n FROM messages WHERE user_id=? AND from_admin=1 AND read=0', req.uid)!.n, stats: { listings: svc.get<{ n: number }>('SELECT COUNT(*) n FROM listings WHERE owner_id=?', req.uid)!.n, spent: svc.get<{ n: number }>("SELECT COALESCE(SUM(total),0) n FROM rentals WHERE renter_id=? AND status!='cancelled'", req.uid)!.n }, canWithdraw: svc.canWithdraw(req.uid), daily: svc.daily(req.uid), perk: svc.perkOf(req.uid), credit: svc.creditInfo(req.uid), sub: { ...svc.subInfo(req.uid), gifts: svc.subGifts(req.uid) }, hide: { sp: svc.setting('hide_sp', 0) === 1, pro: svc.setting('hide_pro', 0) === 1 }, ny: { on: svc.nyVisible(), gift: svc.nyVoucher(req.uid) }, isAdmin: config.adminIds.includes(req.uid), canList: config.adminIds.includes(req.uid) || (!!ton && svc.textSetting('p2p_on') === '1') };
+      return { user: u, vpn: vpn.on(), rub: svc.rubRate(), fees: svc.fees(), activeRentals: mine.filter(r => ['pending', 'active', 'ended'].includes(r.status)).length, chatUnread: svc.get<{ n: number }>('SELECT COUNT(*) n FROM messages WHERE user_id=? AND from_admin=1 AND read=0', req.uid)!.n, stats: { listings: svc.get<{ n: number }>('SELECT COUNT(*) n FROM listings WHERE owner_id=?', req.uid)!.n, spent: svc.get<{ n: number }>("SELECT COALESCE(SUM(total),0) n FROM rentals WHERE renter_id=? AND status!='cancelled'", req.uid)!.n }, canWithdraw: svc.canWithdraw(req.uid), daily: svc.daily(req.uid), perk: svc.perkOf(req.uid), proStat: svc.proStat(req.uid), credit: svc.creditInfo(req.uid), sub: { ...svc.subInfo(req.uid), gifts: svc.subGifts(req.uid) }, hide: { sp: svc.setting('hide_sp', 0) === 1, pro: svc.setting('hide_pro', 0) === 1 }, ny: { on: svc.nyVisible(), gift: svc.nyVoucher(req.uid) }, isAdmin: config.adminIds.includes(req.uid), canList: config.adminIds.includes(req.uid) || (!!ton && svc.textSetting('p2p_on') === '1') };
     });
 
     api.post('/me/lang', async req => { const l = String((req.body as any)?.lang); if (!['uz', 'ru', 'en'].includes(l)) throw new AppError("So'rov noto'g'ri"); svc.run('UPDATE users SET lang=? WHERE id=?', l, req.uid); return { ok: true }; });
@@ -499,7 +499,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       else svc.run("UPDATE topups SET status='rejected', note='bekor (foydalanuvchi)', decided_at=? WHERE id=? AND status='pending'", Math.floor(Date.now() / 1000), id);
       return { ok: true };
     });
-    api.get('/stargifts', async req => { if (!sg) return []; const sub = svc.perkOf(req.uid) === 'sub'; return (await sg.list()).map(g => ({ id: g.id, stars: g.stars, emoji: g.emoji, remaining: g.remaining, price: svc.regional(req.uid, sg.price(g.stars, sub)), img: !!g.thumb })); });
+    api.get('/stargifts', async req => { if (!sg) return []; const sub = svc.perkOf(req.uid) === 'sub'; return (await sg.list()).map(g => ({ id: g.id, stars: g.stars, emoji: g.emoji, remaining: g.remaining, price: svc.regional(req.uid, sg.price(g.stars, sub)), pro: sub ? 0 : svc.regional(req.uid, sg.price(g.stars, true)), full: sub ? svc.regional(req.uid, sg.price(g.stars, false)) : 0, img: !!g.thumb })); });
     const GIFT_UNK = "Sovg'a yo'lda bo'lishi mumkin, admin tekshiryapti. Kelmasa pul qaytariladi.";
     /** Akkaunt javob bermay qoldi: sovg'a ketgan bo'lishi mumkin. Qayta yuborish ham, pul qaytarish ham admin tekshirguncha yopiq. */
     const giftUnknown = (id: number, e: unknown) => {
@@ -527,7 +527,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const o = svc.createDirectOrder(req.uid, `Telegram sovg'a ${g.emoji} (${g.stars}⭐)`, giftPrice, '@' + (svc.user(req.uid)?.username || req.uid));
       svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `sgid_${o.id}`, id);
       svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ocost_${o.id}`, String(Math.round(giftCost)));
-      if (svc.perkOf(req.uid) !== 'sub') svc.proMiss(`o${o.id}`, req.uid, sg.price(g.stars, false) - sg.price(g.stars, true));
+      svc.proMiss(`o${o.id}`, req.uid, svc.regional(req.uid, sg.price(g.stars, false)) - svc.regional(req.uid, sg.price(g.stars, true)));
       try { await giftSend(req.uid, o.id, id); svc.decideOrder(o.id, true); return { ok: true, id: o.id }; }
       catch (e) {
         // Pulni darhol qaytarmaymiz: buyurtma «kutilmoqda» qoladi, mijoz sozlamani tuzatib qayta urinadi yoki o'zi qaytarib oladi
@@ -570,14 +570,15 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const sb = svc.perkOf(req.uid) === 'sub';
       const packs = [50, 100, 250, 500, 1000, 2500];
       const [st, pr] = await Promise.all([Promise.allSettled(packs.map(n => starsFor(req.uid, n))), Promise.allSettled([3, 6, 12].map(n => fragFor(req.uid, 'premium', n, sb)))]);
-      // Obunachiga: oddiy narx ham yuboriladi (ilovada chizib ko'rsatiladi); obunasizga — faqat oddiy narx
-      const [stf, prf] = sb ? await Promise.all([Promise.allSettled(packs.map(n => fragFor(req.uid, 'stars', n, false))), Promise.allSettled([3, 6, 12].map(n => fragFor(req.uid, 'premium', n, false)))]) : [[], []];
-      const stars = packs.map((n, i) => ({ n, price: (st[i] as any).value as number, full: sb ? (stf[i] as any)?.value as number : undefined })).filter((_, i) => st[i].status === 'fulfilled');
-      const premium = [3, 6, 12].map((m, i) => ({ months: m, price: (pr[i] as any).value as number, full: sb ? (prf[i] as any)?.value as number : undefined })).filter((_, i) => pr[i].status === 'fulfilled');
+      // Obunachiga oddiy narx (chizib ko'rsatiladi), obunasizga Pro narxi (qancha tejashi ko'rsatiladi)
+      const noPro = svc.setting('hide_pro', 0) === 1, [stf, prf] = sb ? await Promise.all([Promise.allSettled(packs.map(n => fragFor(req.uid, 'stars', n, false))), Promise.allSettled([3, 6, 12].map(n => fragFor(req.uid, 'premium', n, false)))]) : noPro ? [[], []] : await Promise.all([Promise.allSettled(packs.map(n => starsFor(req.uid, n, true))), Promise.allSettled([3, 6, 12].map(n => fragFor(req.uid, 'premium', n, true)))]);
+      const pf = (x: any, price: number) => sb ? { full: x?.value as number } : { pro: x?.value > 0 && x.value < price ? x.value as number : 0 };
+      const stars = packs.map((n, i) => ({ n, price: (st[i] as any).value as number, ...pf(stf[i], (st[i] as any).value) })).filter((_, i) => st[i].status === 'fulfilled');
+      const premium = [3, 6, 12].map((m, i) => ({ months: m, price: (pr[i] as any).value as number, ...pf(prf[i], (pr[i] as any).value) })).filter((_, i) => pr[i].status === 'fulfilled');
       const p50 = sb || !stars.some(x => x.n === 50) || svc.setting('hide_pro', 0) === 1 ? 0 : await starsFor(req.uid, 50, true).catch(() => 0);
       return { enabled: stars.length + premium.length > 0, stars, premium, pro50: p50, week: svc.setting('stars50_week', 1), promo: sb && stars.some(x => x.n === 50 && x.price === svc.regional(req.uid, svc.setting('stars50_pro', 9700))) };
     });
-    api.get('/fragment/price', async req => { const q = req.query as any, kind = fragKind(q.kind); const n = fragN(kind, q.n); return { price: kind === 'stars' ? await starsFor(req.uid, n) : await fragFor(req.uid, kind, n, svc.perkOf(req.uid) === 'sub') }; });
+    api.get('/fragment/price', async req => { const q = req.query as any, kind = fragKind(q.kind); const n = fragN(kind, q.n); const sub = svc.perkOf(req.uid) === 'sub', price = kind === 'stars' ? await starsFor(req.uid, n) : await fragFor(req.uid, kind, n, sub), other = svc.setting('hide_pro', 0) === 1 ? 0 : sub ? await fragFor(req.uid, kind, n, false) : kind === 'stars' ? await starsFor(req.uid, n, true) : await fragFor(req.uid, kind, n, true); return { price, pro: !sub && other < price ? other : 0, full: sub && other > price ? other : 0 }; });
     api.get('/fragment/recipient', async req => { const q = req.query as any, u = String(q.u ?? ''); if (!fragOn() || !/^@?[A-Za-z0-9_]{4,32}$/.test(u)) return null; return mk!.pay.fragRecipient(fragKind(q.kind), u); });
     api.post('/fragment/order', async req => {
       await needSub(req.uid);
@@ -593,7 +594,8 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const title = kind === 'stars' ? `${n} Stars` : `Premium ${n} oy`;
       const o = svc.createDirectOrder(req.uid, title, price, '@' + target.replace(/^@/, ''));
       if (promo) svc.run("UPDATE orders SET meta='pro50' WHERE id=?", o.id);
-      if (svc.perkOf(req.uid) !== 'sub') await (kind === 'stars' ? starsFor(req.uid, n, true) : fragFor(req.uid, kind, n, true)).then(v => svc.proMiss(`o${o.id}`, req.uid, price - v), () => {});
+      if (svc.perkOf(req.uid) === 'sub') await fragFor(req.uid, kind, n, false).then(v => svc.proMiss(`o${o.id}`, req.uid, v - price), () => {});
+      else await (kind === 'stars' ? starsFor(req.uid, n, true) : fragFor(req.uid, kind, n, true)).then(v => svc.proMiss(`o${o.id}`, req.uid, price - v), () => {});
       const manual = (why: string) => { try { svc.hooks.order?.(o); } catch { /* ignore */ } alertAdmins?.(why); return { ok: true, status: 'pending', order: o.id }; };
       if (mk!.pay.dry()) return manual(`🧪 SINOV: buyurtma #${o.id} (${title} → ${o.target}) avtomatik bajarilmadi: hamyon seed'i yo'q yoki dry-run yoqilgan. Qo'lda bering.`);
       try {

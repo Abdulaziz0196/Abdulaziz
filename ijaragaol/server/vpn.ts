@@ -58,7 +58,7 @@ export function makeVpn(svc: Service, alert: (t: string) => void, fetcher: typeo
     if (svc.get<{ n: number }>("SELECT COUNT(*) n FROM orders WHERE user_id=? AND status='pending' AND title LIKE 'VPN: %'", uid)!.n >= 2) throw new AppError('Oldingi VPN hali tayyorlanmoqda', 409);
     const o = svc.createDirectOrder(uid, vpnTitle(p), cost, '');
     svc.run('UPDATE orders SET meta=? WHERE id=?', JSON.stringify({ days: p.days, gb: p.gb, ...(renew ? { renew } : {}) }), o.id);
-    if (!sub && p.pro < p.price) svc.proMiss(`o${o.id}`, uid, p.price - p.pro);
+    if (p.pro < p.price) svc.proMiss(`o${o.id}`, uid, p.price - p.pro);
     void deliver(o.id);
     return { ok: true, id: o.id };
   }

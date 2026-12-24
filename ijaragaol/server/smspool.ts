@@ -187,7 +187,7 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
     if (u.d >= lim) throw new AppError(`Bir kunda ${lim} ta raqam olish mumkin. Ertaga urinib ko'ring`, 429);
     if (u.n >= lim * 5 + 5) throw new AppError("Bugun juda ko'p urinish bo'ldi. Ertaga urinib ko'ring", 429);
     const cost = costOf(sid, c), o = svc.createDirectOrder(uid, `Raqam: ${appOf(sid).name}, ${c.name}`, it.price, 'raqam olinmoqda');
-    svc.proMiss(`o${o.id}`, uid, it.price - svc.regional(uid, price(cost, true)));
+    svc.proMiss(`o${o.id}`, uid, it.full ? it.full - it.price : it.pro ? it.price - it.pro : 0);
     svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ocost_${o.id}`, String(svc.donatCostSom(cost, 'USD')));
     // Biroz qimmat pulga ham ruxsat, lekin hech qachon sotuv narxidan oshmaydi
     const max = Math.max(cost, Math.floor(Math.min(cost * 1.1, it.price / svc.donatCostSom(1, 'USD')) * 100 + 1e-6) / 100);

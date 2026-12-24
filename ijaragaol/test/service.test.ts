@@ -1059,3 +1059,14 @@ test("uzaytirish bajarilmasa pul va muddat orqaga qaytadi", () => {
   assert.ok(svc.user(2)!.balance < bal); svc.undoRenewal(r.id, q);
   assert.equal(svc.user(2)!.balance, bal); assert.deepEqual(svc.get<any>('SELECT days,rent,fee,total,ends_at FROM rentals WHERE id=?', r.id), was);
 });
+
+test("Pro hisobi: Pro yo'qqa qancha yo'qotgani, Pro borga qancha tejagani; bekor xarid sanalmaydi", () => {
+  const { svc, listing } = setup(); svc.adjustBalance(2, 900_000, 't'); svc.run("UPDATE listings SET meta='{\"marketapp\":{\"kind\":\"gifts\"}}' WHERE id=?", listing.id);
+  const no = svc.quote(2, listing.id, 3); assert.ok(no.pro_total > 0 && no.full_total === 0); const c = svc.proSave(2, svc.get<any>('SELECT * FROM listings WHERE id=?', listing.id)); assert.ok(c.save > 0 && c.total > 0 && c.won === 0);
+  svc.proMiss('oX', 2, 100); assert.deepEqual(svc.proStat(2), { won: 0, missed: 0 });
+  const a = svc.createDirectOrder(2, 'x', 1000, 'y'); svc.proMiss(`o${a.id}`, 2, 700); svc.decideOrder(a.id, true); assert.deepEqual(svc.proStat(2), { won: 0, missed: 700 });
+  svc.run('UPDATE users SET sub_until=9999999999 WHERE id=2'); const pro = svc.quote(2, listing.id, 3);
+  assert.equal(pro.total, no.pro_total); assert.equal(pro.full_total, no.total); assert.equal(pro.pro_total, 0);
+  const r = svc.rent(2, listing.id, 3); assert.equal(svc.proStat(2).won, 0); svc.confirmDelivered(r.id, 'admin'); assert.deepEqual(svc.proStat(2), { won: no.total - no.pro_total, missed: 700 });
+  const b = svc.createDirectOrder(2, 'x', 1000, 'y'); svc.proMiss(`o${b.id}`, 2, 9000); svc.decideOrder(b.id, false); assert.equal(svc.proStat(2).won, no.total - no.pro_total);
+});

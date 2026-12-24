@@ -551,3 +551,6 @@ s.old{opacity:.5;font-size:.75em;margin-right:6px;font-weight:500}
 .mg-top b{display:block;font-size:30px;margin:4px 0}.neg{color:var(--red)!important}
 .mg-tip{background:#3a2f12;border-radius:14px;padding:12px 14px;margin-bottom:10px}.mg-tip.bad{background:#43191f}.mg-tip p{margin:0 0 8px;font-size:14px;line-height:1.45}.mg-tip p:last-child{margin:0}
 .mg-row{display:grid;grid-template-columns:1fr 1fr;gap:3px 12px;padding:11px 0;border-top:1px solid var(--line);font-size:14px}.mg-row b{font-weight:600}.mg-row small{color:var(--mute);text-align:right}.mg-row i{font-style:normal;color:#4ade80}.mg-row span:last-child{text-align:right}.mg-row.bad b{color:var(--red)}
+
+.card small.psave span{display:block}.card small.psave span+span{opacity:.85;font-weight:600}.card small.psave.ok{color:var(--green)}
+.ppr svg{flex:none;display:block}.op .ppr{justify-content:flex-end}.nm-pro.ok{background:#0f2a1f;color:#8ff0bf}.ppr{display:flex;align-items:center;justify-content:center;gap:4px;margin-top:3px;font-style:normal;font-size:12px;font-weight:700;color:var(--gold);white-space:nowrap}
