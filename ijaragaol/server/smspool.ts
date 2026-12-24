@@ -57,7 +57,7 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
     const r = await call('/request/success_rate', { service: String(sid) }, { open: true });
     if (!Array.isArray(r)) throw new SpError('FORMAT', "davlatlar ro'yxati noto'g'ri keldi");
     const l = r.map((x: any): Country => { const cc = iso(String(x.short_name || '')), low = Number(x.low_price) || Number(x.price), virt = String(x.short_name || '').includes('_'); return { cid: Number(x.country_id), cc, name: UZ[cc] ? UZ[cc] + (virt ? ' (virtual)' : '') : String(x.name || cc).slice(0, 40), low, high: Math.max(low, Number(x.price) || 0) }; }).filter((x, i) => x.cid > 0 && x.low > 0 && Number(r[i].stock ?? 1) > 0);
-    if (l.length) cats.set(sid, { l, at: clock() });
+    if (l.length) { cats.set(sid, { l, at: clock() }); if (sid === TELEGRAM) { const m = Math.min(...l.map(c => c.low)); if (svc.donatCostSom(1, 'USD') > 0) put('sp_from', `${price(m, false)}|${price(m, true)}`); } } // AI narxini aytishi uchun
   })().finally(() => { catBusy.delete(sid); }); catBusy.set(sid, p); return p; };
   const fresh = async (sid: number) => { const age = () => clock() - (cats.get(sid)?.at ?? 0); if (age() > 600) { const p = refresh(sid).catch(() => {}); if (age() > 3600) await p; } if (age() > 3600) cats.delete(sid); };
   let warming = false;

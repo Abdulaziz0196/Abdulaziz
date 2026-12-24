@@ -1,0 +1,80 @@
+import { config } from './config.ts';
+import { segment } from './segment.ts';
+import type { Service } from './service.ts';
+
+/**
+ * Mijozlarga navbat bilan qo'ng'iroq: bittasi tugagach keyingisi. Navbat bazada, server qayta yonsa ham davom etadi.
+ * Cheklovlar akkaunt spamga tushmasligi va odamlar bezovta bo'lmasligi uchun: 9:00-21:00, kuniga 40 ta, oraliq 2,5 daqiqa.
+ */
+export const CALL_DAY = 40, CALL_GAP = 150;
+const STUCK = 13 * 60, AGAIN = 3 * 86400;
+const plain = (t: string) => t.toLowerCase().replace(/[‘’ʻʼ`']/g, '');
+/** Mijoz «boshqa tel qilmang» desa, ommaviy qo'ng'iroq unga boshqa bormaydi */
+export const noCall = (t: string) => /(tel\w*|zvon\w*|qo?ng?iroq\w*|bezovta)\s+(qilma|qma|qilmen|qmen|qilish\w* kerak ?mas|kerak ?mas)|не звони/.test(plain(t)) && !/(nega|nima ?uchun|nmaga)/.test(plain(t));
+/** Ega «hamma mijozga birma-bir telefon qil» deyaptimi */
+export const wantsCallAll = (t: string) => { const s = plain(t); return /\b(tel|telefon\w*|qongiroq\w*|qo?ngroq\w*|zvon\w*)\b/.test(s) && /(barcha|barxa|hamma|har bi?ri?\b|mijozlarga|odamlarga)/.test(s) && !/(qilma|toxta|tohta|bekor)/.test(s); };
+interface Row { user_id: number; text: string; admin: number; state: string; note: string; at: number }
+
+export interface CallDeps { call: (uid: number, topic: string) => Promise<unknown>; drop: (uid: number) => void; online: () => boolean; later: (admin: number, t: string) => void; known: (uid: number) => boolean }
+export function makeCalls(svc: Service, d: CallDeps, clock = () => Math.floor(Date.now() / 1000)) {
+  svc.run("CREATE TABLE IF NOT EXISTS call_q(user_id INTEGER PRIMARY KEY, text TEXT NOT NULL, admin INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'wait', note TEXT NOT NULL DEFAULT '', pos INTEGER NOT NULL DEFAULT 0, from_id INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0)");
+  const put = (k: string, v: number) => svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, String(v));
+  const day = () => Math.floor((clock() + 5 * 3600) / 86400), hour = () => Math.floor(((clock() + 5 * 3600) % 86400) / 3600);
+  const n = (st: string) => svc.get<any>('SELECT COUNT(*) n FROM call_q WHERE state=?', st)!.n as number;
+  const refused = (uid: number) => svc.all<any>('SELECT body FROM messages WHERE user_id=? AND from_admin=0 ORDER BY id DESC LIMIT 300', uid).some(m => noCall(String(m.body ?? '')));
+  const today = () => (svc.setting('call_d', 0) === day() ? svc.setting('call_n', 0) : 0);
+  /** Kimga tel qilsa bo'ladi: support akkaunt topa oladigan, o'zbekcha gaplashadigan, rad etmagan mijozlar */
+  function pick(seg: string) {
+    const ids = seg === 'hamma' ? svc.all<any>('SELECT id FROM users WHERE banned=0').map(u => u.id as number) : segment(svc, seg).map(z => z.u.id as number);
+    const out: number[] = []; let skip = 0;
+    for (const id of ids) {
+      if (config.adminIds.includes(id)) continue; const u = svc.user(id)! as any;
+      if (u.banned || !(u.username || d.known(id)) || (u.lang && u.lang !== 'uz') || clock() - svc.setting(`callq_${id}`, 0) < AGAIN || refused(id)) { skip++; continue; }
+      out.push(id);
+    }
+    return { ids: out.sort((a, b) => Number(d.known(b)) - Number(d.known(a))), skip }; // avval support bilan yozishganlar
+  }
+  const left = () => n('wait') + n('now');
+  function start(ids: number[], text: string, admin: number) {
+    svc.run('DELETE FROM call_q'); put('call_pause', 0);
+    ids.forEach((id, i) => svc.run('INSERT OR IGNORE INTO call_q(user_id,text,admin,pos) VALUES(?,?,?,?)', id, text, admin, i));
+  }
+  const report = () => {
+    const talked = svc.all<any>("SELECT q.note, u.first_name nm, u.id FROM call_q q JOIN users u ON u.id=q.user_id WHERE q.state='ok' AND q.note!='' ORDER BY q.at DESC LIMIT 10");
+    return `gaplashildi ${n('ok')}, ko'tarmadi yoki bo'lmadi ${n('no')}${n('wait') ? `, navbatda ${n('wait')}` : ''}${talked.length ? '\nJavoblar:\n' + talked.map(r => `• ${String(r.nm || 'Mijoz').slice(0, 30)} (ID ${r.id}): «${r.note.slice(0, 150)}»`).join('\n') : ''}`;
+  };
+  /** AI egaga holatini ayta olsin */
+  const facts = () => (left() || n('ok') || n('no') ? `NAVBATLI QO'NG'IROQLAR (${left() ? hour() < 9 || hour() >= 21 ? 'kechasi kutyapti, 9:00 da davom etadi' : svc.setting('call_pause', 0) > clock() ? 'Telegram cheklagani uchun kutyapti' : today() >= CALL_DAY ? 'bugungisi tugadi, ertaga davom etadi' : 'ketyapti' : 'tugagan'}): ${report()}\n` : '');
+  const stop = () => { const c = n('wait'); svc.run("DELETE FROM call_q WHERE state='wait'"); return c; };
+  function close(r: Row, state: 'ok' | 'no', note: string) {
+    svc.run('UPDATE call_q SET state=?, note=?, at=? WHERE user_id=?', state, note.slice(0, 400), clock(), r.user_id); put('call_last', clock());
+    if (state === 'no') svc.notify(r.user_id, `📢 ${r.text}`); // telefon bo'lmadi: shu gap botdan yozib qo'yiladi
+    if (!left()) d.later(r.admin, `📞 Qo'ng'iroqlar tugadi: ${report()}`);
+  }
+  /** Suhbat tugadi. Navbatdagi qo'ng'iroq bo'lsa true */
+  function ended(uid: number): boolean {
+    const r = svc.get<any>("SELECT * FROM call_q WHERE user_id=? AND state='now'", uid); if (!r) return false;
+    close(r, 'ok', svc.all<any>("SELECT body FROM messages WHERE user_id=? AND from_admin=0 AND id>? AND body LIKE '📞%' ORDER BY id", uid, r.from_id).map(m => m.body.replace('📞', '').trim()).join(' / ')); return true;
+  }
+  let busy = false;
+  async function tick() {
+    if (busy) return; const cur = svc.get<any>("SELECT * FROM call_q WHERE state='now'");
+    if (cur) { if (clock() - cur.at > STUCK) { d.drop(cur.user_id); svc.run("UPDATE call_q SET state='no', note='natijasi noma''lum' WHERE user_id=?", cur.user_id); if (!left()) d.later(cur.admin, `📞 Qo'ng'iroqlar tugadi: ${report()}`); } return; }
+    if (!d.online() || hour() < 9 || hour() >= 21 || clock() < svc.setting('call_pause', 0) || clock() - svc.setting('call_last', 0) < CALL_GAP || today() >= CALL_DAY) return;
+    const r = svc.get<any>("SELECT * FROM call_q WHERE state='wait' ORDER BY pos LIMIT 1"); if (!r) return;
+    if (svc.user(r.user_id)?.banned || refused(r.user_id)) { svc.run('DELETE FROM call_q WHERE user_id=?', r.user_id); if (!left()) d.later(r.admin, `📞 Qo'ng'iroqlar tugadi: ${report()}`); return; }
+    busy = true;
+    svc.run("UPDATE call_q SET state='now', at=?, from_id=(SELECT COALESCE(MAX(id),0) FROM messages) WHERE user_id=?", clock(), r.user_id);
+    put('call_n', today() + 1); put('call_d', day()); put(`callq_${r.user_id}`, clock());
+    try { await d.call(r.user_id, `${r.text.replace(/[.!?\s]+$/, '')}. Savolingiz bo'lsa, bemalol so'rang. Bunday qo'ng'iroq kerak bo'lmasa, «boshqa telefon qilmang» deng.`); }
+    catch (e) {
+      const m = String((e as Error).message); d.drop(r.user_id);
+      if (/flood|spam/i.test(m)) { // davom etsa akkaunt bloklanadi
+        svc.run("UPDATE call_q SET state='wait' WHERE user_id=?", r.user_id); put(`callq_${r.user_id}`, 0); put('call_pause', clock() + 86400);
+        d.later(r.admin, `⚠️ Telegram support akkauntni chekladi. Akkaunt bloklanmasligi uchun qo'ng'iroqlarni 1 kunga to'xtatdim, keyin o'zi davom etadi. Hozircha: ${report()}`);
+      } else if (svc.get<any>("SELECT 1 x FROM call_q WHERE user_id=? AND state='now'", r.user_id)) close(r, 'no', m);
+    } finally { busy = false; }
+  }
+  return { pick, start, stop, left, ended, tick, facts };
+}
+export type Calls = ReturnType<typeof makeCalls>;

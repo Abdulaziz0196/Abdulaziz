@@ -8,6 +8,7 @@ import type { Service } from './service.ts';
 import type { Support } from './ai.ts';
 import type { Phone } from './phone.ts';
 import { LIVELY, SWAP } from './phone.ts';
+import { wantsCallAll } from './calls.ts';
 import { people, knowledge, ownerFacts, som } from './ai.ts';
 import { LOOKUP_HELP, runLookups } from './lookup.ts';
 import { config } from './config.ts';
@@ -126,13 +127,14 @@ export function makeOwner(svc: Service, s: Support, clock = () => Math.floor(Dat
     const heard = seen.filter(m => m.role === 'user').slice(-12).map(m => m.content), links = !!deps.groups && heard.some(t => /t\.me\//.test(t));
     if (deps.groups && !call && /gur?uh|gruh|grup|reklam|t\.me\//i.test(heard.slice(-2).join(' '))) await deps.groups.fresh();
     if (!call && /qo['‘’ʻʼ`]?y|profil|ulama|ulan/i.test(heard.slice(-2).join(' '))) await Promise.all([deps.gifts && refreshGifts(svc, deps.gifts, deps.self?.() ?? 0), deps.holder && refreshPlaces(svc, deps.holder, deps.self?.() ?? 0)].map(p => p?.catch(e => console.error('profil holati', (e as Error).message))));
-    const msgs = [{ role: 'system', content: OWNER + (call ? OWNER_CALL : deps.phone ? SWAP : '') + (await deps.phone?.names() ?? '') + (acts.on() ? '\n\n' + ACTIONS_HELP : '') + '\n\n' + LOOKUP_HELP + '\n\n' + ownerFacts(svc, s.calls().map(c => c.uid)) + '\n' + queue(svc) + '\n' + placeFacts(svc) + '\n' + (deps.groups ? deps.groups.facts(heard) + '\n' : '') + people(svc, uid, seen.filter(m => m.role === 'user').slice(-4).map(m => m.content)) + '\n' + knowledge(svc, uid, true, heard.slice(-3).join(' ')) + memory() }, ...seen];
+    const msgs = [{ role: 'system', content: OWNER + (call ? OWNER_CALL : deps.phone ? SWAP : '') + (await deps.phone?.names() ?? '') + (acts.on() ? '\n\n' + ACTIONS_HELP : '') + '\n\n' + LOOKUP_HELP + '\n\n' + ownerFacts(svc, s.calls().map(c => c.uid)) + '\n' + queue(svc) + '\n' + (deps.calls?.facts() ?? '') + placeFacts(svc) + '\n' + (deps.groups ? deps.groups.facts(heard) + '\n' : '') + people(svc, uid, seen.filter(m => m.role === 'user').slice(-4).map(m => m.content)) + '\n' + knowledge(svc, uid, true, heard.slice(-3).join(' ')) + memory() }, ...seen];
     let raw = await s.llm(msgs, call);
     // Havola gapda turibdi-yu, uni qaytadan so'rayapti: egani ovora qilmay o'zi topadi
     if (!call && !/\[\[\s*AMAL/i.test(raw) && links && /(havola|link)\S*[^.!?]*(yuboring|yuborsangiz|tashlang|tashlasangiz|yozing|bering|ayting|aytsangiz)/i.test(raw)) raw = await s.llm([...msgs, { role: 'assistant', content: raw }, { role: 'user', content: "(dastur) Havola yuqorida, GAPDAGI HAVOLALAR qatorida bor. Qayta so'rama: ega aytgan ishni shu havola bilan bajar yoki aniq javob ber." }]);
     // «Tekshiryapman» deb qo'yib hech narsa qilmasa yoki ro'yxatni egadan so'rasa: o'zi topib bajaradi
     if (!call && !foreign && !/\[\[/.test(raw) && /(tekshir|qidir|aniqla)\S*(yapman|moqdaman|aman)\b|(\bID\b|username)[^.!?]*(yubors?angiz|yuboring|aytsangiz|ayting|bering|bersangiz)/i.test(raw)) raw = await s.llm([...msgs, { role: 'assistant', content: raw }, { role: 'user', content: "(dastur) Va'da berma va egadan ro'yxat so'rama. Kerakli narsa pastdagi ma'lumotda bo'lsa hozir javob ber; bo'lmasa [[QIDIR]] yoz; ish buyurilgan bo'lsa [[AMAL]] yoz (bir guruh odam uchun «toifa»). Faqat bitta aniq odam noma'lum bo'lsagina kimligini so'ra." }]);
     if (!foreign && acts.on() && wantsNudge(text) && !(/"toifa"/.test(raw) && /[«"“:]/.test(text))) raw = '[[AMAL {"a":"toifa","kimlar":"qoymagan","matn":""}]]'; // boshqa odamga ilashib ketmasin; matn tayyori ketadi, ega aniq matnni qo'shtirnoqda bersa o'shaniki
+    if (!foreign && acts.on() && deps.calls && !deps.calls.left() && wantsCallAll(text) && !/"qongiroq/.test(raw)) raw = await s.llm([...msgs, { role: 'assistant', content: raw }, { role: 'user', content: "(dastur) Bu ish bor: hammaga navbat bilan telefon qilish = [[AMAL {\"a\":\"qongiroqlar\",\"kimlar\":\"hamma\",\"matn\":\"...\"}]]. Matnni eganing shu yoki oldingi gaplaridan ol va faqat AMAL yoz. Nima deyish hech aytilmagan bo'lsagina shuni so'ra." }], call);
     // Buzuq buyruq: egani ovora qilmay, bir marta o'zi tuzatadi
     if (!call && [...raw.matchAll(/\[\[\s*AMAL\b\s*([\s\S]*?)\]\]/gi)].some(m => { try { JSON.parse(m[1]); return false; } catch { return true; } })) raw = await s.llm([...msgs, { role: 'assistant', content: raw }, { role: 'user', content: "(dastur) JSON xato. Faqat to'g'ri [[AMAL {...}]] qatorlarini qayta yoz." }]);
     // Bazadan qidirish: topilgani bilan qayta so'raladi (telefonda 1 marta, tez bo'lsin)

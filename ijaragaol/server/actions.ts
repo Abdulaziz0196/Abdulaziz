@@ -2,6 +2,7 @@ import { config } from './config.ts';
 import type { Service } from './service.ts';
 import { clientTon, findUsers, type Support } from './ai.ts';
 import { helpText, segment, SEGMENTS, segName, type Seg } from './segment.ts';
+import { CALL_DAY } from './calls.ts';
 import { GAP_MIN, LINK, postsIn, type Post, type Groups } from './groups.ts';
 
 /**
@@ -31,7 +32,7 @@ export function verbatim(own: string): string | null {
   const v = (m ?? nl)?.[1].trim().replace(/^[«"“](.*)[»"”]$/s, '$1').trim(); return v && !SWEAR.test(v) ? v : null;
 }
 export interface Act { text: string; media?: boolean; run: (admin: number) => string | void; /** egasining gapida shulardan biri bo'lsa, so'ramay bajariladi */ now?: string[] }
-export interface ActDeps { /** username hozir kimda (0 = hech kimda) */ holder?: (name: string) => Promise<number>; /** giftlar kimning profilida */ gifts?: import('./segment.ts').GiftWhere; /** support akkaunt ID'si */ self?: () => number; phone?: import('./phone.ts').Phone; cast?: (text: string) => number; resync?: () => void; call?: (uid: number, text: string, admin: number) => void; groups?: Groups; /** keyin ma'lum bo'ladigan natija */ later?: (admin: number, t: string) => void; media?: Media | null; /** buyruq berayotgan ega: «menga», «meniki» */ me?: number; /** egasi hozirgina forvard qilgan kanal postlari */ fwds?: Post[]; sendMedia?: (uid: number, text: string, m: Media, admin: number) => void }
+export interface ActDeps { /** username hozir kimda (0 = hech kimda) */ holder?: (name: string) => Promise<number>; /** giftlar kimning profilida */ gifts?: import('./segment.ts').GiftWhere; /** support akkaunt ID'si */ self?: () => number; phone?: import('./phone.ts').Phone; cast?: (text: string) => number; resync?: () => void; call?: (uid: number, text: string, admin: number) => void; groups?: Groups; calls?: import('./calls.ts').Calls; /** keyin ma'lum bo'ladigan natija */ later?: (admin: number, t: string) => void; media?: Media | null; /** buyruq berayotgan ega: «menga», «meniki» */ me?: number; /** egasi hozirgina forvard qilgan kanal postlari */ fwds?: Post[]; sendMedia?: (uid: number, text: string, m: Media, admin: number) => void }
 
 const som = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ' ') + " so'm";
 class Bad extends Error {}
@@ -52,7 +53,7 @@ const PRICES: Record<string, { key: string; name: string; max: number; pct?: boo
 export const ACTIONS_HELP = `BUYRUQ BAJARISH
 Ega biror ishni QILISHNI buyursa, javobing o'rniga har bir ish uchun alohida qatorda [[AMAL {json}]] yoz (JSON bir qatorda). Dastur kerak bo'lsa o'zi tasdiq so'raydi va bajaradi, shuning uchun sen "qilaymi?", "rostdanmi?" deb SO'RAMA, darhol AMAL yoz. Sen hech qachon "qildim", "bajardim" dema.
 Faqat shu amallar bor ("kim" = mijoz ID yoki @username yoki ismi, "nomer" = pastdagi ro'yxatdagi raqam):
-{"a":"xabar","kim":"5","matn":"..."} mijozga yozish; {"a":"hammaga","matn":"..."} barcha mijozlarga e'lon; {"a":"toifa","kimlar":"qoymagan","matn":"..."} bir toifadagi HAMMAGA yozish, kimligini dastur o'zi topadi (ro'yxat yoki ID so'rama!). kimlar: ${Object.entries(SEGMENTS).map(([k, v]) => `${k} = ${v}`).join('; ')}. "qoymagan"da "matn" bo'sh bo'lsa dastur o'zi yordam matnini yozadi; {"a":"qongiroq","kim":"5","matn":"..."} mijozga telefon qilib shu gapni aytish
+{"a":"xabar","kim":"5","matn":"..."} mijozga yozish; {"a":"hammaga","matn":"..."} barcha mijozlarga e'lon; {"a":"toifa","kimlar":"qoymagan","matn":"..."} bir toifadagi HAMMAGA yozish, kimligini dastur o'zi topadi (ro'yxat yoki ID so'rama!). kimlar: ${Object.entries(SEGMENTS).map(([k, v]) => `${k} = ${v}`).join('; ')}. "qoymagan"da "matn" bo'sh bo'lsa dastur o'zi yordam matnini yozadi; {"a":"qongiroq","kim":"5","matn":"..."} BITTA mijozga telefon qilib shu gapni aytish; {"a":"qongiroqlar","kimlar":"hamma","matn":"..."} HAMMA mijozga (yoki toifaga, kimlar yuqoridagidek) NAVBAT bilan, bittasi tugagach keyingisiga telefon qilish. Bu ish BOR, "bunday funksiya yo'q" dema. "ha":false = to'xtatish
 {"a":"balans","kim":"5","summa":10000,"izoh":"..."} balansga qo'shish (ayirish uchun manfiy summa); ega TON'da aytsa summa o'rniga "ton":1.5 yoz, dastur kursni o'zi hisoblaydi
 {"a":"toldirish","nomer":1,"ha":true} to'ldirishni tasdiqlash (false = rad etish)
 {"a":"yechish","nomer":1,"ha":true} pul yechishni to'langan deb belgilash (false = rad etish)
@@ -71,6 +72,7 @@ Misollar:
 Ega: "gift qoyolmaganlarga yoz yordam kerek bolsa beraman dep" → [[AMAL {"a":"toifa","kimlar":"qoymagan","matn":""}]]
 Ega: "ijarasi tugayotganlarga ayt uzaytirsin" → [[AMAL {"a":"toifa","kimlar":"tugayapti","matn":"Ijarangiz tez orada tugaydi. Davom ettirmoqchi bo'lsangiz, Ijaralar bo'limida uzaytiring."}]]
 Ega: "kamilga tel qlb ayt bugun ishga chiqsin" → [[AMAL {"a":"qongiroq","kim":"kamil","matn":"Bugun ishga chiqar ekansiz"}]]
+Ega: "barcha mijozga birma bir tel qilib ayt raqamlar ishga tushdi" → [[AMAL {"a":"qongiroqlar","kimlar":"hamma","matn":"Botimizda raqamlar bo'limi ishga tushdi"}]]
 Ega: "mani balansimga 5 ming tashla" → [[AMAL {"a":"balans","kim":"men","summa":5000}]]
 Ega: "Menga emas @ali ga" (oldin telefon haqida gap bo'lgan) → [[AMAL {"a":"qongiroq","kim":"@ali","matn":"oldingi gapdagi matn"}]]
 Ega: "t.me/abc shunga qoshil" → [[AMAL {"a":"qoshil","link":"https://t.me/abc"}]]
@@ -129,7 +131,15 @@ export function parseAct(svc: Service, s: Support, d: ActDeps, x: any): Act {
         void (async () => { let n = 0; for (const z of go) try { svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key(z), String(at())); const m = t || helpText(z); s.add(z.u.id, m, { admin: true }); s.deliver(z.u.id, m); n++; await new Promise(r => setTimeout(r, s.viaAcc(z.u.id) ? 1500 : 60)); } catch (e) { console.error('toifa', (e as Error).message); } d.later?.(a, `✅ ${n} kishiga yozdim`); })();
         return `${go.length} kishiga yuborilyapti`; } };
     }
-    case 'qongiroq': { const u = who(x.kim), t = str(x.matn, 400); if (!d.call) throw new Bad('support akkaunt ulanmagan'); return { text: `${nm(u)} ga TELEFON qilib shuni aytish: «${t}»`, now: ref(u), run: a => { d.call!(u.id, t, a); return "telefon qilinyapti, natijasini yozaman"; } }; }
+    case 'qongiroqlar': {
+      const c = d.calls; if (!c) throw new Bad('support akkaunt ulanmagan');
+      if (x.ha === false) return { text: "Navbatdagi qo'ng'iroqlarni to'xtatish", now: [''], run: () => `${c.stop()} ta qo'ng'iroq bekor bo'ldi` };
+      const k = String(x.kimlar ?? 'hamma'), seg = Object.hasOwn(SEGMENTS, k) ? k : /^(hamma|barcha)/i.test(k) ? 'hamma' : ''; if (!seg) throw new Bad('qaysi mijozlar ekanini tushunmadim');
+      const t = str(x.matn, 400); if (c.left()) throw new Bad(`oldingi qo'ng'iroqlar hali tugamagan (${c.left()} ta qoldi). Avval «qo'ng'iroqlarni to'xtat» deng`);
+      const p = c.pick(seg); if (!p.ids.length) throw new Bad("telefon qilsa bo'ladigan mijoz topilmadi (username'i yo'q, yaqinda tel qilingan yoki rad etgan)");
+      return { text: `${p.ids.length} ta mijozga NAVBAT bilan telefon qilish${seg === 'hamma' ? '' : ` (${SEGMENTS[seg]})`}: «${t}»\nBittasi tugagach keyingisi. 9:00 dan 21:00 gacha, kuniga ${CALL_DAY} tagacha, taxminan ${Math.ceil(p.ids.length / CALL_DAY)} kun. Ko'tarmaganiga shu gap botdan yoziladi.${p.skip ? `\n${p.skip} kishiga tel qilinmaydi (username'i yo'q, ruscha/inglizcha, yaqinda tel qilingan yoki «tel qilmang» degan).` : ''}\n⚠️ Ko'p odam shikoyat qilsa, Telegram support akkauntni cheklashi mumkin`, run: a => { c.start(c.pick(seg).ids, t, a); return "boshlandi, tugagach natijasini yozaman. To'xtatish: «qo'ng'iroqlarni to'xtat»"; } };
+    }
+    case 'qongiroq': { if (/^(hamma|barcha|mijozlar|har bir)/i.test(String(x.kim ?? '').trim())) return parseAct(svc, s, d, { a: 'qongiroqlar', kimlar: 'hamma', matn: x.matn }); const u = who(x.kim), t = str(x.matn, 400); if (!d.call) throw new Bad('support akkaunt ulanmagan'); return { text: `${nm(u)} ga TELEFON qilib shuni aytish: «${t}»`, now: ref(u), run: a => { d.call!(u.id, t, a); return "telefon qilinyapti, natijasini yozaman"; } }; }
     case 'eslab': { const t = str(x.matn, 500); if (svc.get<any>('SELECT COUNT(*) n FROM ai_mem').n >= 100) throw new Bad("xotira to'la (100 ta), keraksizini o'chiring"); return { text: `Eslab qolish: «${t}»`, now: ['esla', 'yodda', 'yodinda', 'unutma', 'bilib q', 'bundan keyin', 'doim', 'oqit', "o'qit", 'organ', "o'rgan"], run: () => { svc.run('INSERT INTO ai_mem(text,created_at) VALUES(?,?)', t, Math.floor(Date.now() / 1000)); } }; }
     case 'unut': { const r = svc.get<any>('SELECT * FROM ai_mem WHERE id=?', num(x.nomer, 'xotira raqami', 1, 1e12)); if (!r) throw new Bad('xotirada bunday yozuv yo\'q'); return { text: `Xotiradan o'chirish: «${r.text}»`, run: () => { svc.run('DELETE FROM ai_mem WHERE id=?', r.id); } }; }
     case 'qoshil': { const g = G(), l = String(x.link ?? '').match(LINK)?.[0]; if (!l) throw new Bad('guruh havolasini tushunmadim'); const key = l.replace(/^.*\/|^@|\+/g, ''); return { text: `${l} guruhiga qo'shilish`, now: [key, 'qoshil', "qo'shil", 'qo‘shil', 'qo’shil', 'qo`shil', 'azo bol', "a'zo bo'l"], run: a => { g.join(l, a).then(t => d.later?.(a, (/qo'shildim$/.test(t) ? '✅ ' : '⏳ ') + t), e => d.later?.(a, `❌ Qo'shila olmadim: ${(e as Error).message}`)); return "natijasini yozaman"; } }; }

@@ -14,6 +14,7 @@ import { unlinkSync } from 'node:fs';
 import { config } from './config.ts';
 import { som, type Support } from './ai.ts';
 import { makePhone } from './phone.ts';
+import { makeCalls } from './calls.ts';
 import { makeGroups } from './groups.ts';
 import { callCustomer, callOwner, makeOwner, registerAccount, type AccError, type Hub } from './account.ts';
 import { validateInitData, signToken, verifyToken, type TgUser } from './auth.ts';
@@ -197,14 +198,17 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
   /** Buyruq natijasi: egaga support akkauntdan yoziladi va AI xotirasiga tushadi («nima bo'ldi?» desa biladi) */
   const later = (admin: number, t: string) => { owner.note(admin, t); hub.push('send', { uid: admin, text: t }).catch(() => svc.notify(admin, t)); };
   const ordered = new Map<number, { admin: number; from: number }>();
+  const calls = makeCalls(svc, { call: (uid, t) => { phone.topic(uid, t); return callCustomer(hub, svc, uid); }, drop: uid => phone.drop(uid), online: () => hub.online(), later, known: uid => support.viaAcc(uid) });
+  setInterval(() => { calls.tick().catch(e => console.error('navbatli telefon', (e as Error).message)); }, 20_000).unref();
   const ended = (uid: number) => {
+    if (calls.ended(uid)) return;
     const o = ordered.get(uid); if (!o) return; ordered.delete(uid);
     const said = svc.all<any>("SELECT body FROM messages WHERE user_id=? AND from_admin=0 AND id>? AND body LIKE '📞%' ORDER BY id", uid, o.from).map(m => m.body.replace('📞', '').trim()).join(' / ').slice(0, 600);
     later(o.admin, `📞 ${svc.user(uid)?.first_name ?? uid} bilan gaplashdim.${said ? ` U shunday dedi: «${said}»` : " Gapingizni aytdim, u hech narsa demadi."}`);
   };
   const owner = makeOwner(svc, support, undefined,
     { cast: t => cast(svc.audience('all'), t, true), resync: () => { mk?.sync.sync().catch(() => {}); },
-      groups: groups!, later, phone,
+      groups: groups!, later, phone, calls,
       holder: async name => Number((await hub.push('holder', { username: name }) as { holder: number }).holder), self: () => Number(hub.info().id) || 0,
       gifts: async slugs => ((await hub.push('giftwhere', { slugs }, 45_000)) as { where?: Record<string, number> }).where ?? {},
       sendMedia: (uid, t, m, admin) => {
