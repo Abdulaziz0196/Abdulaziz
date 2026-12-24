@@ -16,6 +16,7 @@ import { som, type Support } from './ai.ts';
 import { makePhone } from './phone.ts';
 import { makeCalls, noteCall } from './calls.ts';
 import { makeCold } from './cold.ts';
+import { kbAdd, kbList } from './kb.ts';
 import { setSlang, slang, words } from './slang.ts';
 import { missedText } from './prices.ts';
 import { makeGroups } from './groups.ts';
@@ -845,7 +846,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.get('/ai', async () => {
       const [at0, ...err] = svc.textSetting('ai_err').split('|');
       const day = Math.floor((Date.now() / 1000 + 5 * 3600) / 86400), [d, c] = svc.textSetting('aiuse_all').split('|').map(Number);
-      return { hasKey: !!support?.vl.enabled(), tail: support?.vl.tail() ?? '', on: svc.setting('ai_on', 1), voice: svc.setting('ai_voice', 1), voiceId: svc.textSetting('ai_voice_id'), extra: svc.textSetting('ai_extra'), slang: slang(svc).join(', '), watch: svc.setting('ai_watch', 1), act: svc.setting('ai_act', 1), cust: svc.setting('ua_cust', 1), chek: svc.setting('chek_auto', 1), chekMax: svc.setting('chek_auto_max', 300_000), cardAt: receipts.last(), chekOther: svc.setting('chek_other', 1), chekSafe: receipts.safe(), lat: svc.textSetting('ai_lat'), llmUrl: svc.textSetting('llm_url'), llmModel: svc.textSetting('llm_model'), llmTail: svc.textSetting('llm_key').slice(-4), acc: hub?.info() ?? { online: false }, accGift: svc.setting('ua_gift', 1), accRing: svc.setting('ua_ring', 1), mem: svc.all('SELECT id,text FROM ai_mem ORDER BY id'), groups: groups?.list() ?? [], adPosts: groups?.posts() ?? [], adText: svc.textSetting('ad_text'), adGap: svc.setting('ad_gap', 60), canChat: !!support?.vl.canChat(), today: d === day ? c : 0, err: Number(at0) > Date.now() / 1000 - 86400 ? err.join('|') : '' };
+      return { hasKey: !!support?.vl.enabled(), tail: support?.vl.tail() ?? '', on: svc.setting('ai_on', 1), voice: svc.setting('ai_voice', 1), voiceId: svc.textSetting('ai_voice_id'), extra: svc.textSetting('ai_extra'), slang: slang(svc).join(', '), kb: kbList(svc), watch: svc.setting('ai_watch', 1), act: svc.setting('ai_act', 1), cust: svc.setting('ua_cust', 1), chek: svc.setting('chek_auto', 1), chekMax: svc.setting('chek_auto_max', 300_000), cardAt: receipts.last(), chekOther: svc.setting('chek_other', 1), chekSafe: receipts.safe(), lat: svc.textSetting('ai_lat'), llmUrl: svc.textSetting('llm_url'), llmModel: svc.textSetting('llm_model'), llmTail: svc.textSetting('llm_key').slice(-4), acc: hub?.info() ?? { online: false }, accGift: svc.setting('ua_gift', 1), accRing: svc.setting('ua_ring', 1), mem: svc.all('SELECT id,text FROM ai_mem ORDER BY id'), groups: groups?.list() ?? [], adPosts: groups?.posts() ?? [], adText: svc.textSetting('ad_text'), adGap: svc.setting('ad_gap', 60), canChat: !!support?.vl.canChat(), today: d === day ? c : 0, err: Number(at0) > Date.now() / 1000 - 86400 ? err.join('|') : '' };
     });
     adm.get('/ai/voices', async () => support ? support.vl.voices('uz').catch((e: Error) => { throw new AppError(e.message, 502); }) : []);
     adm.post('/ai', async req => {
@@ -863,6 +864,8 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
         put('llm_url', u); put('llm_model', m);
       }
       if (b.slang !== undefined) { const r = setSlang(svc, words(String(b.slang).slice(0, 12_000))); if (r.bad.length) throw new AppError(`Qolganlari saqlandi. Bular qo'shilmadi (og'ir haqorat): ${r.bad.join(', ')}`); }
+      if (b.kbDel !== undefined) svc.run('DELETE FROM ai_kb WHERE id=?', int(b.kbDel));
+      if (b.kbQ !== undefined) { const q = String(b.kbQ).trim().slice(0, 200), a = String(b.kbA ?? '').trim().slice(0, 800); if (q.length < 2 || a.length < 2) throw new AppError('Savol va javobni yozing'); try { kbAdd(svc, q, a); } catch (e) { throw new AppError((e as Error).message); } }
       if (b.memDel !== undefined) svc.run('DELETE FROM ai_mem WHERE id=?', int(b.memDel));
       if (b.group !== undefined) groups?.setAds(Number(b.group), !!b.ads);
       if (b.adPostsClear) groups?.setPosts([]);

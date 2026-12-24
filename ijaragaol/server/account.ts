@@ -216,6 +216,7 @@ export function registerAccount(app: FastifyInstance, svc: Service, hub: Hub, s:
         }
         const pic = b.image && isOwner(id) && (await s.vl.see(OWNER_PIC, String(b.image), 'image/jpeg').catch(e => { console.error('ega rasmi', (e as Error).message); return ''; })).replace(/[«»\[\]]/g, '').replace(/\s+/g, ' ').trim().slice(0, 900) || '';
         if (!text && att && !voice) {
+          if (isOwner(id) && joke) { owner.picture(id, att); return void await hub.push('fun', { uid: id, ...(k.kind === 'gif' ? { gif: ['laughing', 'thumbs up', 'happy dance', 'funny cat', 'applause'][now % 5] } : { emoji: String(k.emoji || '😂').slice(0, 8) }) }); }
           if (isOwner(id)) { if (pic) owner.seen(id, att.kind, pic); if (owner.picture(id, att)) await send(`${att.kind[0].toUpperCase() + att.kind.slice(1)}ni oldim. Kimga yuboray? Masalan: «@ali ga shu ${att.kind}ni yubor».`); return; }
           if (now - (seen.get(id) ?? 0) > 60_000) { seen.set(id, now); alert(`🖼 ${String(b.from.first_name || 'Mijoz').slice(0, 60)}${b.from.username ? ' @' + b.from.username : ''} support akkauntga ${att.kind} yubordi. AI rasmni ko'ra olmaydi, o'zingiz qarang.`); }
           return;

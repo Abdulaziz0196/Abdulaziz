@@ -1,3 +1,4 @@
+import { kbFacts } from './kb.ts';
 import { noBrand, slang } from './slang.ts';
 import { config } from './config.ts';
 import { priceFacts } from './prices.ts';
@@ -212,7 +213,7 @@ Ijaralari:\n${rents.join('\n') || "- yo'q"}
 To'ldirishlari:\n${tops.join('\n') || "- yo'q"}
 Buyurtmalari:\n${ords.join('\n') || "- yo'q"}`;
   const ru = u?.lang === 'ru' ? `\nTIL: bu mijoz ruscha gaplashadi. Unga faqat ruscha javob yozing, narxlarni faqat rublda ayting, so'mda aytmang (so'mni ${Math.round(svc.rubRate())} ga bo'ling). Rossiyadan to'ldirish: + tugmasi → Карта: rubl summasini yozadi, bank ilovasidan O'zbekiston kartasiga o'tkazadi va «Я перевёл, отправить чек» orqali chekni yuboradi, tekshirilgach kartaga tushgan pul balansga qo'shiladi; yoki TON bilan avtomatik.` : '';
-  return owner ? text.split('\nSHU MIJOZ (')[0] + PANEL : text + ru; // egasiga mijoz qismi emas, panel yo'riqnomasi kerak
+  return owner ? text.split('\nSHU MIJOZ (')[0] + PANEL + kbFacts(svc, said, true) : text + kbFacts(svc, said) + ru; // egasiga mijoz qismi emas, panel yo'riqnomasi kerak
 }
 /** Hozirgi muammolar (faqat o'qiydi, hech narsani o'zgartirmaydi) */
 export function problems(svc: Service): { k: string; t: string }[] {
@@ -318,7 +319,9 @@ Qoidalar:
 - Mijoz odam/admin so'rasa, pul yo'qolgan yoki ikki marta yechilgan bo'lsa, yoki muammoni ma'lumot bilan hal qilib bo'lmasa: javob oxiriga alohida qatorda [[ADMIN]] yoz. Oddiy savolda yozma.`;
 
 /** GIF qidiruvi faqat shu tayyor so'zlar bilan: tasodifiy yomon narsa chiqmasin */
-export const GIFS: Record<string, string> = { kulgi: 'laughing', salom: 'hello wave', hayron: 'confused', zor: 'thumbs up', raqs: 'happy dance', yigi: 'crying funny', charchadim: 'facepalm', olov: 'fire cool', xayr: 'bye' };
+export const GIFS: Record<string, string> = { kulgi: 'laughing', salom: 'hello wave', hayron: 'confused', zor: 'thumbs up', raqs: 'happy dance', yigi: 'crying funny', charchadim: 'facepalm', olov: 'fire cool', xayr: 'bye', tabrik: 'congratulations', yurak: 'heart love cute', jahl: 'angry cat', oylash: 'thinking', uyqu: 'sleepy cat', kutish: 'waiting', pul: 'money rain', qoyil: 'applause', yoq: 'no no', ha: 'yes nod', rahmat: 'thank you', mushuk: 'funny cat', kofe: 'coffee', qochish: 'running away funny', yelka: 'shrug' };
+/** Mijozning o'zi faqat stiker yoki GIF tashladimi */
+export const onlyFun = (t: string) => t.trim().match(/^\[(stiker|gif)(?:\s+([^\]]+))?\]$/i);
 /** Support akkaunt: yozishma, ovozli xabar va telefon. Botning o'zida yo'q */
 export const BANTER = `
 HAZIL REJIMI
@@ -328,7 +331,7 @@ HAZIL REJIMI
 /** Yozishmada bunga stiker va GIF qo'shiladi */
 const FUN = BANTER + `
 - Hazil yoki kayfiyatga mos kelsa, javob oxiriga alohida qatorda BITTA stiker yoki GIF qo'sh: [[STIKER 😂]] (bitta emoji) yoki [[GIF kulgi]] (faqat: ${Object.keys(GIFS).join(', ')}). Har xabarda emas, taxminan 3 tadan birida. Matnsiz faqat stiker bilan ham javob bersang bo'ladi. Jiddiy savolda ishlatma.
-- Suhbatdosh stiker yoki GIF tashlasa, "[stiker 😂]" ko'rinishida ko'rasan: emojisiga qarab javob ber. Bir xil javobni takrorlama.`;
+- Suhbatdosh stiker yoki GIF tashlasa, "[stiker 😂]" ko'rinishida ko'rasan: emojisiga qarab javob ber. Stikerga stiker, GIF'ga GIF bilan javob qaytar, yoniga qisqa gap qo'shsang ham bo'ladi. GIF ichini ko'rmaysan: unda nima borligini to'qima. Bir xil javobni takrorlama.`;
 /** Admin o'zi yozgach AI shuncha soniya jim turadi */
 const HUMAN = 120;
 export interface SupportIO {
@@ -401,8 +404,10 @@ export function makeSupport(svc: Service, vl: Voicelab, io: SupportIO, clock = (
   }
   const funAt = new Map<number, number>();
   /** AI so'ragan stiker yoki GIF; bir odamga 30 soniyada ko'pi bilan 1 ta */
-  function funOf(uid: number, raw: string): { emoji?: string; gif?: string } | null {
-    const m = raw.match(/\[\[\s*(STIKER|GIF)\s+([^\]]{1,20}?)\s*\]\]/i); if (!m || clock() - (funAt.get(uid) ?? 0) < 30) return null;
+  function funOf(uid: number, raw: string, back: RegExpMatchArray | null = null): { emoji?: string; gif?: string } | null {
+    const m = raw.match(/\[\[\s*(STIKER|GIF)\s+([^\]]{1,20}?)\s*\]\]/i); if (clock() - (funAt.get(uid) ?? 0) < (back ? 5 : 30)) return null;
+    // GIF'ga GIF, stikerga stiker: AI unutsa ham javobsiz qolmaydi
+    if (!m || back && /gif/i.test(back[1]) !== /gif/i.test(m[1])) { if (!back) return null; const g = ['kulgi', 'zor', 'raqs', 'mushuk', 'qoyil', 'yelka']; return /gif/i.test(back[1]) ? { gif: GIFS[g[Math.floor(Math.random() * g.length)]] } : { emoji: back[2]?.match(/\p{Extended_Pictographic}/u)?.[0] ?? '😂' }; }
     const gif = /gif/i.test(m[1]) ? GIFS[m[2].toLowerCase().replace(/['’‘ʻ`]/g, '')] : undefined, emoji = m[2].match(/\p{Extended_Pictographic}/u)?.[0];
     return gif ? { gif } : emoji && !/gif/i.test(m[1]) ? { emoji } : null;
   }
@@ -423,7 +428,7 @@ export function makeSupport(svc: Service, vl: Voicelab, io: SupportIO, clock = (
         const gen = async () => { if (why) return why; upTo = lastId(uid); return await vl.chat([{ role: 'system', content: RULES + (via === 'acc' ? FUN + `\nSO'KISH SO'ZLARI: ${slang(svc).join(', ')}` : '') + '\n\n' + knowledge(svc, uid, false, history(uid).slice(-3).map(m => m.content).join(' ')) }, ...history(uid)], svc.textSetting('ai_model') || 'aisha-gemma-4'); };
         let raw = await gen();
         for (let i = 0; i < 2 && lastId(uid) > upTo && !humanNow(uid); i++) raw = await gen(); // o'ylab turganda yana yozdi: hammasiga bitta javob
-        call = /\[\[?\s*ADMIN\s*\]?\]/i.test(raw); text = noBrand(clean(raw)); if (via === 'acc' && !asVoice && !call) fun = funOf(uid, raw); if (!text && !call) { text = fun?.emoji ?? '😂'; if (fun) funOnly = true; }
+        call = /\[\[?\s*ADMIN\s*\]?\]/i.test(raw); text = noBrand(clean(raw)); if (via === 'acc' && !asVoice && !call) fun = funOf(uid, raw, onlyFun(q)); if (!text && !call) { text = fun?.emoji ?? '😂'; if (fun) funOnly = true; }
         if (humanNow(uid)) return true; // javob yozilguncha admin o'zi yozdi
       }
       if (call) {

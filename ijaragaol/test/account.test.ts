@@ -328,7 +328,8 @@ test('hazil: stiker va GIF, ketma-ket yozilsa bitta javob, botda stiker belgisi 
     { text: (_u, t) => sent.push('bot:' + t), ring: () => {}, acc: async (_u, t) => { sent.push(t); return true; }, fun: (_u, x) => fun.push(x) });
   s.add(5, 'Dnx'); await s.answer(5, 'acc'); await wait(); assert.deepEqual(sent, ['Pashol mazgi']); assert.deepEqual(fun, [{ emoji: '🗿' }]); assert.equal(outs.length, 4, 'ikkinchi marta javob berilmaydi'); assert.match(sys, /HAZIL REJIMI/);
   await new Promise(r => setTimeout(r, 5)); const T = Date.now; Date.now = () => T() + 60_000;
-  try { s.add(5, 'xaxa'); await s.answer(5, 'acc'); assert.deepEqual(fun[1], { gif: 'laughing' }); assert.equal(sent.length, 1); s.add(5, 'a'); await s.answer(5, 'acc'); assert.equal(fun.length, 2); assert.equal(sent.at(-1), '😂'); s.add(5, 'b'); await s.answer(5, 'acc'); assert.equal(sent.at(-1), 'ok'); assert.equal(fun.length, 2, 'tez-tez emas'); }
+  try { s.add(5, 'xaxa'); await s.answer(5, 'acc'); assert.deepEqual(fun[1], { gif: 'laughing' }); assert.equal(sent.length, 1); s.add(5, 'a'); await s.answer(5, 'acc'); assert.equal(fun.length, 2); assert.equal(sent.at(-1), '😂'); s.add(5, 'b'); await s.answer(5, 'acc'); assert.equal(sent.at(-1), 'ok'); assert.equal(fun.length, 2, 'tez-tez emas');
+    Date.now = () => T() + 80_000; outs.unshift('Zor ekan', '[[STIKER 🔥]]'); s.add(5, '[gif]'); await s.answer(5, 'acc'); assert.ok((fun as any)[2].gif, "GIF'ga GIF"); assert.equal(sent.at(-1), 'Zor ekan'); Date.now = () => T() + 90_000; s.add(5, '[stiker 😎]'); await s.answer(5, 'acc'); assert.deepEqual(fun.pop(), { emoji: '🔥' }); fun.pop(); }
   finally { Date.now = T; }
   s.add(5, 'salom'); await s.answer(5, 'bot'); assert.equal(sent.at(-1), 'bot:Salom'); assert.doesNotMatch(sys, /HAZIL REJIMI/); assert.equal(fun.length, 2);
 });
