@@ -15,6 +15,7 @@ import { config } from './config.ts';
 import { som, type Support } from './ai.ts';
 import { makePhone } from './phone.ts';
 import { makeCalls, noteCall } from './calls.ts';
+import { makeCold } from './cold.ts';
 import { missedText } from './prices.ts';
 import { makeGroups } from './groups.ts';
 import { callCustomer, callOwner, makeOwner, registerAccount, type AccError, type Hub } from './account.ts';
@@ -209,7 +210,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
   };
   const owner = makeOwner(svc, support, undefined,
     { cast: t => cast(svc.audience('all'), t, true), resync: () => { mk?.sync.sync().catch(() => {}); },
-      groups: groups!, later, phone, calls,
+      groups: groups!, later, phone, calls, cold: makeCold(svc, support, hub, later),
       holder: async name => Number((await hub.push('holder', { username: name }) as { holder: number }).holder), self: () => Number(hub.info().id) || 0,
       gifts: async slugs => ((await hub.push('giftwhere', { slugs }, 45_000)) as { where?: Record<string, number> }).where ?? {},
       sendMedia: (uid, t, m, admin) => {

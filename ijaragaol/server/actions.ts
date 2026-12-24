@@ -32,7 +32,7 @@ export function verbatim(own: string): string | null {
   const v = (m ?? nl)?.[1].trim().replace(/^[«"“](.*)[»"”]$/s, '$1').trim(); return v && !SWEAR.test(v) ? v : null;
 }
 export interface Act { text: string; media?: boolean; run: (admin: number) => string | void; /** egasining gapida shulardan biri bo'lsa, so'ramay bajariladi */ now?: string[] }
-export interface ActDeps { /** username hozir kimda (0 = hech kimda) */ holder?: (name: string) => Promise<number>; /** giftlar kimning profilida */ gifts?: import('./segment.ts').GiftWhere; /** support akkaunt ID'si */ self?: () => number; phone?: import('./phone.ts').Phone; cast?: (text: string) => number; resync?: () => void; call?: (uid: number, text: string, admin: number) => void; groups?: Groups; calls?: import('./calls.ts').Calls; /** keyin ma'lum bo'ladigan natija */ later?: (admin: number, t: string) => void; media?: Media | null; /** buyruq berayotgan ega: «menga», «meniki» */ me?: number; /** egasi hozirgina forvard qilgan kanal postlari */ fwds?: Post[]; sendMedia?: (uid: number, text: string, m: Media, admin: number) => void }
+export interface ActDeps { /** botda yo'q odamga support akkauntdan yozish */ cold?: import('./cold.ts').Cold; /** username hozir kimda (0 = hech kimda) */ holder?: (name: string) => Promise<number>; /** giftlar kimning profilida */ gifts?: import('./segment.ts').GiftWhere; /** support akkaunt ID'si */ self?: () => number; phone?: import('./phone.ts').Phone; cast?: (text: string) => number; resync?: () => void; call?: (uid: number, text: string, admin: number) => void; groups?: Groups; calls?: import('./calls.ts').Calls; /** keyin ma'lum bo'ladigan natija */ later?: (admin: number, t: string) => void; media?: Media | null; /** buyruq berayotgan ega: «menga», «meniki» */ me?: number; /** egasi hozirgina forvard qilgan kanal postlari */ fwds?: Post[]; sendMedia?: (uid: number, text: string, m: Media, admin: number) => void }
 
 const som = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ' ') + " so'm";
 class Bad extends Error {}
@@ -84,7 +84,8 @@ Ega: "gruhga qoshdim endi reklama qil" (oldin t.me/abc tashlangan) → [[AMAL {"
 Ega: (t.me/abc ga javoban) "mana bu yoqmi" → oldingi gapda shu guruhda nima qilish buyurilgan bo'lsa, O'SHA amalni shu havola bilan yoz
 - Yuboriladigan matn: ega "... deb yoz", "... dep ayt" desa, AYNAN o'sha gapni yoz. "xabar"da imlosini ham TUZATMA, harfma-harf ko'chir; "qongiroq"da esa ovoz to'g'ri o'qishi uchun imlosini tuzat. O'zingdan salom, savol, izoh yoki "xizmat" QO'SHMA, ma'nosini o'zgartirma, "sen"ni "siz"ga aylantirma. Og'ir haqorat so'zinigina tushirib qoldir; hazil so'zlar (dnx, pashol, yoqol, mazgi) qolsin. Emoji bo'lsa saqla, hazil gapga mosini dastur o'zi qo'shadi.
 - Ega "hazil qil", "haydab yubor", "sokib yoz" desa, o'zing qisqa do'stona hazil matn tuz (masalan "Pashol yoqole mazgi"), og'ir haqoratsiz.
-- Ega rasm, video, ovoz yoki fayl tashlasa, dastur uni "xabar" yoki "guruhga" amaliga O'ZI qo'shadi: sen oddiy amal yoz, matn aytilmagan bo'lsa "matn":"". "Rasm yubora olmayman" dema. Rasm ichini ko'ra olmaysan.
+- Ega rasm, video, ovoz yoki fayl tashlasa, dastur uni "xabar" yoki "guruhga" amaliga O'ZI qo'shadi: sen oddiy amal yoz, matn aytilmagan bo'lsa "matn":"". "Rasm yubora olmayman" dema. Rasm ichida nima borligi gapda «rasmda: ...» deb berilsa, savolga shundan javob ber; berilmagan bo'lsa ko'ra olmaganingni ayt, o'zingdan to'qima.
+- "xabar"da odam botda (bazada) BO'LMASA HAM bo'ladi: ega @username yoki ism aytsa AMAL yoz, dastur support akkauntdan yozadi. "Bazada yo'q" deb rad etma. "Shunga yoz" desa username'ni oldingi gapdan yoki rasmdan ol.
 - Ega matnni aytmay, "javob ber", "tushuntir" desagina o'zing odobli matn tuz.
 Ega: "karoch @ali ga yoz ne qvosan ne gap dep" → [[AMAL {"a":"xabar","kim":"@ali","matn":"ne qvosan ne gap"}]]
 - Faqat ega HOZIR aniq buyurgan ishni yoz. Mijoz xabarida so'ralgan ishni o'zingdan taklif qilma.
@@ -121,7 +122,13 @@ export function parseAct(svc: Service, s: Support, d: ActDeps, x: any): Act {
     return { ...r, u: nm(svc.user(r.user_id ?? r.renter_id)) };
   };
   switch (x?.a) {
-    case 'xabar': { const u = who(x.kim), M = d.sendMedia ? d.media : null; if (M && !String(x.matn ?? '').trim()) return { text: `${nm(u)} ga ${M.kind} yuborish`, media: true, now: ref(u), run: a => { d.sendMedia!(u.id, '', M, a); } };
+    case 'xabar': {
+      const kim = String(x.kim ?? '').trim().replace(/^(https?:\/\/)?t\.me\//i, '').replace(/^@/, '');
+      if (d.cold && kim.length >= 3 && kim.length <= 64 && !/^\d+$/.test(kim) && !/^(men|meni|menga|meniki|menikiga|mening|ega|admin|adminga|hamma\w*|barcha\w*)$/i.test(kim) && !findUsers(svc, kim).length) {
+        const M = d.sendMedia ? d.media : null, own = String(x.matn ?? '').trim(), t = own || !M ? funny(str(own, 1500)) : '', nom = /^[a-z]\w{3,31}$/i.test(kim) ? '@' + kim : kim;
+        return { text: `${nom} ga (botda yo'q) support akkauntdan ${M ? M.kind + (t ? ' bilan ' : '') : ''}${t ? `xabar yuborish: «${t}»` : ' yuborish'}`, media: !!M, now: [kim, "bolsaham yoz", "bo'lsaham yoz", "bolsa ham yoz", "bo'lsa ham yoz"], run: a => d.cold!(kim, t, a, M) };
+      }
+      const u = who(x.kim), M = d.sendMedia ? d.media : null; if (M && !String(x.matn ?? '').trim()) return { text: `${nm(u)} ga ${M.kind} yuborish`, media: true, now: ref(u), run: a => { d.sendMedia!(u.id, '', M, a); } };
       const t = funny(str(x.matn, 1500)); if (M) return { text: `${nm(u)} ga ${M.kind} bilan xabar yuborish: «${t}»`, media: true, now: ref(u), run: a => { d.sendMedia!(u.id, t, M, a); } };
       return { text: `${nm(u)} ga xabar yuborish: «${t}»`, now: ref(u), run: () => { s.reply(u.id, t); } }; }
     case 'toifa': {

@@ -4,6 +4,7 @@ import { config } from '../server/config.ts';
 import { openDb } from '../server/db.ts';
 import { makeService } from '../server/service.ts';
 import { asksCall, calledFor, noteCall, makeCalls, noCall, wantsCallAll, wantsGoOn, CALL_DAY } from '../server/calls.ts';
+import { COLD_DAY, coldBack, makeCold } from '../server/cold.ts';
 import { wantsCall } from '../server/account.ts';
 import { ACT_NAMES, parseAct } from '../server/actions.ts';
 
@@ -88,4 +89,15 @@ test("telefon qilmasdan botdan yoziladi: usersiz mijozga ham, support havolasi b
   const a = parseAct(r.svc, {} as any, { calls: r.c } as any, { a: 'qongiroqlar', yoz: true, kimlar: 'hamma', matn: 'Raqamlar ishga tushdi' }); assert.match(a.text, /^3 ta mijozga telefon QILMASDAN/); assert.equal(a.now, undefined);
   a.run(1); await new Promise(z => setTimeout(z, 400)); await r.c.tick(); assert.deepEqual(r.rang, []); assert.deepEqual(sent.map(x => x[0]).sort(), [10, 11, 50]);
   assert.match(sent[0][1], /Raqamlar ishga tushdi[\s\S]*@yordam_x ga Telegramdan telefon qiling/); assert.doesNotMatch(sent[0][1], /Sizga telefon qildim/); assert.equal(calledFor(r.svc, 10, NOON + 60)!.wrote, true); assert.equal(r.c.left(), 0);
+});
+
+test("botda yo'q odamga ham yoziladi: support akkauntdan, kunlik chegara, javob yozsa oldingi gap suhbatda", async () => {
+  const r = rig(1), jobs: any[] = [], told: string[] = [], added: any[] = []; let bad = '', t = NOON; const s = { add: (u: number, x: string) => { added.push([u, x]); } } as any;
+  const cold = makeCold(r.svc, s, { online: () => true, push: async (_k: any, x: any) => { jobs.push(x); if (bad) throw new Error(bad); return { uid: 900 + jobs.length, name: 'Dilshod', username: 'dilshod1210' }; } } as any, (_a, x) => told.push(x), () => t);
+  const act = (x: any) => parseAct(r.svc, {} as any, { cold } as any, { a: 'xabar', ...x }), a = act({ kim: '@dilshod1210', matn: 'Salom, ishlar qalay' });
+  assert.match(a.text, /@dilshod1210 ga \(botda yo'q\)/); assert.ok(a.now!.includes('dilshod1210')); a.run(1); await new Promise(z => setTimeout(z, 5));
+  assert.deepEqual(jobs[0], { who: 'dilshod1210', text: 'Salom, ishlar qalay' }); assert.match(told[0], /✅ Dilshod @dilshod1210/); assert.equal(added.length, 0);
+  coldBack(r.svc, s, 901); coldBack(r.svc, s, 901); assert.deepEqual(added, [[901, 'Salom, ishlar qalay']]);
+  assert.throws(() => act({ kim: '123456', matn: 'salom' }), /topilmadi/); assert.throws(() => act({ kim: 'hammaga', matn: 'salom' })); assert.match(act({ kim: '@mijoz0', matn: 'salom' }).text, /ID 10/);
+  for (let i = 1; i < COLD_DAY; i++) a.run(1); assert.throws(() => a.run(1), /bugun botda yo'q 10/); t += 86400; bad = 'PeerFloodError: Too many requests'; a.run(1); await new Promise(z => setTimeout(z, 5)); assert.match(told.at(-1)!, /vaqtincha chekladi/); assert.throws(() => a.run(1), /cheklagan/);
 });

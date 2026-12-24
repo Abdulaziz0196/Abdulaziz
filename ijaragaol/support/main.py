@@ -1,5 +1,5 @@
 """IjaragaOL support akkaunti. `python main.py login` — bir martalik kirish; `python main.py` — ishlash."""
-import asyncio, base64, io, json, os, random, sys, time, urllib.error, urllib.request
+import asyncio, base64, io, json, os, random, re, sys, time, urllib.error, urllib.request
 from telethon import TelegramClient, events, functions, types, errors, utils
 
 DIR = os.environ.get("UA_DIR", "/support")
@@ -207,6 +207,33 @@ class Support:
                 except (ValueError, errors.UsernameInvalidError, errors.UsernameNotOccupiedError):
                     pass
             raise ValueError("mijoz topilmadi (akkauntga yozmagan va username yo'q)")
+
+    async def cold(self, job):
+        """Ega buyurgan, botda yo'q odam: @username yoki support chatlaridagi ism. Faqat bitta aniq odam bo'lsa yoziladi"""
+        who, u = str(job["who"]).strip(), None
+        if re.fullmatch(r"[A-Za-z]\w{3,31}", who):
+            try:
+                u = await self.tg.get_entity(who)
+            except (ValueError, errors.UsernameInvalidError, errors.UsernameNotOccupiedError):
+                pass
+            if u and (not isinstance(u, types.User) or u.bot):
+                raise ValueError("bu odam emas, kanal, guruh yoki bot")
+        if not u:
+            q, found = who.casefold(), {}
+            async for d in self.tg.iter_dialogs(limit=300):
+                e = d.entity
+                if isinstance(e, types.User) and not e.bot and not e.is_self and not e.support:
+                    name = f"{e.first_name or ''} {e.last_name or ''}".strip().casefold()
+                    if q == name or q in name.split():
+                        found[e.id] = e
+            if len(found) != 1:
+                raise ValueError("bunday username yoki chat topilmadi" if not found else "bu ismli bir nechta odam bor, @username ayting")
+            u = next(iter(found.values()))
+        if u.is_self or u.deleted:
+            raise ValueError("bu akkauntga yozib bo'lmaydi")
+        j = {**job, "uid": u.id, "username": u.username}
+        await (self.media(j) if job.get("msg") else self.send(j))
+        return {"uid": u.id, "name": u.first_name or "", "username": u.username or ""}
 
     async def send(self, job):
         p = await self.peer(job)
@@ -552,9 +579,9 @@ class Support:
     # ---------- serverdan ish olish ----------
     async def do(self, job):
         try:
-            if job["type"] in ("send", "post", "forward", "media", "fun", "gift", "call"):
+            if job["type"] in ("send", "cold", "post", "forward", "media", "fun", "gift", "call"):
                 await self.status(True)
-            r = await {"send": self.send, "gift": self.gift, "call": self.call, "holder": self.holder, "giftwhere": self.giftwhere, "fraglogin": self.fraglogin, "groups": self.groups, "join": self.join, "post": self.post, "forward": self.forward, "fun": self.fun, "sent": self.sent, "channel": self.channel, "media": self.media}[job["type"]](job)
+            r = await {"send": self.send, "cold": self.cold, "gift": self.gift, "call": self.call, "holder": self.holder, "giftwhere": self.giftwhere, "fraglogin": self.fraglogin, "groups": self.groups, "join": self.join, "post": self.post, "forward": self.forward, "fun": self.fun, "sent": self.sent, "channel": self.channel, "media": self.media}[job["type"]](job)
         except Exception as x:
             name = type(x).__name__
             txt = "go'shakni qo'yib yubordi (rad etdi)" if name == "CallDeclined" else "javob bermadi (go'shak ko'tarilmadi)" if name == "TimedOutAnswer" else "Telegram maxfiyligi qo'ng'iroqqa ruxsat bermadi" if "PRIVACY" in str(x).upper() and job["type"] == "call" else f"{name}: {x}"
