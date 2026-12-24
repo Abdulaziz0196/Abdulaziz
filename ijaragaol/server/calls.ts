@@ -5,9 +5,9 @@ import type { Service } from './service.ts';
 
 /**
  * Mijozlarga navbat bilan qo'ng'iroq: bittasi tugagach keyingisi. Navbat bazada, server qayta yonsa ham davom etadi.
- * Cheklovlar akkaunt spamga tushmasligi va odamlar bezovta bo'lmasligi uchun: 9:00-21:00, kuniga 40 ta, oraliq 1 daqiqa.
+ * Cheklovlar akkaunt spamga tushmasligi va odamlar bezovta bo'lmasligi uchun: 9:00-21:00, kuniga 20 ta, oraliq 1 daqiqa.
  */
-export const CALL_DAY = 40, CALL_GAP = 60;
+export const CALL_DAY = 20, CALL_GAP = 60;
 const STUCK = 13 * 60, AGAIN = 3 * 86400;
 const plain = (t: string) => t.toLowerCase().replace(/[‘’ʻʼ`']/g, '');
 /** Mijoz «boshqa tel qilmang» desa, ommaviy qo'ng'iroq unga boshqa bormaydi */
@@ -66,7 +66,7 @@ export function makeCalls(svc: Service, d: CallDeps, clock = () => Math.floor(Da
     return `gaplashildi ${n('ok')}, ko'tarmadi yoki bo'lmadi ${n('no')}${why ? ` (${why})` : ''}${n('wait') ? `, navbatda ${n('wait')}` : ''}${talked.length ? '\nJavoblar:\n' + talked.map(r => `• ${String(r.nm || 'Mijoz').slice(0, 30)} (ID ${r.id}): «${r.note.slice(0, 150)}»`).join('\n') : ''}`;
   };
   /** AI egaga holatini ayta olsin */
-  const facts = () => (left() || n('ok') || n('no') ? `NAVBATLI QO'NG'IROQLAR (${left() ? hour() < 9 || hour() >= 21 ? 'kechasi kutyapti, 9:00 da davom etadi' : svc.setting('call_pause', 0) > clock() ? 'Telegram cheklagani uchun kutyapti' : today() >= limit() ? 'bugungisi tugadi, ertaga davom etadi; ega hozir davom et desa: qongiroqlar davom:true' : 'ketyapti' : 'tugagan'}): ${report()}\n` : '');
+  const facts = () => (left() || n('ok') || n('no') ? `NAVBATLI QO'NG'IROQLAR (${left() ? hour() < 9 || hour() >= 21 ? 'kechasi kutyapti, 9:00 da davom etadi' : svc.setting('call_pause', 0) > clock() ? 'Telegram cheklagani uchun kutyapti' : today() >= limit() ? 'bugungisi tugadi, ertaga davom etadi; ega hozir davom et desa: qongiroqlar davom:true' : 'ketyapti' : 'tugagan'}): ${report()}\nTelefon bo'lmaganlarga sababi va xizmatlar narxi BOTDAN o'zi yozib yuborilgan (dastur yuborgan, ro'yxat so'rama). Navbatdagilarga telefon o'rniga botdan yozish: qongiroqlar yoz:true.\n` : '');
   /** Bugungi chegara tugab, navbat ertaga qolganmi */
   const held = () => n('wait') > 0 && today() >= limit();
   /** Ega buyurdi: qolganlari ham bugun. Kechasi va Telegram cheklovida baribir kutadi */
@@ -77,6 +77,13 @@ export function makeCalls(svc: Service, d: CallDeps, clock = () => Math.floor(Da
     if (hour() < 9 || hour() >= 21) return `Toshkentda hozir kech. ${c} kishiga soat 9:00 da boshlayman`;
     return `qolgan ${c} kishiga hozir boshladim, har biridan keyin 1 daqiqa oraliq. Tugagach natijasini yozaman`;
   }
+  /** Telefon o'rniga botdan yozish: navbatdagilar; all = telefon bo'lmaganlarga ham qayta */
+  function writeRest(all: boolean): number {
+    const l = svc.all<any>(`SELECT * FROM call_q WHERE state='wait'${all ? " OR state='no'" : ''}`);
+    for (const r of l) { svc.run("UPDATE call_q SET state='no', note=CASE WHEN state='wait' THEN 'telefon qilinmadi, botdan yozildi' ELSE note END, at=? WHERE user_id=?", clock(), r.user_id); if (!svc.user(r.user_id)?.banned) svc.notify(r.user_id, missedText(svc, r.user_id, r.text, false)); }
+    return l.length;
+  }
+  const counts = () => ({ wait: n('wait'), no: n('no') });
   const topic = () => svc.get<any>("SELECT text FROM call_q WHERE state='wait' LIMIT 1")?.text ?? '';
   const stop = () => { const c = n('wait'); svc.run("DELETE FROM call_q WHERE state='wait'"); return c; };
   function close(r: Row, state: 'ok' | 'no', note: string) {
@@ -103,11 +110,13 @@ export function makeCalls(svc: Service, d: CallDeps, clock = () => Math.floor(Da
     catch (e) {
       const m = String((e as Error).message); d.drop(r.user_id);
       if (/flood|spam/i.test(m)) { // davom etsa akkaunt bloklanadi
-        svc.run("UPDATE call_q SET state='wait' WHERE user_id=?", r.user_id); put(`callq_${r.user_id}`, 0); put('call_pause', clock() + 86400);
-        d.later(r.admin, `⚠️ Telegram support akkauntni chekladi. Akkaunt bloklanmasligi uchun qo'ng'iroqlarni 1 kunga to'xtatdim, keyin o'zi davom etadi. Hozircha: ${report()}`);
+        // FloodWait = «shuncha soniya kut» (oddiy limit), PeerFlood = spam deb cheklangan
+        const sec = /peer ?flood|spam/i.test(m) ? 0 : Number(m.match(/(\d+) seconds/)?.[1] || 0), wait = sec ? Math.min(86400, Math.max(3600, sec + 600)) : 86400;
+        svc.run("UPDATE call_q SET state='wait' WHERE user_id=?", r.user_id); put(`callq_${r.user_id}`, 0); put('call_pause', clock() + wait);
+        d.later(r.admin, `⚠️ ${sec ? `Telegram ko'p qo'ng'iroq uchun vaqtincha limit qo'ydi, ${Math.ceil(wait / 3600)} soat kutaman` : "Telegram support akkauntni spam deb chekladi. Akkaunt bloklanmasligi uchun qo'ng'iroqlarni 1 kunga to'xtatdim"} (${m.slice(0, 90)}). Qolgan ${n('wait')} kishiga telefon o'rniga botdan yozish: «qolganlariga botdan yoz» deng. Hozircha: ${report()}`);
       } else if (svc.get<any>("SELECT 1 x FROM call_q WHERE user_id=? AND state='now'", r.user_id)) close(r, 'no', m);
     } finally { busy = false; }
   }
-  return { pick, start, stop, left, ended, tick, facts, held, goOn, topic };
+  return { pick, start, stop, left, ended, tick, facts, held, goOn, topic, writeRest, counts };
 }
 export type Calls = ReturnType<typeof makeCalls>;

@@ -29,7 +29,7 @@ test("navbatli telefon: bittasi tugamaguncha keyingisiga o'tmaydi, oxirida natij
 test("navbatli telefon: kechasi, kunlik chegara, spam cheklovi, rad etgan mijoz, qotib qolgan qo'ng'iroq", async () => {
   const r = rig(CALL_DAY + 3); r.c.start(r.c.pick('hamma').ids, 'Salom hammaga', 1);
   r.go(10 * 3600); await r.c.tick(); assert.equal(r.rang.length, 0, '22:00'); r.go(14 * 3600 - 3 * 3600); // ertaga 9:00
-  r.fail('PeerFloodError: Too many requests'); await r.c.tick(); assert.match(r.told[0], /1 kunga to'xtatdim/); assert.equal(r.c.left(), CALL_DAY + 3); r.fail(''); r.go(3600); await r.c.tick(); assert.equal(r.rang.length, 1);
+  r.fail('PeerFloodError: Too many requests'); await r.c.tick(); assert.match(r.told[0], /spam deb chekladi[\s\S]*PeerFlood/); assert.equal(r.c.left(), CALL_DAY + 3); r.fail(''); r.go(3600); await r.c.tick(); assert.equal(r.rang.length, 1);
   r.go(86400 - 3600); await r.c.tick(); assert.equal(r.rang.length, 2); r.go(14 * 60); await r.c.tick(); r.go(1); await r.c.tick(); assert.equal(r.rang.length, 3, 'qotib qolgani o\'tkazildi');
   r.c.ended(r.rang.at(-1)!); for (let i = 0; i < 60; i++) { r.go(160); await r.c.tick(); r.c.ended(r.rang.at(-1)!); } assert.equal(r.rang.length, CALL_DAY + 1);
   assert.match(r.c.facts(), /ertaga davom etadi/); assert.equal(r.c.stop() > 0, true); assert.equal(r.c.left(), 0);
@@ -70,6 +70,14 @@ test("bugungi chegara tugasa ham ega «hozir boshla» desa davom etadi; sabablar
   for (const x of ['Navbatdagiga otaver', 'Navbatdagini hoz boshladinmi boshla', 'Shuni 25 tani hozir boshla diman ertagamas bugun boshlayver qilishni', '25 ta tel qilinmangan etvoman']) { assert.ok(wantsGoOn(x), x); assert.ok(!wantsCall(x), x); }
   for (const x of ["Qo'ng'iroqlar qanday ketyapti?", "qongiroqlarni toxtat", 'hozir hamma guruhga reklama tashla', 'menga tel qil']) assert.ok(!wantsGoOn(x), x);
   const r = rig(CALL_DAY + 3); r.c.start(r.c.pick('hamma').ids, 'Salom hammaga', 1); r.fail("javob bermadi (go'shak ko'tarilmadi)");
-  for (let i = 0; i < CALL_DAY + 5; i++) { r.go(61); await r.c.tick(); } assert.equal(r.rang.length, CALL_DAY); assert.ok(r.c.held()); assert.match(r.c.facts(), /ko'tarilmadi\): 40 ta/);
+  for (let i = 0; i < CALL_DAY + 5; i++) { r.go(61); await r.c.tick(); } assert.equal(r.rang.length, CALL_DAY); assert.ok(r.c.held()); assert.match(r.c.facts(), new RegExp(`ko'tarilmadi\\): ${CALL_DAY} ta`));
   assert.match(r.c.goOn(), /3 kishiga hozir boshladim/); assert.ok(!r.c.held()); for (let i = 0; i < 5; i++) { r.go(61); await r.c.tick(); } assert.equal(r.rang.length, CALL_DAY + 3); assert.equal(r.c.left(), 0);
+});
+
+test("Telegram limiti: FloodWait'da aytilgan vaqt kutiladi; qolganlariga telefon o'rniga botdan yoziladi", async () => {
+  const r = rig(4); r.c.start(r.c.pick('hamma').ids, 'Raqamlar bor', 1);
+  r.fail("javob bermadi"); await r.c.tick(); r.go(61); r.fail('FloodWaitError: A wait of 5000 seconds is required (caused by ResolveUsernameRequest)'); await r.c.tick();
+  assert.match(r.told.at(-1)!, /vaqtincha limit qo'ydi, 2 soat[\s\S]*Qolgan 3 kishiga/); r.go(5000); r.fail(''); const n = r.rang.length; await r.c.tick(); assert.equal(r.rang.length, n);
+  assert.match(r.c.facts(), /BOTDAN o'zi yozib/); const a = parseAct(r.svc, {} as any, { calls: r.c } as any, { a: 'qongiroqlar', yoz: true }); assert.match(a.text, /^3 kishiga/); assert.equal(a.now, undefined, "ko'pchilikka yozish tasdiq so'raydi");
+  assert.match(String(a.run(1)), /3 kishiga/); assert.equal(r.c.left(), 0); assert.deepEqual(r.c.counts(), { wait: 0, no: 4 });
 });

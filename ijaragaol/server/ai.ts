@@ -1,3 +1,4 @@
+import { config } from './config.ts';
 import { priceFacts } from './prices.ts';
 import { asksCall, calledFor } from './calls.ts';
 import { randomUUID } from 'node:crypto';
@@ -187,6 +188,7 @@ export function knowledge(svc: Service, uid: number, owner = false, said = ''): 
   const ords = svc.all<any>('SELECT id,title,price,status FROM orders WHERE user_id=? ORDER BY id DESC LIMIT 3', uid).map(o => `- #${o.id} ${o.title} ${som(o.price)}: ${({ pending: 'kutilmoqda', done: 'bajarilgan', refunded: 'pul qaytarilgan' } as any)[o.status] || o.status}`);
   const rang = owner ? null : calledFor(svc, uid);
   const text = `${rang ? `QO'NG'IROQ: ${when(rang.at)} da SEN shu mijozga telefon qilgansan (yoki hozir gaplashyapsan). Sababi: «${rang.text}». So'rasa tan ol va sababini ayt.\n` : ''}TANISHTIRUV: ${intro(svc)}.
+BOT HAVOLASI: https://t.me/${config.botUsername} (so'ralsa ber)
 BOT HAQIDA
 - IjaragaOL: Telegram username, NFT gift va anonim +888 raqamlarni kunlik ijaraga olish. Ilova botdagi «Bozorni ochish» tugmasi bilan ochiladi. Bo'limlar: Bozor, Ijaralar, Top, Profil.
 - Ijaraga olish: Bozordan narsani tanlash, kunni tanlash, «Ijaraga olish». Pul balansdan yechiladi.

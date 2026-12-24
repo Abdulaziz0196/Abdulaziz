@@ -62,10 +62,10 @@ export function priceFacts(svc: Service, uid: number, said = ''): string {
 ${fresh ? '' : "- Stars, Premium, sovg'a narxi hozir yangilanyapti: raqam aytma, bosh sahifada ko'rinishini ayt.\n"}${list.map(g => `- ${g.h}:\n${g.l.map(x => `  ${x.t}: ${both(svc, x.full, x.pro)}${x.x ?? ''}`).join('\n')}`).join('\n')}\n`;
 }
 /** Telefonni ko'tarmagan mijozga: kim tel qilgani, sababi va har xizmatning eng arzon narxi */
-export function missedText(svc: Service, uid: number, why: string): string {
+export function missedText(svc: Service, uid: number, why: string, rang = true): string {
   const l = groups(svc, uid).list.map(g => g.l.reduce((a, b) => (b.full < a.full ? b : a))), pro = svc.setting('hide_pro', 0) !== 1 && l.some(x => x.pro > 0 && x.pro < x.full);
   const name = String(svc.user(uid)?.first_name ?? '').slice(0, 40).trim();
-  return `📞 Assalomu alaykum${name ? ', ' + name : ''}! Men IjaragaOL botining sun'iy yordamchisiman. Sizga telefon qildim, lekin bog'lana olmadim.
+  return `${rang ? '📞' : '👋'} Assalomu alaykum${name ? ', ' + name : ''}! Men IjaragaOL botining sun'iy yordamchisiman.${rang ? " Sizga telefon qildim, lekin bog'lana olmadim." : ''}
 
 Aytmoqchi bo'lganim: ${why.replace(/[.!?\s]+$/, '')}.${l.length ? `
 
