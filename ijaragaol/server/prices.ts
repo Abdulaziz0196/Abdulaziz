@@ -1,4 +1,5 @@
 import type { Service } from './service.ts';
+import { tonSelling } from './marketapp.ts';
 
 /** AI narxni yoddan aytishi uchun: Stars, Premium va oddiy sovg'a narxlari orqa fonda yig'ilib turadi. Hammasi ilovadagi sotuv narxi (tannarx yozilmaydi). */
 type Row = { t: string; n: number; full: number; pro: number };
@@ -48,6 +49,7 @@ function groups(svc: Service, uid: number, said = ''): { fresh: boolean; list: {
     }
     add(`${t} ijarasi`, l.sort((a, b) => a.full - b.full).slice(0, 1));
   }
+  const tn = rg(tonSelling(svc)); if (tn > 0) add('TON sotib olish (hamyonga o\'zi yuboriladi)', [{ t: '1 TON', short: '1 TON', full: tn, pro: tn }]);
   const [n, p] = svc.textSetting('sp_from').split('|').map(Number);
   if (svc.textSetting('smspool_key') && on('sp_on') && n > 0 && p > 0) add('Akkaunt ochish uchun raqam', [{ t: 'Telegram uchun, eng arzon davlat', short: 'Telegram ochish uchun raqam', full: rg(n), pro: rg(p) }]);
   if (svc.textSetting('vpn_url') && svc.textSetting('vpn_key') && on('vpn_on')) try { add('VPN', (JSON.parse(svc.textSetting('vpn_plans') || '[]') as any[]).map(x => { const t = `${x.days} kun, ${x.gb ? x.gb + ' GB' : 'cheksiz'}`; return { t, short: `VPN ${t}`, full: x.price, pro: x.pro }; })); } catch { /* tarif yo'q */ }

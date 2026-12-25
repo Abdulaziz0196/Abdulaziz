@@ -27,6 +27,7 @@ import { makeMarketPay } from './marketpay.ts';
 import { makeSmspool } from './smspool.ts';
 import { makePrices } from './prices.ts';
 import { makeTonpay } from './tonpay.ts';
+import { makeTonSell } from './tonsell.ts';
 import { makeJournal, type Journal } from './journal.ts';
 import { InputFile } from 'grammy';
 import { inLang } from './ru.ts';
@@ -81,6 +82,7 @@ setInterval(() => { try { saleTell.tick(); } catch (e) { console.error('savdo xa
 setInterval(() => { fragWatch.tick().catch(e => console.error('stars tekshiruvi', (e as Error).message)); }, 3_000).unref();
 mk.pay.onRateShift(() => { mk.sync.sync().catch(() => {}); }); // kurs keskin o'zgarsa narxlar darhol yangilanadi
 const tonpay = makeTonpay(svc, () => mk.pay.address(), t => config.adminIds.forEach(a => notify(a, t)));
+const tonSell = makeTonSell(svc, mk.pay, fragWatch, t => config.adminIds.forEach(a => notify(a, t)));
 setInterval(() => { tonpay.tick().catch(e => console.error('ton to\'lov', (e as Error).message)); }, 15_000).unref();
 const at = makeAvtotolov(process.env, fetch, () => svc.textSetting('avtotolov_key'));
 const gd = makeGamesDrop(() => svc.textSetting('gd_token'));
@@ -91,7 +93,7 @@ setTimeout(() => { sp.watch().catch(() => {}); }, 10_000).unref(); setInterval((
 const stars = makeStarGifts(realBot, config.botToken, svc);
 const app = buildApi(svc, join(root, 'web', 'dist'), join(dirname(config.dbFile), 'uploads'),
   realBot ? async (uid, chat) => { const m = await realBot.api.getChatMember(chat, uid); return !['left', 'kicked'].includes(m.status) && !(m.status === 'restricted' && (m as any).is_member === false); } : undefined, ton, makeMediaSender(realBot), mk, at, { ...stars, send: giftSender(svc, hub, stars.send, t => config.adminIds.forEach(a => notify(a, t))) }, t => config.adminIds.forEach(a => notify(a, t)), gd,
-  realBot ? async (uid, result) => (await realBot.api.savePreparedInlineMessage(uid, result, { allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true })).id : undefined, support, hub, tonpay, realBot ? makeProfileSender(realBot, svc, config.adminIds) : undefined, sp, journal ?? undefined);
+  realBot ? async (uid, result) => (await realBot.api.savePreparedInlineMessage(uid, result, { allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true })).id : undefined, support, hub, tonpay, realBot ? makeProfileSender(realBot, svc, config.adminIds) : undefined, sp, journal ?? undefined, tonSell);
 // Kurslar: TON har daqiqada, dollar/yevro/rubl/tenge Markaziy bankdan (u kuniga bir marta o'zgaradi, 10 daqiqada tekshiriladi)
 const stale = rateWatch(t => config.adminIds.forEach(a => notify(a, t))), started = Date.now();
 const tonTick = () => tonRate().catch(() => 0).then(v => { if (v > 0 && svc.setting('ton_buy_som', 0) > 0 && !svc.setting('ton_buy_at', 0)) svc.run("INSERT INTO settings(key,value) VALUES('ton_buy_at',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", String(v)); stale('TON kursi', Math.min(tonRateAge(), Date.now() - started)); });

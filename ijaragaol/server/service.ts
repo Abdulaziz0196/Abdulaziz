@@ -1222,7 +1222,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       out.push({ cat: ma ? 'Marketapp ijarasi' : p2p ? "Odamlar e'lonidan ulush" : "O'z narsalaringiz ijarasi", rental: true, id: r.id, key: 'l' + r.listing_id, item: r.listing_id, title: r.title, kind: r.kind, user_id: r.renter_id, created_at: r.created_at, days: r.days, total: free ? 0 : r.total, vat: free ? 0 : sp.vat, income, cost, unknown, free, profit: unknown ? 0 : income - cost });
     }
     for (const o of all<any>(`SELECT id,user_id,title,price,meta,created_at FROM orders WHERE status='done' AND created_at>=?${by('user_id')}`, Math.max(from, setting('stat_from', 0)))) {
-      const vpn = /^VPN/i.test(o.title), cat = vpn ? 'VPN' : /Stars$/.test(o.title) ? 'Stars' : /^Premium/.test(o.title) ? 'Premium' : /^Raqam:/.test(o.title) ? 'Raqamlar' : /^Telegram sovg/.test(o.title) ? "Oddiy sovg'alar" : /"game"/.test(String(o.meta)) ? 'Donat' : 'Boshqa';
+      const vpn = /^VPN/i.test(o.title), cat = vpn ? 'VPN' : /^[\d.]+ TON$/.test(o.title) ? 'TON' : /Stars$/.test(o.title) ? 'Stars' : /^Premium/.test(o.title) ? 'Premium' : /^Raqam:/.test(o.title) ? 'Raqamlar' : /^Telegram sovg/.test(o.title) ? "Oddiy sovg'alar" : /"game"/.test(String(o.meta)) ? 'Donat' : 'Boshqa';
       let cost = setting(`ocost_${o.id}`, 0);
       if (!cost && cat === 'Donat') { try { const p = get<any>('SELECT cost,cur FROM donat_packs WHERE id=?', JSON.parse(o.meta).pack); if (p?.cost > 0 && p.cur) cost = donatCostSom(p.cost, p.cur); } catch { /* yo'q */ } }
       const unknown = !cost && !vpn;

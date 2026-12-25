@@ -17,6 +17,8 @@ export function makeFragWatch(svc: Service, address: () => Promise<string | null
   const set = (id: number, state: FragState, hash = '') => svc.run('UPDATE frag_tx SET state=?, hash=? WHERE order_id=?', state, hash, id);
   const line = (o: any) => `#${o.id} ${o.title} → ${o.target} (${o.first_name ?? ''}${o.username ? ' @' + o.username : ''}, ${o.price} so'm)`;
 
+  /** Sotilgan TON oddiy o'tkazma, u qaytmaydi. Mijoz o'sha hamyondan bizga TON yuborsa (balans to'ldirish), bu «qaytib keldi» emas */
+  const plain = (id: number) => / TON$/.test(String(order(id)?.title ?? ''));
   /** Yuborishdan oldin yoziladi: server o'chib qolsa ham iz qoladi */
   const begin = (id: number, dest: string, nano: number) => { svc.run("INSERT INTO frag_tx(order_id,dest,nano,at,state) VALUES(?,?,?,?,'send') ON CONFLICT(order_id) DO UPDATE SET dest=excluded.dest,nano=excluded.nano,at=excluded.at,state='send',hash=''", id, dest, nano, clock()); };
   const sent = (id: number) => { svc.run("UPDATE frag_tx SET state='wait', at=? WHERE order_id=?", clock(), id); };
@@ -68,7 +70,7 @@ export function makeFragWatch(svc: Service, address: () => Promise<string | null
         const hit = r.state === 'seen' ? out.find(x => x.hash === r.hash) : out.find(x => !used.has(x.hash) && x.t >= r.at - 180 && raw(x.dest) === raw(r.dest) && x.nano === r.nano);
         if (!hit) { if (r.state === 'wait' && now - r.at > GIVE_UP) lost(r, 'none'); continue; }
         used.add(hit.hash);
-        if (back.some(b => b.t >= hit.t && b.t < hit.t + 900 && raw(b.dest) === raw(r.dest) && b.nano >= r.nano * .8)) { lost(r, 'back'); continue; }
+        if (!plain(r.order_id) && back.some(b => b.t >= hit.t && b.t < hit.t + 900 && raw(b.dest) === raw(r.dest) && b.nano >= r.nano * .8)) { lost(r, 'back'); continue; }
         set(r.order_id, now - hit.t < 60 ? 'seen' : 'ok', hit.hash); // rad etilsa pul shu 1 daqiqada qaytadi
         if (order(r.order_id)?.status === 'pending') svc.decideOrder(r.order_id, true);
       }
@@ -98,7 +100,7 @@ export function makeFragWatch(svc: Service, address: () => Promise<string | null
   /** Qayta yuborish. Holat darhol o'zgaradi: ikki marta bosilsa ham ikkinchisi o'tmaydi */
   async function resend(id: number, buy: (kind: 'stars' | 'premium', target: string, n: number, before: (dest: string, nano: number) => void) => Promise<unknown>) {
     const s = state(id), o = order(id);
-    if (!o || o.status !== 'done' || !['none', 'back'].includes(s?.state ?? '')) throw new AppError('Bu buyurtmani qayta yuborib bo\'lmaydi', 409);
+    if (!o || plain(id) || o.status !== 'done' || !['none', 'back'].includes(s?.state ?? '')) throw new AppError('Bu buyurtmani qayta yuborib bo\'lmaydi', 409);
     set(id, 'send');
     try { await buy(/Stars/.test(o.title) ? 'stars' : 'premium', o.target, Number(/\d+/.exec(o.title)![0]), (d, n) => begin(id, d, n)); sent(id); return { ok: true }; }
     catch (e: any) { if (e?.sent) sent(id); else set(id, s!.state); throw e; }

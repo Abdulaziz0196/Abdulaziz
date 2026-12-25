@@ -45,7 +45,7 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
   let chain: Promise<unknown> = Promise.resolve(), lastSeq = -1, lastAt = 0;
   /** Hamyondan to'lovlar navbat bilan ketadi: ikkitasi bir vaqtda ketsa, bittasi blokcheynda yo'qolib qolardi */
   function sendTx(tx: Parameters<typeof sendNow>[0]): Promise<void> { const p = chain.then(() => sendNow(tx)); chain = p.catch(() => {}); return p; }
-  async function sendNow(tx: { validUntil?: number; messages: { address: string; amount: string; payload?: string | null; stateInit?: string | null }[] }) {
+  async function sendNow(tx: { validUntil?: number; messages: { address: string; amount: string; payload?: string | null; stateInit?: string | null; bounce?: boolean; comment?: string }[] }) {
     const words = (env.MARKETAPP_MNEMONIC || '').trim().split(/\s+/);
     if (words.length < 12) throw new AppError('MARKETAPP_MNEMONIC kiritilmagan', 503);
     const kp = await mnemonicToPrivateKey(words);
@@ -76,7 +76,7 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     await new Promise(r => setTimeout(r, 1200));
     await retry(() => c.sendTransfer({
       seqno, secretKey: kp.secretKey, sendMode: SendMode.PAY_GAS_SEPARATELY + SendMode.IGNORE_ERRORS,
-      messages: tx.messages.map(m => internal({ to: m.address, value: BigInt(m.amount), bounce: true, body: m.payload ? Cell.fromBase64(m.payload) : undefined })),
+      messages: tx.messages.map(m => internal({ to: m.address, value: BigInt(m.amount), bounce: m.bounce ?? true, body: m.comment || (m.payload ? Cell.fromBase64(m.payload) : undefined) })),
     }));
     lastSeq = seqno; lastAt = Date.now();
   }
@@ -174,6 +174,13 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     try { await sendTx(sent.transaction); } catch (e: any) { if (!(e instanceof AppError)) e.sent = true; throw e; }
     svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', today(), String(svc.setting(today(), 0) + Math.round(real * 1000)));
     return real;
+  }
+
+  /** Mijozga TON yuborish (tonsell.ts). bounce=false: hali ochilmagan yangi hamyonga ham yetadi. Xatoda `sent`: ketgan bo'lishi mumkin */
+  async function sendTon(to: string, nano: number, memo = ''): Promise<void> {
+    if (dry()) throw new AppError('Hamyon ulanmagan', 503);
+    if (!Number.isSafeInteger(nano) || nano <= 0) throw new AppError("Summa noto'g'ri");
+    try { await sendTx({ messages: [{ address: to, amount: String(nano), bounce: false, comment: memo || undefined }] }); } catch (e: any) { if (!(e instanceof AppError)) e.sent = true; throw e; }
   }
 
   /** Called right after a customer rents a Marketapp-sourced listing. Never throws. */
@@ -319,6 +326,6 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     try { return { ...(await raw(`/v1/rent/${m.nft_address}/tonconnect/`, { tonconnect_url: link })), connected: true }; }
     catch (e: any) { if (/^Marketapp 4/.test(String(e?.message))) { console.error('tonconnect', rentalId, e.message); throw new AppError("Ulanib bo'lmadi. Havola eskirgan bo'lishi mumkin: Fragment'da yangi «Copy Link» oling va darhol yuboring"); } throw e; }
   }
-  return { onRateShift, fulfil, extend, access, dry, address, raw, fragPct, fragTon, fragCost, fragSom, fragRecipient, fragBuy };
+  return { onRateShift, fulfil, extend, access, dry, address, raw, fragPct, fragTon, fragCost, fragSom, fragRecipient, fragBuy, sendTon };
 }
 export type MarketPay = ReturnType<typeof makeMarketPay>;

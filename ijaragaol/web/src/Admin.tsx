@@ -550,6 +550,25 @@ function NumbersBox() {
     {m && <p className="muted">{m}</p>}
   </div>);
 }
+function TonSellBox() {
+  const [s, setS] = useState<any>(null), [c, setC] = useState<any>({}), [m, setM] = useState('');
+  const load = () => ad('/ton-sell').then((r: any) => { setS(r); if (r) setC(Object.fromEntries(Object.entries(r.cfg).map(([a, b]) => [a, String(b)]))); }).catch(e => setM(e.message));
+  useEffect(() => { load(); }, []);
+  const save = async (x: any) => { setM(''); try { await ad('/settings', Object.fromEntries(Object.entries(x).map(([a, b]) => [a, Number(b)]))); setM('Saqlandi'); await load(); } catch (e: any) { setM(e.message); } };
+  if (!s) return m ? <p className="muted">{m}</p> : null;
+  const inp = (k: string, max: number) => <input inputMode="numeric" value={c[k] ?? ''} onChange={e => setC({ ...c, [k]: e.target.value.replace(/\D/g, '').slice(0, max) })} style={{ width: '100%' }} />;
+  const on = s.cfg.tsOn === 1, dirty = Object.keys(s.cfg).some(k => String(s.cfg[k]) !== c[k]), r2 = (n: number) => Math.round(n * 100) / 100;
+  return (<div className="card-a" style={{ marginBottom: 14 }}>
+    <b>💎 TON sotish</b>
+    <p className="muted" style={{ margin: '6px 0' }}>{s.dry ? "❌ Bot hamyoni ulanmagan, sotilmaydi" : !on ? "⏸ To'xtatilgan" : s.have === null ? "⚠️ Hamyon qoldig'i o'qilmadi, hozir sotilmaydi" : !s.price ? '⚠️ Kurs olinmadi, hozir sotilmaydi' : s.room >= 0.5 ? <>✅ Sotuvda. Hozir bir martada <b>{r2(s.room)} TON</b> gacha</> : r2(s.day) >= s.cfg.tsDay ? '⚠️ Kunlik chegara tugadi' : "⚠️ Hamyonda TON kam, mijozga «tugagan» ko'rinadi. Hamyonni to'ldiring"}</p>
+    {!s.dry && <p style={{ margin: '6px 0' }}>Bizga 1 TON: <b>{som(s.cost)}</b> · mijozga: <b>{som(s.price)}</b><br />Hamyonda: <b>{s.have === null ? '—' : r2(s.have) + ' TON'}</b> · 24 soatda sotildi: <b>{r2(s.day)} TON</b></p>}
+    <div className="np-pct"><label><span>1 TON ustiga (so'm)</span><i>{inp('tsAdd', 6)}</i></label><label><span>Bir martada (TON)</span><i>{inp('tsMax', 4)}</i></label></div>
+    <div className="np-pct" style={{ marginTop: 8 }}><label><span>24 soatda jami (TON)</span><i>{inp('tsDay', 4)}</i></label><label><span>Hamyonda qolsin (TON)</span><i>{inp('tsKeep', 4)}</i></label></div>
+    <p className="muted" style={{ margin: '8px 0' }}>«Hamyonda qolsin»: ijara va Stars uchun shuncha TON sotilmay turadi.</p>
+    <button className="b" disabled={!dirty} onClick={() => save(c)}>{dirty ? 'Saqlash' : 'Saqlangan ✓'}</button> <button className="b g" onClick={() => save({ tsOn: on ? 0 : 1 })}>{on ? "Sotuvni to'xtatish" : 'Sotuvni yoqish'}</button>
+    {m && <p className="muted">{m}</p>}
+  </div>);
+}
 function JournalBox() {
   const [s, setS] = useState<any>(null), [p, setP] = useState(''), [m, setM] = useState(''), [busy, setBusy] = useState(false);
   useEffect(() => { ad('/journal').then(setS).catch(() => {}); }, []);
@@ -578,7 +597,7 @@ function ServicesTab() {
   const decide = async (id: number, ok: boolean) => { try { await ad(`/orders/${id}/decide`, { ok }); load(); } catch (e: any) { setMsg(e.message); } };
   return (<div style={{ maxWidth: 560 }}>
     <FragBox />
-    <VpnBox /><NumbersBox />
+    <TonSellBox /><VpnBox /><NumbersBox />
     <h3>Buyurtmalar</h3>
     {orders.length === 0 && <p className="muted">Buyurtmalar yo'q</p>}
     {orders.map(o => <div className="card-a" key={o.id} style={{ marginBottom: 8 }}>
