@@ -104,3 +104,15 @@ test("provayder jim bo'lsa so'rov 1 soat kutadi; bekor bosilganda pul tushgan bo
   const r = await app.inject({ method: 'POST', url: `/api/topup/${t}/cancel`, headers: { 'x-init-data': signInitData({ id: 21, first_name: 'L' }, config.botToken) }, payload: {} });
   assert.equal(r.json().paid, true); assert.equal(c.s(t), 'approved'); assert.equal(c.bal(), 20000);
 });
+
+test("yopilgandan keyin tasdiqlangan to'lov: xabar yetmasa ham bot o'zi topib bir marta qo'shadi; qo'lda qo'shilgan va admin rad etganiga tegmaydi", async () => {
+  const told: string[] = [], svc = makeService(openDb(':memory:'), (_u, t) => told.push(t)), st: Record<string, string> = {}; let asked = 0;
+  const f = (async (url: string) => { const u = String(url), id = /id=(\w+)/.exec(u)?.[1] ?? ''; if (u.includes('a=status')) asked++; return Response.json(u.includes('a=status') ? { ok: true, id, status: st[id] ?? 'expired', amount: 30000 } : { ok: false }); }) as any;
+  const mk = () => makeAvtotolov({ AVTOTOLOV_KEY: KEY }, f), at = mk(), old = Math.floor(Date.now() / 1000) - 400;
+  const add = (uid: number, inv: string) => { svc.upsertUser({ id: uid, first_name: 'M' }); const t = svc.requestTopup(uid, 30000, 'avtotolov'); svc.run('UPDATE topups SET note=?, created_at=? WHERE id=?', 'inv:' + inv, old, t.id); return t.id; };
+  add(21, '1'); add(22, '2'); const c = add(23, '3'); await at.poll(svc); assert.equal(svc.user(21)!.balance, 0);
+  svc.adjustBalance(22, 30000, 'qo\'lda'); svc.run("UPDATE topups SET note='admin' WHERE id=?", c);
+  st['1'] = st['2'] = st['3'] = 'paid'; const yangi = mk(); await yangi.poll(svc); await yangi.poll(svc); await mk().poll(svc);
+  assert.deepEqual([21, 22, 23].map(u => svc.user(u)!.balance), [30000, 30000, 0]);
+  add(24, '4'); const z = mk(); await z.poll(svc); st['4'] = 'cancelled'; const w = mk(); await w.poll(svc); const n = asked; await w.poll(svc); assert.equal(asked, n, "bekor qilingani qayta so'ralmaydi");
+});

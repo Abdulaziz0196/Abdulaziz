@@ -101,6 +101,23 @@ export function makeAvtotolov(env: Env, fetcher: Fetcher = fetch, keySrc?: () =>
       } catch { if (r.created_at > hour) continue; /* provayder jim: pul to'langan bo'lishi mumkin, 1 soat qayta so'raymiz */ }
       close(svc, r.id, 'muddat tugadi (5 daqiqa)');
     }
+    await recheck(svc);
+  }
+  /** O'zi yopilgan so'rovlar 2 kun davomida qayta so'raladi: to'lov kech tasdiqlangan yoki xabari server o'chiq paytda kelgan bo'lsa ham pul yo'qolmasin.
+   *  Ikki marta tushmaydi: settle() chek yoki admin orqali qo'shilganini tekshiradi */
+  const seen = new Map<number, number>();
+  async function recheck(svc: Service) {
+    const t = Math.floor(Date.now() / 1000);
+    const rows = svc.all<any>("SELECT id, user_id, note, decided_at FROM topups WHERE status='rejected' AND provider='avtotolov' AND note LIKE ? AND created_at>? ORDER BY id DESC LIMIT 300", CLOSED + '%', t - 2 * 86400)
+      .filter(r => t - (seen.get(r.id) ?? 0) > (t - (r.decided_at || 0) < 3600 ? 60 : 900)).slice(0, 10); // yangisi har daqiqada, eskisi 15 daqiqada
+    for (const r of rows) {
+      const inv = /inv:([^;\s]+)/.exec(r.note || '')?.[1]; seen.set(r.id, inv ? t : Infinity); if (!inv) continue;
+      try {
+        const j = await status(inv), d = j.data && typeof j.data === 'object' ? j.data : j, st = d.status ?? d.state ?? j.status;
+        if (isPaid(st)) { if (settle(svc, r.id, d.amount)) for (const a of config.adminIds) svc.notify(a, `✅ Kechikkan to'lov topildi: To'ldirish #${r.id}, mijoz (ID ${r.user_id}) balansiga qo'shildi.`); }
+        else if (/cancel/i.test(String(st))) seen.set(r.id, Infinity); // bekor qilingan hisobga pul kelmaydi
+      } catch { /* keyingi safar */ }
+    }
   }
   return { enabled, create, cancel, status, verify, isPaid, settle, drop, poll };
 }

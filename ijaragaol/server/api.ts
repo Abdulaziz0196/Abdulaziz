@@ -752,6 +752,10 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const b: any = req.body ?? {};
       if (!at.isPaid(b.event ?? b.status)) return { ok: true, ignored: true };
       const ok = at.settle(svc, Number(b.order_id), Number(b.amount));
+      if (!ok) { // pul to'langan, lekin qo'shilmadi: jim o'tib ketmasin
+        const id = Number(b.order_id), t = svc.get<any>("SELECT user_id,status FROM topups WHERE id=? AND provider='avtotolov'", id);
+        if (t?.status !== 'approved') alertAdmins?.(`⚠️ Avto-to'lov ${Number(b.amount) || '?'} so'mni tasdiqladi, lekin balansga qo'shilmadi: ${t ? `To'ldirish #${id} (ID ${t.user_id}) rad etilgan yoki boshqa yo'l bilan qo'shilgan` : `bizda #${String(b.order_id ?? '').slice(0, 20)} so'rovi yo'q`}. Kartani ko'rib, kerak bo'lsa balansga o'zingiz qo'shing.`);
+      }
       return { ok: true, credited: ok };
     });
   });

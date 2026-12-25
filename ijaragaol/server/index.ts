@@ -103,7 +103,7 @@ void bankTick(); setInterval(bankTick, 10 * 60_000).unref();
 const gdAlert = (t: string) => config.adminIds.forEach(a => notify(a, t));
 setInterval(() => { gdPoll(svc, gd, gdAlert).catch(() => {}); }, 20_000).unref();
 setInterval(() => { gdRefresh(svc, gd).catch(() => {}); }, 15 * 60_000).unref();
-setInterval(() => { at.poll(svc).catch(() => {}); }, 15_000);
+setTimeout(() => { at.poll(svc).catch(() => {}); }, 3_000).unref(); setInterval(() => { at.poll(svc).catch(() => {}); }, 15_000);
 // 1 Stars tannarxi (oddiy sovg'alar narxi uchun) Marketapp narxidan har daqiqada yangilanadi — kurs o'zgarsa zarar bo'lmasin
 setInterval(async () => {
   if (!ma.enabled) return;
