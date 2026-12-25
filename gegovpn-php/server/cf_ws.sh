@@ -2,7 +2,7 @@
 # Cloudflare orqali VPN: VLESS + WebSocket + TLS (v.gegonet.uz, port 2053). Reality (443) tegilmaydi.
 set -u
 ENVF=/opt/marzban/.env; XC=/var/lib/marzban/xray_config.json; API=http://127.0.0.1:8000
-DOM=v.gegonet.uz; PORT=2053; TAG="VLESS WS CF"; WSPATH=/gego
+DOM=${DOM:-v.gegonet.uz}; PORT=2053; TAG="VLESS WS CF"; WSPATH=/gego
 [ -f "$XC" ] || { echo "xray_config.json yo'q"; exit 1; }
 get() { grep -E "^$1=" "$ENVF" | head -1 | cut -d= -f2- | tr -d '"'; }
 mkdir -p /var/lib/marzban/certs

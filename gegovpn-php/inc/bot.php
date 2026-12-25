@@ -3,6 +3,7 @@
 // keyingi bosishlarda shu xabar tahrirlanadi (chat toza qoladi).
 require_once __DIR__ . '/app.php';
 require_once __DIR__ . '/i18n.php';
+require_once __DIR__ . '/game.php';
 
 final class Bot {
     private $c; private $chat; private $from; private $cbId; private $msg; private $isPhoto = false;
@@ -52,16 +53,21 @@ final class Bot {
     private function menu(array $u): array {
         $k = kb();
         if (webapp_url()) $k->app($this->t('b_app'), webapp_url())->row();
+        if (alt_webapp_url()) $k->app($this->t('b_app2'), alt_webapp_url())->row();
         if (!$u['trial_used'] && !$u['paid_once']) $k->btn($this->t('b_trial'), 'trial');
-        $k->btn($this->t('b_plans'), 'buy')->row()
-          ->btn($this->t('b_keys'), 'keys')->btn($this->t('b_bal'), 'bal')->row()
+        if ($this->c->freeAvailable((int)$u['id'])) $k->btn($this->t('b_free'), 'free')->row();
+        $k->btn($this->t('b_plans'), 'buy')->row();
+        if ((new Game($this->c))->server()) $k->btn($this->t('b_game'), 'game')->row();
+        $k->btn($this->t('b_keys'), 'keys')->btn($this->t('b_bal'), 'bal')->row()
           ->url($this->t('b_dl'), cfg('site_url'))->btn($this->t('b_guide'), 'guide')->row()
           ->btn($this->t('b_ref', $this->m(Price::kop(Price::$referral))), 'ref')->btn($this->t('b_promo'), 'promo')->row()
           ->btn($this->t('b_countries'), 'countries')->btn($this->langBtn(), 'lang')->row()
           ->btn($this->t('b_help'), 'help');
-        if (is_admin($u['id']) && admin_url()) $k->row()->app($this->t('b_admin'), admin_url());
+        if (xabarchi_url()) $k->row()->url($this->t('b_xab'), xabarchi_url());
+        if (is_admin($u['id']) && admin_url()) { $k->row()->app(alt_url() ? "🛠 Admin (VPN'siz)" : $this->t('b_admin'), admin_url()); if (alt_url()) $k->app('🛠 Admin (VPN bilan)', admin_url(alt_url())); }
         return $k->get();
     }
+    private function appKb() { $k = kb()->app($this->t('b_app'), webapp_url())->row(); if (alt_webapp_url()) $k->app($this->t('b_app2'), alt_webapp_url())->row(); return $k; }
     private function langBtn(): string { [$f, $n] = L::LANGS[$this->lang()]; return "$f $n"; }
     private function supportUrl(): string { $s = cfg('support'); return $s ? 'https://t.me/' . ltrim($s, '@') : ''; }
     private function back(string $to = 'menu', ?string $label = null): array { return kb()->btn($label ?? $this->t('b_back'), $to)->get(); }
@@ -142,7 +148,9 @@ final class Bot {
             $ref = (isset($mm[1]) && preg_match('/^ref_(\d+)$/', $mm[1], $r)) ? (int)$r[1] : null;
             $u = $this->c->ensureUser((int)$this->from['id'], $this->from['username'] ?? null, $ref, $this->from['first_name'] ?? null);
             $this->c->setState((int)$u['id'], null);
+            ref_join_check((int)$u['id']);
             $this->ensureReplyKb();
+            if (($mm[1] ?? '') === 'game' && (new Game($this->c))->server()) { $this->callback('game', $this->me()); return; }   // havola: t.me/bot?start=game
             $this->sendHome($this->me()); return;
         }
         $u = $this->me();
@@ -186,11 +194,12 @@ final class Bot {
             case 'promo':
                 if ($arg !== '') { $this->redeem($arg); return; }
                 $this->c->setState($id, 'promo'); $this->send($this->t('promo'), $this->cancelKb()); return;
+            case 'game': if ((new Game($this->c))->server()) { $this->callback('game', $u); return; } break;
             case 'lang': $this->callback('lang', $u); return;
             case 'settings': $this->callback('set', $u); return;
             case 'admin':
                 if (!is_admin($id)) break;
-                $this->send("🛠 <b>Admin panel</b>\nStatistika · cheklar · mijozlar · promokodlar · xabar yuborish", kb()->app('🛠 Ochish', admin_url())->get()); return;
+                $this->send("🛠 <b>Admin panel</b>\nStatistika · cheklar · mijozlar · promokodlar · xabar yuborish", (alt_url() ? kb()->app("🛠 VPN'siz ochish", admin_url())->app('🛠 VPN bilan ochish', admin_url(alt_url())) : kb()->app('🛠 Ochish', admin_url()))->get()); return;
             case 'stats':
                 if (!is_admin($id)) break; $s = $this->c->stats();
                 $this->send("👥 Foydalanuvchi: {$s['users']}\n🟢 Faol obuna: {$s['active']}\n💰 To'lagan: {$s['paid']}\n💳 Balanslar: " . rub($s['balance']) . "\n📈 Kurs: {$s['rate']}"); return;
@@ -257,15 +266,26 @@ final class Bot {
             return;
         }
 
+        if ($d === 'game' || strpos($d, 'game:') === 0) { $this->game(substr($d, 5) ?: '', $u); return; }
+
         // ---- bepul sinov: IP bo'yicha himoya uchun ilova (Mini App) ichida yoqiladi
-        if ($d === 'trial') {
+        if ($d === 'trial' || $d === 'trial_go') {
             if ($u['trial_used'] || $u['paid_once']) { $this->show($this->t('trial_used'), kb()->btn($this->t('b_plans'), 'buy')->btn($this->t('b_back'), 'menu')->get()); return; }
-            if (webapp_url()) { $this->show($this->t('trial_app', $this->trialLbl()), kb()->app($this->t('b_app'), webapp_url())->row()->btn($this->t('b_back'), 'menu')->get()); return; }
+            if (webapp_url() && $d === 'trial') { $this->show($this->t('trial_app', $this->trialLbl()), $this->appKb()->btn($this->t('b_trial_here'), 'trial_go')->row()->btn($this->t('b_back'), 'menu')->get()); return; }
             try {
                 $r = $c->startTrial($id);
+                ref_join_check($id);
                 $this->show($this->t('trial_on', $this->trialLbl()) . $this->keysText($r['keys'], $r['sub']),
                     kb()->url($this->t('b_dl'), cfg('site_url'))->row()->btn($this->t('b_how'), 'guide')->btn($this->t('b_menu'), 'menu')->get());
             } catch (Throwable $e) { error_log('trial: ' . $e->getMessage()); $this->show($this->t('server_busy'), $this->back()); }
+            return;
+        }
+        if ($d === 'free') {
+            try {
+                $r = $c->claimFree($id);
+                if (!$r['ok']) { $this->show($this->t('free_no'), $this->back()); return; }
+                $this->show($this->t('free_on', Core::FREE_MB) . $this->keysText($r['keys'], $r['sub']), kb()->btn($this->t('b_plans'), 'buy')->btn($this->t('b_menu'), 'menu')->get());
+            } catch (Throwable $e) { error_log('free: ' . $e->getMessage()); $this->show($this->t('server_busy'), $this->back()); }
             return;
         }
         if ($d === 'buy') {
@@ -311,13 +331,13 @@ final class Bot {
             return;
         }
         if ($d === 'guide') {
-            $this->show($this->t('guide'), kb()->url($this->t('b_dl'), cfg('site_url'))->row()->btn($this->t('b_keys'), 'keys')->btn($this->t('b_back'), 'menu')->get());
+            $this->show($this->t('guide', apk_url(), apk_mirror_url()), kb()->url($this->t('b_dl'), cfg('site_url'))->row()->btn($this->t('b_keys'), 'keys')->btn($this->t('b_back'), 'menu')->get());
             return;
         }
         if ($d === 'ref') {
             $link = 'https://t.me/' . cfg('bot_username') . "?start=ref_$id";
             $share = 'https://t.me/share/url?url=' . rawurlencode($link) . '&text=' . rawurlencode($this->t('share_txt'));
-            $this->show($this->t('ref', $this->m(Price::kop(Price::$referral)), $link), kb()->url($this->t('b_share'), $share)->row()->btn($this->t('b_back'), 'menu')->get());
+            $this->show($this->t('ref', $this->m(Price::kop(Price::$referral)), $link) . (Price::$refJoin > 0 ? $this->t('ref_note', $this->m(Price::kop(Price::$refJoin))) : ''), kb()->url($this->t('b_share'), $share)->row()->btn($this->t('b_back'), 'menu')->get());
             return;
         }
         if ($d === 'countries') {
@@ -337,10 +357,20 @@ final class Bot {
             return;
         }
         if ($d === 'top') {
-            $this->show($this->t('pay_h'), kb()->btn($this->t('pm_stars'), 'tm:stars')->row()->btn($this->t('pm_humo'), 'tm:humo')->row()->btn($this->t('pm_uz'), 'tm:uz')->row()->btn($this->t('pm_ru'), 'tm:ru')->row()->btn($this->t('b_back'), 'bal')->get());
+            if (($ex = $c->pendingAuto($id))) { $this->showAuto($ex, true); return; }
+            $k = kb()->btn($this->t('pm_stars'), 'tm:stars')->row()->btn($this->t('pm_humo'), 'tm:humo')->row()->btn($this->t('pm_uz'), 'tm:uz')->row();
+            if (cfg('ru_on')) $k->btn($this->t('pm_ru'), 'tm:ru')->row();
+            $this->show($this->t('pay_h'), $k->btn($this->t('b_back'), 'bal')->get());
+            return;
+        }
+        if (preg_match('/^pcx:(\d+)$/', $d, $m)) {
+            $c->cancelInvoice((int)$m[1], $id);
+            $this->show($this->t('pay_cancel'), kb()->btn($this->t('b_topup'), 'top')->btn($this->t('b_menu'), 'menu')->get());
             return;
         }
         if (preg_match('/^tm:(humo|uz|ru|stars)$/', $d, $m)) {
+            if ($m[1] === 'ru' && !cfg('ru_on')) return;
+            if (in_array($m[1], ['humo', 'uz'], true) && ($m[1] === 'humo' || cfg('uz_auto')) && ($ex = $c->pendingAuto($id))) { $this->showAuto($ex, true); return; }
             $k = kb();
             $amts = $m[1] === 'ru' ? [100, 200, 300, 500] : ($m[1] === 'stars' ? [50, 100, 250, 500] : [20000, 30000, 50000, 100000]);
             foreach ($amts as $i => $a) {
@@ -358,17 +388,56 @@ final class Bot {
             return;
         }
         if (preg_match('/^ta:(humo|uz|ru|stars):(\d+)$/', $d, $m)) { $this->payAmount($m[1], (int)$m[2], $u); return; }
-        if (preg_match('/^adm:(ok|no):(\d+)$/', $d, $m)) {
+        if (preg_match('/^adm:(ok|no):(\d+)(?::(\d+))?$/', $d, $m)) {
             if (!is_admin($id)) { $this->answer("Ruxsat yo'q", true); return; }
-            $res = admin_decide((int)$m[2], $m[1] === 'ok');
+            $res = admin_decide((int)$m[2], $m[1] === 'ok', (int)($m[3] ?? 0));
             $this->answer($res ? ($m[1] === 'ok' ? 'Tasdiqlandi' : 'Rad etildi') : "Allaqachon ko'rilgan");
             if ($this->msg) tg('editMessageReplyMarkup', ['chat_id' => $this->chat, 'message_id' => $this->msg, 'reply_markup' => ['inline_keyboard' => []]]);
             return;
         }
     }
+    // ===== O'yin VPN (CS, PUBG)
+    private function game(string $a, array $u): void {
+        $id = (int)$u['id']; $g = new Game($this->c); $cost = Price::kop($g->price()); $back = kb()->btn($this->t('b_back'), 'game')->get();
+        $fail = ['server' => 'g_busy', 'used' => 'g_used', 'off' => 'g_off'];
+        if ($a === 'trial' || $a === 'ok') {
+            try { $r = $a === 'trial' ? $g->startTrial($id) : $g->buy($id); }
+            catch (Throwable $e) { error_log('game: ' . $e->getMessage()); $r = ['ok' => false, 'reason' => 'server']; }
+            if (!$r['ok']) {
+                if ($r['reason'] === 'balance') $this->show($this->t('need', $this->m($r['need'])), kb()->btn($this->t('b_topup'), 'top')->btn($this->t('b_back'), 'game')->get());
+                else $this->show($this->t($fail[$r['reason']]), $back);
+                return;
+            }
+            $this->show($this->t($a === 'trial' ? 'g_trial_on' : 'g_paid', dmyhm((int)$r['peer']['expire'])), $back);
+            // kalit faqat birinchi marta yuboriladi: uzaytirganda ilovadagi eski kalit o'zi ishlaydi
+            if ($r['new']) $this->gameKey($g, $r['peer']);
+            return;
+        }
+        $p = $g->peer($id);
+        if ($a === 'key' && $p && $g->server()) { $this->gameKey($g, $p); return; }
+        if ($a === 'buy') {
+            $k = kb(); $t = $this->t('g_order', $this->m($cost), $this->approx($cost), $this->balance($u));
+            if ($u['balance'] >= $cost) $k->btn($this->t('b_paybal'), 'game:ok')->row();
+            else { $t .= $this->t('short', $this->m($cost - (int)$u['balance'])); $k->btn($this->t('b_topup2'), 'top')->row(); }
+            $this->show($t, $k->btn($this->t('b_back'), 'game')->get()); return;
+        }
+        $st = !$p || !$p['expire'] ? '' : ($p['off'] ? $this->t('g_off') : ($g->active($p) ? $this->t('g_act', dmyhm((int)$p['expire'])) : $this->t('g_end')));
+        $k = kb();
+        if ($g->trialLeft($id)) $k->btn($this->t('g_b_trial'), 'game:trial')->row();
+        $k->btn($this->t($p && $p['paid'] ? 'g_b_ext' : 'g_b_buy', $this->m($cost)), 'game:buy')->row();
+        if ($p) $k->btn($this->t('g_b_key'), 'game:key')->row();
+        $this->show($this->t('g_h', $this->m($cost), $this->approx($cost)) . ($st ? "\n\n$st" : ''), $k->btn($this->t('b_back'), 'menu')->get());
+    }
+    private function gameKey(Game $g, array $p): void {
+        $f = tempnam(sys_get_temp_dir(), 'gg'); file_put_contents($f, $g->conf($p));
+        try { $r = tg('sendDocument', ['chat_id' => $this->chat, 'document' => new CURLFile($f, 'application/octet-stream', 'GegoGame.conf'), 'caption' => $this->t('g_key'), 'parse_mode' => 'HTML',
+            'reply_markup' => kb()->url('📲 iPhone', 'https://apps.apple.com/app/wireguard/id1441195209')->url('📲 Android', 'https://play.google.com/store/apps/details?id=com.wireguard.android')->get()]); }
+        finally { @unlink($f); }
+        if (empty($r['ok'])) $this->send($this->t('srv_err'));
+    }
     // Chegaralar: [eng kami, eng ko'pi, namuna]
     static function amtRange(string $m): array {
-        return $m === 'ru' ? [10, 50000, '350'] : ($m === 'stars' ? [1, 10000, '75'] : [5000, 5000000, '40000']);
+        return $m === 'ru' ? [10, 1000000, '350'] : ($m === 'stars' ? [1, 10000, '75'] : [1000, 100000000, '40000']);
     }
     // Tanlangan usul va summa bo'yicha hisob-faktura yaratish
     private function payAmount(string $meth, int $amount, array $u): void {
@@ -381,15 +450,23 @@ final class Bot {
                 'payload' => "stars:$id:$amount", 'currency' => 'XTR', 'prices' => [['label' => 'GegoVPN', 'amount' => $amount]]]);
             return;
         }
-        if ($meth === 'humo') {
-            try { $inv = $c->createHumoInvoice($id, $amount); } catch (Throwable $e) { $this->show($this->t('server_busy'), $this->back()); return; }
-            $this->show($this->t('humo_t', esc(cfg('humo_card')), esc(cfg('humo_owner')), uzs($inv['amount'])), $this->back());
+        if ($meth === 'humo' || ($meth === 'uz' && cfg('uz_auto'))) {
+            try { $inv = $c->createAutoInvoice($id, $meth === 'humo' ? 'humo' : 'uzauto', $amount); } catch (Throwable $e) { $this->show($this->t('server_busy'), $this->back()); return; }
+            $this->showAuto($inv, !empty($inv['reused']));
             return;
         }
         $inv = $c->createManualInvoice($id, $meth === 'ru' ? 'RUB' : 'UZS', $amount);
-        $card = $meth === 'ru' ? '<code>' . esc(cfg('ru_card')) . "</code>\n👤 " . esc(cfg('ru_owner')) : '<code>' . esc(cfg('uz_card')) . '</code>';
+        $card = $meth === 'ru' ? '<code>' . esc(pay_cfg('ru_card')) . "</code>\n👤 " . esc(pay_cfg('ru_owner')) : '<code>' . esc(pay_cfg('uz_card')) . '</code>';
         $this->show($this->t('manual_t', (int)$inv['id'], $card, $meth === 'ru' ? "$amount ₽" : uzs($amount)), $this->back());
         return;
+    }
+    // Ochiq avto-to'lov ma'lumoti: karta, aniq summa, qolgan vaqt va "Bekor qilish" tugmasi
+    private function showAuto(array $inv, bool $again = false): void {
+        $uz = $inv['method'] === 'uzauto';
+        $card = esc(pay_cfg($uz ? 'uz_card' : 'humo_card')); $owner = $uz ? '—' : esc(pay_cfg('humo_owner'));
+        $min = max(1, (int)ceil(((int)$inv['expires'] - $this->c->now()) / 60));
+        $txt = ($again ? $this->t('auto_again') : '') . $this->t('auto_t', $uz ? 'Uzcard' : 'Humo', $card, $owner, uzs($inv['amount']), $min);
+        $this->show($txt, kb()->btn($this->t('b_cancelpay'), 'pcx:' . (int)$inv['id'])->row()->btn($this->t('b_menu'), 'menu')->get());
     }
     // Do'st birinchi xarid qilganda — taklif qilgan odamga (uning tilida) xabar
     private function notifyRef(int $to): void {
@@ -424,10 +501,13 @@ final class Bot {
         if (!$inv) { $this->send($this->t('no_pending'), $this->back('menu', $this->t('b_menu'))); return; }
         $ph = end($m['photo'])['file_id'];
         $this->c->attachProof((int)$inv['id'], $ph);
-        $k = kb()->btn('✅ Tasdiqlash', "adm:ok:{$inv['id']}")->btn('❌ Rad etish', "adm:no:{$inv['id']}")->get();
+        $auto = in_array($inv['method'], Core::AUTO_METHODS, true); $near = $this->c->nearIncomes($inv); $k = kb(); $info = '';
+        foreach ($near as $n) { $k->btn('✅ Kartaga tushgani: ' . uzs($n['amount']) . ' · ' . date('H:i', (int)$n['at']), "adm:ok:{$inv['id']}:{$n['id']}")->row(); }
+        if ($auto) $info = "\n⚠️ " . ($inv['method'] === 'uzauto' ? 'Uzcard' : 'Humo') . " avto-to'lovi o'zi tushmadi (summa farq qilgan yoki kechikkan). Chekdagi summani tekshiring." . ($near ? '' : " Boshqa summa tushsa: Admin panel → Cheklar.");
+        $k = $k->btn($auto ? '✅ Hisobdagi: ' . uzs($inv['amount']) : '✅ Tasdiqlash', "adm:ok:{$inv['id']}")->row()->btn('❌ Rad etish', "adm:no:{$inv['id']}")->get();
         foreach (cfg('admin_ids') as $a) {
             tg('sendPhoto', ['chat_id' => $a, 'photo' => $ph, 'reply_markup' => $k,
-                'caption' => "🧾 Chek #{$inv['id']}\n👤 {$this->from['id']} @" . ($this->from['username'] ?? '-') . "\n💰 {$inv['amount']} {$inv['currency']}"]);
+                'caption' => "🧾 Chek #{$inv['id']}\n👤 {$this->from['id']} @" . ($this->from['username'] ?? '-') . "\n💰 {$inv['amount']} {$inv['currency']}$info"]);
         }
         $this->send($this->t('proof_sent'));
     }
@@ -436,12 +516,12 @@ final class Bot {
 function user_lang(array $u): string { return L::ok($u['lang'] ?? null) ? $u['lang'] : 'uz'; }
 
 // Chekni tasdiqlash/rad etish (bot tugmasi va admin panel uchun umumiy)
-function admin_decide(int $invId, bool $ok): bool {
+function admin_decide(int $invId, bool $ok, int $incomeId = 0): bool {
     $c = core(); $inv = $c->invoice($invId);
     if (!$inv) return false;
     $lang = user_lang($c->user((int)$inv['user_id']) ?: []);
     if ($ok) {
-        $r = $c->settle($invId, 'manual');
+        $r = $c->settle($invId, 'manual', $incomeId);
         if (!$r) return false;
         tg('sendMessage', ['chat_id' => $inv['user_id'], 'parse_mode' => 'HTML', 'reply_markup' => kb()->btn(L::t($lang, 'b_choose'), 'buy')->get(),
             'text' => L::t($lang, 'pay_ok', rub($r['kop'])) . (!empty($r['bonus']) ? L::t($lang, 'pay_bonus', rub($r['bonus'])) : '')]);

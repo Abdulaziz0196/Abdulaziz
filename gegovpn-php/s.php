@@ -10,7 +10,8 @@ if (!$url) { http_response_code(404); exit('kod topilmadi'); }
 $hdr = [];
 $ch = curl_init($url);
 curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_TIMEOUT => 15, CURLOPT_CONNECTTIMEOUT => 8,
-    CURLOPT_HTTPHEADER => ['User-Agent: ' . ($_SERVER['HTTP_USER_AGENT'] ?? 'GegoVPN'), 'Accept: ' . ($_SERVER['HTTP_ACCEPT'] ?? '*/*')],
+    // Har doim oddiy (base64 vless://) ro'yxat: Marzbanning sing-box/clash shablonlari bitta server bilan buziladi (urltest: missing tags)
+    CURLOPT_HTTPHEADER => ['User-Agent: v2rayN/6.0', 'Accept: */*'],
     CURLOPT_HEADERFUNCTION => function ($c, $h) use (&$hdr) { if (strpos($h, ':') !== false) { [$k, $v] = explode(':', $h, 2); $hdr[strtolower(trim($k))] = trim($v); } return strlen($h); }]);
 $body = curl_exec($ch); $st = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
 if ($body === false || $st < 200 || $st >= 300) { http_response_code(502); exit('vpn server javobi: ' . ($st ?: 'ulanmadi')); }

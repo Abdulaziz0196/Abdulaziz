@@ -1,0 +1,11 @@
+{
+  "servers": [
+    {"flag": "🇩🇪", "name": "Germaniya", "host": "62.144.33.89", "port": 443, "live": true},
+    {"flag": "🇷🇺", "name": "Rossiya (Moskva)", "live": false},
+    {"flag": "🇫🇮", "name": "Finlandiya", "live": false},
+    {"flag": "🇳🇱", "name": "Niderlandiya", "live": false},
+    {"flag": "🇹🇷", "name": "Turkiya", "live": false},
+    {"flag": "🇰🇿", "name": "Qozog'iston", "live": false},
+    {"flag": "🇺🇸", "name": "AQSH", "live": false}
+  ]
+}

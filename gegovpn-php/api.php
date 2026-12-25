@@ -25,6 +25,7 @@ function api_main(): void {
             case 'me': json_out(200, me_json($c, $u)); return;
             case 'trial':
                 $res = $c->startTrial($id, client_ip());
+                if ($res['ok']) ref_join_check($id);
                 $res['ok'] ? json_out(200, me_json($c, $c->user($id))) : json_out(400, ['error' => $res['reason'] === 'device' ? 'trial_device' : 'trial_used']); return;
             case 'buy':
                 $res = $c->purchase($id, (int)($body['months'] ?? 0), (int)($body['devices'] ?? 0));
@@ -40,10 +41,11 @@ function api_main(): void {
                     if (empty($r['ok'])) { json_out(502, ['error' => 'tg']); return; }
                     json_out(200, ['method' => 'stars', 'link' => $r['result'], 'stars' => $amount, 'rub' => (int)floor($amount * $c->starsRub())]); return;
                 }
-                if ($meth === 'humo') { $inv = $c->createHumoInvoice($id, $amount); json_out(200, ['method' => $meth, 'invoice' => (int)$inv['id'], 'card' => cfg('humo_card'), 'owner' => cfg('humo_owner'), 'amount' => (int)$inv['amount'], 'currency' => 'UZS']); return; }
+                if ($meth === 'humo') { $inv = $c->createHumoInvoice($id, $amount); json_out(200, ['method' => $meth, 'invoice' => (int)$inv['id'], 'card' => pay_cfg('humo_card'), 'owner' => pay_cfg('humo_owner'), 'amount' => (int)$inv['amount'], 'currency' => 'UZS']); return; }
+                if ($meth === 'ru' && !cfg('ru_on')) { json_out(400, ['error' => 'method']); return; }
                 if ($meth === 'uz' || $meth === 'ru') {
                     $inv = $c->createManualInvoice($id, $meth === 'ru' ? 'RUB' : 'UZS', $amount);
-                    json_out(200, ['method' => $meth, 'invoice' => (int)$inv['id'], 'card' => cfg($meth === 'ru' ? 'ru_card' : 'uz_card'), 'owner' => $meth === 'ru' ? cfg('ru_owner') : '', 'amount' => $amount, 'currency' => $inv['currency']]); return;
+                    json_out(200, ['method' => $meth, 'invoice' => (int)$inv['id'], 'card' => pay_cfg($meth === 'ru' ? 'ru_card' : 'uz_card'), 'owner' => $meth === 'ru' ? pay_cfg('ru_owner') : '', 'amount' => $amount, 'currency' => $inv['currency']]); return;
                 }
                 json_out(400, ['error' => 'method']); return;
             case 'prefs':
@@ -85,7 +87,7 @@ function me_json(Core $c, array $u): array {
     };
     return [
         'id' => (int)$u['id'], 'name' => $u['first_name'] ?: ($u['username'] ?: ''),
-        'balance_rub' => $u['balance'] / 100, 'balance_uzs' => (int)round($u['balance'] / 100 * $rate), 'rate' => $rate, 'stars_rub' => $c->starsRub(),
+        'ru_on' => (bool)cfg('ru_on'), 'balance_rub' => $u['balance'] / 100, 'balance_uzs' => (int)round($u['balance'] / 100 * $rate), 'rate' => $rate, 'stars_rub' => $c->starsRub(),
         'sub' => $sub ? ['expire' => (int)$sub['expire'], 'devices' => (int)$sub['devices'], 'active' => $sub['expire'] > $c->now()] : null,
         'keys' => array_map(function ($k) { return ['idx' => (int)$k['idx'], 'url' => $k['sub_url']]; }, $c->keys((int)$u['id'])),
         'trial_available' => !$u['trial_used'] && !$u['paid_once'],
@@ -93,9 +95,9 @@ function me_json(Core $c, array $u): array {
         'is_admin' => is_admin($u['id']),
         'sale' => $c->sale(), 'topup_bonus' => $c->topupBonus(),
         'price_table' => array_map(function ($m) use ($c) { return array_map(function ($d) use ($c, $m) { return $c->price($m, $d); }, range(1, Price::MAX_DEVICES)); }, array_combine(Price::PLANS, Price::PLANS)),
-        'prices' => ['monthly' => Price::$monthly, 'extra_device' => Price::$extra, 'max_devices' => Price::MAX_DEVICES, 'referral' => Price::$referral, 'trial_days' => Price::$trialDays, 'trial_mb' => Price::$trialMb],
+        'prices' => ['monthly' => Price::$monthly, 'extra_device' => Price::$extra, 'max_devices' => Price::MAX_DEVICES, 'referral' => Price::$referral, 'ref_join' => Price::$refJoin, 'trial_days' => Price::$trialDays, 'trial_mb' => Price::$trialMb],
         'langs' => L::LANGS, 'curs' => Core::CURRENCIES, 'username' => $u['username'] ?? '', 'lang' => user_lang($u), 'cur' => in_array($u['cur'] ?? '', Core::CURRENCIES, true) ? $u['cur'] : 'RUB',
-        'countries' => cfg('countries'), 'support' => cfg('support'), 'site' => cfg('site_url'),
+        'countries' => cfg('countries'), 'support' => cfg('support'), 'site' => cfg('site_url'), 'apk' => apk_url(), 'apk2' => apk_mirror_url(),
         'history' => array_map(function ($h) use ($kind) { return ['rub' => $h['delta'] / 100, 'ts' => (int)$h['ts'], 'kind' => $kind($h['reason'])]; }, $c->history((int)$u['id'])),
     ];
 }
@@ -123,12 +125,13 @@ function server_info(Core $c): array {
 
 function api_admin(string $op, array $b, Core $c): void {
     switch ($op) {
-        case 'stats': $s = $c->stats(); foreach (['balance', 'income7', 'income30'] as $k) $s[$k] /= 100; $s['bc_last'] = json_decode((string)$c->get('bc_last', 'null'), true); $s['sale'] = $c->sale(); $s['topup_bonus'] = $c->topupBonus(); json_out(200, $s); return;
+        case 'stats': $s = $c->stats(); foreach (['balance', 'income7', 'income30'] as $k) $s[$k] /= 100; $s['bc_last'] = json_decode((string)$c->get('bc_last', 'null'), true); if ($s['bc_last'] && !empty($s['bc_last']['id'])) $s['bc_last']['clicks'] = $c->bcClicks((int)$s['bc_last']['id']); $s['sale'] = $c->sale(); $s['topup_bonus'] = $c->topupBonus(); json_out(200, $s); return;
         case 'invoices':
-            json_out(200, array_map(function ($i) { return ['id' => (int)$i['id'], 'user_id' => (int)$i['user_id'], 'username' => $i['username'], 'amount' => (int)$i['amount'], 'currency' => $i['currency'], 'created' => (int)$i['created']]; }, $c->pendingInvoices())); return;
+            json_out(200, array_map(function ($i) use ($c) { return ['id' => (int)$i['id'], 'user_id' => (int)$i['user_id'], 'username' => $i['username'], 'amount' => (int)$i['amount'], 'currency' => $i['currency'], 'created' => (int)$i['created'],
+                'near' => array_map(function ($n) { return ['id' => (int)$n['id'], 'amount' => (int)$n['amount'], 'at' => (int)$n['at']]; }, $c->nearIncomes($i))]; }, $c->pendingInvoices())); return;
         case 'invoice':
             if (!$c->invoice((int)($b['id'] ?? 0))) { json_out(404, ['error' => 'not_found']); return; }
-            admin_decide((int)$b['id'], ($b['action'] ?? '') === 'ok') ? json_out(200, ['ok' => true]) : json_out(409, ['error' => 'done']); return;
+            admin_decide((int)$b['id'], ($b['action'] ?? '') === 'ok', (int)($b['income'] ?? 0)) ? json_out(200, ['ok' => true]) : json_out(409, ['error' => 'done']); return;
         case 'proof':
             $inv = $c->invoice((int)($b['id'] ?? 0));
             if (!$inv || !$inv['proof']) { json_out(404, []); return; }
@@ -157,6 +160,23 @@ function api_admin(string $op, array $b, Core $c): void {
             catch (InvalidArgumentException $e) { json_out(400, ['error' => 'bad']); }
             catch (Throwable $e) { error_log('grant: ' . $e->getMessage()); json_out(502, ['error' => 'server', 'detail' => $e->getMessage()]); }
             return;
+        case 'vpn_off':     // oddiy VPN obunasini hozir tugatish
+            $id = (int)($b['id'] ?? 0);
+            try { $c->endSub($id) ? json_out(200, ['ok' => true]) : json_out(409, ['error' => 'inactive']); }
+            catch (Throwable $e) { error_log('vpn_off: ' . $e->getMessage()); json_out(502, ['error' => 'server', 'detail' => $e->getMessage()]); }
+            return;
+        case 'game':
+            $g = new Game($c); if (isset($b['price']) && !$g->setPrice((int)$b['price'])) { json_out(400, ['error' => 'bad']); return; }
+            json_out(200, ['ready' => $g->ready(), 'linked' => (bool)$g->server(), 'price' => $g->price(), 'link' => 'https://t.me/' . cfg('bot_username') . '?start=game', 'users' => array_map(function ($p) use ($g, $c) {
+                return ['id' => (int)$p['user_id'], 'username' => $p['username'], 'name' => $p['first_name'], 'expire' => (int)$p['expire'], 'off' => (bool)$p['off'], 'active' => $g->active($p), 'paid' => (bool)$p['paid'],
+                    'online' => $p['seen'] && $c->now() - $p['seen'] < 180, 'seen' => (int)$p['seen']]; }, $g->all())]); return;
+        case 'game_off': json_out((new Game($c))->setOff((int)($b['id'] ?? 0), !empty($b['off'])) ? 200 : 404, ['ok' => true]); return;
+        case 'game_grant':
+            try { $p = (new Game($c))->grant((int)($b['id'] ?? 0), (int)($b['days'] ?? 0)); json_out(200, ['ok' => true, 'expire' => (int)$p['expire']]);
+                $l = user_lang($c->user((int)$p['user_id']) ?: []);
+                tg('sendMessage', ['chat_id' => $p['user_id'], 'parse_mode' => 'HTML', 'text' => "🎮 GegoVPN\n\n" . L::t($l, 'g_act', dmyhm((int)$p['expire'])), 'reply_markup' => kb()->btn(L::t($l, 'g_b_key'), 'game:key')->get()]); }
+            catch (Throwable $e) { json_out(400, ['error' => 'bad']); }
+            return;
         case 'prices':
             if ($b) {
                 $c->setPrices(array_intersect_key($b, $c->pricesRaw()));
@@ -179,11 +199,21 @@ function api_admin(string $op, array $b, Core $c): void {
             $text = trim((string)($b['text'] ?? ''));
             if ($text === '' || mb_strlen($text) > 3500) { json_out(400, ['error' => 'bad']); return; }
             if ((int)$c->get('bc_until', 0) > time()) { json_out(409, ['error' => 'busy']); return; }
+            $btnT = trim((string)($b['btn_text'] ?? '')); $btnU = trim((string)($b['btn_url'] ?? ''));
+            if ($btnT !== '' && !preg_match('#^https?://#i', $btnU)) { json_out(400, ['error' => 'bad_url']); return; }
             $ids = $c->userIds(); $c->set('bc_until', time() + 30 + count($ids) / 20);
+            $bid = time(); if ($btnT !== '') $c->set("bc_url_$bid", $btnU);
             json_out(200, ['ok' => true, 'count' => count($ids)]);
             finish_request();   // javob ketdi, endi fonda yuboramiz (~25 ta/soniya)
-            $okN = 0; foreach ($ids as $i) { $r2 = tg('sendMessage', ['chat_id' => $i, 'text' => $text]); if (!empty($r2['ok'])) $okN++; usleep(40000); }
-            $c->set('bc_last', json_encode(['ts' => time(), 'ok' => $okN, 'fail' => count($ids) - $okN]));
+            $okN = 0; $blk = 0;
+            foreach ($ids as $i) {
+                $p = ['chat_id' => $i, 'text' => $text];
+                if ($btnT !== '') $p['reply_markup'] = kb()->url(mb_substr($btnT, 0, 40), public_url() . "/c.php?b=$bid&u=$i")->get();
+                $r2 = tg('sendMessage', $p);
+                if (!empty($r2['ok'])) $okN++; elseif (($r2['error_code'] ?? 0) == 403) $blk++;
+                usleep(40000);
+            }
+            $c->set('bc_last', json_encode(['id' => $bid, 'ts' => time(), 'ok' => $okN, 'fail' => count($ids) - $okN, 'blocked' => $blk, 'btn' => $btnT !== '']));
             $c->set('bc_until', 0); return;
         case 'block':
             $id = (int)($b['id'] ?? 0); if (is_admin($id)) { json_out(400, ['error' => 'admin']); return; }
@@ -202,7 +232,33 @@ function api_admin(string $op, array $b, Core $c): void {
             $f = $c->finance(30); $k = function ($a) { return array_map(function ($v) { return $v / 100; }, $a); };
             json_out(200, ['days' => array_map($k, $f['days']), 'month' => $k($f['month']), 'all' => $k($f['all']),
                 'expenses' => array_map(function ($e) { return ['id' => (int)$e['id'], 'rub' => $e['kop'] / 100, 'note' => $e['note'], 'ts' => (int)$e['ts']]; }, $c->expenses())]); return;
+        case 'reset_request':
+            $code = $c->resetRequest(); $n = 0;
+            foreach (cfg('admin_ids') as $a) { $r = tg('sendMessage', ['chat_id' => $a, 'parse_mode' => 'HTML', 'text' => "🔐 <b>To'liq tozalash kodi:</b> <code>$code</code>\nAmal qiladi: 5 daqiqa. Siz so'ramagan bo'lsangiz — e'tibor bermang."]); if (!empty($r['ok'])) $n++; }
+            json_out(200, ['ok' => $n > 0, 'sent' => $n]); return;
+        case 'reset_do':
+            $r = $c->resetConfirm((string)($b['code'] ?? ''), !empty($b['vpn']));
+            json_out($r['ok'] ? 200 : 400, $r); return;
         case 'server': json_out(200, server_info($c)); return;
+        case 'monthly': json_out(200, $c->monthly(6)); return;
+        case 'cards':
+            $keys = ['humo_card', 'humo_owner', 'uz_card', 'ru_card', 'ru_owner'];
+            if ($b) {
+                $o = [];
+                foreach ($keys as $k) if (isset($b[$k])) $o[$k] = mb_substr(trim((string)$b[$k]), 0, 60);
+                $c->set('cards', json_encode($o, JSON_UNESCAPED_UNICODE));
+            }
+            $r = []; foreach ($keys as $k) $r[$k] = pay_cfg($k);
+            json_out(200, $r); return;
+        case 'online':
+            $res = $c->mz->fetch('/api/users?sort=-online_at&limit=100'); $now = time(); $list = [];
+            foreach (($res['users'] ?? []) as $x) {
+                $at = !empty($x['online_at']) ? strtotime($x['online_at'] . (preg_match('/(Z|[+-]\d\d:?\d\d)$/', $x['online_at']) ? '' : ' UTC')) : 0;
+                if (!$at || $now - $at > 180) continue;
+                $tid = preg_match('/^g(\d+)_/', (string)$x['username'], $m) ? (int)$m[1] : 0; $u = $tid ? $c->user($tid) : null;
+                $list[] = ['id' => $tid, 'name' => $u ? ($u['username'] ? '@' . $u['username'] : $u['first_name']) : $x['username'], 'ago' => $now - $at, 'used' => (int)($x['used_traffic'] ?? 0)];
+            }
+            json_out(200, ['count' => count($list), 'users' => $list]); return;
         case 'expense_add': $c->addExpense((float)($b['rub'] ?? 0), (string)($b['note'] ?? '')); json_out(200, ['ok' => true]); return;
         case 'expense_del': json_out(200, ['ok' => $c->deleteExpense((int)($b['id'] ?? 0))]); return;
     }

@@ -1,6 +1,7 @@
 // GegoVPN: bosh ekran va oynalar matnlari. Til kodi bo'yicha; topilmagan kalit inglizchadan olinadi.
 const Map<String, Map<String, String>> gegoStrings = {
   'en': {
+    'soon': 'Coming soon', 'blocked': 'No response', 'serversHint': 'Ping is measured from your phone to the server.',
     'off': 'Disconnected', 'on': 'Connected', 'wait': 'Connecting…', 'stop': 'Disconnecting…', 'fail': 'Connection failed',
     'tap': 'Tap to connect', 'safe': 'Protected', 'unsafe': 'Not protected', 'down': 'Download', 'up': 'Upload', 'ping': 'Ping',
     'server': 'Location', 'auto': 'Auto (fastest)', 'noKey': 'No key yet',
@@ -15,6 +16,7 @@ const Map<String, Map<String, String>> gegoStrings = {
     'clearKeys': 'Clear keys', 'cleared': 'Keys cleared',
   },
   'uz': {
+    'soon': 'Tez orada', 'blocked': 'Javob yo\'q', 'serversHint': 'Ping telefoningizdan serverga o\'lchanadi.',
     'off': 'Ulanmagan', 'on': 'Ulangan', 'wait': 'Ulanmoqda…', 'stop': 'Uzilmoqda…', 'fail': "Ulanib bo'lmadi",
     'tap': 'Ulanish uchun bosing', 'safe': 'Himoyalangan', 'unsafe': 'Himoyalanmagan', 'down': 'Yuklash', 'up': 'Yuborish', 'ping': 'Ping',
     'server': 'Davlat', 'auto': 'Avtomatik (eng tezi)', 'noKey': "Kalit qo'yilmagan",
@@ -29,6 +31,7 @@ const Map<String, Map<String, String>> gegoStrings = {
     'clearKeys': 'Kalitlarni tozalash', 'cleared': 'Kalitlar tozalandi',
   },
   'ru': {
+    'soon': 'Скоро', 'blocked': 'Нет ответа', 'serversHint': 'Пинг измеряется от вашего телефона до сервера.',
     'off': 'Не подключено', 'on': 'Подключено', 'wait': 'Подключение…', 'stop': 'Отключение…', 'fail': 'Не удалось подключиться',
     'tap': 'Нажмите, чтобы подключиться', 'safe': 'Защищено', 'unsafe': 'Не защищено', 'down': 'Загрузка', 'up': 'Отдача', 'ping': 'Пинг',
     'server': 'Страна', 'auto': 'Авто (самый быстрый)', 'noKey': 'Ключ не добавлен',

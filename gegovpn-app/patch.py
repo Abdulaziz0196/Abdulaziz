@@ -91,6 +91,7 @@ print("ok ikonkalar")
 (root / "lib/features/home/widget/gego_home_view.dart").write_text((here / "gego_home_view.dart").read_text(encoding="utf-8"), encoding="utf-8")
 (root / "lib/features/home/widget/gego_strings.dart").write_text((here / "gego_strings.dart").read_text(encoding="utf-8"), encoding="utf-8")
 (root / "lib/features/home/widget/gego_sheets.dart").write_text((here / "gego_sheets.dart").read_text(encoding="utf-8"), encoding="utf-8")
+(root / "lib/features/home/widget/gego_servers.dart").write_text((here / "gego_servers.dart").read_text(encoding="utf-8"), encoding="utf-8")
 logo.resize((256, 256), Image.LANCZOS).save(root / "assets/images/gego_logo.png")
 edit("pubspec.yaml", sub1("    - assets/images/logo.svg\n", "    - assets/images/logo.svg\n    - assets/images/gego_logo.png\n"))
 edit("lib/core/preferences/general_preferences.dart", sub1('"intro_completed",\n    false,', '"intro_completed",\n    true,'))
@@ -132,5 +133,8 @@ edit("lib/features/settings/data/config_option_repository.dart", sub1(
     '"http://captive.apple.com/hotspot-detect.html",\n    possibleValues', '"http://cp.cloudflare.com",\n    possibleValues'))
 edit("lib/features/settings/data/config_option_repository.dart", sub1(
     '"url-test-interval",\n    const Duration(minutes: 10),', '"url-test-interval",\n    const Duration(minutes: 3),'))
+# 11. Yuklash 0 Mbit/s muammosi: TUN MTU 9000 -> 1400 (Cloudflare/operator orqali katta paketlar o'tmasligi mumkin)
+edit("lib/features/settings/data/config_option_repository.dart", sub1(
+    'PreferencesNotifier.create<int, int>("mtu", 9000)', 'PreferencesNotifier.create<int, int>("mtu", 1400)'))
 print("ok tugma va ping")
 print("GegoVPN moslash tugadi")

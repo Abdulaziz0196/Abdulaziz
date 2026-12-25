@@ -20,7 +20,7 @@ $rows[] = [$https ? '✅' : '⚠️', 'Sayt manzili: ' . esc(public_url()) . ($h
 $me = tg('getMe');
 $rows[] = [$ok(!empty($me['ok'])), 'Bot' . (!empty($me['ok']) ? ': @' . esc($me['result']['username']) : " — token noto'g'ri (inc/config.php)")];
 if (!empty($me['ok'])) {
-    $r = tg('setWebhook', ['url' => public_url() . '/webhook.php', 'secret_token' => tg_secret(), 'allowed_updates' => ['message', 'callback_query', 'pre_checkout_query'], 'max_connections' => 20]);
+    $r = tg('setWebhook', ['url' => rtrim((string)(cfg('webhook_url') ?: public_url()), '/') . '/webhook.php', 'secret_token' => tg_secret(), 'allowed_updates' => ['message', 'callback_query', 'pre_checkout_query'], 'max_connections' => 20]);
     $rows[] = [$ok(!empty($r['ok'])), 'Webhook ulandi' . (empty($r['ok']) ? ': ' . esc($r['description'] ?? '') : '')];
     tg('setMyCommands', ['commands' => [['command' => 'start', 'description' => '🏠 Bosh menyu'], ['command' => 'promo', 'description' => '🎟 Promokod'], ['command' => 'help', 'description' => '💬 Adminga yozish']]]);
     foreach (cfg('admin_ids') as $aid) tg('setMyCommands', ['scope' => ['type' => 'chat', 'chat_id' => $aid], 'commands' => [['command' => 'start', 'description' => '🏠 Bosh menyu'], ['command' => 'admin', 'description' => '🛠 Admin panel'], ['command' => 'promo', 'description' => '🎟 Promokod'], ['command' => 'help', 'description' => '💬 Adminga yozish']]]);
