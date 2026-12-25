@@ -5,7 +5,8 @@ main() {
 export LC_ALL=C
 PHONE=${PHONE:-10.77.0.2}; N=${N:-200}; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 command -v ping >/dev/null || { echo "❌ ping dasturi yo'q"; exit 1; }
-HS=$(wg show wg0 dump 2>/dev/null | awk -F'\t' -v ip="$PHONE/32" 'NR>1 && $4==ip{print $5}')   # aynan shu telefon, mijozlar emas; AGE=$(( $(date +%s) - ${HS:-0} ))
+# aynan shu telefon ($PHONE) o'lchanadi, mijozlar emas
+HS=$(wg show wg0 dump 2>/dev/null | awk -F'\t' -v ip="$PHONE/32" 'NR>1 && $4==ip{print $5}'); AGE=$(( $(date +%s) - ${HS:-0} ))
 [ -n "$HS" ] || { echo "❌ Bu serverda WireGuard yo'q. Bu Moskva serverimi (178.159.94.42)?"; exit 1; }
 [ "$AGE" -lt 200 ] || { echo "❌ Telefonda WireGuard yoqilmagan. Yoqing va buyruqni qayta yozing."; exit 1; }
 IF=$(ip route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1);exit}}')
