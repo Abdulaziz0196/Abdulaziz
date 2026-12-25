@@ -74,8 +74,12 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     return get<User>('SELECT * FROM users WHERE id=?', u.id)!;
   }
 
-  /** Kanalga a'zomi (haqiqiy mijoz) yoki faqat Start bosganmi; member_at=0 hali tekshirilmagan */
-  const setMember = (id: number, ok: boolean, t = now()) => { run('UPDATE users SET member=?, member_at=? WHERE id=?', ok ? 1 : 0, t, id); };
+  /** member=1: kanalga kirgan (haqiqiy mijoz), keyin chiqib ketsa ham mijoz bo'lib qoladi (member_left=1). 0: faqat Start bosgan. member_at=0: hali tekshirilmagan.
+   *  Xarid qilgan yoki balans to'ldirgan odam albatta kanal orqali kirgan: hozir a'zo bo'lmasa ham «chiqib ketgan mijoz» */
+  const setMember = (id: number, ok: boolean, t = now()) => {
+    const was = ok || !!get<{ m: number }>('SELECT member m FROM users WHERE id=?', id)?.m || !!get("SELECT 1 x FROM rentals WHERE renter_id=? UNION ALL SELECT 1 FROM orders WHERE user_id=? UNION ALL SELECT 1 FROM topups WHERE user_id=? LIMIT 1", id, id, id) || setting(`ny_sub_${id}`, 0) === 1;
+    run('UPDATE users SET member=?, member_at=?, member_left=? WHERE id=?', was ? 1 : 0, t, was && !ok ? 1 : 0, id);
+  };
   const user = (id: number) => get<User>('SELECT * FROM users WHERE id=?', id);
 
   // ---------- listings ----------
@@ -1184,11 +1188,11 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     const rows = deals(from).reverse();
     const users = all<{ created_at: number; member: number; member_at: number }>('SELECT created_at, member, member_at FROM users WHERE created_at>=?', from);
     const idx = (ts: number) => Math.floor((ts - from) / DAY);
-    const series = Array.from({ length: 60 }, (_, i) => ({ d: from + i * DAY, rentals: 0, sales: 0, turnover: 0, income: 0, users: 0, starts: 0 }));
+    const series = Array.from({ length: 60 }, (_, i) => ({ d: from + i * DAY, rentals: 0, sales: 0, turnover: 0, income: 0, users: 0, starts: 0, only: 0 }));
     for (const r of rows) { const s = series[idx(r.created_at)]; if (s) { if (r.rental) s.rentals++; s.sales++; s.turnover += r.total; s.income += r.profit; } }
     for (const g of given(from)) { const s = series[idx(g.created_at)]; if (s) s.income -= g.amount; }
-    for (const u of users) { const s = series[idx(u.created_at)]; if (s) { if (u.member) s.users++; else if (u.member_at) s.starts++; } } // haqiqiy mijoz = kanalga a'zo; faqat Start bosgani alohida
-    const sum = (a: number, b: number) => series.slice(a, b).reduce((x, s) => ({ rentals: x.rentals + s.rentals, sales: x.sales + s.sales, turnover: x.turnover + s.turnover, income: x.income + s.income, users: x.users + s.users, starts: x.starts + s.starts }), { rentals: 0, sales: 0, turnover: 0, income: 0, users: 0, starts: 0 });
+    for (const u of users) { const s = series[idx(u.created_at)]; if (s) { s.starts++; if (u.member) s.users++; else if (u.member_at) s.only++; } } // starts = Start bosgan hamma, users = kanalga kirgan mijoz, only = faqat Start
+    const sum = (a: number, b: number) => series.slice(a, b).reduce((x, s) => ({ rentals: x.rentals + s.rentals, sales: x.sales + s.sales, turnover: x.turnover + s.turnover, income: x.income + s.income, users: x.users + s.users, starts: x.starts + s.starts, only: x.only + s.only }), { rentals: 0, sales: 0, turnover: 0, income: 0, users: 0, starts: 0, only: 0 });
     const periods = {
       today: { ...sum(59, 60), prev: sum(58, 59) },
       d7: { ...sum(53, 60), prev: sum(46, 53) },
@@ -1269,7 +1273,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     const n = (sql: string, ...a: any[]) => (get<{ c: number | null }>(sql, ...a)!.c ?? 0);
     const TZ = 5 * 3600, today0 = Math.floor((t + TZ) / DAY) * DAY - TZ;
     return {
-      total: n('SELECT COUNT(*) c FROM users'), unchecked: n('SELECT COUNT(*) c FROM users WHERE member_at=0'),
+      total: n('SELECT COUNT(*) c FROM users'), unchecked: n('SELECT COUNT(*) c FROM users WHERE member_at=0'), left: n('SELECT COUNT(*) c FROM users WHERE member_left=1'),
       ...(() => { const by = (m: number) => { const c = (from: number) => n('SELECT COUNT(*) c FROM users WHERE member=? AND member_at>0 AND created_at>=?', m, from); return { all: c(0), today: c(today0), d7: c(t - 7 * DAY), d30: c(t - 30 * DAY) }; }; return { members: by(1), starts: by(0) }; })(),
       newToday: n('SELECT COUNT(*) c FROM users WHERE created_at>=?', today0), new7: n('SELECT COUNT(*) c FROM users WHERE created_at>=?', t - 7 * DAY), new30: n('SELECT COUNT(*) c FROM users WHERE created_at>=?', t - 30 * DAY),
       active24: n('SELECT COUNT(*) c FROM users WHERE last_seen>=?', t - DAY), active7: n('SELECT COUNT(*) c FROM users WHERE last_seen>=?', t - 7 * DAY), active30: n('SELECT COUNT(*) c FROM users WHERE last_seen>=?', t - 30 * DAY),

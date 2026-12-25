@@ -1105,9 +1105,11 @@ test("statistika: haqiqiy mijoz = kanalga a'zo, faqat Start bosgani alohida; kan
   assert.equal(await tick(), 0, "majburiy kanal yo'q"); svc.run("INSERT INTO settings(key,value) VALUES('required_channels','@kanal')");
   assert.equal(svc.userStats().unchecked, 3); assert.equal(await tick(), 3);
   const u = svc.userStats(); assert.deepEqual([u.members.all, u.starts.all, u.starts.today, u.unchecked, u.total], [1, 2, 2, 0, 3]);
-  const p = svc.analytics().periods.today; assert.deepEqual([p.users, p.starts], [1, 2]);
+  const p = svc.analytics().periods.today; assert.deepEqual([p.users, p.starts, p.only], [1, 3, 2]);
   assert.equal(await tick(), 0, 'bir kunda bir marta'); clock += 90_000;
   const good = st; st = { 11: new Error('Forbidden: bot is not a member'), 12: new Error('timeout'), 13: new Error('timeout') };
   assert.equal(await tick(), 0); assert.equal(svc.userStats().members.all, 1); st = { ...good, 11: false, 12: true }; await tick();
-  assert.deepEqual(svc.all<any>('SELECT id FROM users WHERE member=1').map(x => x.id), [12], "chiqib ketgan kamayadi, a'zo bo'lgan qo'shiladi");
+  assert.deepEqual(svc.all<any>('SELECT id FROM users WHERE member=1 ORDER BY id').map(x => x.id), [11, 12], "chiqib ketgan ham mijozligicha qoladi"); assert.equal(svc.userStats().left, 1);
+  svc.requestTopup(13, 5000); svc.setMember(13, false); assert.deepEqual([svc.userStats().members.all, svc.userStats().left, svc.userStats().starts.all], [3, 2, 0], "to'ldirgan odam avval kirgan");
+  svc.setMember(11, true); assert.equal(svc.userStats().left, 1, 'qaytib kirdi');
 });

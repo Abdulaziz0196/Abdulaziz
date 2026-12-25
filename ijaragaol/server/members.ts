@@ -1,5 +1,5 @@
 /** Kim haqiqiy mijoz: majburiy kanalga a'zo bo'lganlar. Faqat Start bosib qo'yganlar statistikada alohida sanaladi.
- *  Ilovaga kirganda darhol yoziladi (api.ts missing), bu esa qolganlarni fon rejimida tekshiradi: eskilarini ham, keyin kanaldan chiqib ketganlarini ham */
+ *  Ilovaga kirganda darhol yoziladi (api.ts missing), bu esa qolganlarni fon rejimida tekshiradi: eskilarini ham. Kanaldan chiqib ketgan odam mijozligicha qoladi, faqat «chiqib ketgan» deb belgilanadi */
 import type { Service } from './service.ts';
 
 export const channelsOf = (svc: Service) => svc.textSetting('required_channels').split(/[\s,]+/).map(c => c.trim()).filter(Boolean).map(c => (c.startsWith('@') ? c : '@' + c));

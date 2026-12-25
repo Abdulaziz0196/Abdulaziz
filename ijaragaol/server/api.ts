@@ -101,7 +101,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       else { ok = await isMember(uid, c).catch((e: any) => { warnChan(c, e); sure = false; return true; }); memo.set(k, { ok, t: Date.now() }); }
       if (!ok) out.push(c);
     }
-    if (sure || out.length) { const m = out.length ? 0 : 1, u = svc.user(uid) as any; if (u && (u.member !== m || !u.member_at)) svc.setMember(uid, !!m); }
+    if (sure || out.length) { const m = out.length ? 0 : 1, u = svc.user(uid) as any; if (u && (u.member !== m || !u.member_at || (m && u.member_left))) svc.setMember(uid, !!m); }
     return out;
   };
   const needSub = async (uid: number) => { if ((await missing(uid)).length) throw new AppError('Avval kanalga obuna bo\'ling', 403); };

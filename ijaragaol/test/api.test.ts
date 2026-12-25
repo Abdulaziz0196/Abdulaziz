@@ -220,7 +220,7 @@ test('admin: analytics, user card and broadcast (validation, audience, test mode
   const tok = (await app.inject({ method: 'POST', url: '/api/admin/login', payload: { password: 'pw123' } })).json().token;
   const H = { authorization: `Bearer ${tok}` };
   const an = (await app.inject({ url: '/api/admin/analytics', headers: H })).json();
-  assert.equal(an.series.length, 30); assert.equal(an.periods.d7.users + an.periods.d7.starts, 0, "kanal hali tekshirilmagan"); { const ids = svc.all<any>("SELECT id FROM users ORDER BY id").map(x => x.id); assert.equal(ids.length, 2); svc.setMember(ids[0], true); svc.setMember(ids[1], false); } { const p = svc.analytics().periods.d7; assert.deepEqual([p.users, p.starts], [1, 1]); }
+  assert.equal(an.series.length, 30); assert.deepEqual([an.periods.d7.starts, an.periods.d7.users, an.periods.d7.only], [2, 0, 0], "kanal hali tekshirilmagan"); { const ids = svc.all<any>("SELECT id FROM users ORDER BY id").map(x => x.id); assert.equal(ids.length, 2); svc.setMember(ids[0], true); svc.setMember(ids[1], false); } { const p = svc.analytics().periods.d7; assert.deepEqual([p.users, p.starts, p.only], [1, 2, 1]); }
   assert.equal((await app.inject({ url: '/api/admin/users/2', headers: H })).json().user.id, 2);
   assert.equal((await app.inject({ url: '/api/admin/users/999', headers: H })).statusCode, 404);
   assert.equal((await app.inject({ method: 'POST', url: '/api/admin/broadcast', headers: H, payload: { text: 'x' } })).statusCode, 400);
