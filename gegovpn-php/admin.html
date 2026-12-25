@@ -147,7 +147,7 @@ function openUser(id) {
     <div class="h" style="margin:14px 0 8px;font-size:14px">${T('shield', 3)} Kalit / obuna berish (limitsiz)</div>
     <div class="chips" style="margin:0 0 8px">${[[5, 'm'], [30, 'm'], [1, 'h'], [1, 'd'], [7, 'd'], [30, 'd'], [90, 'd'], [365, 'd']].map(([n, w]) => `<button class="sec" onclick="$('#gd').value=${n};$('#gu').value='${w}'">${n} ${{ m: 'daqiqa', h: 'soat', d: 'kun' }[w]}</button>`).join('')}</div>
     <div class="row"><input id="gd" type="number" inputmode="numeric" placeholder="Muddat"><select id="gu"><option value="m">daqiqa</option><option value="h">soat</option><option value="d" selected>kun</option></select><input id="gv" type="number" inputmode="numeric" placeholder="Qurilma" value="1"><button onclick="grant(${u.id})">Berish</button></div>
-    <div class="row" style="margin-top:10px">${u.active ? `<button class="nob" style="flex:1" onclick="vpnOff(${u.id})">${I('x')} VPN'ni o'chirish</button>` : ''}<button class="sec" style="flex:1" onclick="gameGrant(${u.id},30)">🎮 O'yin VPN +30 kun</button></div>
+    <div class="row" style="margin-top:10px">${u.active ? `<button class="nob" style="flex:1" onclick="vpnOff(${u.id})">${I('x')} VPN'ni o'chirish</button>` : ''}<button class="sec" style="flex:1" onclick="gameGrant(${u.id},30)">🎮 O'yin +30 kun</button></div>
     <div class="row" style="margin-top:10px"><button class="sec" style="flex:1" onclick="openThread(${u.id})">${I('chat')} Xabar yozish</button>
     <button class="${u.blocked ? 'okb' : 'nob'}" style="flex:1" onclick="block(${u.id},${u.blocked ? 0 : 1})">${I(u.blocked ? 'check' : 'lock')} ${u.blocked ? 'Blokdan chiqarish' : 'Bloklash'}</button></div>`);
 }
@@ -168,10 +168,10 @@ function gameV() {
   if (!GM) { api('game').then((r) => { GM = r; render(); }).catch(() => toast('Yuklanmadi')); return '<p class="mut">Yuklanmoqda…</p>'; }
   const on = GM.users.filter((u) => u.active).length;
   return `<div class="card"><div class="h">${T('rocket', 3)} ${GM.ready ? '🟢 Moskva serveri ulangan' : GM.linked ? "🔴 Moskva serveri javob bermayapti" : "⚪️ Moskva serveri hali ulanmagan"}</div>
-    <p class="mut">Yoqilgan: <b style="color:#fff">${on}</b> · hozir o'ynayapti: <b style="color:#fff">${GM.users.filter((u) => u.online).length}</b> · jami: ${GM.users.length}<br>Havola: ${esc(GM.link)}</p>
-    <div class="row" style="margin-top:10px"><input id="gp" type="number" inputmode="numeric" value="${GM.price}" aria-label="Oylik narx, rubl"><button onclick="gamePrice()">₽ / oy</button></div></div>
+    <p class="mut">Yoqilgan: <b style="color:#fff">${on}</b> · hozir ulangan: <b style="color:#fff">${GM.users.filter((u) => u.online).length}</b> · jami: ${GM.users.length}<br>Havola: ${esc(GM.link)}<br>Oylik narx, ₽:</p>
+    <div class="row" style="margin-top:10px"><input id="gp" type="number" inputmode="numeric" value="${GM.price}" aria-label="Oylik narx, rubl"><button onclick="gamePrice()">Saqlash</button></div></div>
   <div class="card" style="padding:4px 14px">` + (GM.users.length ? GM.users.map((u) => `<div class="u" style="flex-wrap:wrap"><div class="av">${esc((uname(u)[0] || '#').toUpperCase())}</div>
-    <div style="min-width:0;flex:1"><b style="font-weight:600">${esc(uname(u))}</b><div class="mut">${u.id} · ${u.paid ? "to'lagan" : 'sinov'} · ${u.online ? "🟢 o'ynayapti" : u.seen ? ago(u.seen) : 'hali ulanmagan'}</div></div>
+    <div style="min-width:0;flex:1"><b style="font-weight:600">${esc(uname(u))}</b><div class="mut">${u.id} · ${u.paid ? "to'lagan" : 'sinov'} · ${u.online ? "🟢 ulangan" : u.seen ? ago(u.seen) : 'hali ulanmagan'}</div></div>
     <div class="r"><span class="badge ${u.off ? 'bad' : u.active ? 'on' : ''}">${u.off ? "o'chirilgan" : u.active ? dt(u.expire) + ' gacha' : 'tugagan'}</span></div>
     <div class="row" style="width:100%;margin-top:8px"><button class="${u.off ? 'okb' : 'nob'}" style="flex:1" onclick="gameOff(${u.id},${u.off ? 0 : 1})">${u.off ? 'Yoqish' : "O'chirish"}</button><button class="sec" style="flex:1" onclick="gameGrant(${u.id},30)">+30 kun</button></div></div>`).join('') : `<div class="empty">Hali mijoz yo'q</div>`) + `</div><button class="sec w" onclick="GM=null;render()">${I('refresh')} Yangilash</button>`;
 }
