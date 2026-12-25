@@ -78,10 +78,12 @@ export function makeService(db: DB, notify: Notify = () => {}) {
 
   // ---------- listings ----------
   const COLOR_SYN: Record<string, string> = { qora: 'black', oq: 'white', qizil: 'red', "ko'k": 'blue', kok: 'blue', yashil: 'green', sariq: 'yellow', pushti: 'pink', binafsha: 'purple', jigarrang: 'brown', kulrang: 'gray', oltin: 'gold', kumush: 'silver', "zarg'aldoq": 'orange', "to'q": 'dark', ochiq: 'light' };
-  function facets(kind?: string) {
+  /** Filtr oynasidagi sonlar. Boshqa filtr tanlangan bo'lsa (masalan model), qolganlari shu tanlov ichida sanaladi */
+  function facets(kind?: string, pick: { model?: string; backdrop?: string; symbol?: string } = {}) {
     const w = ["status!='hidden'"], p: any[] = [];
     if (kind && KINDS.includes(kind as Kind)) { w.push('kind=?'); p.push(kind); }
-    const col = (k: string) => all<{ v: string; c: number; img: string | null }>(`SELECT json_extract(meta,'$.${k}') v, COUNT(*) c, MAX(image_url) img FROM listings WHERE ${w.join(' AND ')} AND json_extract(meta,'$.${k}') IS NOT NULL GROUP BY v ORDER BY c ASC, v`, ...p).filter(r => r.v).map(r => ({ name: r.v, n: r.c, img: r.img }));
+    const rest = (k: string) => (['model', 'backdrop', 'symbol'] as const).filter(x => x !== k && pick[x]);
+    const col = (k: string) => all<{ v: string; c: number; img: string | null }>(`SELECT json_extract(meta,'$.${k}') v, COUNT(*) c, MAX(image_url) img FROM listings WHERE ${[...w, ...rest(k).map(x => `json_extract(meta,'$.${x}')=?`)].join(' AND ')} AND json_extract(meta,'$.${k}') IS NOT NULL GROUP BY v ORDER BY c DESC, v`, ...p, ...rest(k).map(x => pick[x]!)).filter(r => r.v).map(r => ({ name: r.v, n: r.c, img: r.img }));
     const total = get<{ n: number }>(`SELECT COUNT(*) n FROM listings WHERE ${w.join(' AND ')}`, ...p)?.n || 0;
     return { models: col('model'), backdrops: col('backdrop'), symbols: col('symbol'), total };
   }

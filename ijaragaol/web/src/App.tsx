@@ -105,7 +105,8 @@ function Market({ onOpen, onService, avail, onDaily, dailyDone, onNy }: { onNy?:
   const [pick, setPick] = useState<null | 'model' | 'backdrop' | 'symbol'>(null);
   const shown = items || [], [more, setMore] = useState(true), [loadingMore, setLoadingMore] = useState(false);
   const lq = () => new URLSearchParams({ sort, limit: '40', ...(kind !== 'all' && { kind }), ...(search && { search }), ...(attr.model && { model: attr.model }), ...(attr.backdrop && { backdrop: attr.backdrop }), ...(attr.symbol && { symbol: attr.symbol }) });
-  useEffect(() => { api<typeof fac>('/listings/facets?kind=' + (kind === 'all' ? 'gift' : kind)).then(setFac).catch(() => {}); setAttr({ model: '', backdrop: '', symbol: '' }); }, [kind]);
+  useEffect(() => { setAttr(a => a.model || a.backdrop || a.symbol ? { model: '', backdrop: '', symbol: '' } : a); }, [kind]);
+  useEffect(() => { let on = true; api<typeof fac>('/listings/facets?' + new URLSearchParams({ kind: kind === 'all' ? 'gift' : kind, ...attr })).then(r => on && setFac(r)).catch(() => {}); return () => { on = false; }; }, [kind, attr]);
   useEffect(() => { api<BannerT[]>('/banners').then(b => setBanners(fillBanners(b))).catch(() => {}); }, []);
   useEffect(() => {
     const t = setTimeout(() => {
@@ -168,9 +169,9 @@ function Market({ onOpen, onService, avail, onDaily, dailyDone, onNy }: { onNy?:
           <span className={'radio' + (sort === k ? ' on' : '')} />
         </button>))}
     </Sheet>}
-    {pick && <FilterSheet title={pick === 'model' ? 'Model' : pick === 'backdrop' ? 'Fon' : 'Belgi'} list={pick === 'model' ? fac.models : pick === 'backdrop' ? fac.backdrops : fac.symbols} total={fac.total} value={attr[pick]} onPick={v => { setAttr(a => ({ ...a, [pick]: v })); setPick(null); }} onClose={() => setPick(null)} />}
+    {pick && <FilterSheet title={pick === 'model' ? 'Model' : pick === 'backdrop' ? 'Fon' : 'Belgi'} list={pick === 'model' ? fac.models : pick === 'backdrop' ? fac.backdrops : fac.symbols} value={attr[pick]} onPick={v => { setAttr(a => ({ ...a, [pick]: v })); setPick(null); }} onClose={() => setPick(null)} />}
     <div className="chips">
-      {([['model', 'Model', fac.models], ['backdrop', 'Fon', fac.backdrops], ['symbol', 'Belgi', fac.symbols]] as const).map(([k, label, list]) => list.length > 0 && (
+      {([['model', 'Model', fac.models], ['backdrop', 'Fon', fac.backdrops], ['symbol', 'Belgi', fac.symbols]] as const).map(([k, label, list]) => (list.length > 0 || attr[k]) && (
         <button key={k} className={'chip fchip' + (attr[k] ? ' on' : '')} onClick={() => setPick(k)}>{attr[k] || t(label)} <span style={{ display: "inline-flex", transform: "rotate(90deg)" }}><Icon n="chev" size={14} /></span></button>))}
       {(attr.model || attr.backdrop || attr.symbol) && <button className="chip" onClick={() => setAttr({ model: '', backdrop: '', symbol: '' })}>✕ {t('Tozalash')}</button>}
     </div>
@@ -532,20 +533,21 @@ function ServicesSheet({ title, products, cat, me, onClose, onTopup, onDone, onP
   </Sheet>);
 }
 
-function FilterSheet({ title, list, total, value, onPick, onClose }: { title: string; list: { name: string; n: number; img?: string | null }[]; total: number; value: string; onPick: (v: string) => void; onClose: () => void }) {
+function FilterSheet({ title, list, value, onPick, onClose }: { title: string; list: { name: string; n: number; img?: string | null }[]; value: string; onPick: (v: string) => void; onClose: () => void }) {
   const [q, setQ] = useState('');
+  const sum = list.reduce((s, x) => s + x.n, 0);
   const shownList = list.filter(x => x.name.toLowerCase().includes(q.trim().toLowerCase()));
   return (<Sheet onClose={onClose}>
     <h2>{t(title)}</h2>
     <label className="search" style={{ marginBottom: 10 }}><Icon n="search" size={18} /><input placeholder={t('Atribut bo\'yicha qidirish')} value={q} onChange={e => setQ(e.target.value)} /></label>
     <div className="fl">
-      <button className="frow" onClick={() => onPick('')}><span className={'radio' + (!value ? ' on' : '')} /><span className="fav">∗</span><b>{t('Hammasi')}</b></button>
+      <button className="frow" onClick={() => onPick('')}><span className={'radio' + (!value ? ' on' : '')} /><span className="fav">∗</span><b>{t('Hammasi')}</b><small>{sum}</small></button>
       {shownList.map(x => (
         <button key={x.name} className="frow" onClick={() => onPick(x.name)}>
           <span className={'radio' + (value === x.name ? ' on' : '')} />
           {x.img ? <img className="fav" src={x.img} alt="" loading="lazy" /> : <span className="fav" style={{ background: `hsl(${[...x.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)} 45% 32%)` }}>{x.name[0]}</span>}
           <b>{x.name}</b>
-          {total > 0 && <span className="pct">{Math.max(0.1, Math.round(x.n / total * 1000) / 10)}%</span>}
+          {sum > 0 && <span className="pct">{x.n / sum < 0.001 ? '<0.1' : Math.round(x.n / sum * 1000) / 10}%</span>}
           <small>{x.n}</small>
         </button>))}
       {shownList.length === 0 && <p className="sub">{t('Hech narsa topilmadi')}</p>}

@@ -282,7 +282,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
 
     api.get('/banners', async () => svc.all('SELECT id,title,subtitle,image_url,color,link_kind FROM banners WHERE active=1 ORDER BY sort, id'));
 
-    api.get('/listings/facets', async req => svc.facets((req.query as any).kind));
+    api.get('/listings/facets', async req => { const q = req.query as any, s = (v: unknown) => typeof v === 'string' ? v.slice(0, 60) : ''; return svc.facets(q.kind, { model: s(q.model), backdrop: s(q.backdrop), symbol: s(q.symbol) }); });
     api.get('/listings', async req => {
       const q = req.query as Record<string, string>, nyV = svc.nyVoucher(req.uid), nyCap = nyV ? svc.nyGiftCap() : 0;
       return svc.listListings({ kind: q.kind, src: q.src, search: q.search?.slice(0, 60), model: q.model?.slice(0, 60), backdrop: q.backdrop?.slice(0, 60), symbol: q.symbol?.slice(0, 60), sort: q.sort, minPrice: int(q.minPrice), maxPrice: int(q.maxPrice), limit: int(q.limit, 40), offset: int(q.offset) }).map(withMeta).map(l => ({ ...l, tier_cap: svc.capFor(l as any), pro: l.status === 'active' ? svc.proSave(req.uid, l as any) : null, ...svc.regionalListing(req.uid, l as any), ny_ok: nyV && svc.nyGiftOk(l as any, nyCap) }));
