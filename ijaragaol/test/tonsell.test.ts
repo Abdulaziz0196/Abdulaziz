@@ -9,6 +9,7 @@ const rig = (have = 50e9) => {
   const pay = { dry: () => false, address: async () => str(W), sendTon: async (to: string, nano: number, memo: string) => { if (boom) throw boom; pays.push([to, nano, memo]); } };
   const watch = makeFragWatch(svc, pay.address, a => Address.parse(a).toRawString(), t => told.push(t), (async () => Response.json({ transactions: [...txs].reverse() })) as any, () => now, 0);
   const ts = makeTonSell(svc, pay, watch, t => told.push(t), (async (u: any) => Response.json(String(u).includes(str(W)) ? { balance: have } : acc)) as any, async () => rate, () => now);
+  svc.run("INSERT INTO settings(key,value) VALUES('ton_sell_add','3000')");
   const pay2 = (n: number) => { const id = svc.requestTopup(2, n, 'test').id; svc.decideTopup(id, true); };
   return { svc, ts, watch, told, pays, pay2, bal: () => svc.user(2)!.balance, rate: (r: number) => { rate = r; }, boom: (e: any) => { boom = e; }, acc: (a: any) => { acc = a; }, have: (n: number) => { have = n; }, go: (s: number) => { now += s; return watch.tick(); },
     out: (dt: number, dest: Address, nano: number) => txs.push({ hash: 'h' + txs.length, lt: txs.length + 1, utime: t0 + dt, in_msg: {}, out_msgs: [{ value: nano, destination: { address: dest.toRawString() } }] }),

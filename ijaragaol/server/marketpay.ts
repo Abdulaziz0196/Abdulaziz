@@ -106,11 +106,13 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     return ton * rate;
   }
   const fragPct = (kind: 'stars' | 'premium') => { const v = svc.setting(`frag_markup_${kind}`, -1); return Math.max(0, v >= 0 ? v : svc.setting('frag_markup', 15)); };
+  /** Pro ustamasi: Stars uchun alohida foiz (frag_pro_stars) bo'lsa shu, bo'lmasa umumiy Pro foizi */
+  const proPct = (kind: 'stars' | 'premium') => { const v = kind === 'stars' ? svc.setting('frag_pro_stars', -1) : -1; return Math.max(0, v >= 0 ? v : svc.setting('sub_markup_pct', 5)); };
   /** So'mdagi sotuv narxi: TON narxi * kurs * (1 + ustama%), 100 so'mgacha yuqoriga */
   async function fragSom(kind: 'stars' | 'premium', n: number, sub = false): Promise<number> {
     const [ton, rate] = await Promise.all([fragTon(kind, n), tonRate().then(r => costRate(svc, r))]);
     if (!(rate > 0)) throw new AppError('TON kursi olinmadi, birozdan keyin urinib ko\'ring', 503);
-    const normal = fragPct(kind), pct = sub ? Math.min(normal, Math.max(0, svc.setting('sub_markup_pct', 5))) : normal; // Pro: past ustama, haqiqiy TON narxi o'zgarmaydi
+    const normal = fragPct(kind), pct = sub ? Math.min(normal, proPct(kind)) : normal; // Pro: past ustama, haqiqiy TON narxi o'zgarmaydi
     return Math.ceil(ton * rate * (1 + pct / 100) / 100) * 100;
   }
   /** t.me sahifasidan ochiq profil (ism + rasm). Topilmasa null. 10 daqiqa keshlanadi. */

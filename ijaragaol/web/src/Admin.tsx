@@ -266,6 +266,7 @@ const SGROUPS: { id: string; ic: IconName; name: string; sub: string; f: SF[] }[
   ] },
   { id: "stars", ic: "star", name: "Stars, Premium, sovg'alar", sub: "Ustama foizlar, 50 Stars aksiyasi", f: [
     ["fragMarkupStars", "Faqat Stars uchun (%)", "Bo'sh = umumiy foiz"],
+    ["fragProStars", "Pro uchun Stars (%)", "Stars'ni Pro shu ustama bilan oladi. Bo'sh = umumiy Pro foizi"],
     ["fragMarkupPremium", "Faqat Premium uchun (%)", "Bo'sh = umumiy foiz"],
     ["fragMarkup", "Stars/Premium umumiy ustama (%)", "Marketapp narxiga (TON kursi bilan) qo'shiladi. Quyidagi alohida foiz bo'sh bo'lsa shu ishlaydi. Masalan 15"],
     ["giftMarkup", "Oddiy Telegram sovg'alari ustamasi (%)", "Telegram sovg'alari (Stars bilan olinadiganlar) ustiga. Masalan 25"],

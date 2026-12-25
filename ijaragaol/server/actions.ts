@@ -48,6 +48,7 @@ const PRICES: Record<string, { key: string; name: string; max: number; pct?: boo
   username_ijara_foiz: { key: 'marketapp_markup_usernames', name: 'Username ijarasi ustamasi', max: 200, pct: true, ma: true, base: ['marketapp_markup', 25] },
   raqam_ijara_foiz: { key: 'marketapp_markup_numbers', name: 'Raqam ijarasi ustamasi', max: 200, pct: true, ma: true, base: ['marketapp_markup', 25] },
   stars_foiz: { key: 'frag_markup_stars', name: 'Stars ustamasi', max: 200, pct: true, base: ['frag_markup', 25] },
+  pro_stars_foiz: { key: 'frag_pro_stars', name: 'Pro uchun Stars ustamasi', max: 200, pct: true, base: ['sub_markup_pct', 5] },
   premium_foiz: { key: 'frag_markup_premium', name: 'Premium ustamasi', max: 200, pct: true, base: ['frag_markup', 25] },
   gift_foiz: { key: 'gift_markup', name: "Oddiy gift ustamasi", max: 200, pct: true, base: ['', 25] },
 };

@@ -97,6 +97,8 @@ const app = buildApi(svc, join(root, 'web', 'dist'), join(dirname(config.dbFile)
 // Kurslar: TON har daqiqada, dollar/yevro/rubl/tenge Markaziy bankdan (u kuniga bir marta o'zgaradi, 10 daqiqada tekshiriladi)
 const stale = rateWatch(t => config.adminIds.forEach(a => notify(a, t))), started = Date.now();
 svc.run("INSERT OR IGNORE INTO settings(key,value) VALUES('ton_buy_add','1500')"); // ega TON'ni kursdan 1 500 so'm qimmatga oladi (Sozlamalarda o'zgaradi)
+// Ega so'ragan narxlar (bir marta yoziladi, keyin Sozlamalarda o'zgartirsa tegilmaydi): TON sotish tannarx + 1 500, Stars Pro 2%, Pro'siz 7%
+if (!svc.setting('narx_2512', 0)) for (const [k, v] of [['ton_sell_add', '1500'], ['frag_pro_stars', '2'], ['frag_markup_stars', '7'], ['narx_2512', '1']]) svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, v);
 const tonTick = () => tonRate().catch(() => 0).then(() => { stale('TON kursi', Math.min(tonRateAge(), Date.now() - started)); });
 void tonTick(); setInterval(tonTick, 30_000).unref(); // kesh 1 daqiqa
 const bank = makeRates(svc), bankTick = () => bank().catch(e => { console.error('bank kursi', (e as Error).message); });

@@ -202,3 +202,17 @@ test("ega TON'ni kursdan 1 400 so'm qimmat olsa, ijara narxi kurs + 1 400 dan, k
   const price = () => svc.get<any>("SELECT price_per_day p FROM listings WHERE kind='gift'")?.p;
   await sync.sync(); assert.equal(price(), 2200); put(1400); await sync.sync(); assert.equal(price(), 2500);
 });
+
+test("Stars: Pro alohida 2%, Pro'siz 7%; Premium umumiy foizda qoladi, tannarxga ega farqi (1 500) kiradi", async () => {
+  const { resetRateCache } = await import('../server/marketapp.ts'), real = globalThis.fetch;
+  const svc = makeService(openDb(':memory:')), put = (k: string, v: number) => svc.run('INSERT INTO settings(key,value) VALUES(?,?)', k, String(v));
+  globalThis.fetch = (async () => Response.json({ rates: { TON: { prices: { UZS: 8500 } } } })) as any; resetRateCache();
+  try {
+    const f = (async (u: any) => Response.json(String(u).includes('stars') ? { ton: 10 } : { months3: { ton: 10 } })) as any;
+    const pay = makeMarketPay(svc, { enabled: true } as any, () => {}, [1], { MARKETAPP_TOKEN: 'tok' } as any, f);
+    for (const [k, v] of [['ton_buy_add', 1500], ['frag_markup_stars', 7], ['frag_markup', 15]] as const) put(k, v);
+    assert.equal(await pay.fragSom('stars', 500), 107_000); assert.equal(await pay.fragSom('stars', 500, true), 105_000, "alohida foiz bo'sh: umumiy Pro foizi");
+    put('frag_pro_stars', 2); assert.equal(await pay.fragSom('stars', 500, true), 102_000);
+    assert.equal(await pay.fragSom('premium', 3, true), 105_000); assert.equal(await pay.fragCost('stars', 500), 100_000);
+  } finally { globalThis.fetch = real; resetRateCache(); }
+});

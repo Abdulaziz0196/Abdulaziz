@@ -42,7 +42,7 @@ export const resetRateCache = () => { rateCache = null; };
 /** Tannarx kursi: ega TON'ni bozor kursidan shuncha so'm (ton_buy_add) qimmatga oladi. Kurs bilan birga ko'tariladi va tushadi. Kurs noma'lum (0) bo'lsa 0 */
 export const costRate = (svc: { setting(k: string, d: number): number }, market: number) => market > 0 ? market + Math.max(0, svc.setting('ton_buy_add', 0)) : 0;
 /** Mijozga 1 TON necha so'm: tannarx kursi + ega qo'shgan so'm (ton_sell_add) */
-export const tonPrice = (svc: { setting(k: string, d: number): number }, cost: number) => cost > 0 ? Math.ceil((cost + Math.max(0, svc.setting('ton_sell_add', 3000))) / 10) * 10 : 0;
+export const tonPrice = (svc: { setting(k: string, d: number): number }, cost: number) => cost > 0 ? Math.ceil((cost + Math.max(0, svc.setting('ton_sell_add', 1500))) / 10) * 10 : 0;
 /** AI aytadigan sotuv narxi: xizmat o'chiq, hamyon ulanmagan yoki kurs yo'q bo'lsa 0 */
 export const tonSelling = (svc: { setting(k: string, d: number): number }) => svc.setting('ton_sell', 1) === 1 && !!process.env.MARKETAPP_MNEMONIC && process.env.MARKETAPP_DRY_RUN !== '1' ? tonPrice(svc, costRate(svc, lastTonRate())) : 0;
 /** Oxirgi kurs necha ms oldin olingan */

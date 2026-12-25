@@ -16,7 +16,7 @@ type Watch = Pick<FragWatch, 'begin' | 'sent' | 'drop' | 'state'>;
 
 export function makeTonSell(svc: Service, pay: TonPay, watch: Watch, alert: (t: string) => void, fetcher: typeof fetch = fetch, market: () => Promise<number> = async () => { const v = await tonRate(); return tonRateAge() < FRESH ? v : 0; }, clock = () => Math.floor(Date.now() / 1000)) {
   svc.run("CREATE TABLE IF NOT EXISTS ton_sell(order_id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, nano INTEGER NOT NULL, addr TEXT NOT NULL, memo TEXT NOT NULL DEFAULT '', unit INTEGER NOT NULL, at INTEGER NOT NULL)");
-  const cfg = () => ({ tsOn: svc.setting('ton_sell', 1), tsAdd: Math.max(0, svc.setting('ton_sell_add', 3000)), tsMax: svc.setting('ton_sell_max', 5), tsDay: svc.setting('ton_sell_day', 20), tsKeep: svc.setting('ton_sell_keep', 2) });
+  const cfg = () => ({ tsOn: svc.setting('ton_sell', 1), tsAdd: Math.max(0, svc.setting('ton_sell_add', 1500)), tsMax: svc.setting('ton_sell_max', 5), tsDay: svc.setting('ton_sell_day', 20), tsKeep: svc.setting('ton_sell_keep', 2) });
   const on = () => cfg().tsOn === 1 && !pay.dry();
   /** Bizga 1 TON necha so'm va mijozga necha so'm. Kurs yo'q bo'lsa 0 */
   async function unit(uid: number) { const cost = costRate(svc, await market()); return cost > 0 ? { cost, price: svc.regional(uid, tonPrice(svc, cost)) } : { cost: 0, price: 0 }; }
