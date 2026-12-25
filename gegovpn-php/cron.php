@@ -12,4 +12,9 @@ foreach (core()->freeEnded() as $r) {
     $lang = user_lang(core()->user((int)$r['user_id']) ?: []);
     tg('sendMessage', ['chat_id' => $r['user_id'], 'parse_mode' => 'HTML', 'reply_markup' => kb()->btn(L::t($lang, 'b_free'), 'free')->row()->btn(L::t($lang, 'b_extend'), 'buy')->get(), 'text' => L::t($lang, 'free_end')]);
 }
+foreach (game()->due() as $r) {
+    $lang = user_lang(core()->user($r['user_id']) ?: []);
+    tg('sendMessage', ['chat_id' => $r['user_id'], 'parse_mode' => 'HTML', 'reply_markup' => kb()->btn(L::t($lang, 'g_b_ext', rub(Price::kop(game()->price()))), 'game:buy')->get(),
+        'text' => $r['end'] ? L::t($lang, 'g_rem_end') : L::t($lang, 'g_rem', dmyhm($r['expire']))]);
+}
 echo "ok\n";

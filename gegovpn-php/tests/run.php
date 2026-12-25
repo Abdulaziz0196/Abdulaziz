@@ -352,5 +352,55 @@ t('ijaragaol: card-used qayta yuborish va ping', function () {
     ok(in_array(['id' => "gego-{$m['id']}-{$m['created']}", 'amount' => 55000, 'at' => $ta], $log), 'chek: pul tushgan vaqt');
     $c2 = mk(); $c2->ensureUser(1, 'a'); $c2->createHumoInvoice(1, 30000); $c2->matchHumo(30000); eq((int)$c2->db->query('SELECT COUNT(*) FROM ij_used')->fetchColumn(), 0, 'kalit yo\'q — navbat yo\'q');
 });
+// ---- O'yin VPN
+function gsrv(Core $c): string { $g = new Game($c); $r = $g->sync('', ['action' => 'pair', 'code' => $g->newCode()]); $k = $r[1]['secret']; $g->sync($k, ['pub' => str_repeat('A', 43) . '=', 'endpoint' => 'ru.test:443']); return $k; }
+function gpeers(Core $c, string $k, array $seen = []): array { return (new Game($c))->sync($k, ['pub' => str_repeat('A', 43) . '=', 'endpoint' => 'ru.test:443', 'seen' => $seen])[1]['peers']; }
+t('o\'yin VPN: ulash kodi va kalit', function () {
+    $c = mk($t); $g = new Game($c); eq($g->sync('', [])[0], 401); eq($g->sync('x', ['pub' => 'a'])[0], 401);
+    $code = $g->newCode(); $bad = $code === '11111111' ? '22222222' : '11111111';
+    eq($g->sync('', ['action' => 'pair', 'code' => $bad])[0], 403); $r = $g->sync('', ['action' => 'pair', 'code' => $code]); eq($r[0], 200);
+    eq($g->sync('', ['action' => 'pair', 'code' => $code])[0], 403, 'bir martalik'); eq($g->sync($r[1]['secret'], ['pub' => "x\nEvil", 'endpoint' => 'a:1'])[0], 400); ok(!$g->ready());
+    $code = $g->newCode(); for ($i = 0; $i < 5; $i++) $g->sync('', ['action' => 'pair', 'code' => 'x']); eq($g->sync('', ['action' => 'pair', 'code' => $code])[0], 403, '5 xatodan keyin');
+    $code = $g->newCode(); $t += 1801; eq($g->sync('', ['action' => 'pair', 'code' => $code])[0], 403, '30 daqiqadan keyin');
+});
+t('o\'yin VPN: 1 kun bepul, 99 ₽, kalit o\'zgarmaydi', function () {
+    $c = mk($t); $c->ensureUser(1, 'a'); $g = new Game($c); eq($g->startTrial(1)['reason'], 'server', 'server ulanmagan'); eq($g->peer(1), null);
+    $k = gsrv($c); ok($g->startTrial(1)['ok']); $p = $g->peer(1); eq($p['expire'] - $t, DAY); eq($g->startTrial(1)['reason'], 'used'); $conf = $g->conf($p);
+    ok(strpos($conf, 'Endpoint = ru.test:443') && strpos($conf, 'Address = 10.77.0.10/32')); eq($p['pub'], base64_encode(sodium_crypto_scalarmult_base(base64_decode($p['priv']))));
+    eq(gpeers($c, $k), [['pub' => $p['pub'], 'psk' => $p['psk'], 'ip' => 10, 'expire' => $t + DAY]]);
+    $t += DAY + 1; eq(gpeers($c, $k), [], 'muddat tugadi'); eq($g->buy(1)['reason'], 'balance'); eq($g->buy(1)['need'], 9900);
+    $c->credit(1, 10000, 'humo'); $r = $g->buy(1); ok($r['ok']); eq($c->user(1)['balance'], 100); eq($r['peer']['expire'], $t + 30 * DAY); eq($g->conf($r['peer']), $conf, 'o\'sha kalit'); eq(count(gpeers($c, $k)), 1);
+    $c->credit(1, 9900, 'humo'); $g->buy(1); eq($g->peer(1)['expire'], $t + 60 * DAY, 'qo\'shiladi'); eq($c->user(1)['paid_once'], 0); eq($c->sub(1), null, 'oddiy VPN ga tegmaydi');
+    $t += 700; $c->credit(1, 9900, 'humo'); eq($g->buy(1)['reason'], 'server', 'server jim'); eq($c->user(1)['balance'], 10000, 'pul yechilmaydi');
+});
+t('o\'yin VPN: admin o\'chirish/yoqish, bloklash, onlayn, eslatma, joy tugashi', function () {
+    $c = mk($t); $k = gsrv($c); $g = new Game($c); foreach ([1, 2, 3] as $i) $c->ensureUser($i, "u$i"); $g->grant(1, 30); $g->startTrial(2);
+    $g->setOff(1, true); eq(count(gpeers($c, $k)), 1); $c->credit(1, 9900, 'x'); eq($g->buy(1)['reason'], 'off'); $g->setOff(1, false); eq(count(gpeers($c, $k)), 2); eq($g->peer(1)['expire'], $t + 30 * DAY, 'kunlar saqlanadi');
+    $c->block(2, true); eq(count(gpeers($c, $k)), 1); $c->block(2, false); gpeers($c, $k, [$g->peer(1)['pub'] => $t - 5, 'begona' => $t]); eq($g->peer(1)['seen'], $t - 5);
+    eq($g->due(), [], 'sinovda oldindan eslatma yo\'q'); $t += DAY; eq(count($g->due()), 1, 'sinov tugadi'); eq($g->due(), []);
+    gpeers($c, $k); $g->buy(1); $t = $g->peer(1)['expire'] - 3600; $d = $g->due(); eq([$d[0]['user_id'], $d[0]['end']], [1, false]); eq($g->due(), []); $t += 7200; eq($g->due()[0]['end'], true); eq($g->due(), []);
+    for ($i = 100; $i < 339; $i++) { $c->ensureUser($i, "x$i"); $g->grant($i, 400); } eq(count(array_unique(array_column($g->all(), 'ip'))), 241); $ip2 = $g->peer(2)['ip'];
+    $g->grant(3, 5); eq($g->peer(2), null, 'eski sinov o\'rni'); eq($g->peer(3)['ip'], $ip2);
+    $c->ensureUser(4, 'd'); $thr = false; try { $g->grant(4, 5); } catch (RuntimeException $e) { $thr = true; } ok($thr, 'joy yo\'q');
+});
+t('admin: oddiy VPN\'ni o\'chirish, keyin o\'sha kalit bilan qayta berish', function () {
+    $c = mk($t, $mz); $c->ensureUser(1, 'a'); ok(!$c->endSub(1)); $c->grant(1, 30, 2); $url = $c->keys(1)[0]['sub_url'];
+    $mz->down = true; $thr = false; try { $c->endSub(1); } catch (RuntimeException $e) { $thr = true; } ok($thr); ok($c->isActive(1), 'server o\'chiq bo\'lsa holat o\'zgarmaydi'); $mz->down = false;
+    ok($c->endSub(1)); ok(!$c->isActive(1)); eq($mz->users, ['g1_1' => $t, 'g1_2' => $t]); ok(!$c->endSub(1)); $c->grant(1, 5, 2); eq($mz->users['g1_1'], $t + 5 * DAY); eq($c->keys(1)[0]['sub_url'], $url);
+});
+t('bot: o\'yin VPN oqimi ruscha', function () {
+    $c = mk($t, $mz); $GLOBALS['CORE'] = $c; $calls = []; $file = '';
+    $GLOBALS['TG_HOOK'] = function ($m, $p) use (&$calls, &$file) { $calls[] = [$m, $p]; if ($m === 'sendDocument') $file = file_get_contents($p['document']->getFilename()); return ['ok' => true, 'result' => ['message_id' => 1, 'photo' => [['file_id' => 'B']]]]; };
+    $bot = new Bot($c); $from = ['id' => 41, 'first_name' => 'И', 'language_code' => 'ru'];
+    $msg = function ($x) use ($bot, $from) { $bot->handle(['message' => ['message_id' => 3, 'chat' => ['id' => 41, 'type' => 'private'], 'from' => $from, 'text' => $x]]); };
+    $cb = function ($d) use ($bot, $from) { $bot->handle(['callback_query' => ['id' => 'q', 'from' => $from, 'data' => $d, 'message' => ['message_id' => 1, 'chat' => ['id' => 41]]]]); };
+    $txt = function () use (&$calls) { return implode("\n", array_map(function ($x) { return ($x[1]['text'] ?? '') . ($x[1]['caption'] ?? '') . json_encode($x[1]['reply_markup'] ?? '', JSON_UNESCAPED_UNICODE); }, $calls)); };
+    $msg('/start'); ok(strpos($txt(), 'Игровой') === false, 'server ulanmaguncha ko\'rinmaydi'); gsrv($c);
+    $calls = []; $msg('/start'); ok(strpos($txt(), 'Игровой VPN') !== false); $calls = []; $msg('/start game'); ok(strpos($txt(), '99 ₽') !== false && strpos($txt(), 'game:trial') !== false, $txt());
+    $calls = []; $cb('game:trial'); ok(strpos($txt(), 'Бесплатный день включён') !== false); $f1 = $file; ok(strpos($f1, '[Interface]') === 0);
+    $c->credit(41, 9900, 'x'); $file = ''; $cb('game:buy'); $cb('game:ok'); eq($c->user(41)['balance'], 0); eq($file, '', 'uzaytirganda kalit qayta yuborilmaydi'); $cb('game:key'); eq($file, $f1);
+    $calls = []; $cb('game:ok'); ok(strpos($txt(), 'Не хватает') !== false);
+    $GLOBALS['TG_HOOK'] = null; unset($GLOBALS['CORE']);
+});
 echo "\n$pass ta o'tdi, $fail ta xato\n";
 exit($fail ? 1 : 0);

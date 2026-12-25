@@ -3,6 +3,7 @@
 // keyingi bosishlarda shu xabar tahrirlanadi (chat toza qoladi).
 require_once __DIR__ . '/app.php';
 require_once __DIR__ . '/i18n.php';
+require_once __DIR__ . '/game.php';
 
 final class Bot {
     private $c; private $chat; private $from; private $cbId; private $msg; private $isPhoto = false;
@@ -55,8 +56,9 @@ final class Bot {
         if (alt_webapp_url()) $k->app($this->t('b_app2'), alt_webapp_url())->row();
         if (!$u['trial_used'] && !$u['paid_once']) $k->btn($this->t('b_trial'), 'trial');
         if ($this->c->freeAvailable((int)$u['id'])) $k->btn($this->t('b_free'), 'free')->row();
-        $k->btn($this->t('b_plans'), 'buy')->row()
-          ->btn($this->t('b_keys'), 'keys')->btn($this->t('b_bal'), 'bal')->row()
+        $k->btn($this->t('b_plans'), 'buy')->row();
+        if ((new Game($this->c))->server()) $k->btn($this->t('b_game'), 'game')->row();
+        $k->btn($this->t('b_keys'), 'keys')->btn($this->t('b_bal'), 'bal')->row()
           ->url($this->t('b_dl'), cfg('site_url'))->btn($this->t('b_guide'), 'guide')->row()
           ->btn($this->t('b_ref', $this->m(Price::kop(Price::$referral))), 'ref')->btn($this->t('b_promo'), 'promo')->row()
           ->btn($this->t('b_countries'), 'countries')->btn($this->langBtn(), 'lang')->row()
@@ -148,6 +150,7 @@ final class Bot {
             $this->c->setState((int)$u['id'], null);
             ref_join_check((int)$u['id']);
             $this->ensureReplyKb();
+            if (($mm[1] ?? '') === 'game' && (new Game($this->c))->server()) { $this->callback('game', $this->me()); return; }   // havola: t.me/bot?start=game
             $this->sendHome($this->me()); return;
         }
         $u = $this->me();
@@ -191,6 +194,7 @@ final class Bot {
             case 'promo':
                 if ($arg !== '') { $this->redeem($arg); return; }
                 $this->c->setState($id, 'promo'); $this->send($this->t('promo'), $this->cancelKb()); return;
+            case 'game': if ((new Game($this->c))->server()) { $this->callback('game', $u); return; } break;
             case 'lang': $this->callback('lang', $u); return;
             case 'settings': $this->callback('set', $u); return;
             case 'admin':
@@ -261,6 +265,8 @@ final class Bot {
             $this->show($this->t('set', $this->langBtn(), $this->cur()), kb()->btn($this->t('b_lang'), 'lang')->row()->btn($this->t('b_cur'), 'cur')->row()->btn($this->t('b_back'), 'menu')->get());
             return;
         }
+
+        if ($d === 'game' || strpos($d, 'game:') === 0) { $this->game(substr($d, 5) ?: '', $u); return; }
 
         // ---- bepul sinov: IP bo'yicha himoya uchun ilova (Mini App) ichida yoqiladi
         if ($d === 'trial' || $d === 'trial_go') {
@@ -389,6 +395,45 @@ final class Bot {
             if ($this->msg) tg('editMessageReplyMarkup', ['chat_id' => $this->chat, 'message_id' => $this->msg, 'reply_markup' => ['inline_keyboard' => []]]);
             return;
         }
+    }
+    // ===== O'yin VPN (CS, PUBG)
+    private function game(string $a, array $u): void {
+        $id = (int)$u['id']; $g = new Game($this->c); $cost = Price::kop($g->price()); $back = kb()->btn($this->t('b_back'), 'game')->get();
+        $fail = ['server' => 'g_busy', 'used' => 'g_used', 'off' => 'g_off'];
+        if ($a === 'trial' || $a === 'ok') {
+            try { $r = $a === 'trial' ? $g->startTrial($id) : $g->buy($id); }
+            catch (Throwable $e) { error_log('game: ' . $e->getMessage()); $r = ['ok' => false, 'reason' => 'server']; }
+            if (!$r['ok']) {
+                if ($r['reason'] === 'balance') $this->show($this->t('need', $this->m($r['need'])), kb()->btn($this->t('b_topup'), 'top')->btn($this->t('b_back'), 'game')->get());
+                else $this->show($this->t($fail[$r['reason']]), $back);
+                return;
+            }
+            $this->show($this->t($a === 'trial' ? 'g_trial_on' : 'g_paid', dmyhm((int)$r['peer']['expire'])), $back);
+            // kalit faqat birinchi marta yuboriladi: uzaytirganda ilovadagi eski kalit o'zi ishlaydi
+            if ($r['new']) $this->gameKey($g, $r['peer']);
+            return;
+        }
+        $p = $g->peer($id);
+        if ($a === 'key' && $p && $g->server()) { $this->gameKey($g, $p); return; }
+        if ($a === 'buy') {
+            $k = kb(); $t = $this->t('g_order', $this->m($cost), $this->approx($cost), $this->balance($u));
+            if ($u['balance'] >= $cost) $k->btn($this->t('b_paybal'), 'game:ok')->row();
+            else { $t .= $this->t('short', $this->m($cost - (int)$u['balance'])); $k->btn($this->t('b_topup2'), 'top')->row(); }
+            $this->show($t, $k->btn($this->t('b_back'), 'game')->get()); return;
+        }
+        $st = !$p || !$p['expire'] ? '' : ($p['off'] ? $this->t('g_off') : ($g->active($p) ? $this->t('g_act', dmyhm((int)$p['expire'])) : $this->t('g_end')));
+        $k = kb();
+        if ($g->trialLeft($id)) $k->btn($this->t('g_b_trial'), 'game:trial')->row();
+        $k->btn($this->t($p && $p['paid'] ? 'g_b_ext' : 'g_b_buy', $this->m($cost)), 'game:buy')->row();
+        if ($p) $k->btn($this->t('g_b_key'), 'game:key')->row();
+        $this->show($this->t('g_h', $this->m($cost), $this->approx($cost)) . ($st ? "\n\n$st" : ''), $k->btn($this->t('b_back'), 'menu')->get());
+    }
+    private function gameKey(Game $g, array $p): void {
+        $f = tempnam(sys_get_temp_dir(), 'gg'); file_put_contents($f, $g->conf($p));
+        try { $r = tg('sendDocument', ['chat_id' => $this->chat, 'document' => new CURLFile($f, 'application/octet-stream', 'GegoGame.conf'), 'caption' => $this->t('g_key'), 'parse_mode' => 'HTML',
+            'reply_markup' => kb()->url('📲 iPhone', 'https://apps.apple.com/app/wireguard/id1441195209')->url('📲 Android', 'https://play.google.com/store/apps/details?id=com.wireguard.android')->get()]); }
+        finally { @unlink($f); }
+        if (empty($r['ok'])) $this->send($this->t('srv_err'));
     }
     // Chegaralar: [eng kami, eng ko'pi, namuna]
     static function amtRange(string $m): array {

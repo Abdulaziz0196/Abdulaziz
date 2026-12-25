@@ -76,6 +76,8 @@ function gego_db(string $path): PDO {
       CREATE TABLE IF NOT EXISTS trial_ips(ip TEXT NOT NULL, user_id INTEGER NOT NULL, ts INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS trial_ips_ip ON trial_ips(ip, ts);
       CREATE TABLE IF NOT EXISTS expenses(id INTEGER PRIMARY KEY AUTOINCREMENT, kop INTEGER NOT NULL, note TEXT NOT NULL, ts INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS game_peers(user_id INTEGER PRIMARY KEY, priv TEXT NOT NULL, pub TEXT NOT NULL UNIQUE, psk TEXT NOT NULL, ip INTEGER NOT NULL UNIQUE, expire INTEGER NOT NULL DEFAULT 0,
+        trial INTEGER NOT NULL DEFAULT 0, paid INTEGER NOT NULL DEFAULT 0, off INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0, rem INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS ij_orders(seq INTEGER PRIMARY KEY AUTOINCREMENT, order_id TEXT NOT NULL UNIQUE, root TEXT NOT NULL, days INTEGER NOT NULL, gb INTEGER NOT NULL,
         status TEXT NOT NULL, expire INTEGER NOT NULL DEFAULT 0, code TEXT UNIQUE, sub_url TEXT, error TEXT, created INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS ij_used(id TEXT PRIMARY KEY, amount INTEGER NOT NULL, at INTEGER NOT NULL, sent INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL DEFAULT 0);
@@ -189,6 +191,8 @@ final class Core {
         $this->q('UPDATE users SET balance=balance+? WHERE id=?', [$delta, $id]);
         $this->q('INSERT INTO ledger(user_id,delta,reason,ts) VALUES(?,?,?,?)', [$id, $delta, $reason, $this->now()]);
     }
+    /** Balansdan yechish — chaqiruvchining tranzaksiyasi ichida */
+    function charge(int $id, int $kop, string $reason): void { if ($this->user($id)['balance'] < $kop) throw new RuntimeException('balance'); $this->ledger($id, -$kop, $reason); }
     function credit(int $id, int $kop, string $reason): void { $this->tx(function () use ($id, $kop, $reason) { $this->ledger($id, $kop, $reason); }); }
 
     // ---- Marzban: har qurilma = alohida kalit
@@ -272,6 +276,14 @@ final class Core {
         $this->provision($id, $expire, $devices, 0);
         $this->q('INSERT INTO ledger(user_id,delta,reason,ts) VALUES(?,?,?,?)', [$id, 0, $minutes > 0 ? "grant {$minutes}min x{$devices}" : "grant {$days}d x{$devices}", $t]);
         return ['expire' => $expire, 'devices' => $devices, 'keys' => $this->keys($id)];
+    }
+    /** Admin: mijozning oddiy VPN obunasini hozir tugatish. Kalit havolasi o'zgarmaydi — keyin muddat berilsa yana ishlaydi. */
+    function endSub(int $id): bool {
+        $s = $this->sub($id); $t = $this->now();
+        if (!$s || $s['expire'] <= $t) return false;
+        $this->provision($id, $t, (int)$s['devices'], 0);
+        $this->q('INSERT INTO ledger(user_id,delta,reason,ts) VALUES(?,?,?,?)', [$id, 0, 'grant off', $t]);
+        return true;
     }
     function purchase(int $id, int $months, int $devices): array {
         $cost = Price::kop($this->price($months, $devices));
@@ -469,7 +481,7 @@ final class Core {
     }
     function expenses(): array { return $this->q('SELECT * FROM expenses ORDER BY id DESC LIMIT 50')->fetchAll(); }
     // ---- To'liq tozalash (admin): ikki bosqichli, Telegramga kelgan kod bilan tasdiqlanadi ----
-    const WIPE_TABLES = ['users', 'subs', 'keys', 'shorts', 'invoices', 'ledger', 'promo_uses', 'reminders', 'messages', 'trial_ips', 'expenses'];
+    const WIPE_TABLES = ['users', 'subs', 'keys', 'shorts', 'invoices', 'ledger', 'promo_uses', 'reminders', 'messages', 'trial_ips', 'expenses', 'game_peers'];
     function resetRequest(): string {
         $code = sprintf('%06d', random_int(0, 999999));
         $this->set('reset_hash', hash('sha256', $code)); $this->set('reset_exp', $this->now() + 300); $this->set('reset_tries', 0);

@@ -160,6 +160,23 @@ function api_admin(string $op, array $b, Core $c): void {
             catch (InvalidArgumentException $e) { json_out(400, ['error' => 'bad']); }
             catch (Throwable $e) { error_log('grant: ' . $e->getMessage()); json_out(502, ['error' => 'server', 'detail' => $e->getMessage()]); }
             return;
+        case 'vpn_off':     // oddiy VPN obunasini hozir tugatish
+            $id = (int)($b['id'] ?? 0);
+            try { $c->endSub($id) ? json_out(200, ['ok' => true]) : json_out(409, ['error' => 'inactive']); }
+            catch (Throwable $e) { error_log('vpn_off: ' . $e->getMessage()); json_out(502, ['error' => 'server', 'detail' => $e->getMessage()]); }
+            return;
+        case 'game':
+            $g = new Game($c); if (isset($b['price']) && !$g->setPrice((int)$b['price'])) { json_out(400, ['error' => 'bad']); return; }
+            json_out(200, ['ready' => $g->ready(), 'linked' => (bool)$g->server(), 'price' => $g->price(), 'link' => 'https://t.me/' . cfg('bot_username') . '?start=game', 'users' => array_map(function ($p) use ($g, $c) {
+                return ['id' => (int)$p['user_id'], 'username' => $p['username'], 'name' => $p['first_name'], 'expire' => (int)$p['expire'], 'off' => (bool)$p['off'], 'active' => $g->active($p), 'paid' => (bool)$p['paid'],
+                    'online' => $p['seen'] && $c->now() - $p['seen'] < 180, 'seen' => (int)$p['seen']]; }, $g->all())]); return;
+        case 'game_off': json_out((new Game($c))->setOff((int)($b['id'] ?? 0), !empty($b['off'])) ? 200 : 404, ['ok' => true]); return;
+        case 'game_grant':
+            try { $p = (new Game($c))->grant((int)($b['id'] ?? 0), (int)($b['days'] ?? 0)); json_out(200, ['ok' => true, 'expire' => (int)$p['expire']]);
+                $l = user_lang($c->user((int)$p['user_id']) ?: []);
+                tg('sendMessage', ['chat_id' => $p['user_id'], 'parse_mode' => 'HTML', 'text' => "🎮 GegoVPN\n\n" . L::t($l, 'g_act', dmyhm((int)$p['expire'])), 'reply_markup' => kb()->btn(L::t($l, 'g_b_key'), 'game:key')->get()]); }
+            catch (Throwable $e) { json_out(400, ['error' => 'bad']); }
+            return;
         case 'prices':
             if ($b) {
                 $c->setPrices(array_intersect_key($b, $c->pricesRaw()));

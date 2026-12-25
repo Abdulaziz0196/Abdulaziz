@@ -143,6 +143,7 @@ function esc($s): string { return htmlspecialchars((string)$s, ENT_QUOTES | ENT_
 function rub(int $kop): string { return ($kop % 100 ? number_format($kop / 100, 2, '.', '') : (string)intdiv($kop, 100)) . ' ₽'; }
 function uzs($n): string { return number_format((float)round($n), 0, '', ' ') . " so'm"; }
 function dmy(int $ts): string { return date('d.m.Y', $ts); }
+function dmyhm(int $ts): string { return date('d.m.Y H:i', $ts); }
 
 /** Do'st sinov olgan/to'lagan va (kanal ulangan bo'lsa) kanalga a'zo bo'lgan bo'lsa — taklif qilganga bir martalik bonus. */
 function ref_join_check(int $id): void {
