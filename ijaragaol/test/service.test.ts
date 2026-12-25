@@ -1083,3 +1083,16 @@ test("Pro hisobi: Pro yo'qqa qancha yo'qotgani, Pro borga qancha tejagani; bekor
   const r = svc.rent(2, listing.id, 3); assert.equal(svc.proStat(2).won, 0); svc.confirmDelivered(r.id, 'admin'); assert.deepEqual(svc.proStat(2), { won: no.total - no.pro_total, missed: 700 });
   const b = svc.createDirectOrder(2, 'x', 1000, 'y'); svc.proMiss(`o${b.id}`, 2, 9000); svc.decideOrder(b.id, false); assert.equal(svc.proStat(2).won, no.total - no.pro_total);
 });
+
+test("egasi reyting, sovrin va eng faol mijozlar ro'yxatida chiqmaydi, savdo jami esa o'zgarmaydi", () => {
+  const { svc, listing } = setup(), saved = config.adminIds.slice();
+  try {
+    svc.adjustBalance(2, 100000, 't'); svc.rent(2, listing.id, 2);
+    assert.equal(svc.analytics().topRenters[0].id, 2);
+    assert.equal(svc.contest().rows.length, 1);
+    config.adminIds = [2];
+    const a = svc.analytics();
+    assert.equal(a.topRenters.length, 0); assert.equal(a.periods.d7.sales, 1);
+    assert.equal(svc.contest().rows.length, 0); assert.equal(svc.top('week').rows.length, 0);
+  } finally { config.adminIds = saved; }
+});

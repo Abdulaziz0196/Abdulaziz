@@ -621,11 +621,13 @@ export function makeService(db: DB, notify: Notify = () => {}) {
        WHERE r.${role}_id=?${role === 'owner' ? " AND l.meta NOT LIKE '%\"marketapp\"%'" : ''} ORDER BY r.id DESC LIMIT 100`, userId);
 
   // ---------- top ----------
+  /** Reytinglarda egasi (admin) qatnashmaydi: o'z sinovlari mijoz o'rnini va sovrinini olmasin */
+  const noAdm = () => `u.id NOT IN (${config.adminIds.map(Number).join(',') || '0'})`;
   function top(period: 'week' | 'month', userId?: number) {
     const since = now() - (period === 'week' ? 7 : 30) * DAY;
     const rows = all<{ id: number; first_name: string; username: string | null; photo_url: string | null; pro: number; spent: number; cnt: number }>(
       `SELECT u.id,u.first_name,u.username,u.photo_url,(u.sub_until>${now()}) AS pro,SUM(r.total) AS spent,COUNT(*) AS cnt FROM rentals r JOIN users u ON u.id=r.renter_id
-       WHERE r.status!='cancelled' AND r.created_at>=? GROUP BY u.id ORDER BY spent DESC LIMIT 10`, since);
+       WHERE r.status!='cancelled' AND r.created_at>=? AND ${noAdm()} GROUP BY u.id ORDER BY spent DESC LIMIT 10`, since);
     const me = userId ? rows.findIndex(r => r.id === userId) : -1;
     const tenth = rows.length >= 10 ? rows[9].spent : 0;
     return { rows: rows.map((r, i) => ({ rank: i + 1, ...r })), me: me >= 0 ? me + 1 : null, needToEnter: me >= 0 ? 0 : tenth + 1 };
@@ -651,7 +653,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   /** delivered=true: mukofot berishda faqat topshirilgan ijaralar (keyin bekor qilib pulni qaytarib bo'lmaydiganlari) */
   const weekScores = (from: number, to: number, delivered = false) => all<{ id: number; first_name: string; username: string | null; photo_url: string | null; pro: number; spent: number; cnt: number }>(
     `SELECT u.id,u.first_name,u.username,u.photo_url,(u.sub_until>${now()}) AS pro,SUM(${ptsSql()}) AS spent,COUNT(*) AS cnt FROM rentals r JOIN users u ON u.id=r.renter_id JOIN listings l ON l.id=r.listing_id
-     WHERE r.status ${delivered ? "IN ('active','ended','returned')" : "!='cancelled'"} AND r.created_at>=? AND r.created_at<? GROUP BY u.id HAVING spent>0 ORDER BY spent DESC, MIN(r.created_at) ASC`, from, to);
+     WHERE r.status ${delivered ? "IN ('active','ended','returned')" : "!='cancelled'"} AND r.created_at>=? AND r.created_at<? AND ${noAdm()} GROUP BY u.id HAVING spent>0 ORDER BY spent DESC, MIN(r.created_at) ASC`, from, to);
   function contest(userId?: number, t = now(), period: Period = 'week') {
     const { start, end } = bounds(period, t), c = prizeCfg(period);
     // Reytingda Stars/Premium va boshqa xaridlar ham ko'rinadi, SOVRIN esa faqat ijara balliga qarab (payPeriod bilan bir xil): Stars ustamasi sovrinni qoplamaydi
@@ -1207,7 +1209,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     const topListings = by(r => r.key).map(([, e]) => ({ id: e.r.item || e.r.key, title: e.r.title, kind: e.r.kind, rentals: e.rentals, turnover: e.turnover, days: e.days })).sort((a, b) => b.rentals - a.rentals || b.turnover - a.turnover).slice(0, 10);
     const kinds = by(r => r.kind).map(([kind, e]) => ({ kind, profit: Math.round(e.profit), rentals: e.rentals, turnover: e.turnover })).sort((a, b) => b.rentals - a.rentals);
     const names = new Map(all<{ id: number; first_name: string; username: string | null }>('SELECT id, first_name, username FROM users').map(u => [u.id, u]));
-    const topRenters = by(r => r.user_id).map(([id, e]) => ({ id, name: names.get(id)?.first_name ?? String(id), username: names.get(id)?.username ?? null, rentals: e.rentals, spent: e.turnover })).sort((a, b) => b.spent - a.spent).slice(0, 5);
+    const topRenters = by(r => r.user_id).filter(([id]) => !config.adminIds.includes(id)).map(([id, e]) => ({ id, name: names.get(id)?.first_name ?? String(id), username: names.get(id)?.username ?? null, rentals: e.rentals, spent: e.turnover })).sort((a, b) => b.spent - a.spent).slice(0, 5);
     const weekdays = [0, 0, 0, 0, 0, 0, 0]; // Mon..Sun, rentals in the last 60 days
     for (const r of rows) weekdays[(Math.floor((r.created_at + TZ) / DAY) + 3) % 7]++;
     const total = get<{ c: number }>("SELECT COUNT(*) c FROM listings WHERE status!='hidden'")!.c, rented = get<{ c: number }>("SELECT COUNT(*) c FROM listings WHERE status='rented'")!.c;
