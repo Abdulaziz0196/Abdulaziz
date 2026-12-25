@@ -1,4 +1,5 @@
 import { tonRate, tonRateAge, costRate } from './marketapp.ts';
+import { makeMembers } from './members.ts';
 import { makeRates, rateWatch } from './rates.ts';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -91,8 +92,10 @@ const sp = makeSmspool(svc, t => config.adminIds.forEach(a => notify(a, t)));
 setInterval(() => { sp.tick().catch(e => console.error('smspool', (e as Error).message)); }, 5_000).unref();
 setTimeout(() => { sp.watch().catch(() => {}); }, 10_000).unref(); setInterval(() => { sp.watch().catch(() => {}); }, 10 * 60_000).unref();
 const stars = makeStarGifts(realBot, config.botToken, svc);
+const isMember = realBot ? async (uid: number, chat: string) => { const m = await realBot.api.getChatMember(chat, uid); return !['left', 'kicked'].includes(m.status) && !(m.status === 'restricted' && (m as any).is_member === false); } : undefined;
+if (isMember) { const memTick = makeMembers(svc, isMember); setInterval(() => { memTick().catch(e => console.error('a\'zolar', (e as Error).message)); }, 10_000).unref(); }
 const app = buildApi(svc, join(root, 'web', 'dist'), join(dirname(config.dbFile), 'uploads'),
-  realBot ? async (uid, chat) => { const m = await realBot.api.getChatMember(chat, uid); return !['left', 'kicked'].includes(m.status) && !(m.status === 'restricted' && (m as any).is_member === false); } : undefined, ton, makeMediaSender(realBot), mk, at, { ...stars, send: giftSender(svc, hub, stars.send, t => config.adminIds.forEach(a => notify(a, t))) }, t => config.adminIds.forEach(a => notify(a, t)), gd,
+  isMember, ton, makeMediaSender(realBot), mk, at, { ...stars, send: giftSender(svc, hub, stars.send, t => config.adminIds.forEach(a => notify(a, t))) }, t => config.adminIds.forEach(a => notify(a, t)), gd,
   realBot ? async (uid, result) => (await realBot.api.savePreparedInlineMessage(uid, result, { allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true })).id : undefined, support, hub, tonpay, realBot ? makeProfileSender(realBot, svc, config.adminIds) : undefined, sp, journal ?? undefined, tonSell);
 // Kurslar: TON har daqiqada, dollar/yevro/rubl/tenge Markaziy bankdan (u kuniga bir marta o'zgaradi, 10 daqiqada tekshiriladi)
 const stale = rateWatch(t => config.adminIds.forEach(a => notify(a, t))), started = Date.now();

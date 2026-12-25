@@ -74,6 +74,8 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     return get<User>('SELECT * FROM users WHERE id=?', u.id)!;
   }
 
+  /** Kanalga a'zomi (haqiqiy mijoz) yoki faqat Start bosganmi; member_at=0 hali tekshirilmagan */
+  const setMember = (id: number, ok: boolean, t = now()) => { run('UPDATE users SET member=?, member_at=? WHERE id=?', ok ? 1 : 0, t, id); };
   const user = (id: number) => get<User>('SELECT * FROM users WHERE id=?', id);
 
   // ---------- listings ----------
@@ -1180,13 +1182,13 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     const today0 = Math.floor((t + TZ) / DAY) * DAY - TZ;
     const from = today0 - 59 * DAY;
     const rows = deals(from).reverse();
-    const users = all<{ created_at: number }>('SELECT created_at FROM users WHERE created_at>=?', from);
+    const users = all<{ created_at: number; member: number; member_at: number }>('SELECT created_at, member, member_at FROM users WHERE created_at>=?', from);
     const idx = (ts: number) => Math.floor((ts - from) / DAY);
-    const series = Array.from({ length: 60 }, (_, i) => ({ d: from + i * DAY, rentals: 0, sales: 0, turnover: 0, income: 0, users: 0 }));
+    const series = Array.from({ length: 60 }, (_, i) => ({ d: from + i * DAY, rentals: 0, sales: 0, turnover: 0, income: 0, users: 0, starts: 0 }));
     for (const r of rows) { const s = series[idx(r.created_at)]; if (s) { if (r.rental) s.rentals++; s.sales++; s.turnover += r.total; s.income += r.profit; } }
     for (const g of given(from)) { const s = series[idx(g.created_at)]; if (s) s.income -= g.amount; }
-    for (const u of users) { const s = series[idx(u.created_at)]; if (s) s.users++; }
-    const sum = (a: number, b: number) => series.slice(a, b).reduce((x, s) => ({ rentals: x.rentals + s.rentals, sales: x.sales + s.sales, turnover: x.turnover + s.turnover, income: x.income + s.income, users: x.users + s.users }), { rentals: 0, sales: 0, turnover: 0, income: 0, users: 0 });
+    for (const u of users) { const s = series[idx(u.created_at)]; if (s) { if (u.member) s.users++; else if (u.member_at) s.starts++; } } // haqiqiy mijoz = kanalga a'zo; faqat Start bosgani alohida
+    const sum = (a: number, b: number) => series.slice(a, b).reduce((x, s) => ({ rentals: x.rentals + s.rentals, sales: x.sales + s.sales, turnover: x.turnover + s.turnover, income: x.income + s.income, users: x.users + s.users, starts: x.starts + s.starts }), { rentals: 0, sales: 0, turnover: 0, income: 0, users: 0, starts: 0 });
     const periods = {
       today: { ...sum(59, 60), prev: sum(58, 59) },
       d7: { ...sum(53, 60), prev: sum(46, 53) },
@@ -1267,7 +1269,8 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     const n = (sql: string, ...a: any[]) => (get<{ c: number | null }>(sql, ...a)!.c ?? 0);
     const TZ = 5 * 3600, today0 = Math.floor((t + TZ) / DAY) * DAY - TZ;
     return {
-      total: n('SELECT COUNT(*) c FROM users'),
+      total: n('SELECT COUNT(*) c FROM users'), unchecked: n('SELECT COUNT(*) c FROM users WHERE member_at=0'),
+      ...(() => { const by = (m: number) => { const c = (from: number) => n('SELECT COUNT(*) c FROM users WHERE member=? AND member_at>0 AND created_at>=?', m, from); return { all: c(0), today: c(today0), d7: c(t - 7 * DAY), d30: c(t - 30 * DAY) }; }; return { members: by(1), starts: by(0) }; })(),
       newToday: n('SELECT COUNT(*) c FROM users WHERE created_at>=?', today0), new7: n('SELECT COUNT(*) c FROM users WHERE created_at>=?', t - 7 * DAY), new30: n('SELECT COUNT(*) c FROM users WHERE created_at>=?', t - 30 * DAY),
       active24: n('SELECT COUNT(*) c FROM users WHERE last_seen>=?', t - DAY), active7: n('SELECT COUNT(*) c FROM users WHERE last_seen>=?', t - 7 * DAY), active30: n('SELECT COUNT(*) c FROM users WHERE last_seen>=?', t - 30 * DAY),
       online: n('SELECT COUNT(*) c FROM users WHERE last_seen>=?', t - 300),
@@ -1275,7 +1278,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       repeat: n("SELECT COUNT(*) c FROM (SELECT renter_id FROM rentals WHERE status!='cancelled' GROUP BY renter_id HAVING COUNT(*)>=2)"),
       withBalance: n('SELECT COUNT(*) c FROM users WHERE balance>0'), balances: n('SELECT SUM(balance) c FROM users'),
       subs: n('SELECT COUNT(*) c FROM users WHERE sub_until>?', t), subsAuto: n('SELECT COUNT(*) c FROM users WHERE sub_until>? AND sub_auto=1', t),
-      sources: all<any>("SELECT src, COUNT(*) users, SUM(last_seen>=?) active7, SUM(EXISTS(SELECT 1 FROM rentals r WHERE r.renter_id=users.id AND r.status!='cancelled') OR EXISTS(SELECT 1 FROM topups tp WHERE tp.user_id=users.id AND tp.status='approved')) buyers FROM users WHERE src<>'' GROUP BY src ORDER BY users DESC LIMIT 30", t - 7 * DAY),
+      sources: all<any>("SELECT src, COUNT(*) users, SUM(member) members, SUM(last_seen>=?) active7, SUM(EXISTS(SELECT 1 FROM rentals r WHERE r.renter_id=users.id AND r.status!='cancelled') OR EXISTS(SELECT 1 FROM topups tp WHERE tp.user_id=users.id AND tp.status='approved')) buyers FROM users WHERE src<>'' GROUP BY src ORDER BY users DESC LIMIT 30", t - 7 * DAY),
       referred: n('SELECT COUNT(*) c FROM users WHERE referrer_id IS NOT NULL'), debtors: n('SELECT COUNT(*) c FROM users WHERE balance<0'), debt: n('SELECT COALESCE(-SUM(balance),0) c FROM users WHERE balance<0'), banned: n('SELECT COUNT(*) c FROM users WHERE banned=1'),
     };
   }
@@ -1289,9 +1292,9 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     for (const k of srcs) if (!reg.has(k) && !gone.has(k)) reg.set(k, { src: k, title: k, cost: 0, created_at: 0, pct: 5, paid: 0 });
     const periods: [string, number][] = [['d7', t - 7 * DAY], ['d30', t - 30 * DAY], ['all', 0]];
     return [...reg.values()].map(c => {
-      const us = all<any>('SELECT id, last_seen, created_at FROM users WHERE src=?', c.src);
-      const p: Record<string, { users: number; active: number; buyers: number; income: number }> = {};
-      for (const [k, from] of periods) p[k] = { users: us.filter(u => u.created_at >= from).length, active: us.filter(u => u.created_at >= from && u.last_seen >= t - 7 * DAY).length, buyers: 0, income: 0 };
+      const us = all<any>('SELECT id, last_seen, created_at, member FROM users WHERE src=?', c.src);
+      const p: Record<string, { users: number; members: number; active: number; buyers: number; income: number }> = {};
+      for (const [k, from] of periods) p[k] = { users: us.filter(u => u.created_at >= from).length, members: us.filter(u => u.created_at >= from && u.member).length, active: us.filter(u => u.created_at >= from && u.last_seen >= t - 7 * DAY).length, buyers: 0, income: 0 };
       for (const u of us) {
         const rs = deals(0, u.id); // ijara, Stars, donat, raqam, VPN, Pro: hammasi
         const top = get<{ c: number }>("SELECT COUNT(*) c FROM topups WHERE user_id=? AND status='approved'", u.id)!.c;
@@ -1500,7 +1503,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     }
   }
 
-  return { deals, given, undoOrder, undoRenewal, ruSplit, maCost, regional, regionalListing, setDiscount, nyJoined, nyGiftCap, nyCfg, nyContest, nyVisible, nyVoucher, nyGiftOk, claimNyGift, payNy, donatCostSom, donatPrice, donatBoth, donatSeed, donatAgain, rubRate, proMiss, proStat, reviewListing, donatAddAuto, donatCost, donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, proSave, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { deals, given, undoOrder, undoRenewal, setMember, ruSplit, maCost, regional, regionalListing, setDiscount, nyJoined, nyGiftCap, nyCfg, nyContest, nyVisible, nyVoucher, nyGiftOk, claimNyGift, payNy, donatCostSom, donatPrice, donatBoth, donatSeed, donatAgain, rubRate, proMiss, proStat, reviewListing, donatAddAuto, donatCost, donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, proSave, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;

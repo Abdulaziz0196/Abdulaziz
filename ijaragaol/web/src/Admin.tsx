@@ -688,7 +688,7 @@ function AdsTab({ setMsg }: { setMsg: (m: string) => void }) {
   const groups: Record<string, any[]> = {}; rows.forEach(r => { (groups[r.title] ||= []).push(r); });
   const sum = (a: any[], f: (r: any) => number) => a.reduce((x, r) => x + f(r), 0);
   const PN = { d7: '7 kun', d30: '30 kun', all: 'Hammasi' };
-  const tot = { users: sum(rows, r => r.p[per].users), income: sum(rows, r => r.p[per].income), cost: sum(rows, r => r.cost) };
+  const tot = { users: sum(rows, r => r.p[per].users), members: sum(rows, r => r.p[per].members), income: sum(rows, r => r.p[per].income), cost: sum(rows, r => r.cost) };
   return (<>
     <div className="card-a" style={{ marginBottom: 12 }}>
       <b>Yangi reklama</b>
@@ -698,15 +698,15 @@ function AdsTab({ setMsg }: { setMsg: (m: string) => void }) {
       <button className="btn" onClick={async () => { await save(slug(title), title.trim(), cost, true); setTitle(''); setCost(''); }}>Reklama qo'shish</button>
     </div>
     <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>{(['d7', 'd30', 'all'] as const).map(k => <button key={k} className={'btn sm' + (per === k ? '' : ' alt')} onClick={() => setPer(k)}>{PN[k]}</button>)}</div>
-    <div className="kpis" style={{ marginBottom: 12 }}>{[['Kirganlar (' + PN[per] + ')', String(tot.users)], ['Daromad (' + PN[per] + ')', som(tot.income)], ['Reklama xarajati (jami)', som(tot.cost)], ['Sof foyda (jami)', som(sum(rows, r => r.profit))]].map(([k, v]) => <div className="kpi" key={k}><small>{k}</small><b>{v}</b></div>)}</div>
+    <div className="kpis" style={{ marginBottom: 12 }}>{[['Mijoz: kanalga a\'zo (' + PN[per] + ')', String(tot.members)], ['Faqat Start (' + PN[per] + ')', String(tot.users - tot.members)], ['Daromad (' + PN[per] + ')', som(tot.income)], ['Reklama xarajati (jami)', som(tot.cost)], ['Sof foyda (jami)', som(sum(rows, r => r.profit))]].map(([k, v]) => <div className="kpi" key={k}><small>{k}</small><b>{v}</b></div>)}</div>
     {rows.length === 0 && <div className="card-a muted">Hali reklama yo'q. Yuqorida qo'shing, havolani nusxalab reklamaga qo'ying.</div>}
     {Object.entries(groups).map(([name, g]) => <div className="card-a" key={name} style={{ marginBottom: 12 }}>
       <b style={{ fontSize: 16 }}>{name}</b> <span className="muted">· {g.length} ta reklama</span>
-      <p style={{ margin: '6px 0 2px' }}>Kirdi: <b>{sum(g, r => r.p[per].users)}</b> · faol: <b>{sum(g, r => r.p[per].active)}</b> · xarid: <b>{sum(g, r => r.p[per].buyers)}</b></p>
+      <p style={{ margin: '6px 0 2px' }}>Start: <b>{sum(g, r => r.p[per].users)}</b> · a'zo: <b>{sum(g, r => r.p[per].members)}</b> · faol: <b>{sum(g, r => r.p[per].active)}</b> · xarid: <b>{sum(g, r => r.p[per].buyers)}</b></p>
       <p style={{ margin: '2px 0 8px' }}>Daromad: <b>{som(sum(g, r => r.p[per].income))}</b> · xarajat: <b>{som(sum(g, r => r.cost))}</b> · foyda (jami): <b style={{ color: sum(g, r => r.profit) >= 0 ? '#16a34a' : '#dc2626' }}>{som(sum(g, r => r.profit))}</b></p>
       <p style={{ margin: '0 0 8px' }}>Kanalga beriladigan ulush: <b>{som(sum(g, r => r.share))}</b> · to'langan {som(sum(g, r => r.paid))} · <b>to'lash kerak: {som(sum(g, r => r.owed))}</b></p>
       {g.map((r, i) => <div key={r.src} style={{ borderTop: '1px solid rgba(128,128,128,.25)', paddingTop: 8, marginTop: 8 }}>
-        <small className="muted">Reklama #{i + 1} · narx {som(r.cost)} · kirdi {r.p[per].users} · daromad {som(r.p[per].income)}</small>
+        <small className="muted">Reklama #{i + 1} · narx {som(r.cost)} · Start {r.p[per].users} · a'zo {r.p[per].members} · daromad {som(r.p[per].income)}</small>
         <p className="muted" style={{ wordBreak: 'break-all', margin: '3px 0' }}>{r.link}</p>
         <p style={{ margin: '3px 0' }}>Kanal ulushi: <b>{r.pct}%</b> = {som(r.share)} · to'langan {som(r.paid)} · <b>to'lash kerak: {som(r.owed)}</b></p>
         <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}><button className="btn sm" onClick={() => copy(r.link)}>Nusxalash</button>{r.owed > 0 && <button className="btn sm" onClick={() => confirm(`${som(r.owed)} kanal egasiga to'landimi?`) && ad('/ads/pay', { src: r.src, amount: r.owed }).then(load)}>To'landi ({som(r.owed)})</button>}<input style={{ width: 60 }} inputMode="numeric" placeholder={'% ' + r.pct} value={pe[r.src] ?? ''} onChange={e => setPe({ ...pe, [r.src]: e.target.value.replace(/\D/g, '') })} /><input style={{ width: 100 }} inputMode="numeric" placeholder="narx" value={ed[r.src] ?? ''} onChange={e => setEd({ ...ed, [r.src]: e.target.value.replace(/\D/g, '') })} /><button className="btn sm" onClick={() => save(r.src, r.title, ed[r.src] ?? String(r.cost), false, pe[r.src])}>Saqlash</button><button className="btn sm alt" onClick={() => confirm("Reklama ro'yxatdan o'chirilsinmi? (foydalanuvchilar qoladi)") && ad('/ads/delete', { src: r.src }).then(load)}>O'chirish</button></span>
@@ -1061,20 +1061,22 @@ export default function Admin() {
 
       {tab === 'users' && <>
         {ust && <div className="ust">
-          <div><small>Jami ro'yxatdan o'tgan</small><b>{ust.total}</b><i>bugun +{ust.newToday} · 7 kun +{ust.new7} · 30 kun +{ust.new30}</i></div>
+          <div><small>✅ Mijozlar (kanalga a'zo)</small><b>{ust.members.all}</b><i>bugun +{ust.members.today} · 7 kun +{ust.members.d7} · 30 kun +{ust.members.d30}</i></div>
+          <div><small>👆 Faqat Start bosgan</small><b>{ust.starts.all}</b><i>bugun +{ust.starts.today} · 7 kun +{ust.starts.d7} · 30 kun +{ust.starts.d30}</i></div>
+          <div><small>Jami (ikkalasi)</small><b>{ust.total}</b><i>{ust.unchecked > 0 ? `${ust.unchecked} tasi tekshirilmoqda` : `bugun +${ust.newToday}`}</i></div>
           <div><small>Hozir onlayn (5 daq)</small><b>{ust.online}</b><i>24 soatda faol: {ust.active24}</i></div>
           <div><small>Faol (7 kun)</small><b>{ust.active7}</b><i>30 kun: {ust.active30}</i></div>
           <div><small>Ijara olganlar</small><b>{ust.buyers}</b><i>qayta olgan: {ust.repeat}</i></div>
           <div><small>Obunachilar (PRO)</small><b>{ust.subs}</b><i>avto yangilash: {ust.subsAuto}</i></div>
           <div><small>Balansi borlar</small><b>{ust.withBalance}</b><i>jami {som(ust.balances)}</i></div>
           <div><small>Taklif orqali kelgan</small><b>{ust.referred}</b><i>bloklangan: {ust.banned}</i></div>
-          {(ust.sources || []).length > 0 && <div style={{ gridColumn: '1/-1' }}><small>Reklama manbalari (t.me/bot?start=src_NOM)</small>{ust.sources.map((x: any) => <i key={x.src} style={{ display: 'block' }}><b style={{ fontSize: 15 }}>{x.src}</b>: {x.users} kirdi · {x.active7} faol (7 kun) · {x.buyers} xarid qildi</i>)}</div>}
+          {(ust.sources || []).length > 0 && <div style={{ gridColumn: '1/-1' }}><small>Reklama manbalari (t.me/bot?start=src_NOM)</small>{ust.sources.map((x: any) => <i key={x.src} style={{ display: 'block' }}><b style={{ fontSize: 15 }}>{x.src}</b>: {x.users} Start · {x.members} a'zo · {x.active7} faol (7 kun) · {x.buyers} xarid qildi</i>)}</div>}
           <div><small>Qarzdorlar</small><b>{ust.debtors}</b><i>jami qarz {som(ust.debt)}</i></div>
         </div>}
         <div className="bar"><label className="sbox"><Icon n="search" size={16} /><input placeholder="Ism, @username yoki ID" value={search} onChange={e => setSearch(e.target.value)} /></label>
           <select value={usort} onChange={e => setUsort(e.target.value)}><option value="new">Yangilari</option><option value="active">Oxirgi faol</option><option value="spent">Ko'p sarflagan</option><option value="balance">Balansi ko'p</option><option value="debt">Qarzdorlar</option></select>
           <button className="b sm g" onClick={() => downloadCsv('foydalanuvchilar', ['ID', 'Ism', 'Username', 'Balans', 'Xaridlar', 'Sarflagan', 'Bloklangan'], data.map(r => [r.id, r.first_name, r.username, r.balance, r.cnt, r.spent, r.banned ? 'ha' : '']))}>CSV</button></div>
-        <Table rows={data} empty="Hech kim topilmadi" cols={[['ID', r => <a style={{ cursor: 'pointer' }} onClick={() => setUid(r.id)}>{r.id}</a>], ['Ism', r => <a style={{ cursor: 'pointer' }} onClick={() => setUid(r.id)}><b>{r.first_name}{!!r.pro && ' ⭐'}</b></a>], ['@', r => r.username ? <a style={{ cursor: 'pointer' }} onClick={() => setUid(r.id)}>@{r.username}</a> : ''], ['Balans', r => som(r.balance)], ['Xaridlar', r => r.cnt ? `${r.cnt} · ${som(r.spent)}` : ''], ['Oxirgi faol', r => r.last_seen ? dt(r.last_seen) : ''], ['Holat', r => r.banned ? <Badge s="cancelled" text="Bloklangan" /> : ''],
+        <Table rows={data} empty="Hech kim topilmadi" cols={[['ID', r => <a style={{ cursor: 'pointer' }} onClick={() => setUid(r.id)}>{r.id}</a>], ['Ism', r => <a style={{ cursor: 'pointer' }} onClick={() => setUid(r.id)}><b>{r.first_name}{!!r.pro && ' ⭐'}</b></a>], ['@', r => r.username ? <a style={{ cursor: 'pointer' }} onClick={() => setUid(r.id)}>@{r.username}</a> : ''], ['Balans', r => som(r.balance)], ['Xaridlar', r => r.cnt ? `${r.cnt} · ${som(r.spent)}` : ''], ['Oxirgi faol', r => r.last_seen ? dt(r.last_seen) : ''], ['Holat', r => r.banned ? <Badge s="cancelled" text="Bloklangan" /> : r.member ? <Badge s="active" text="A'zo" /> : r.member_at ? <Badge s="pending" text="Faqat Start" /> : ''],
           ['', r => <div className="acts"><B onClick={() => setUid(r.id)}>Ko'rish</B><B onClick={async () => { const a = prompt(`${r.first_name}: balansga qo'shish (manfiy = ayirish), so'm:`); if (a) act(`/users/${r.id}/balance`, { amount: Number(a), note: 'Admin' })(); }}>± Balans</B><B onClick={async () => {
             const t = prompt(`${r.first_name} uchun sovg'a:\n1 = coin\n2 = obuna (kun)\n3 = 1 kunlik bepul gift\n4 = bepul raqam`); const type = ({ '1': 'coins', '2': 'sub', '3': 'voucher', '4': 'number' } as Record<string, string>)[String(t)]; if (!type) return;
             let amount = 1; if (type === 'coins' || type === 'sub') { const a = prompt(type === 'coins' ? 'Nechta coin?' : 'Necha kun obuna?'); if (!a) return; amount = Number(a); }

@@ -42,7 +42,7 @@ function HBars({ items, fmt }: { items: { k: string | number; label: React.React
   return <div className="hbars">{items.map(i => <div key={i.k}><div className="hb-t"><span>{i.label}</span><b>{fmt ? fmt(i.v) : i.v}</b></div><div className="hb"><i style={{ width: i.v / max * 100 + '%' }} /></div>{i.sub && <small>{i.sub}</small>}</div>)}</div>;
 }
 
-const METRICS: [string, string, (n: number) => string][] = [['income', 'Sof foyda', som], ['sales', 'Savdolar', n => num(n) + ' ta'], ['turnover', 'Aylanma', som], ['users', 'Yangi foydalanuvchi', n => num(n) + ' ta']];
+const METRICS: [string, string, (n: number) => string][] = [['income', 'Sof foyda', som], ['sales', 'Savdolar', n => num(n) + ' ta'], ['turnover', 'Aylanma', som], ['users', 'Yangi mijoz', n => num(n) + ' ta'], ['starts', 'Faqat Start', n => num(n) + ' ta']];
 const PERIODS: [string, string][] = [['today', 'Bugun'], ['d7', '7 kun'], ['d30', '30 kun']];
 
 export function Analytics({ an }: { an: Row | null }) {
@@ -60,7 +60,7 @@ export function Analytics({ an }: { an: Row | null }) {
   return (<>
     {notes.length > 0 && <div className="card-a insight"><h3>Qisqacha xulosa</h3>{notes.map(n => <p key={n}>• {n}</p>)}</div>}
     <div className="seg">{PERIODS.map(([k, n]) => <button key={k} className={period === k ? 'on' : ''} onClick={() => setPeriod(k)}>{n}</button>)}</div>
-    <div className="kpis">{METRICS.map(([k, n, fmt]) => <div className="kpi" key={k}><small>{n}</small><b>{fmt(p[k])}</b><Delta cur={p[k]} prev={p.prev[k]} /></div>)}</div>
+    <div className="kpis">{METRICS.map(([k, n, fmt]) => <div className="kpi" key={k} style={k === 'starts' ? { gridColumn: '1/-1' } : undefined}><small>{k === 'users' ? "Yangi mijoz (kanalga a'zo)" : k === 'starts' ? "Faqat Start bosgan (kanalga a'zo emas)" : n}</small><b>{fmt(p[k])}</b><Delta cur={p[k]} prev={p.prev[k]} /></div>)}</div>
 
     <div className="card-a" style={{ marginTop: 14 }}>
       <div className="seg sm">{METRICS.map(([k, n]) => <button key={k} className={metric === k ? 'on' : ''} onClick={() => setMetric(k)}>{n}</button>)}</div>

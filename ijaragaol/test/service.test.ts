@@ -1096,3 +1096,18 @@ test("egasi reyting, sovrin va eng faol mijozlar ro'yxatida chiqmaydi, savdo jam
     assert.equal(svc.contest().rows.length, 0); assert.equal(svc.top('week').rows.length, 0);
   } finally { config.adminIds = saved; }
 });
+
+test("statistika: haqiqiy mijoz = kanalga a'zo, faqat Start bosgani alohida; kanal tekshirilmasa hech kim o'chmaydi", async () => {
+  const { makeMembers } = await import('../server/members.ts'), svc = makeService(openDb(':memory:')), t = Math.floor(Date.now() / 1000);
+  for (const id of [11, 12, 13]) svc.upsertUser({ id, first_name: 'M' + id });
+  let st: Record<number, any> = { 11: true, 12: false, 13: new Error('Bad Request: PARTICIPANT_ID_INVALID') }, clock = t;
+  const tick = makeMembers(svc, async uid => { if (st[uid] instanceof Error) throw st[uid]; return st[uid]; }, () => clock);
+  assert.equal(await tick(), 0, "majburiy kanal yo'q"); svc.run("INSERT INTO settings(key,value) VALUES('required_channels','@kanal')");
+  assert.equal(svc.userStats().unchecked, 3); assert.equal(await tick(), 3);
+  const u = svc.userStats(); assert.deepEqual([u.members.all, u.starts.all, u.starts.today, u.unchecked, u.total], [1, 2, 2, 0, 3]);
+  const p = svc.analytics().periods.today; assert.deepEqual([p.users, p.starts], [1, 2]);
+  assert.equal(await tick(), 0, 'bir kunda bir marta'); clock += 90_000;
+  const good = st; st = { 11: new Error('Forbidden: bot is not a member'), 12: new Error('timeout'), 13: new Error('timeout') };
+  assert.equal(await tick(), 0); assert.equal(svc.userStats().members.all, 1); st = { ...good, 11: false, 12: true }; await tick();
+  assert.deepEqual(svc.all<any>('SELECT id FROM users WHERE member=1').map(x => x.id), [12], "chiqib ketgan kamayadi, a'zo bo'lgan qo'shiladi");
+});

@@ -34,6 +34,7 @@ import type { ProfileInfo } from './profile.ts';
 import type { MarketPay } from './marketpay.ts';
 import type { MarketSync } from './marketsync.ts';
 import { type GamesDrop, GdError, gdDone, gdFail, gdDeliverKey } from './gamesdrop.ts';
+import { channelsOf } from './members.ts';
 import { makeMarketapp, costRate, lastTonRate, tonRate as tonRateFn, type RentKind } from './marketapp.ts';
 import type { Ton } from './ton.ts';
 import { smsIncoming } from './sms.ts';
@@ -86,20 +87,21 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
   };
 
   // Required channel subscription ("Kanalga obuna bo'ling"). Channels come from the admin setting, comma separated @names.
-  const channels = () => svc.textSetting('required_channels').split(/[\s,]+/).map(c => c.trim()).filter(Boolean).map(c => (c.startsWith('@') ? c : '@' + c));
+  const channels = () => channelsOf(svc);
   const chanWarn = new Map<string, number>();
   const warnChan = (c: string, e: any) => { if (Date.now() - (chanWarn.get(c) || 0) < 6 * 3600_000) return; chanWarn.set(c, Date.now()); alertAdmins?.(`⚠️ Majburiy kanal ${c} tekshirilmadi (${String(e?.description || e?.message || e).slice(0, 120)}). Bot kanalga ADMIN qilib qo'shilganini va nom to'g'ri ekanini tekshiring. Hozircha hamma o'tkazilyapti.`); };
   const memo = new Map<string, { ok: boolean; t: number }>();
   const missing = async (uid: number): Promise<string[]> => {
     if (!isMember || config.adminIds.includes(uid)) return [];
-    const out: string[] = [];
+    const out: string[] = []; let sure = true;
     for (const c of channels()) {
       const k = uid + c, m = memo.get(k);
       let ok: boolean;
       if (m && Date.now() - m.t < (m.ok ? 120_000 : 3_000)) ok = m.ok;
-      else { ok = await isMember(uid, c).catch((e: any) => { warnChan(c, e); return true; }); memo.set(k, { ok, t: Date.now() }); }
+      else { ok = await isMember(uid, c).catch((e: any) => { warnChan(c, e); sure = false; return true; }); memo.set(k, { ok, t: Date.now() }); }
       if (!ok) out.push(c);
     }
+    if (sure || out.length) { const m = out.length ? 0 : 1, u = svc.user(uid) as any; if (u && (u.member !== m || !u.member_at)) svc.setMember(uid, !!m); }
     return out;
   };
   const needSub = async (uid: number) => { if ((await missing(uid)).length) throw new AppError('Avval kanalga obuna bo\'ling', 403); };
