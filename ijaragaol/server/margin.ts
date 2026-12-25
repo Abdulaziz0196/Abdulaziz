@@ -14,8 +14,8 @@ export function makeMargin(svc: Service, pay?: MarketPay, sg?: StarGifts, clock 
   return async () => {
     const rows: MRow[] = [], tips: MTip[] = [];
     const add = (name: string, cost: number, price: number, pro: number, note?: string) => { if (cost > 0) rows.push({ name, cost: Math.round(cost), price: Math.round(price), pro: Math.round(pro), note, st: state(cost, price, pro) }); };
-    const market = lastTonRate(), buy = S('ton_buy_som', 0), rate = costRate(svc, market), subPct = Math.max(0, S('sub_markup_pct', 5)), rentPct = Math.max(0, S('sub_markup_rent', 20));
-    if (market > 0 && buy < market * 1.005) tips.push({ st: 'warn', key: 'tonBuySom', text: `Narxlar bozor kursidan hisoblanyapti (1 TON = ${som(market)}). TON'ni bundan qimmat olsangiz, farqi sizdan ketadi. «Men 1 TON'ni necha so'mdan olaman» ga haqiqiy narxingizni yozing` });
+    const market = lastTonRate(), rate = costRate(svc, market), subPct = Math.max(0, S('sub_markup_pct', 5)), rentPct = Math.max(0, S('sub_markup_rent', 20));
+    if (market > 0 && S('ton_buy_add', 0) <= 0) tips.push({ st: 'warn', key: 'tonBuyAdd', text: `Narxlar bozor kursidan hisoblanyapti (1 TON = ${som(market)}). TON'ni bundan qimmat olsangiz, farqi sizdan ketadi. «TON'ni kursdan necha so'm qimmat olaman» ga farqini yozing` });
     if (!(market > 0)) tips.push({ st: 'bad', text: "TON kursi olinmadi, ijara narxini tekshirib bo'lmadi. Birozdan keyin qayta tekshiring" });
     // Ijara: 7 kunlik o'rtacha misol
     const gas = Math.max(0, S('marketapp_gas_mton', 100)) / 1000 * rate, fee = svc.fees().serviceFee;

@@ -26,7 +26,7 @@ test("narx = kurs + 3 000; TON yuboriladi, zanjirda ko'ringach bajariladi, foyda
 test("kurs oshsa eski narxda sotilmaydi, kurs yo'q bo'lsa umuman sotilmaydi; ega qimmat olgan bo'lsa o'sha narxdan", async () => {
   const x = rig(); x.pay2(100_000); x.rate(18_000); await assert.rejects(x.ts.order(2, { ton: 1, address: str(A), price: 20_000 }), /Kurs o'zgardi/); await assert.rejects(x.ts.order(2, { ton: 1, address: str(A) }), /Kurs o'zgardi/);
   x.rate(0); await assert.rejects(x.ts.order(2, { ton: 1, address: str(A), price: 99_999 }), /kursini/); assert.equal((await x.ts.info(2)).max, 0); assert.equal(x.bal(), 100_000); assert.equal(x.pays.length, 0);
-  x.rate(17_000); x.svc.run("INSERT INTO settings(key,value) VALUES('ton_buy_som','19000')"); assert.equal((await x.ts.info(2)).price, 22_000);
+  x.rate(17_000); x.svc.run("INSERT INTO settings(key,value) VALUES('ton_buy_add','1500')"); assert.equal((await x.ts.info(2)).price, 21_500); x.rate(16_000); assert.equal((await x.ts.info(2)).price, 20_500);
 });
 test('manzil: xato, testnet, o\'zimizniki, token; birjaga memo majburiy', async () => {
   const x = rig(); x.pay2(100_000); const buy = (address: string, memo = '') => x.ts.order(2, { ton: 1, address, memo, price: 20_000 }), s = str(A);

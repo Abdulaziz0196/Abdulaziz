@@ -252,7 +252,7 @@ const SGROUPS: { id: string; ic: IconName; name: string; sub: string; f: SF[] }[
     ["tonPayPct", "TON kursi bozordan necha foiz past", "Standart 2. Narx tushib qolishidan himoya"],
   ] },
   { id: "rent", ic: "clock", name: "Ijara narxi", sub: "Ustama foiz, xizmat haqi, TON kursi, ruslarga narx", f: [
-    ["tonBuySom", "Men 1 TON'ni necha so'mdan olaman", "Ijara, Stars va Premium narxi shu kursdan hisoblanadi. Oxirgi olgan narxingizni yozing: bozor ko'tarilsa shunga qarab o'zi ko'tariladi, yozganingizdan pastga tushmaydi. 0 = bozor kursi"],
+    ["tonBuyAdd", "TON'ni kursdan necha so'm qimmat olaman", "Faqat farqini yozing, masalan 1500. Ijara, Stars, Premium, TON sotish narxi va foyda «kurs + shu farq» dan hisoblanadi, kurs bilan birga har daqiqada yangilanadi"],
     ["serviceFee", "Xizmat haqi (so'm)", "Har bir ijaradan ijarachidan olinadi"],
     ["marketappMarkup", "Umumiy ustama foiz (%)", "NFT gift, username, raqam — Marketapp narxi ustiga. Quyidagi alohida foiz bo'sh bo'lsa shu ishlaydi. Masalan 25"],
     ["marketappMarkupGifts", "Faqat NFT gift uchun (%)", "Bo'sh = umumiy foiz"],
@@ -341,7 +341,7 @@ const setFind = (x: string) => x.toLowerCase().replace(/[ʻ’‘`']/g, '');
 function SField({ f, v, set }: { f: SF; v: Row; set: (k: string, x: string) => void }) {
   const [k, label, hint, sw] = f;
   if (sw) return <div className="fl sw1"><label><span>{label}</span><input type="checkbox" role="switch" checked={Number(v[k]) === 1} onChange={e => set(k, e.target.checked ? '1' : '0')} /></label>{hint && <em>{hint}</em>}</div>;
-  return <Field label={label} hint={k === 'tonBuySom' && v.tonNow ? `${hint}. Bozorda hozir ${som(v.tonNow)}, botda hisob ${som(v.tonUsed)}` : hint}><input inputMode="numeric" value={Number(v[k]) < 0 ? '' : v[k] ?? ''} onChange={e => set(k, e.target.value.replace(/\D/g, ''))} /></Field>;
+  return <Field label={label} hint={k === 'tonBuyAdd' && v.tonNow ? `${hint}. Bozorda hozir ${som(v.tonNow)}, botda hisob ${som(v.tonUsed)}` : hint}><input inputMode="numeric" value={Number(v[k]) < 0 ? '' : v[k] ?? ''} onChange={e => set(k, e.target.value.replace(/\D/g, ''))} /></Field>;
 }
 function Settings({ s, onSave, go, focus }: { s: Row; onSave: (v: Row) => Promise<void> | void; go: (t: string) => void; focus?: string }) {
   const [v, setV] = useState<Row>(s), [open, setOpen] = useState(() => SGROUPS.find(g => g.f.some(x => x[0] === focus))?.id ?? ''), [q, setQ] = useState(() => SGROUPS.flatMap(g => g.f).find(x => x[0] === focus)?.[1] ?? ''), [busy, setBusy] = useState(false);

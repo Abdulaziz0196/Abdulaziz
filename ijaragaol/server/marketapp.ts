@@ -39,12 +39,8 @@ export type Marketapp = ReturnType<typeof makeMarketapp>;
 // ---------- TON -> so'm rate (public TonAPI), cached 1 minute ----------
 let rateCache: { v: number; t: number } | null = null;
 export const resetRateCache = () => { rateCache = null; };
-/** Tannarx kursi: ega TON'ni bozordan qimmatroq olgan bo'lsa (ton_buy_som), narxlar o'sha kurs bilan hisoblanadi. Kurs noma'lum (0) bo'lsa 0 */
-export const costRate = (svc: { setting(k: string, d: number): number }, market: number) => {
-  if (!(market > 0)) return 0;
-  const own = svc.setting('ton_buy_som', 0), at = svc.setting('ton_buy_at', 0); // at: ega narxini yozgan paytdagi bozor kursi
-  return Math.max(market, own, own > 0 && at > 0 ? Math.round(own * market / at) : 0); // bozor ko'tarilsa ega sotuvchisi ham shuncha ko'taradi; tushsa olingan narxdan pastga tushmaydi
-};
+/** Tannarx kursi: ega TON'ni bozor kursidan shuncha so'm (ton_buy_add) qimmatga oladi. Kurs bilan birga ko'tariladi va tushadi. Kurs noma'lum (0) bo'lsa 0 */
+export const costRate = (svc: { setting(k: string, d: number): number }, market: number) => market > 0 ? market + Math.max(0, svc.setting('ton_buy_add', 0)) : 0;
 /** Mijozga 1 TON necha so'm: tannarx kursi + ega qo'shgan so'm (ton_sell_add) */
 export const tonPrice = (svc: { setting(k: string, d: number): number }, cost: number) => cost > 0 ? Math.ceil((cost + Math.max(0, svc.setting('ton_sell_add', 3000))) / 10) * 10 : 0;
 /** AI aytadigan sotuv narxi: xizmat o'chiq, hamyon ulanmagan yoki kurs yo'q bo'lsa 0 */

@@ -191,15 +191,14 @@ test("gift Fragment orqali ham ulanadi (Android): havola Marketapp'ga ketadi, xa
   await assert.rejects(pay.access(3, rental.id, { link: 'tc://x' }), /topilmadi/);
 });
 
-test("ega TON'ni bozordan qimmat olsa, ijara narxi o'sha kursdan; arzon yoki 0 bo'lsa bozor kursidan", async () => {
+test("ega TON'ni kursdan 1 400 so'm qimmat olsa, ijara narxi kurs + 1 400 dan, kurs bilan birga yuradi", async () => {
   const { costRate } = await import('../server/marketapp.ts');
-  const svc = makeService(openDb(':memory:')), put = (v: number) => svc.run("INSERT INTO settings(key,value) VALUES('ton_buy_som',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", String(v));
-  assert.equal(costRate(svc, 8600), 8600); put(10000); assert.equal(costRate(svc, 8600), 10000); assert.equal(costRate(svc, 0), 0); put(5000); assert.equal(costRate(svc, 8600), 8600);
-  put(10000); svc.run("INSERT INTO settings(key,value) VALUES('ton_buy_at','8000')"); assert.equal(costRate(svc, 8800), 11000, "bozor 10% ko'tarildi"); assert.equal(costRate(svc, 7000), 10000, 'olingan narxdan pastga tushmaydi'); svc.run("DELETE FROM settings WHERE key='ton_buy_at'"); put(5000);
-  // 0.2 TON/kun, ustama 25%: bozorda 8600 -> 2200, o'z kursi 10000 -> 2500
+  const svc = makeService(openDb(':memory:')), put = (v: number) => svc.run("INSERT INTO settings(key,value) VALUES('ton_buy_add',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", String(v));
+  assert.equal(costRate(svc, 8600), 8600); put(1400); assert.equal(costRate(svc, 8600), 10000); assert.equal(costRate(svc, 7000), 8400, 'tushsa birga tushadi'); assert.equal(costRate(svc, 0), 0, 'kurs noma\'lum'); put(0);
+  // 0.2 TON/kun, ustama 25%: bozorda 8600 -> 2200, 1 400 qo'shilsa 10000 -> 2500
   svc.upsertUser({ id: 1, first_name: 'A' });
   const item = { nft_address: 'EQx', nft_name: 'Gift #1', price_per_day: '200000000', min_duration: 86400, max_duration: 30 * 86400, attributes: [] };
   const ma = { enabled: true, list: async (k: string) => ({ items: k === 'gifts' ? [item] : [], cursor: null }) } as any, sync = makeMarketSync(svc, ma, () => {}, { rate: async () => 8600 });
   const price = () => svc.get<any>("SELECT price_per_day p FROM listings WHERE kind='gift'")?.p;
-  await sync.sync(); assert.equal(price(), 2200); put(10000); await sync.sync(); assert.equal(price(), 2500);
+  await sync.sync(); assert.equal(price(), 2200); put(1400); await sync.sync(); assert.equal(price(), 2500);
 });

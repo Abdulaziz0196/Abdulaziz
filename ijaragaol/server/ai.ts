@@ -4,7 +4,7 @@ import { config } from './config.ts';
 import { priceFacts } from './prices.ts';
 import { asksCall, calledFor } from './calls.ts';
 import { randomUUID } from 'node:crypto';
-import { lastTonRate, tonSelling } from './marketapp.ts';
+import { costRate, lastTonRate, tonSelling } from './marketapp.ts';
 import type { Service } from './service.ts';
 
 /** VoiceLab (api.voicelab.uz): suhbat, ovozni matnga va matnni ovozga aylantirish. Kalit faqat serverda (admin panel yoki VOICELAB_API_KEY). */
@@ -175,7 +175,7 @@ export const clientTon = (svc: Service) => lastTonRate() * (1 - Math.min(50, Mat
 export function tonFacts(svc: Service, text = '', owner = false): string {
   const r = clientTon(svc); if (!(r > 0)) return "- TON kursi: hozircha olinmadi, to'ldirish oynasida ko'rinadi. O'zingdan kurs aytma.\n";
   const said = [...text.matchAll(/(\d+(?:[.,]\d+)?)\s*(?:ta\s+)?ton/gi)].map(m => Number(m[1].replace(',', '.'))).filter(n => n > 0 && n <= 100_000);
-  return `- TON KURSI HOZIR: 1 TON = ${som(Math.floor(r))} (mijoz bizga TON yuborsa balansga tushishi)${owner ? `, bozorda ${som(lastTonRate())}` : ''}. ${[...new Set([0.5, 2, 5, 10, ...said])].map(n => `${n} TON = ${som(Math.floor(n * r))}`).join('; ')}. ${tonSelling(svc) > 0 ? 'Mijoz bizdan TON SOTIB OLMOQCHI bo\'lsa narxi boshqa: NARXLAR qismidagi «TON sotib olish».' : ''} Kurs so'ralsa shuni ayt.\n`;
+  return `- TON KURSI HOZIR: 1 TON = ${som(Math.floor(r))} (mijoz bizga TON yuborsa balansga tushishi)${owner ? `, bozorda ${som(lastTonRate())}, siz (egasi) sotib olishingiz ${som(costRate(svc, lastTonRate()))}` : ''}. ${[...new Set([0.5, 2, 5, 10, ...said])].map(n => `${n} TON = ${som(Math.floor(n * r))}`).join('; ')}. ${tonSelling(svc) > 0 ? 'Mijoz bizdan TON SOTIB OLMOQCHI bo\'lsa narxi boshqa: NARXLAR qismidagi «TON sotib olish».' : ''} Kurs so'ralsa shuni ayt.\n`;
 }
 /** Bot haqidagi bilim: raqamlar sozlamalardan jonli olinadi, shuning uchun narx o'zgarsa AI ham yangisini aytadi. */
 const PANEL = `
