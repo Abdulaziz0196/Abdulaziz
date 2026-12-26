@@ -4,7 +4,7 @@ import { AppError, type Service } from './service.ts';
 import { channelsOf } from './members.ts';
 import { config } from './config.ts';
 
-export interface Draw { id: number; prize: string; winners: number; channel: string; image: string; start_at: number; end_at: number; bal_n: number; bal_min: number; bal_max: number; msg: number; shown: number; status: 'open' | 'picked' | 'done' | 'cancelled'; done_at: number }
+export interface Draw { id: number; prize: string; winners: number; channel: string; image: string; start_at: number; end_at: number; bal_n: number; bal_min: number; bal_max: number; prem_bal: number; msg: number; shown: number; status: 'open' | 'picked' | 'done' | 'cancelled'; done_at: number }
 export interface DrawIo {
   post: (chat: string, html: string, o: { image?: string; btn?: { text: string; url: string }; reply?: number }) => Promise<number>;
   count: (chat: string, msg: number, btn: { text: string; url: string }) => Promise<void>;
@@ -24,6 +24,7 @@ export function makeDraw(svc: Service, io: DrawIo, d: { clock?: () => number; rn
   svc.run('CREATE TABLE IF NOT EXISTS draw_win(draw_id INTEGER NOT NULL, user_id INTEGER NOT NULL, st INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(draw_id,user_id))');
   // Balans sovg'asi: birinchi winners ta o'ringa prize, keyingi bal_n ta o'ringa tasodifiy balans. draw_win.bal: summa, got: mijoz qutini ochib olgan
   for (const [t, c] of [['draws', 'bal_n'], ['draws', 'bal_min'], ['draws', 'bal_max'], ['draw_win', 'place'], ['draw_win', 'bal'], ['draw_win', 'got']]) if (!svc.all<{ name: string }>(`PRAGMA table_info(${t})`).some(x => x.name === c)) svc.run(`ALTER TABLE ${t} ADD COLUMN ${c} INTEGER NOT NULL DEFAULT 0`);
+  if (!svc.all<{ name: string }>('PRAGMA table_info(draws)').some(x => x.name === 'prem_bal')) svc.run('ALTER TABLE draws ADD COLUMN prem_bal INTEGER NOT NULL DEFAULT 35000'); // asosiy sovg'a o'rniga balans; ega aytgan 35 000 ketayotgan konkursga ham tegishli
   const clock = d.clock ?? (() => Math.floor(Date.now() / 1000)), rnd = d.rnd ?? ((n: number) => randomInt(n));
   const get = (id: number) => svc.get<Draw>('SELECT * FROM draws WHERE id=?', id), must = (id: number) => { const x = get(id); if (!x) throw new AppError('Topilmadi', 404); return x; };
   const open = () => svc.get<Draw>("SELECT * FROM draws WHERE status='open' AND msg>0 AND end_at>? ORDER BY id DESC LIMIT 1", clock());
@@ -39,13 +40,13 @@ export function makeDraw(svc: Service, io: DrawIo, d: { clock?: () => number; rn
 
   async function create(b: any) {
     if (svc.get("SELECT 1 FROM draws WHERE status IN ('open','picked')")) throw new AppError("Avvalgi konkurs hali tugamagan", 409);
-    const prize = String(b?.prize ?? '').replace(/\s+/g, ' ').trim(), n = Math.floor(Number(b?.winners)), days = Math.floor(Number(b?.days)), image = String(b?.image ?? ''), bn = Math.floor(Number(b?.balN) || 0), lo = Math.floor(Number(b?.balMin) || 0), hi = Math.floor(Number(b?.balMax) || 0); let ch = String(b?.channel ?? '').trim().replace(/^https:\/\/t\.me\//i, '@') || channelsOf(svc)[0] || ''; if (ch && !ch.startsWith('@')) ch = '@' + ch;
+    const prize = String(b?.prize ?? '').replace(/\s+/g, ' ').trim(), n = Math.floor(Number(b?.winners)), days = Math.floor(Number(b?.days)), image = String(b?.image ?? ''), bn = Math.floor(Number(b?.balN) || 0), lo = Math.floor(Number(b?.balMin) || 0), hi = Math.floor(Number(b?.balMax) || 0), pb = b?.premBal === undefined || b.premBal === '' ? 0 : Math.floor(Number(b.premBal)); if (!(pb >= 0 && pb <= 1_000_000)) throw new AppError("Sovg'a o'rniga balans 0 dan 1 000 000 so'mgacha"); let ch = String(b?.channel ?? '').trim().replace(/^https:\/\/t\.me\//i, '@') || channelsOf(svc)[0] || ''; if (ch && !ch.startsWith('@')) ch = '@' + ch;
     if (prize.length < 3 || prize.length > 60) throw new AppError("Sovg'a nomini yozing (3–60 belgi)");
     if (!(n >= 1 && n <= 100)) throw new AppError("G'oliblar 1 tadan 100 tagacha"); if (bn < 0 || bn > 100) throw new AppError('Balans yutadiganlar 0 tadan 100 tagacha'); if (bn && !(lo >= 100 && hi >= lo && hi <= 100_000)) throw new AppError("Balans summasi 100 dan 100 000 so'mgacha, eng kami eng ko'pidan katta bo'lmasin"); const at = /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(String(b?.end ?? '')) ? Date.parse(b.end + ':00Z') / 1000 - TK : 0; // aniq vaqt, Toshkent
     if (at ? at < clock() + 600 || at > clock() + 31 * DAY : !(days >= 1 && days <= 30)) throw new AppError("Tugash vaqti kamida 10 daqiqadan keyin va 31 kun ichida bo'lsin");
     if (!/^@[A-Za-z0-9_]{4,32}$/.test(ch)) throw new AppError("Kanalni yozing: @kanalim"); if (image && !/^\/uploads\/[A-Za-z0-9._-]+$/.test(image)) throw new AppError("Rasm noto'g'ri");
     const t = clock(), end = at || Math.floor((t + TK) / DAY) * DAY + days * DAY + 20 * 3600 - TK; // oxirgi kuni soat 20:00, Toshkent
-    const id = Number(svc.run('INSERT INTO draws(prize,winners,channel,image,start_at,end_at,bal_n,bal_min,bal_max) VALUES(?,?,?,?,?,?,?,?,?)', prize, n, ch, image, t, end, bn, lo, hi).lastInsertRowid), x = get(id)!;
+    const id = Number(svc.run('INSERT INTO draws(prize,winners,channel,image,start_at,end_at,bal_n,bal_min,bal_max,prem_bal) VALUES(?,?,?,?,?,?,?,?,?,?)', prize, n, ch, image, t, end, bn, lo, hi, pb).lastInsertRowid), x = get(id)!;
     try {
       const msg = await io.post(ch, `🎁 <b>KONKURS: ${esc(prize)}</b>\n\n🏆 G'oliblar: <b>${n + bn} ta</b>\n${bn ? `⭐ ${range(1, n)}: <b>${esc(prize)}</b>\n💰 ${range(n + 1, n + bn)}: <b>tasodifiy balans</b>\n` : ''}⏰ Tugaydi: <b>${when(end)}</b> (Toshkent)\n\n<b>Qanday qatnashasiz?</b>\n1. ${ch} kanaliga obuna bo'ling\n2. «Qatnashish» tugmasini bosing\n3. Do'stlaringizni chaqiring: har bir yangi do'st uchun yana 1 ta imkoniyat (${CAP} tagacha)\n\nG'oliblarni bot tasodifiy tanlaydi va shu kanalda e'lon qilinadi. Konkursni IjaragaOl o'tkazadi.`, { image, btn: btn(x, 0) });
       svc.run('UPDATE draws SET msg=? WHERE id=?', msg, id);
@@ -60,17 +61,21 @@ export function makeDraw(svc: Service, io: DrawIo, d: { clock?: () => number; rn
     return x;
   }
   function info(uid: number) {
-    const mine = svc.get<Draw>("SELECT d.* FROM draws d JOIN draw_win w ON w.draw_id=d.id WHERE w.user_id=? AND w.st=1 AND w.bal>0 AND w.got=0 AND d.status='done' ORDER BY d.id LIMIT 1", uid); // ochilmagan sovg'a birinchi chiqadi
+    const mine = svc.get<Draw>("SELECT d.* FROM draws d JOIN draw_win w ON w.draw_id=d.id WHERE w.user_id=? AND w.st=1 AND (w.bal>0 OR d.prem_bal>0) AND w.got=0 AND d.status='done' ORDER BY d.id LIMIT 1", uid); // ochilmagan sovg'a birinchi chiqadi
     const x = mine ?? open() ?? svc.get<Draw>("SELECT * FROM draws WHERE msg>0 AND (status='picked' OR (status='open' AND end_at<=?) OR (status='done' AND done_at>?)) ORDER BY id DESC LIMIT 1", clock(), clock() - 3 * DAY);
     if (!x) return null; const joined = !!svc.get('SELECT 1 FROM draw_in WHERE draw_id=? AND user_id=? AND at>0', x.id, uid), f = friends(x.id, uid);
-    return { id: x.id, prize: x.prize, winners: x.winners, balN: x.bal_n, end_at: x.end_at, channel: x.channel, live: x.status === 'open' && x.end_at > clock(), count: count(x.id), joined, friends: f, tickets: joined ? 1 + Math.min(CAP, f) : 0, cap: CAP, link: link(x.id, uid),
-      list: x.status === 'done' ? wins(x.id).map(w => ({ name: w.username ? '@' + w.username : w.first_name, me: w.user_id === uid, place: w.place, bal: w.bal > 0, ...(w.user_id === uid && w.got ? { sum: w.bal } : {}) })) : [] };
+    return { id: x.id, prize: x.prize, winners: x.winners, balN: x.bal_n, premBal: x.prem_bal, end_at: x.end_at, channel: x.channel, live: x.status === 'open' && x.end_at > clock(), count: count(x.id), joined, friends: f, tickets: joined ? 1 + Math.min(CAP, f) : 0, cap: CAP, link: link(x.id, uid),
+      list: x.status === 'done' ? wins(x.id).map(w => ({ name: w.username ? '@' + w.username : w.first_name, me: w.user_id === uid, place: w.place, bal: w.bal > 0, ...(w.user_id === uid ? { got: w.got, ...(w.got === 1 ? { sum: w.bal || x.prem_bal } : {}) } : {}) })) : [] };
   }
-  /** Mijoz qutini ochadi: summa shu payt balansiga tushadi, bir marta */
-  function claim(uid: number, id: number) {
-    const w = svc.get<{ bal: number }>("SELECT w.bal FROM draw_win w JOIN draws d ON d.id=w.draw_id WHERE w.draw_id=? AND w.user_id=? AND w.st=1 AND w.bal>0 AND w.got=0 AND d.status='done'", id, uid);
-    if (!w) throw new AppError("Sovg'a topilmadi yoki olib bo'lingan", 409);
-    svc.run('UPDATE draw_win SET got=1 WHERE draw_id=? AND user_id=?', id, uid); svc.drawPrize(uid, w.bal, id); return { sum: w.bal };
+  /** Mijoz sovg'asini oladi, bir marta. Balans yutgan: summa balansiga. Asosiy sovg'ani yutgan: uning o'zi (admin beradi) yoki o'rniga prem_bal so'm balansga */
+  function claim(uid: number, id: number, take = 'bal') {
+    const w = svc.get<{ bal: number; prem_bal: number; prize: string; place: number }>("SELECT w.bal, w.place, d.prem_bal, d.prize FROM draw_win w JOIN draws d ON d.id=w.draw_id WHERE w.draw_id=? AND w.user_id=? AND w.st=1 AND w.got=0 AND d.status='done'", id, uid), sum = w ? w.bal || w.prem_bal : 0;
+    if (!w || (take !== 'prize' && sum <= 0) || (take === 'prize' && w.bal > 0)) throw new AppError("Sovg'a topilmadi yoki olib bo'lingan", 409);
+    const u = svc.user(uid)!, who = `${u.first_name}${u.username ? ' @' + u.username : ''} (ID ${uid})`;
+    svc.run('UPDATE draw_win SET got=? WHERE draw_id=? AND user_id=?', take === 'prize' ? 2 : 1, id, uid); // 2 = asosiy sovg'ani tanladi: endi pul ololmaydi
+    if (take !== 'prize') svc.drawPrize(uid, sum, id);
+    if (!w.bal) for (const a of config.adminIds) svc.notify(a, take === 'prize' ? `🎁 Konkurs, ${w.place}-o'rin: ${who} sovg'aning o'zini tanladi: ${w.prize}. Uni siz berasiz.` : `🎁 Konkurs, ${w.place}-o'rin: ${who} ${w.prize} o'rniga ${sum} so'm balans oldi. Boshqa hech narsa bermang.`);
+    return { sum: take === 'prize' ? 0 : sum };
   }
   async function join(uid: number, id: number) {
     const x = open(); if (!x || x.id !== id) throw new AppError('Konkurs tugagan', 409);
@@ -94,7 +99,7 @@ export function makeDraw(svc: Service, io: DrawIo, d: { clock?: () => number; rn
     }
     return wins(x.id).filter(w => out.includes(w.user_id));
   }
-  const tellWin = (x: Draw, w: W[]) => { for (const k of w) svc.notify(k.user_id, k.bal > 0 ? `🎁 Tabriklaymiz! Konkursda ${k.place}-o'rin: sizga tasodifiy balans tushdi.\nQancha ekanini bilish uchun ilovani ochib, sovg'a qutisini oching.` : `🎉 Tabriklaymiz! Siz konkursda yutdingiz: ${x.prize}.\nSovg'ani olish uchun 3 kun ichida ilovadagi Chat bo'limiga yozing.\n⚠️ Telegram kodi va parolingizni hech kimga bermang.`); };
+  const tellWin = (x: Draw, w: W[]) => { for (const k of w) svc.notify(k.user_id, k.bal > 0 ? `🎁 Tabriklaymiz! Konkursda ${k.place}-o'rin: sizga tasodifiy balans tushdi.\nQancha ekanini bilish uchun ilovani ochib, sovg'a qutisini oching.` : `🎉 Tabriklaymiz! Siz konkursda yutdingiz: ${x.prize}.\n${x.prem_bal > 0 ? `3 kun ichida ilovani ochib tanlang: sovg'aning o'zi yoki o'rniga ${x.prem_bal} so'm balans.` : "Sovg'ani olish uchun 3 kun ichida ilovadagi Chat bo'limiga yozing."}\n⚠️ Telegram kodi va parolingizni hech kimga bermang.`); };
   const act = (id: number, a: string, uid = 0) => locked(id, async () => {
     const x = must(id);
     if (a === 'finish') { if (x.status !== 'open') throw new AppError('Konkurs tugagan', 409); svc.run('UPDATE draws SET end_at=MIN(end_at,?) WHERE id=?', clock(), id); await end(get(id)!); }
@@ -102,12 +107,12 @@ export function makeDraw(svc: Service, io: DrawIo, d: { clock?: () => number; rn
     else if (a === 'approve') {
       const w = wins(id); if (x.status !== 'picked') throw new AppError("Hozir e'lon qilib bo'lmaydi", 409); if (!w.length) throw new AppError("G'olib yo'q", 409);
       svc.run("UPDATE draws SET status='done', done_at=? WHERE id=?", clock(), id);
-      try { await io.post(x.channel, `🏆 <b>Konkurs yakunlandi: ${esc(x.prize)}</b>\n\n👥 Qatnashdi: ${count(id)} kishi\n\n<b>G'oliblar:</b>\n${w.map(k => `${k.place}. ${nameOf(k)}${x.bal_n ? `: ${gift(x, k)}` : ''}`).join('\n')}\n\nTabriklaymiz! ${esc(x.prize)} yutganlar 3 kun ichida botdagi Chat bo'limiga yozsin, bo'lmasa o'rniga boshqa odam tanlanadi.${w.some(k => k.bal > 0) ? " Balans yutganlar ilovani ochib, sovg'a qutisini ochsin." : ''}`, { reply: x.msg }); }
+      try { await io.post(x.channel, `🏆 <b>Konkurs yakunlandi: ${esc(x.prize)}</b>\n\n👥 Qatnashdi: ${count(id)} kishi\n\n<b>G'oliblar:</b>\n${w.map(k => `${k.place}. ${nameOf(k)}${x.bal_n ? `: ${gift(x, k)}` : ''}`).join('\n')}\n\nTabriklaymiz! ${esc(x.prize)} yutganlar 3 kun ichida ${x.prem_bal > 0 ? "ilovani ochib, sovg'asini tanlasin" : "botdagi Chat bo'limiga yozsin"}, bo'lmasa o'rniga boshqa odam tanlanadi.${w.some(k => k.bal > 0) ? " Balans yutganlar ilovani ochib, sovg'a qutisini ochsin." : ''}`, { reply: x.msg }); }
       catch (e) { svc.run("UPDATE draws SET status='picked', done_at=0 WHERE id=?", id); throw new AppError(`Kanalga chiqmadi: ${String((e as any)?.description || (e as Error).message).slice(0, 100)}`); }
       tellWin(x, w);
     } else if (a === 'redraw' || a === 'more' || a === 'morebal') {
       if (x.status !== 'picked' && x.status !== 'done') throw new AppError('Avval konkurs tugasin', 409); let old: W | undefined;
-      if (a === 'redraw') { old = wins(id).find(w => w.user_id === uid); if (!old) throw new AppError("Bu odam g'oliblar ichida yo'q", 404); if (old.got) throw new AppError("Bu odam sovg'ani olib bo'lgan", 409); }
+      if (a === 'redraw') { old = wins(id).find(w => w.user_id === uid); if (!old) throw new AppError("Bu odam g'oliblar ichida yo'q", 404); if (old.got === 1) throw new AppError("Bu odam sovg'ani olib bo'lgan", 409); }
       if (a === 'morebal' && !x.bal_n) throw new AppError("Bu konkursda balans sovg'asi yo'q", 409);
       const n = await fill(x, [old ? { place: old.place, bal: old.bal > 0 } : { place: Math.max(0, ...wins(id).map(w => w.place)) + 1, bal: a === 'morebal' }]); if (!n.length) throw new AppError('Boshqa qatnashchi qolmadi', 409);
       if (old) svc.run('UPDATE draw_win SET st=2 WHERE draw_id=? AND user_id=?', id, uid);
@@ -127,7 +132,7 @@ export function makeDraw(svc: Service, io: DrawIo, d: { clock?: () => number; rn
       const n = count(x.id); if (n !== x.shown) { svc.run('UPDATE draws SET shown=? WHERE id=?', n, x.id); await io.count(x.channel, x.msg, btn(x, n)).catch(() => {}); }
     }
   }
-  const banner = (uid: number) => { const i = info(uid), x = open(); if (i && !i.live && i.list.some(w => w.me && w.bal && w.sum === undefined)) return [{ id: -1_000_000 - i.id, title: "Sizga sovg'a bor", subtitle: 'Qutini oching', image_url: null, color: 'gold', link_kind: 'draw' }];
+  const banner = (uid: number) => { const i = info(uid), x = open(); if (i && !i.live && i.list.some(w => w.me && (w.bal || i.premBal > 0) && !w.got)) return [{ id: -1_000_000 - i.id, title: "Sizga sovg'a bor", subtitle: 'Qutini oching', image_url: null, color: 'gold', link_kind: 'draw' }];
     return x ? [{ id: -1_000_000 - x.id, title: x.prize, subtitle: "Konkurs: bepul qatnashing", image_url: null, color: 'violet', link_kind: 'draw' }] : []; };
   const adminList = () => svc.all<Draw>('SELECT * FROM draws ORDER BY id DESC LIMIT 10').map(x => ({ ...x, count: count(x.id), wins: wins(x.id), out: svc.all<any>('SELECT w.user_id, w.st, u.first_name, u.username FROM draw_win w JOIN users u ON u.id=w.user_id WHERE draw_id=? AND st>1 ORDER BY w.at DESC LIMIT 20', x.id) }));
   return { create, visit, info, join, claim, act, tick, banner, adminList };

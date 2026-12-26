@@ -41,3 +41,8 @@ test("aniq vaqt: 1-yanvar 00:00 Toshkent; o'tgan vaqt olinmaydi", async () => {
   const { d, st, posts, seen } = boot(4); st.t = Date.parse('2026-12-26T18:00:00Z') / 1000; await assert.rejects(d.create({ ...B, end: '2026-12-26T23:05' }), /10 daqiqa/); const { id } = await d.create({ ...B, end: '2027-01-01T00:00' });
   assert.match(posts[0], /1-yanvar, 00:00<\/b> \(Toshkent/); await d.join(1, id); st.t = Date.parse('2026-12-31T18:59:59Z') / 1000; await d.tick(); assert.equal(seen.length, 0); st.t++; await d.tick(); assert.deepEqual(seen, [[1]]);
 });
+test("Premium g'olibi: o'zi yoki 35 000 balans, faqat bittasi va bir marta", async () => {
+  const { svc, d, st, msgs } = boot(3), { id } = await d.create({ ...B, winners: 3, premBal: 35_000 }); for (const u of [1, 2, 3]) await d.join(u, id); st.t += 6 * DAY; await d.tick(); assert.throws(() => d.claim(1, id), /topilmadi/); await d.act(id, 'approve');
+  assert.match(msgs[0][1], /yoki o'rniga 35000 so'm balans/); assert.equal(d.banner(1)[0].title, "Sizga sovg'a bor"); assert.equal(d.claim(1, id).sum, 35_000); assert.equal(svc.user(1)!.balance, 35_000); assert.throws(() => d.claim(1, id, 'prize')); assert.throws(() => d.claim(1, id)); await assert.rejects(d.act(id, 'redraw', 1));
+  assert.equal(d.claim(2, id, 'prize').sum, 0); assert.throws(() => d.claim(2, id)); assert.equal(svc.user(2)!.balance, 0); assert.equal(d.banner(2).length, 0); assert.equal(msgs.filter(m => m[0] === 1000 && /Konkurs, /.test(m[1])).length, 2); assert.equal(d.adminList()[0].wins.find(w => w.user_id === 3)!.got, 0);
+});

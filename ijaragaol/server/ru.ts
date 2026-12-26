@@ -4,6 +4,13 @@
 import { makeDict } from './dict.ts';
 import { enText } from './en.ts';
 const DICT = String.raw`
+Siz yutdingiz! => Вы выиграли!
+Qaysi birini olasiz? => Что выберете?
+{n} balansga => {} на баланс
+Balans kartaga yechilmaydi, botda ishlatasiz. => Баланс нельзя вывести на карту, он тратится в боте.
+{}: shuni tanlaysizmi? Keyin balansga almashtirib bo'lmaydi. => {}: выбираете это? Поменять на баланс потом нельзя.
+Sovg'a o'rniga {n} balans olasizmi? Keyin almashtirib bo'lmaydi. => Взять {} на баланс вместо приза? Поменять потом нельзя.
+3 kun ichida ilovani ochib tanlang: sovg'aning o'zi yoki o'rniga {n} balans. => В течение 3 дней откройте приложение и выберите: сам приз или {} на баланс.
 Adminga yuborildi => Отправлено админу
 Admin hozir qo'yyapti => Админ сейчас ставит
 So'rovingiz adminda => Ваш запрос у админа

@@ -312,7 +312,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
 
     api.get('/banners', async req => [...(draw?.banner(req.uid) ?? []), ...(adsell?.banners(req.uid) ?? []), ...svc.all('SELECT id,title,subtitle,image_url,color,link_kind FROM banners WHERE active=1 ORDER BY sort, id')]);
     api.get('/draw', async req => draw?.info(req.uid) ?? null);
-    api.post('/draw/claim', async req => { if (!draw) throw new AppError('Topilmadi', 404); return draw.claim(req.uid, int((req.body as any)?.id)); });
+    api.post('/draw/claim', async req => { if (!draw) throw new AppError('Topilmadi', 404); return draw.claim(req.uid, int((req.body as any)?.id), (req.body as any)?.take === 'prize' ? 'prize' : 'bal'); });
     api.post('/draw/join', async req => { if (!draw) throw new AppError('Topilmadi', 404); return draw.join(req.uid, int((req.body as any)?.id)); });
     api.get('/adsell', async req => adsell ? adsell.info(req.uid) : { on: false, mine: [] });
     api.post('/adsell', { bodyLimit: 6 * 1024 * 1024 }, async req => {

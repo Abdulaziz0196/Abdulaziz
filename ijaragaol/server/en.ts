@@ -1,6 +1,13 @@
 /** Inglizcha lug'at: qoidalar ru.ts bilan bir xil (o'zbekcha => inglizcha) */
 import { makeDict } from './dict.ts';
 const DICT = String.raw`
+Siz yutdingiz! => You won!
+Qaysi birini olasiz? => Which one will you take?
+{n} balansga => {} to your balance
+Balans kartaga yechilmaydi, botda ishlatasiz. => Balance can't be withdrawn to a card; you spend it in the bot.
+{}: shuni tanlaysizmi? Keyin balansga almashtirib bo'lmaydi. => {}: choose this? You can't switch to balance later.
+Sovg'a o'rniga {n} balans olasizmi? Keyin almashtirib bo'lmaydi. => Take {} to your balance instead of the prize? You can't switch later.
+3 kun ichida ilovani ochib tanlang: sovg'aning o'zi yoki o'rniga {n} balans. => Open the app within 3 days and choose: the prize itself or {} to your balance.
 Adminga yuborildi => Sent to the admin
 Admin hozir qo'yyapti => The admin is placing it now
 So'rovingiz adminda => The admin has your request
