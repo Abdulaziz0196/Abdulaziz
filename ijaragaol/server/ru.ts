@@ -783,6 +783,10 @@ Ulanib bo'lmadi. Havola eskirgan bo'lishi mumkin: Fragment'da yangi «Copy Link�
 🆕 Bozorga {} qo'shildi! Ilovani oching. => 🆕 На рынке новинки! Откройте приложение.
 Bunday ilova yo'q => Такого приложения нет
 🔑 {} kodingiz: {} => 🔑 Ваш код {}: {}
+🔥 Telegram raqamlari arzonlashdi! => 🔥 Номера Telegram подешевели!
+👑 Pro bilan: {} => 👑 С Pro: {}
+Kod kelmasa, pul qaytadi. Narx istalgan payt oshishi mumkin. => Если код не придёт, деньги вернутся. Цена может вырасти в любой момент.
+Ilovada: Xizmatlar → Raqamlar => В приложении: Услуги → Номера
 Raqam: {} => Номер: {}
 Kirgan zahoti: => Сразу после входа:
 1. Sozlamalar → Maxfiylik → Ikki bosqichli parol qo'ying => 1. Настройки → Конфиденциальность → включите облачный пароль

@@ -91,6 +91,7 @@ svc.donatSeed(); svc.ruSplit();
 const sp = makeSmspool(svc, t => config.adminIds.forEach(a => notify(a, t)));
 setInterval(() => { sp.tick().catch(e => console.error('smspool', (e as Error).message)); }, 5_000).unref();
 setTimeout(() => { sp.watch().catch(() => {}); }, 10_000).unref(); setInterval(() => { sp.watch().catch(() => {}); }, 10 * 60_000).unref();
+setInterval(() => { sp.deals().catch(e => console.error('arzon raqam', (e as Error).message)); }, 3 * 60_000).unref();
 const stars = makeStarGifts(realBot, config.botToken, svc);
 const isMember = realBot ? async (uid: number, chat: string) => { const m = await realBot.api.getChatMember(chat, uid); return !['left', 'kicked'].includes(m.status) && !(m.status === 'restricted' && (m as any).is_member === false); } : undefined;
 if (isMember) { const memTick = makeMembers(svc, isMember); setInterval(() => { memTick().catch(e => console.error('a\'zolar', (e as Error).message)); }, 10_000).unref(); }

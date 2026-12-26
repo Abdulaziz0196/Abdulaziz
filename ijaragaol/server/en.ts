@@ -780,6 +780,10 @@ Ulanib bo'lmadi. Havola eskirgan bo'lishi mumkin: Fragment'da yangi «Copy Link�
 🆕 Bozorga {} qo'shildi! Ilovani oching. => 🆕 New on the market: {}! Open the app.
 Bunday ilova yo'q => No such app
 🔑 {} kodingiz: {} => 🔑 Your {} code: {}
+🔥 Telegram raqamlari arzonlashdi! => 🔥 Telegram numbers are cheaper now!
+👑 Pro bilan: {} => 👑 With Pro: {}
+Kod kelmasa, pul qaytadi. Narx istalgan payt oshishi mumkin. => If no code arrives, you get your money back. The price can go up at any time.
+Ilovada: Xizmatlar → Raqamlar => In the app: Services → Numbers
 Raqam: {} => Number: {}
 Kirgan zahoti: => Right after logging in:
 1. Sozlamalar → Maxfiylik → Ikki bosqichli parol qo'ying => 1. Settings → Privacy → set a two-step verification password
