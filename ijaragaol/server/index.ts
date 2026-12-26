@@ -101,7 +101,7 @@ const stars = makeStarGifts(realBot, config.botToken, svc);
 const isMember = realBot ? async (uid: number, chat: string) => { const m = await realBot.api.getChatMember(chat, uid); return !['left', 'kicked'].includes(m.status) && !(m.status === 'restricted' && (m as any).is_member === false); } : undefined;
 if (isMember) { const memTick = makeMembers(svc, isMember); setInterval(() => { memTick().catch(e => console.error('a\'zolar', (e as Error).message)); }, 10_000).unref(); }
 const draw = makeDraw(svc, makeDrawIo(realBot, uploads, join(root, 'web', 'public', 'draw.jpg'), isMember), { picked: makeDrawAlert(realBot) });
-Object.assign(svc.hooks, { drawVisit: draw.visit, drawAct: draw.act, drawReview: draw.review });
+svc.hooks.drawVisit = draw.visit;
 setInterval(() => { draw.tick().catch(e => console.error('konkurs', (e as Error).message)); }, 30_000).unref();
 const app = buildApi(svc, join(root, 'web', 'dist'), join(dirname(config.dbFile), 'uploads'),
   isMember, ton, makeMediaSender(realBot), mk, at, { ...stars, send: giftSender(svc, hub, stars.send, t => config.adminIds.forEach(a => notify(a, t))) }, t => config.adminIds.forEach(a => notify(a, t)), gd,

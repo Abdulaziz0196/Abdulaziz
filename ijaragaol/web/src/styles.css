@@ -580,3 +580,5 @@ textarea.field.ad-t{font-size:16px;font-weight:500;font-family:inherit;height:au
 /* Kanal konkursi */
 .dw-st{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 16px}.dw-st div{padding:13px 6px;border-radius:16px;background:#181d33;text-align:center}.dw-st b{display:block;font-size:21px;font-variant-numeric:tabular-nums}.dw-st small{color:#9aa3c7;font-size:12.5px}
 .dw-in{display:flex;flex-direction:column;gap:3px;padding:14px 16px;margin-bottom:12px;border-radius:16px;background:#123b32}.dw-in b{font-size:17px}.dw-in span{font-size:14px;color:#a7e3cd}
+.dw-pz{display:grid;gap:8px;margin-bottom:16px}.dw-pz p{display:flex;justify-content:space-between;gap:12px;margin:0;padding:12px 14px;border-radius:14px;background:#181d33;font-size:15px}.dw-pz span{color:#9aa3c7;white-space:nowrap}.dw-pz b{text-align:right}
+.dw-box{display:flex;flex-direction:column;align-items:center;gap:4px;padding:18px 16px;margin-bottom:16px;border-radius:20px;background:radial-gradient(90% 120% at 50% 0,#4c2aa8,#181d33);text-align:center}.dw-box img{width:92px}.dw-box b{font-size:24px}.dw-box span{color:#cfc6f5;font-size:14.5px}.dw-box .btn{margin-top:12px}

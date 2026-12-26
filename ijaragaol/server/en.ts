@@ -1,6 +1,17 @@
 /** Inglizcha lug'at: qoidalar ru.ts bilan bir xil (o'zbekcha => inglizcha) */
 import { makeDict } from './dict.ts';
 const DICT = String.raw`
+Sizga sovg'a bor => You have a gift
+Qutini oching => Open the box
+Qutini ochish => Open the box
+Ichida tasodifiy balans => A random balance bonus inside
+Tasodifiy balans => Random balance bonus
+balansingizga tushdi => added to your balance
+{n}–{n}-o'rin => Places {}–{}
+Sovg'a topilmadi yoki olib bo'lingan => Gift not found or already claimed
+Kanal konkursi sovg'asi => Channel giveaway prize
+🎁 Tabriklaymiz! Konkursda {n}-o'rin: sizga tasodifiy balans tushdi. => 🎁 Congratulations! Place {} in the giveaway: you got a random balance bonus.
+Qancha ekanini bilish uchun ilovani ochib, sovg'a qutisini oching. => Open the app and the gift box to see how much.
 Konkurs => Giveaway
 Bepul konkurs, g'oliblar tasodifiy tanlanadi. => Free giveaway, winners are picked at random.
 Konkurs: bepul qatnashing => Giveaway: join for free

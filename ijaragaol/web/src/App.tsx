@@ -406,17 +406,20 @@ function DonatSheet({ games, me, onClose, onTopup, onDone, onPro }: { games: any
 }
 
 const goLink = (u: string) => /^https:\/\/t\.me\//.test(u) && tg?.openTelegramLink ? tg.openTelegramLink(u) : tg?.openLink ? tg.openLink(u) : void window.open(u);
-type DrawInfo = { id: number; prize: string; winners: number; end_at: number; channel: string; live: boolean; count: number; joined: boolean; friends: number; tickets: number; cap: number; link: string; list: { name: string; me: boolean }[] };
-function DrawSheet({ onClose }: { onClose: () => void }) {
-  const [d, setD] = useState<DrawInfo | null | undefined>(undefined), [busy, setBusy] = useState(false), [sub, setSub] = useState(false);
+type DrawInfo = { id: number; prize: string; winners: number; balN: number; end_at: number; channel: string; live: boolean; count: number; joined: boolean; friends: number; tickets: number; cap: number; link: string; list: { name: string; me: boolean; place: number; bal: boolean; sum?: number }[] };
+function DrawSheet({ onClose, onGot }: { onClose: () => void; onGot: () => void }) {
+  const [d, setD] = useState<DrawInfo | null | undefined>(undefined), [busy, setBusy] = useState(false), [sub, setSub] = useState(false), [won, setWon] = useState(0);
+  const box = async () => { setBusy(true); try { setWon((await api<{ sum: number }>('/draw/claim', { body: { id: d!.id } })).sum); setD(await api<DrawInfo | null>('/draw')); onGot(); } catch (e) { fail(e); } finally { setBusy(false); } };
   useEffect(() => { api<DrawInfo | null>('/draw').then(setD).catch(e => { fail(e); setD(null); }); }, []);
   const join = async () => { setBusy(true); try { setD(await api<DrawInfo>('/draw/join', { body: { id: d!.id } })); toast('Qatnashyapsiz, omad!'); } catch (e: any) { if (/obuna|подпи|subscri/i.test(e.message)) setSub(true); fail(e); } finally { setBusy(false); } };
   const left = d ? Math.max(0, d.end_at - Math.floor(Date.now() / 1000)) : 0, dd = Math.floor(left / 86400), hh = Math.floor(left % 86400 / 3600), mm = Math.floor(left % 3600 / 60);
   return (<Sheet onClose={onClose}>
     <div className="nm-hero" style={{ background: 'radial-gradient(120% 160% at 0 0,#7c3aed,#2a1466 55%,#0d1020)' }}><img src="/svc/draw.svg" alt="" /><div><h2>{d ? d.prize : t('Konkurs')}</h2><p>Bepul konkurs, g'oliblar tasodifiy tanlanadi.</p></div></div>
     {d === undefined ? <div className="nm-sk" /> : !d ? <p className="sub">Hozir konkurs yo'q.</p> : <>
-      <div className="dw-st"><div><b>{d.winners}</b><small>g'olib</small></div><div><b>{d.count}</b><small>qatnashchi</small></div><div><b>{!d.live ? '—' : dd > 0 ? `${dd} kun` : `${hh}:${String(mm).padStart(2, '0')}`}</b><small>qoldi</small></div></div>
-      {!d.live ? (d.list.length ? <><h3 className="nm-h">G'oliblar</h3>{d.list.map((w, i) => <div key={i} className="row"><div className="mid"><b>{i + 1}. {w.name}</b></div>{w.me && <b>Bu siz! 🎉</b>}</div>)}{d.list.some(w => w.me) && <p className="sub">Sovg'ani olish uchun Chat bo'limiga yozing. Telegram kodi va parolingizni hech kimga bermang.</p>}</> : <p className="sub">Konkurs tugadi. G'oliblar tez orada kanalda e'lon qilinadi.</p>)
+      <div className="dw-st"><div><b>{d.winners + d.balN}</b><small>g'olib</small></div><div><b>{d.count}</b><small>qatnashchi</small></div><div><b>{!d.live ? '—' : dd > 0 ? `${dd} kun` : `${hh}:${String(mm).padStart(2, '0')}`}</b><small>qoldi</small></div></div>
+      {won > 0 ? <div className="dw-box"><img src="/svc/draw.svg" alt="" /><b>{som(won)}</b><span>balansingizga tushdi</span></div> : !d.live && d.list.some(w => w.me && w.bal && w.sum === undefined) && <div className="dw-box"><img src="/svc/draw.svg" alt="" /><b>Sizga sovg'a bor</b><span>Ichida tasodifiy balans</span><button className="btn full" disabled={busy} onClick={box}>{busy ? 'Kuting…' : 'Qutini ochish'}</button></div>}
+      {d.live && d.balN > 0 && <div className="dw-pz"><p><span>{d.winners > 1 ? `1–${d.winners}-o'rin` : "1-o'rin"}</span><b>{d.prize}</b></p><p><span>{d.balN > 1 ? `${d.winners + 1}–${d.winners + d.balN}-o'rin` : `${d.winners + 1}-o'rin`}</span><b>Tasodifiy balans</b></p></div>}
+      {!d.live ? (d.list.length ? <><h3 className="nm-h">G'oliblar</h3>{d.list.map((w, i) => <div key={i} className="row"><div className="mid"><b>{w.place || i + 1}. {w.name}</b>{d.balN > 0 && <small>{w.bal ? 'Tasodifiy balans' : t(d.prize)}</small>}</div>{w.me && <b>Bu siz! 🎉</b>}</div>)}{d.list.some(w => w.me && !w.bal) && <p className="sub">Sovg'ani olish uchun Chat bo'limiga yozing. Telegram kodi va parolingizni hech kimga bermang.</p>}</> : <p className="sub">Konkurs tugadi. G'oliblar tez orada kanalda e'lon qilinadi.</p>)
         : d.joined ? <><div className="dw-in"><b>Qatnashyapsiz ✅</b><span>{`${d.tickets} ta imkoniyat · ${d.friends} do'st qo'shildi`}</span></div>
           <p className="sub">{`Har bir yangi do'st yana 1 ta imkoniyat beradi (${d.cap} tagacha). Do'stingiz kanalga obuna bo'lib, o'zi ham qatnashishi kerak.`}</p>
           <button className="btn full" onClick={() => goLink(`https://t.me/share/url?url=${encodeURIComponent(d.link)}&text=${encodeURIComponent('🎁 ' + d.prize + ': ' + t('bepul konkurs, sen ham qatnash!'))}`)}>Do'stlarni chaqirish</button>
@@ -1370,7 +1373,7 @@ export default function App() {
     </div>
     {svc === 'numbers' && <NumberSheet onPro={() => { setSvc(null); setProOpen(true); }} me={me} onClose={() => { setSvc(null); loadMe(); }} onRefresh={loadMe} onTopup={a => { setSvc(null); setTopup(a); }} />}
     {svc === 'vpn' && <VpnSheet me={me} onPro={() => { setSvc(null); setProOpen(true); }} onClose={() => { setSvc(null); loadMe(); }} onRefresh={loadMe} onTopup={a => { setSvc(null); setTopup(a); }} />}
-    {svc === 'draw' && <DrawSheet onClose={() => setSvc(null)} />}
+    {svc === 'draw' && <DrawSheet onClose={() => setSvc(null)} onGot={loadMe} />}
     {svc === 'ads' && <AdsSheet me={me} onClose={() => { setSvc(null); loadMe(); }} onRefresh={loadMe} onTopup={a => { setSvc(null); setTopup(a); }} />}
     {svc === 'ton' && <TonSheet onClose={() => { setSvc(null); loadMe(); }} onTopup={a => { setSvc(null); setTopup(a); }} onRefresh={loadMe} />}
     {svc === 'donat' && <DonatSheet onPro={() => setProOpen(true)} games={dn} me={me} onClose={() => setSvc(null)} onTopup={a => { setSvc(null); setTopup(a); }} onDone={() => { setSvc(null); loadMe(); }} />}

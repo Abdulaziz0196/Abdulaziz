@@ -75,15 +75,6 @@ export function makeBot(svc: Service, root: string, support: () => Support | nul
     } catch (e: any) { await ctx.answerCallbackQuery({ text: String(e.message || e).slice(0, 150), show_alert: true }); }
   });
 
-  bot.callbackQuery(/^dr:(ok|re):(\d+)(?::(\d+))?$/, async ctx => {
-    if (!config.adminIds.includes(ctx.from.id)) return ctx.answerCallbackQuery({ text: 'Ruxsat yo\'q', show_alert: true });
-    const [, a, id, uid] = ctx.match as RegExpMatchArray;
-    try {
-      await svc.hooks.drawAct!(Number(id), a === 'ok' ? 'approve' : 'redraw', Number(uid || 0));
-      await ctx.answerCallbackQuery({ text: a === 'ok' ? "Kanalda e'lon qilindi" : 'Boshqa odam tanlandi' }); await ctx.editMessageReplyMarkup().catch(() => {});
-      if (a === 're') svc.hooks.drawReview?.(Number(id));
-    } catch (e: any) { await ctx.answerCallbackQuery({ text: String(e.message || e).slice(0, 150), show_alert: true }).catch(() => {}); }
-  });
   bot.callbackQuery(/^rk:(ok|no):(\d+)$/, async ctx => {
     if (!config.adminIds.includes(ctx.from.id)) return ctx.answerCallbackQuery({ text: 'Ruxsat yo\'q', show_alert: true });
     const [, act, id] = ctx.match as RegExpMatchArray;
@@ -231,13 +222,12 @@ export function makeDrawIo(bot: Bot | null, uploads: string, poster: string, isM
     async member(uid, chat) { try { return await isMember!(uid, chat); } catch (e) { if (notThere(e)) return false; throw e; } },
   };
 }
-/** Konkurs tugadi: ega ro'yxatni ko'radi, xohlaganini almashtiradi, keyin e'lon qiladi */
+/** Konkurs tugadi: ega panelni ochib, ro'yxat va sovg'alarni ko'radi, almashtiradi va o'sha yerda tasdiqlaydi */
 export function makeDrawAlert(bot: Bot | null) {
   return (x: Draw, w: Win[]) => {
-    if (!bot) return; const kb = new InlineKeyboard(); if (w.length) kb.text("✅ Kanalda e'lon qilish", `dr:ok:${x.id}`).row();
-    w.slice(0, 20).forEach((k, i) => kb.text(`🔄 ${i + 1}-g'olibni almashtirish`, `dr:re:${x.id}:${k.user_id}`).row());
-    const t = `🎁 Konkurs tugadi: ${x.prize}\n\n${w.length ? w.map((k, i) => `${i + 1}. ${k.first_name.slice(0, 40)}${k.username ? ' @' + k.username : ''} (ID ${k.user_id}), ${k.tickets} ta imkoniyat`).join('\n') : "Hech kim qatnashmadi yoki hammasi kanaldan chiqib ketgan."}\n\nE'lon qilmaguningizcha hech kim bilmaydi. Shubhali akkaunt bo'lsa almashtiring, necha marta bo'lsa ham mumkin.`;
-    for (const id of config.adminIds) bot.api.sendMessage(id, t.slice(0, 4000), { reply_markup: kb }).catch(() => {});
+    if (!bot) return; const kb = new InlineKeyboard().webApp("👀 Ko'rish va tasdiqlash", `${config.baseUrl.replace(/\/$/, '')}/admin?tab=services`);
+    const t = `🎁 Konkurs tugadi: ${x.prize}\n\n${w.length ? `${w.length} ta g'olib tanlandi. Panelda kimga nima tushganini ko'ring va tasdiqlang.` : 'Hech kim qatnashmadi yoki hammasi kanaldan chiqib ketgan.'}\n\nTasdiqlamaguningizcha hech kim bilmaydi.`;
+    for (const id of config.adminIds) bot.api.sendMessage(id, t, { reply_markup: kb }).catch(() => {});
   };
 }
 /** Mijoz reklama berdi: ega to'liq ko'rib, ruxsat beradi yoki rad etadi */

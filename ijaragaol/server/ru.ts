@@ -4,6 +4,17 @@
 import { makeDict } from './dict.ts';
 import { enText } from './en.ts';
 const DICT = String.raw`
+Sizga sovg'a bor => Для вас подарок
+Qutini oching => Откройте коробку
+Qutini ochish => Открыть коробку
+Ichida tasodifiy balans => Внутри случайная сумма на баланс
+Tasodifiy balans => Случайная сумма на баланс
+balansingizga tushdi => зачислено на баланс
+{n}–{n}-o'rin => {}–{} места
+Sovg'a topilmadi yoki olib bo'lingan => Подарок не найден или уже получен
+Kanal konkursi sovg'asi => Приз конкурса в канале
+🎁 Tabriklaymiz! Konkursda {n}-o'rin: sizga tasodifiy balans tushdi. => 🎁 Поздравляем! {}-е место в конкурсе: вам досталась случайная сумма на баланс.
+Qancha ekanini bilish uchun ilovani ochib, sovg'a qutisini oching. => Чтобы узнать сумму, откройте приложение и коробку с подарком.
 Konkurs => Конкурс
 Bepul konkurs, g'oliblar tasodifiy tanlanadi. => Бесплатный конкурс, победителей выбираем случайно.
 Konkurs: bepul qatnashing => Конкурс: участвуйте бесплатно
