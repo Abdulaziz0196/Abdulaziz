@@ -37,3 +37,7 @@ test("2 ta Premium + 8 ta tasodifiy balans: summa chegarada, mijoz qutini bir ma
   assert.throws(() => d.claim(p.user_id, id), /topilmadi/); assert.equal(d.claim(a.user_id, id).sum, a.bal); assert.throws(() => d.claim(a.user_id, id)); assert.equal(svc.user(a.user_id)!.balance, a.bal); assert.equal(d.banner(a.user_id).length, 0); assert.equal(d.info(a.user_id)!.list[2].sum, a.bal);
   await assert.rejects(d.act(id, 'redraw', a.user_id), /olib bo'lgan/); await d.act(id, 'morebal'); assert.equal(d.adminList()[0].wins.at(-1)!.place, 11); assert.ok(d.adminList()[0].wins.at(-1)!.bal > 0);
 });
+test("aniq vaqt: 1-yanvar 00:00 Toshkent; o'tgan vaqt olinmaydi", async () => {
+  const { d, st, posts, seen } = boot(4); st.t = Date.parse('2026-12-26T18:00:00Z') / 1000; await assert.rejects(d.create({ ...B, end: '2026-12-26T23:05' }), /10 daqiqa/); const { id } = await d.create({ ...B, end: '2027-01-01T00:00' });
+  assert.match(posts[0], /1-yanvar, 00:00<\/b> \(Toshkent/); await d.join(1, id); st.t = Date.parse('2026-12-31T18:59:59Z') / 1000; await d.tick(); assert.equal(seen.length, 0); st.t++; await d.tick(); assert.deepEqual(seen, [[1]]);
+});
