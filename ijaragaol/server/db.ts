@@ -215,6 +215,8 @@ export function openDb(file: string): DB {
   if (!(db.prepare('PRAGMA table_info(rentals)').all() as { name: string }[]).some(c => c.name === 'deposit')) db.exec('ALTER TABLE rentals ADD COLUMN deposit INTEGER NOT NULL DEFAULT 0');
   for (const [c, d] of [['auto_renew', 'INTEGER NOT NULL DEFAULT 0'], ['ext_days', 'INTEGER NOT NULL DEFAULT 0']] as const)
     if (!(db.prepare('PRAGMA table_info(rentals)').all() as { name: string }[]).some(x => x.name === c)) db.exec(`ALTER TABLE rentals ADD COLUMN ${c} ${d}`);
+  // Ilovani haqiqatan ochgan vaqti (/start bosgani emas). Birinchi marta: balansida harakat bo'lganlar haqiqiy odam deb olinadi
+  if (!(db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).some(x => x.name === 'app_seen')) { db.exec('ALTER TABLE users ADD COLUMN app_seen INTEGER NOT NULL DEFAULT 0'); db.exec('UPDATE users SET app_seen=COALESCE((SELECT MAX(created_at) FROM ledger WHERE user_id=users.id),0)'); }
   for (const [c, d] of [['last_seen', 'INTEGER NOT NULL DEFAULT 0'], ['member', 'INTEGER NOT NULL DEFAULT 0'], ['member_at', 'INTEGER NOT NULL DEFAULT 0'], ['member_left', 'INTEGER NOT NULL DEFAULT 0'], ['sub_until', 'INTEGER NOT NULL DEFAULT 0'], ['sub_auto', 'INTEGER NOT NULL DEFAULT 0'], ['coins', 'INTEGER NOT NULL DEFAULT 0'], ['streak', 'INTEGER NOT NULL DEFAULT 0'], ['last_checkin', "TEXT NOT NULL DEFAULT ''"]] as const)
     if (!(db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).some(x => x.name === c)) db.exec(`ALTER TABLE users ADD COLUMN ${c} ${d}`);
   return db;

@@ -284,6 +284,11 @@ const SGROUPS: { id: string; ic: IconName; name: string; sub: string; f: SF[] }[
     ["subGiftGiftId", "Obuna sovg'asi: gift e'lon ID si", "Xuddi shunday, gift uchun. E'lonlar bo'limidagi # raqam. 0 = o'chiq"],
     ["hidePro", "PRO belgisi va «Obuna» qatorini yashirish", "Ko'k PRO belgisi va Profildagi Obuna qatori ko'rinmaydi", 1],
   ] },
+  { id: "adsell", ic: "trend", name: "Reklama sotish narxi", sub: "Mijoz sizdan reklama oladi", f: [
+    ["adOn", "Reklama bo'limi", "Xizmatlarda «Reklama» chiqadi. Har reklamaga avval siz ruxsat berasiz", 1],
+    ["adBotSom", "Botda xabar: 1 odam uchun (so'm)", "Faqat oxirgi 30 kunda ilovani ochganlar sanaladi, yetmagani uchun pul qaytadi. Standart 50. 0 = sotilmaydi"],
+    ["adBannerSom", "Ilovada banner: 1 kun (so'm)", "Bir vaqtda ko'pi bilan 2 ta banner. Standart 15000. 0 = sotilmaydi"],
+  ] },
   { id: "bundle", ic: "grid", name: "To'plam chegirmasi", sub: "Bir nechta narsa birga olinsa", f: [
     ["bundleOn", "To'plam yig'ish", "Mijoz 2 va undan ko'p narsani bitta to'lovda oladi. Chegirma faqat sizning FOYDANGIZDAN beriladi, tannarxga tegmaydi", 1],
     ["bundle2", "2 ta narsa: foydangizning necha foizi", "Masalan foyda 2 000 so'm, 20 yozilsa mijozga 400 so'm chegirma. Standart 20"],
@@ -598,6 +603,19 @@ function JournalBox() {
     {m && <p className="muted" style={{ margin: '8px 0 0' }}>{m}</p>}
   </div>);
 }
+function AdSellBox() {
+  const [l, setL] = useState<any[]>([]), [m, setM] = useState('');
+  const load = () => { ad('/adsell').then(setL).catch(e => setM(e.message)); };
+  useEffect(load, []);
+  const act = async (a: any, ok: boolean) => { if (!ok && !confirm(`${a.price} so'm mijozga qaytadi. Rad etilsinmi?`)) return; try { await ad(`/adsell/${a.id}`, { ok }); setM(ok ? 'Ruxsat berildi' : 'Rad etildi, pul qaytdi'); } catch (e: any) { setM(e.message); } load(); };
+  const st: Record<string, string> = { review: '🟡 Ruxsatingizni kutyapti', queued: '⏳ Navbatda', running: '📡 Ketyapti', done: '✅ Tugadi', rejected: '❌ Rad etilgan' };
+  return (<div className="card-a" style={{ marginBottom: 14 }}><h4>📢 Reklama sotuvi</h4>
+    {l.length === 0 && <p className="muted">Hali reklama yo'q. Narxi: Sozlamalar → «Reklama sotish narxi».</p>}
+    {l.map(a => <div key={a.id} style={{ padding: '10px 0', borderTop: '1px solid #ffffff14' }}><b>#{a.id} {a.kind === 'bot' ? `Botda xabar, ${a.n} odam` : `Banner, ${a.days} kun`} · {som(a.price)}</b><p className="muted" style={{ margin: '4px 0' }}>{st[a.status]} · {a.username ? '@' + a.username : a.first_name}{a.reached > 0 ? ` · ${a.reached} odam ko'rdi, ${a.clicks} bosdi` : ''}</p>
+      <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: '4px 0' }}>{a.text}{a.sub ? '\n' + a.sub : ''}</p>{a.image && <img src={a.image} alt="" style={{ maxWidth: '100%', maxHeight: 180, borderRadius: 12 }} />}<p style={{ margin: '4px 0', overflowWrap: 'anywhere' }}><a style={{ color: '#9db4ff' }} href={a.link} target="_blank" rel="noreferrer noopener">{a.link}</a></p>
+      {a.status === 'review' && <div style={{ display: 'flex', gap: 8 }}><button className="b sm" onClick={() => act(a, true)}>Ruxsat</button><button className="b sm g" onClick={() => act(a, false)}>Rad etish</button></div>}</div>)}
+    {m && <p className="muted">{m}</p>}</div>);
+}
 function ServicesTab() {
   const [prods, setProds] = useState<any[]>([]), [orders, setOrders] = useState<any[]>([]), [f, setF] = useState({ kind: 'stars', title: '', price: '' }), [msg, setMsg] = useState('');
   const load = () => { ad('/products').then(setProds).catch(() => {}); ad('/orders').then(setOrders).catch(() => {}); };
@@ -607,6 +625,7 @@ function ServicesTab() {
   const fix = async (o: any, how: 'resend' | 'undo') => { if (!confirm(how === 'undo' ? `${o.price} so'm mijoz balansiga qaytsinmi?` : `${o.title} → ${o.target}: hamyondan TON to'lab, qayta yuborilsinmi?`)) return; setBusy(o.id); try { await ad(`/orders/${o.id}/${how}`, {}); setMsg(how === 'undo' ? 'Pul qaytarildi' : "Yuborildi, 1-2 daqiqada tekshiriladi"); load(); } catch (e: any) { alert(e.message); } finally { setBusy(0); } };
   const decide = async (id: number, ok: boolean) => { try { await ad(`/orders/${id}/decide`, { ok }); load(); } catch (e: any) { setMsg(e.message); } };
   return (<div style={{ maxWidth: 560 }}>
+    <AdSellBox />
     <FragBox />
     <TonSellBox /><VpnBox /><NumbersBox />
     <h3>Buyurtmalar</h3>

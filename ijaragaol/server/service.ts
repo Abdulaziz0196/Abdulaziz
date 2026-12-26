@@ -790,7 +790,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   }
 
   // ---------- balance ----------
-  const hooks: { topup?: (t: any) => void; order?: (o: any) => void; listing?: (l: any) => void; claim?: (t: any, media: string) => void } = {};
+  const hooks: { topup?: (t: any) => void; order?: (o: any) => void; listing?: (l: any) => void; claim?: (t: any, media: string) => void; adDecide?: (id: number, ok: boolean) => { id: number; status: string } } = {};
 
   // ---------- xizmatlar: Stars / Premium (admin qo'lda beradi) ----------
   const products = (all0 = false) => all<any>(`SELECT * FROM products ${all0 ? '' : 'WHERE active=1'} ORDER BY sort, price`);
@@ -950,11 +950,19 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     if (notifyAdmin) { try { hooks.order?.(o); } catch { /* ignore */ } }
     return o;
   }
-  function decideOrder(id: number, ok: boolean) {
+  /** Buyurtma pulining bir qismi qaytadi (reklama kamroq odamga yetsa) */
+  function partRefund(id: number, amount: number) {
+    tx(db, () => {
+      const o = get<any>('SELECT * FROM orders WHERE id=?', id); if (o?.status !== 'pending' || !(amount > 0) || amount >= o.price) throw new AppError("Qisman qaytarib bo'lmaydi");
+      run('UPDATE orders SET price=price-? WHERE id=?', amount, id); ledger(o.user_id, amount, 'refund', id, `${o.title} (qisman qaytarildi)`);
+    });
+  }
+  function decideOrder(id: number, ok: boolean, ads = false) {
     return tx(db, () => {
       const o = get<any>('SELECT * FROM orders WHERE id=?', id);
       if (!o) throw new AppError('Buyurtma topilmadi', 404);
       if (o.status !== 'pending') throw new AppError('Bu buyurtma allaqachon hal qilingan');
+      if (!ads && /^Reklama: /.test(o.title)) throw new AppError("Reklamani Xizmatlar bo'limidagi «Reklama» blokidan hal qiling", 409);
       if (!ok && get("SELECT 1 FROM sqlite_master WHERE name='frag_tx'") && get("SELECT 1 FROM frag_tx WHERE order_id=? AND state IN ('send','wait')", id)) throw new AppError("TON yo'lda, tekshirilyapti. Ketmagan bo'lsa pul o'zi qaytadi", 409);
       run('UPDATE orders SET status=?, decided_at=? WHERE id=?', ok ? 'done' : 'refunded', now(), id);
       if (!ok) ledger(o.user_id, o.price, 'refund', id, `${o.title} (qaytarildi)`);
@@ -1250,10 +1258,10 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       out.push({ cat: ma ? 'Marketapp ijarasi' : p2p ? "Odamlar e'lonidan ulush" : "O'z narsalaringiz ijarasi", rental: true, id: r.id, key: 'l' + r.listing_id, item: r.listing_id, title: r.title, kind: r.kind, user_id: r.renter_id, created_at: r.created_at, days: r.days, total: free ? 0 : r.total, vat: free ? 0 : sp.vat, income, cost, unknown, free, profit: unknown ? 0 : income - cost });
     }
     for (const o of all<any>(`SELECT id,user_id,title,price,meta,created_at FROM orders WHERE status='done' AND created_at>=?${by('user_id')}`, Math.max(from, setting('stat_from', 0)))) {
-      const vpn = /^VPN/i.test(o.title), cat = vpn ? 'VPN' : /^[\d.]+ TON$/.test(o.title) ? 'TON' : /Stars$/.test(o.title) ? 'Stars' : /^Premium/.test(o.title) ? 'Premium' : /^Raqam:/.test(o.title) ? 'Raqamlar' : /^Telegram sovg/.test(o.title) ? "Oddiy sovg'alar" : /"game"/.test(String(o.meta)) ? 'Donat' : 'Boshqa';
+      const vpn = /^VPN/i.test(o.title), cat = vpn ? 'VPN' : /^[\d.]+ TON$/.test(o.title) ? 'TON' : /Stars$/.test(o.title) ? 'Stars' : /^Premium/.test(o.title) ? 'Premium' : /^Raqam:/.test(o.title) ? 'Raqamlar' : /^Reklama: /.test(o.title) ? 'Reklama' : /^Telegram sovg/.test(o.title) ? "Oddiy sovg'alar" : /"game"/.test(String(o.meta)) ? 'Donat' : 'Boshqa';
       let cost = setting(`ocost_${o.id}`, 0);
       if (!cost && cat === 'Donat') { try { const p = get<any>('SELECT cost,cur FROM donat_packs WHERE id=?', JSON.parse(o.meta).pack); if (p?.cost > 0 && p.cur) cost = donatCostSom(p.cost, p.cur); } catch { /* yo'q */ } }
-      const unknown = !cost && !vpn;
+      const unknown = !cost && !vpn && cat !== 'Reklama';
       out.push({ cat, rental: false, id: o.id, key: 'o' + o.title, item: 0, title: o.title, kind: cat, user_id: o.user_id, created_at: o.created_at, days: 0, total: o.price, vat: 0, income: o.price, cost, unknown, free: false, profit: unknown ? 0 : o.price - cost });
     }
     for (const x of all<any>(`SELECT id,user_id,amount,created_at FROM ledger WHERE kind='subscription' AND amount<0 AND created_at>=?${by('user_id')}`, from)) out.push({ cat: 'Pro obuna', rental: false, id: x.id, key: 'pro', item: 0, title: 'Pro obuna', kind: 'Pro obuna', user_id: x.user_id, created_at: x.created_at, days: 0, total: -x.amount, vat: 0, income: -x.amount, cost: 0, unknown: false, free: false, profit: -x.amount });
@@ -1525,7 +1533,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     }
   }
 
-  return { inBundle, botStock, donatFor, gasTon, deals, given, undoOrder, undoRenewal, setMember, ruSplit, maCost, regional, regionalListing, setDiscount, nyJoined, nyGiftCap, nyCfg, nyContest, nyVisible, nyVoucher, nyGiftOk, claimNyGift, payNy, donatCostSom, donatPrice, donatBoth, donatSeed, donatAgain, rubRate, proMiss, proStat, reviewListing, donatAddAuto, donatCost, donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, proSave, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { partRefund, inBundle, botStock, donatFor, gasTon, deals, given, undoOrder, undoRenewal, setMember, ruSplit, maCost, regional, regionalListing, setDiscount, nyJoined, nyGiftCap, nyCfg, nyContest, nyVisible, nyVoucher, nyGiftOk, claimNyGift, payNy, donatCostSom, donatPrice, donatBoth, donatSeed, donatAgain, rubRate, proMiss, proStat, reviewListing, donatAddAuto, donatCost, donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, proSave, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;

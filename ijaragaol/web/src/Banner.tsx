@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon, IconName } from './Icon';
 import { getLang } from './i18n';
 
-export interface BannerT { id?: number; title: string; subtitle: string; image_url: string | null; color: string; link_kind: string }
+export interface BannerT { id?: number; title: string; subtitle: string; image_url: string | null; color: string; link_kind: string; ad?: number }
 export const GRAD: Record<string, string> = {
   blue: 'linear-gradient(120deg,#0b3a8f,#1d6fe0)', violet: 'linear-gradient(120deg,#3b1d9e,#8b3df0)', pink: 'linear-gradient(120deg,#7a1d6e,#d946ef)',
   gold: 'linear-gradient(120deg,#8a5a12,#e8a93f)', green: 'linear-gradient(120deg,#0b6b52,#22b890)',
@@ -42,6 +42,7 @@ export function BannerCard({ b, onClick }: { b: BannerT; onClick?: () => void })
   const bg = own ? `linear-gradient(90deg,#031a4d 0 57%,transparent 68%), url("${b.image_url}") center/cover no-repeat` : b.image_url ? `url("${b.image_url}") center/cover no-repeat` : GRAD[b.color] || GRAD.blue;
   return (
     <div className={'banner' + (onClick && b.link_kind ? ' tap' : '')} style={{ background: bg }} onClick={b.link_kind ? onClick : undefined}>
+      {b.ad && <small className="bn-ad">Reklama</small>}
       {own && <div style={{ maxWidth: '58%' }}><h2 style={{ fontSize: 20, lineHeight: 1.15, maxWidth: 'none' }}>{own[0]}</h2><p style={{ maxWidth: 'none', fontSize: 13 }}>{own[1]}</p></div>}
       {!b.image_url && b.title && <h2>{b.title}</h2>}{!b.image_url && b.subtitle && <p>{b.subtitle}</p>}
       {!b.image_url && <span className="big"><Icon n={KIND_ICO[b.link_kind] || 'sparkles'} size={96} sw={1.2} /></span>}

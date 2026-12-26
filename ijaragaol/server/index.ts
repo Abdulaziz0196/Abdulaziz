@@ -13,7 +13,7 @@ import { makeAvtotolov } from './avtotolov.ts';
 import { makeProfileSender } from './profile.ts';
 import { makeStarGifts } from './stargifts.ts';
 import { makeGamesDrop, gdPoll, gdRefresh } from './gamesdrop.ts';
-import { makeBot, makeNotifier, makeMediaSender, makeTopupAlert, makeOrderAlert, makeListingAlert, makeClaimAlert, makeRing, makeVoiceSender } from './bot.ts';
+import { makeAdAlert, makeAdSender, makeBot, makeNotifier, makeMediaSender, makeTopupAlert, makeOrderAlert, makeListingAlert, makeClaimAlert, makeRing, makeVoiceSender } from './bot.ts';
 import { callOwner, giftSender, makeHub } from './account.ts';
 import { watch, makeSupport, makeVoicelab, type Support } from './ai.ts';
 import { makeTon } from './ton.ts';
@@ -29,6 +29,7 @@ import { makeSmspool } from './smspool.ts';
 import { makePrices } from './prices.ts';
 import { makeTonpay } from './tonpay.ts';
 import { makeTonSell } from './tonsell.ts';
+import { makeAdSell } from './adsell.ts';
 import { makeJournal, type Journal } from './journal.ts';
 import { InputFile } from 'grammy';
 import { inLang } from './ru.ts';
@@ -85,6 +86,9 @@ mk.pay.onRateShift(() => { mk.sync.sync().catch(() => {}); }); // kurs keskin o'
 const tonpay = makeTonpay(svc, () => mk.pay.address(), t => config.adminIds.forEach(a => notify(a, t)));
 const tonSell = makeTonSell(svc, mk.pay, fragWatch, t => config.adminIds.forEach(a => notify(a, t)));
 setInterval(() => { tonpay.tick().catch(e => console.error('ton to\'lov', (e as Error).message)); }, 15_000).unref();
+const uploads = join(dataDir, 'uploads'), adsell = makeAdSell(svc, makeAdSender(realBot, uploads) ?? (config.devMode ? async () => true : null), { admin: makeAdAlert(realBot, uploads), tell: t => config.adminIds.forEach(a => notify(a, t)) });
+svc.hooks.adDecide = adsell.decide;
+setInterval(() => { try { adsell.tick(); } catch (e) { console.error('reklama', (e as Error).message); } }, 20_000).unref();
 const at = makeAvtotolov(process.env, fetch, () => svc.textSetting('avtotolov_key'));
 const gd = makeGamesDrop(() => svc.textSetting('gd_token'));
 svc.donatSeed(); svc.ruSplit();
@@ -97,7 +101,7 @@ const isMember = realBot ? async (uid: number, chat: string) => { const m = awai
 if (isMember) { const memTick = makeMembers(svc, isMember); setInterval(() => { memTick().catch(e => console.error('a\'zolar', (e as Error).message)); }, 10_000).unref(); }
 const app = buildApi(svc, join(root, 'web', 'dist'), join(dirname(config.dbFile), 'uploads'),
   isMember, ton, makeMediaSender(realBot), mk, at, { ...stars, send: giftSender(svc, hub, stars.send, t => config.adminIds.forEach(a => notify(a, t))) }, t => config.adminIds.forEach(a => notify(a, t)), gd,
-  realBot ? async (uid, result) => (await realBot.api.savePreparedInlineMessage(uid, result, { allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true })).id : undefined, support, hub, tonpay, realBot ? makeProfileSender(realBot, svc, config.adminIds) : undefined, sp, journal ?? undefined, tonSell);
+  realBot ? async (uid, result) => (await realBot.api.savePreparedInlineMessage(uid, result, { allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true })).id : undefined, support, hub, tonpay, realBot ? makeProfileSender(realBot, svc, config.adminIds) : undefined, sp, journal ?? undefined, tonSell, adsell);
 // Kurslar: TON har daqiqada, dollar/yevro/rubl/tenge Markaziy bankdan (u kuniga bir marta o'zgaradi, 10 daqiqada tekshiriladi)
 const stale = rateWatch(t => config.adminIds.forEach(a => notify(a, t))), started = Date.now();
 svc.run("INSERT OR IGNORE INTO settings(key,value) VALUES('ton_buy_add','1500')"); // ega TON'ni kursdan 1 500 so'm qimmatga oladi (Sozlamalarda o'zgaradi)

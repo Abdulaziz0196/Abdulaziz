@@ -66,6 +66,16 @@ export function makeBot(svc: Service, root: string, support: () => Support | nul
     } catch (e: any) { await ctx.answerCallbackQuery({ text: String(e.message || e).slice(0, 150), show_alert: true }); }
   });
 
+  bot.callbackQuery(/^rk:(ok|no):(\d+)$/, async ctx => {
+    if (!config.adminIds.includes(ctx.from.id)) return ctx.answerCallbackQuery({ text: 'Ruxsat yo\'q', show_alert: true });
+    const [, act, id] = ctx.match as RegExpMatchArray;
+    try {
+      svc.hooks.adDecide!(Number(id), act === 'ok');
+      await ctx.answerCallbackQuery({ text: act === 'ok' ? 'Ruxsat berildi' : 'Rad etildi, pul qaytdi' });
+      await ctx.editMessageReplyMarkup().catch(() => {}); await ctx.reply(act === 'ok' ? `✅ Reklama #${id} navbatga qo'yildi` : `❌ Reklama #${id} rad etildi, pul qaytdi`).catch(() => {});
+    } catch (e: any) { await ctx.answerCallbackQuery({ text: String(e.message || e).slice(0, 150), show_alert: true }); }
+  });
+
   // Botning Stars balansini to'ldirish: admin o'ziga kelgan XTR invoys'ni to'laydi (oddiy Telegram sovg'alari shu balansdan yuboriladi)
   bot.on('pre_checkout_query', async ctx => {
     const ok = String(ctx.preCheckoutQuery.invoice_payload).startsWith('botfund:') && svc.cashiers().includes(ctx.from.id);
@@ -186,6 +196,28 @@ export function makeListingAlert(bot: Bot | null, admins: number[]) {
     if (!bot) return;
     const kb = new InlineKeyboard().text('✅ Shu odamniki', `nl:ok:${l.id}`).text('❌ Rad etish', `nl:no:${l.id}`).row().url('🔎 NFT tarixi', `https://tonviewer.com/${l.nft}`);
     for (const id of admins) bot.api.sendMessage(id, `📥 Yangi e'lon #${l.id}: «${l.title}» (${l.kind})\nQo'ygan odam ID: ${l.owner_id}\n\nNFT bot hamyonida turibdi. Uni aynan shu odam yuborganmi? «NFT tarixi» da kimdan kelganini ko'ring.\n⚠️ NFT o'zingizniki bo'lsa, «Rad etish» ni bosing: tasdiqlasangiz, u odam NFT'ni o'z hamyoniga olib keta oladi.`, { reply_markup: kb }).catch(() => {});
+  };
+}
+/** Mijoz reklama berdi: ega to'liq ko'rib, ruxsat beradi yoki rad etadi */
+export function makeAdAlert(bot: Bot | null, uploads: string) {
+  return (a: { id: number; kind: string; text: string; sub: string; image: string; link: string; days: number; n: number; price: number }, who: string) => {
+    if (!bot) return;
+    const kb = new InlineKeyboard().text('✅ Ruxsat', `rk:ok:${a.id}`).text('❌ Rad etish', `rk:no:${a.id}`);
+    const t = `📢 Yangi reklama #${a.id}: ${a.kind === 'bot' ? `botda ${a.n} odamga xabar` : `banner, ${a.days} kun`}, ${a.price} so'm\nKimdan: ${who}\nHavola: ${a.link}\n\n${a.text}${a.sub ? '\n' + a.sub : ''}\n\n⚠️ Havolani ochib ko'ring. Kazino, stavka, 18+, soxta akkaunt yoki aldov bo'lsa rad eting, pul o'zi qaytadi.`;
+    for (const id of config.adminIds) { if (a.image) bot.api.sendPhoto(id, new InputFile(join(uploads, a.image.slice('/uploads/'.length)))).catch(() => {}).then(() => bot.api.sendMessage(id, t, { reply_markup: kb, link_preview_options: { is_disabled: true } })).catch(() => {}); else bot.api.sendMessage(id, t, { reply_markup: kb, link_preview_options: { is_disabled: true } }).catch(() => {}); }
+  };
+}
+/** Reklama xabari: 429 bo'lsa Telegram aytgan vaqt kutiladi, odam botni bloklagan bo'lsa false */
+export function makeAdSender(bot: Bot | null, uploads: string) {
+  if (!bot) return null; const ids = new Map<string, string>(); // rasm bir marta yuklanadi
+  return async (uid: number, a: { text: string; image: string; url: string; btn: string }): Promise<boolean> => {
+    const reply_markup = new InlineKeyboard().url(a.btn, a.url);
+    for (let i = 0; i < 4; i++) try {
+      if (a.image) { const m = await bot.api.sendPhoto(uid, ids.get(a.image) ?? new InputFile(join(uploads, a.image.slice('/uploads/'.length))), { caption: a.text, reply_markup }); const f = m.photo.at(-1)?.file_id; if (f) ids.set(a.image, f); }
+      else await bot.api.sendMessage(uid, a.text, { reply_markup, link_preview_options: { is_disabled: true } });
+      return true;
+    } catch (e: any) { const w = Number(e?.parameters?.retry_after); if (!(w > 0) || w > 300) return false; await new Promise(r => setTimeout(r, (w + 1) * 1000)); }
+    return false;
   };
 }
 export function makeOrderAlert(bot: Bot | null, svc: Service) {
