@@ -199,6 +199,7 @@ Eng arzoni => Cheapest
 Ommabop davlatlar => Popular countries
 Sizda Pro bor: narxlar arzonroq. Chizilgani oddiy narx. => You have Pro: lower prices. The crossed-out price is the regular one.
 Eng arzon => Cheapest
+{n} ta bor => {} available
 {n}% ida kod kelgan => code arrived in {}% of cases
 Bunday davlat topilmadi => No such country found
 Hozir raqam yo'q, birozdan keyin kiring => No numbers right now, come back a bit later

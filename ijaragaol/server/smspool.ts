@@ -10,7 +10,7 @@ import { AppError, type Service } from './service.ts';
 
 export class SpError extends Error { constructor(public type: string, message: string, public unknown = false) { super(message); } }
 export interface NumRow { order_id: number; user_id: number; cid: number; cc: string; name: string; cost: number; max: number; idem: string; sp: string; phone: string; code: string; full: string; svc: number; queued: number; state: 'buying' | 'wait' | 'queue' | 'manual' | 'done' | 'refunded'; want_cancel: number; created_at: number; exp: number }
-interface Country { cid: number; cc: string; name: string; low: number; high: number }
+interface Country { cid: number; cc: string; name: string; low: number; high: number; stock: number }
 
 const TELEGRAM = 907, BUY_WAIT = 180, GRACE = 600, QUEUE = 12 * 3600;
 /** SMSPool xizmat raqamlari (/service/retrieve_all) */
@@ -79,7 +79,7 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
   const refresh = (sid: number): Promise<void> => { const b = catBusy.get(sid); if (b) return b; const p = (async () => {
     const r = await call('/request/success_rate', { service: String(sid) }, { open: true });
     if (!Array.isArray(r)) throw new SpError('FORMAT', "davlatlar ro'yxati noto'g'ri keldi");
-    const l = r.map((x: any): Country => { const cc = iso(String(x.short_name || '')), low = Number(x.low_price) || Number(x.price), virt = String(x.short_name || '').includes('_'); return { cid: Number(x.country_id), cc, name: UZ[cc] ? UZ[cc] + (virt ? ' (virtual)' : '') : String(x.name || cc).slice(0, 40), low, high: Math.max(low, Number(x.price) || 0) }; }).filter((x, i) => x.cid > 0 && x.low > 0 && Number(r[i].stock ?? 1) > 0);
+    const l = r.map((x: any): Country => { const cc = iso(String(x.short_name || '')), low = Number(x.low_price) || Number(x.price), virt = String(x.short_name || '').includes('_'); return { cid: Number(x.country_id), cc, name: UZ[cc] ? UZ[cc] + (virt ? ' (virtual)' : '') : String(x.name || cc).slice(0, 40), low, high: Math.max(low, Number(x.price) || 0), stock: Math.max(0, Math.floor(Number(x.stock) || 0)) }; }).filter((x, i) => x.cid > 0 && x.low > 0 && Number(r[i].stock ?? 1) > 0);
     if (!l.length && !APPS.some(a => a.id === sid)) cats.set(sid, { l, at: clock() }); // kam uchraydigan ilovada raqam yo'q: har safar qayta so'ramaymiz
     if (cats.size > 80) for (const [k, v] of cats) if (!APPS.some(a => a.id === k) && clock() - v.at > 600) cats.delete(k);
     if (l.length) { cats.set(sid, { l, at: clock() }); if (sid === TELEGRAM) { const m = Math.min(...l.map(c => c.low)); if (svc.donatCostSom(1, 'USD') > 0) put('sp_from', `${price(m, false)}|${price(m, true)}`); } } // AI narxini aytishi uchun
@@ -107,7 +107,7 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
     const pro = isPro(uid), rate = svc.donatCostSom(1, 'USD'); if (!(rate > 0)) return [];
     const stat = new Map(svc.all<any>("SELECT cid, SUM(state='done') d, COUNT(*) n FROM sms_num WHERE sp<>'' AND svc=? AND state IN ('done','refunded') GROUP BY cid", sid).map(r => [r.cid, r]));
     return cat(sid).map(c => ({ c, cost: costOf(sid, c) })).filter(x => x.cost > 0)
-      .map(({ c, cost }) => { const s = stat.get(c.cid), rp = (x: boolean) => svc.regional(uid, price(cost, x)), p = rp(pro); return { cid: c.cid, flag: flag(c.cc), cc: c.cc, name: c.name, price: p, queue: poor(cost), pro: pro ? 0 : rp(true), full: pro ? rp(false) : 0, top: !c.name.includes('(virtual)') && TOP.includes(c.cc), rank: TOP.indexOf(c.cc), rate: s && s.n >= 5 ? Math.round(s.d / s.n * 100) : null, good: !!s && s.n >= 5 && s.d / s.n >= 0.6 }; })
+      .map(({ c, cost }) => { const s = stat.get(c.cid), rp = (x: boolean) => svc.regional(uid, price(cost, x)), p = rp(pro); return { cid: c.cid, flag: flag(c.cc), cc: c.cc, name: c.name, stock: c.stock, price: p, queue: poor(cost), pro: pro ? 0 : rp(true), full: pro ? rp(false) : 0, top: !c.name.includes('(virtual)') && TOP.includes(c.cc), rank: TOP.indexOf(c.cc), rate: s && s.n >= 5 ? Math.round(s.d / s.n * 100) : null, good: !!s && s.n >= 5 && s.d / s.n >= 0.6 }; })
       .sort((a, b) => a.price - b.price || a.name.localeCompare(b.name));
   };
   const on = () => enabled() && svc.setting('sp_on', 1) === 1;

@@ -202,6 +202,7 @@ Eng arzoni => Самый дешёвый
 Ommabop davlatlar => Популярные страны
 Sizda Pro bor: narxlar arzonroq. Chizilgani oddiy narx. => У вас Pro: цены ниже. Зачёркнута обычная цена.
 Eng arzon => Дешевле всех 
+{n} ta bor => в наличии: {}
 {n}% ida kod kelgan => код приходит в {}%
 Bunday davlat topilmadi => Такая страна не найдена
 Hozir raqam yo'q, birozdan keyin kiring => Сейчас номеров нет, зайдите чуть позже
