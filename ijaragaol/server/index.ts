@@ -31,6 +31,7 @@ import { makeTonpay } from './tonpay.ts';
 import { makeTonSell } from './tonsell.ts';
 import { makeAdSell } from './adsell.ts';
 import { makeDraw } from './draw.ts';
+import { makePenalty } from './penalty.ts';
 import { makeJournal, type Journal } from './journal.ts';
 import { InputFile } from 'grammy';
 import { inLang } from './ru.ts';
@@ -102,10 +103,12 @@ const isMember = realBot ? async (uid: number, chat: string) => { const m = awai
 if (isMember) { const memTick = makeMembers(svc, isMember); setInterval(() => { memTick().catch(e => console.error('a\'zolar', (e as Error).message)); }, 10_000).unref(); }
 const draw = makeDraw(svc, makeDrawIo(realBot, uploads, join(root, 'web', 'public', 'draw.jpg'), isMember), { picked: makeDrawAlert(realBot) });
 svc.hooks.drawVisit = draw.visit;
+const penalty = makePenalty(svc); svc.hooks.gameHost = penalty.host;
+setInterval(() => { try { penalty.tick(); } catch (e) { console.error('penalti', (e as Error).message); } }, 5000).unref();
 setInterval(() => { draw.tick().catch(e => console.error('konkurs', (e as Error).message)); }, 30_000).unref();
 const app = buildApi(svc, join(root, 'web', 'dist'), join(dirname(config.dbFile), 'uploads'),
   isMember, ton, makeMediaSender(realBot), mk, at, { ...stars, send: giftSender(svc, hub, stars.send, t => config.adminIds.forEach(a => notify(a, t))) }, t => config.adminIds.forEach(a => notify(a, t)), gd,
-  realBot ? async (uid, result) => (await realBot.api.savePreparedInlineMessage(uid, result, { allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true })).id : undefined, support, hub, tonpay, realBot ? makeProfileSender(realBot, svc, config.adminIds) : undefined, sp, journal ?? undefined, tonSell, adsell, draw);
+  realBot ? async (uid, result) => (await realBot.api.savePreparedInlineMessage(uid, result, { allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true })).id : undefined, support, hub, tonpay, realBot ? makeProfileSender(realBot, svc, config.adminIds) : undefined, sp, journal ?? undefined, tonSell, adsell, draw, penalty);
 // Kurslar: TON har daqiqada, dollar/yevro/rubl/tenge Markaziy bankdan (u kuniga bir marta o'zgaradi, 10 daqiqada tekshiriladi)
 const stale = rateWatch(t => config.adminIds.forEach(a => notify(a, t))), started = Date.now();
 svc.run("INSERT OR IGNORE INTO settings(key,value) VALUES('ton_buy_add','1500')"); // ega TON'ni kursdan 1 500 so'm qimmatga oladi (Sozlamalarda o'zgaradi)

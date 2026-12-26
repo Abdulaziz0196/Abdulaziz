@@ -285,6 +285,7 @@ const SGROUPS: { id: string; ic: IconName; name: string; sub: string; f: SF[] }[
     ["hidePro", "PRO belgisi va «Obuna» qatorini yashirish", "Ko'k PRO belgisi va Profildagi Obuna qatori ko'rinmaydi", 1],
   ] },
   { id: "adsell", ic: "trend", name: "Reklama sotish narxi", sub: "Mijoz sizdan reklama oladi", f: [
+    ["gameOn", "Penalti 3D o'yini", "Xizmatlarda bepul o'yin chiqadi. Pul tikilmaydi, faqat kubok", 1],
     ["adOn", "Reklama bo'limi", "Xizmatlarda «Reklama» chiqadi. Har reklamaga avval siz ruxsat berasiz", 1],
     ["adBotSom", "Botda xabar: 1 odam uchun (so'm)", "Faqat oxirgi 30 kunda ilovani ochganlar sanaladi, yetmagani uchun pul qaytadi. Standart 50. 0 = sotilmaydi"],
     ["adBannerSom", "Ilovada banner: 1 kun (so'm)", "Bir vaqtda ko'pi bilan 2 ta banner. Standart 15000. 0 = sotilmaydi"],
