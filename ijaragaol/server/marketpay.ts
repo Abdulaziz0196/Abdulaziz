@@ -200,7 +200,7 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
       if (spent + ton > dailyTon()) throw new AppError(`Kunlik limit oshdi (${(spent + ton).toFixed(2)} TON)`);
       // Kurs keskin o'zgargan bo'lsa zarar ko'rmaslik uchun: haqiqiy tannarx (TON narx + gaz) mijoz to'lagan ijara narxidan oshsa — to'lamaymiz, pul qaytadi
       resetRateCache(); const rate = costRate(svc, await tonRate().catch(() => 0)) || Number(svc.textSetting('ton_cost_som')) || 0; // eng yangi kurs, bo'lmasa oxirgi ma'lumi
-      if (rate > 0) { const costSom = (ton + Math.max(0, svc.setting('marketapp_gas_mton', 100)) / 1000) * rate; if (costSom > r.rent) throw new AppError(`TON kursi keskin o'zgardi: tannarx ${Math.round(costSom)} so'm, ijara narxi ${r.rent} so'm (zarar bo'lardi)`); }
+      if (rate > 0) { const costSom = (ton + svc.gasTon()) * rate; if (costSom > r.rent) throw new AppError(`TON kursi keskin o'zgardi: tannarx ${Math.round(costSom)} so'm, ijara narxi ${r.rent} so'm (zarar bo'lardi)`); }
       if (dry()) { tell(`🧪 SINOV (dry-run): ijara #${rentalId} «${r.title}» uchun Marketapp'ga ${ton.toFixed(3)} TON to'lanardi. Hamyon seed'i (MARKETAPP_MNEMONIC) kiritilmagani uchun haqiqiy to'lov o'chiq. Ijarani qo'lda bajaring.`); return; }
       const sent = await raw(`/v1/rent/${m.nft_address}/pay/`, { duration: r.days * 86400, price_per_day: String(m.nano_per_day), sale_during_rent: !!m.sellable });
       // Haqiqiy yuborilgan summa (gaz/komissiya bilan) — foyda hisobi shunga asoslanadi
@@ -210,12 +210,13 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
       try { await sendTx(sent.transaction); } catch (e: any) { paid = !(e instanceof AppError); if (!paid) svc.run('DELETE FROM settings WHERE key=?', `ma_try_${rentalId}`); throw e; }
       paid = true;
       // Haqiqiy gaz sozlamadagidan qimmat chiqsa adminga aytamiz (narx eski gaz bilan hisoblangan)
+      const back = Math.max(0, svc.setting('marketapp_gas_mton', 100) / 1000 - svc.gasTon()); // hamyonga qaytadigan ortiqcha gaz
       const gas = real - ton, gasSet = Math.max(0, svc.setting('marketapp_gas_mton', 100)) / 1000;
       if (gas > gasSet + 0.005) tell(`⚠️ Ijara #${rentalId}: haqiqiy gaz ${gas.toFixed(3)} TON, sozlamada ${gasSet.toFixed(3)}. Admin → Sozlamalar → «Gaz xarajati»ni ${Math.ceil(gas * 1000)} qiling.`);
       if (real > 0 && ton > 0) {
         const est = svc.setting(`ma_cost_${rentalId}`, 0);
-        svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_cost_${rentalId}`, String(Math.round(est * real / ton)));
-        svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_real_${rentalId}`, String(Math.round(real * 1000)));
+        svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_cost_${rentalId}`, String(Math.round(est * Math.max(ton, real - back) / ton)));
+        svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_real_${rentalId}`, String(Math.round(Math.max(ton, real - back) * 1000)));
       }
       svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', today(), String(svc.setting(today(), 0) + Math.round(ton * 1000)));
       svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_paid_${rentalId}`, '1');
@@ -244,7 +245,7 @@ export function makeMarketPay(svc: Service, ma: Marketapp, notify: (u: number, t
     const spent = svc.setting(today(), 0) / 1000;
     if (spent + ton > dailyTon()) throw new AppError(`Kunlik limit oshdi (${(spent + ton).toFixed(2)} TON)`);
     // Kurs ko'tarilgan bo'lsa zarariga uzaytirmaymiz
-    if (rent > 0) { const rate = costRate(svc, await tonRate().catch(() => 0)), c = (ton + Math.max(0, svc.setting('marketapp_gas_mton', 100)) / 1000) * rate; if (!(rate > 0) || c > rent) throw new AppError(`TON kursi o'zgardi: tannarx ${Math.round(c)} so'm, uzaytirish narxi ${rent} so'm (zarar bo'lardi)`); }
+    if (rent > 0) { const rate = costRate(svc, await tonRate().catch(() => 0)), c = (ton + svc.gasTon()) * rate; if (!(rate > 0) || c > rent) throw new AppError(`TON kursi o'zgardi: tannarx ${Math.round(c)} so'm, uzaytirish narxi ${rent} so'm (zarar bo'lardi)`); }
     if (dry()) { tell(`🧪 SINOV: ijara #${rentalId} «${r.title}» ${days} kunga uzaytirilardi (${ton.toFixed(3)} TON), lekin hamyon seed'i yo'q yoki dry-run yoqilgan. Qo'lda uzaytiring.`); return false; }
     const sent = await raw(`/v1/rent/${m.nft_address}/extend/`, { duration: days * 86400, price_per_day: String(m.nano_per_day) });
     const real = (sent.transaction?.messages || []).reduce((a: number, x: any) => a + Number(x.amount || 0), 0) / 1e9;

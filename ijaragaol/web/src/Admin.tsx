@@ -261,7 +261,7 @@ const SGROUPS: { id: string; ic: IconName; name: string; sub: string; f: SF[] }[
     ["rubSom", "1 rubl kartangizga necha so'm bo'lib tushadi", "Masalan Sber 100 ₽ ni 11 000 so'm qilsa: 110. Ruslarga hamma narx shu kursda rublda ko'rinadi. 0 = bank kursidan 25% past"],
     ["ruPctGift", "Ruslarga gift va username ijarasi qimmatroq (%)", "Faqat ilovasi rus tilida turganlarga. 100 = 2 barobar, 200 = 3 barobar, 300 = 4 barobar (eng ko'pi). 0 = o'chiq"],
     ["ruPct", "Ruslarga qolgan hammasi qimmatroq (%)", "Raqam ijarasi, Stars, Premium, oddiy sovg'a, donat, raqamlar. VPN, Pro obuna, xizmat haqi va odamlarning e'lonlariga tegmaydi. Standart 10"],
-    ["marketappGasMton", "Gaz xarajati (1/1000 TON)", "Har Marketapp ijarasiga ketadigan gaz. 100 = 0.1 TON. Narxga avtomatik (kurs bilan) va ustama foiz bilan qo'shiladi. 0 = qo'shilmaydi"],
+    ["marketappGasMton", "Gaz xarajati (1/1000 TON)", "Har Marketapp ijarasiga yuboriladigan gaz. 100 = 0.1 TON, shundan 0.04 TON hamyonga qaytadi, mijozdan faqat qolgani (0.06) olinadi. Narxga avtomatik (kurs bilan) va ustama foiz bilan qo'shiladi. 0 = qo'shilmaydi"],
     ["marketappFee", "Marketapp xizmat haqi (so'm, har ijaraga bir marta)", "Odatda 0 qoldiring: xizmat haqi yuqorida alohida olinadi. Bu yerga yozilsa, ustiga foiz ham qo'shiladi"],
   ] },
   { id: "stars", ic: "star", name: "Stars, Premium, sovg'alar", sub: "Ustama foizlar, 50 Stars aksiyasi", f: [

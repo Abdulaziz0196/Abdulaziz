@@ -10,7 +10,7 @@ const rig = () => {
   return { svc, set, sync, rate: (v: number) => { rate = v; }, L: () => svc.get<any>("SELECT * FROM listings WHERE title='Gift a'")! };
 };
 test("Marketapp: chegirma ham, Pro ham, kurs sakrashi ham narxni tannarxdan tushirmaydi", async () => {
-  const x = rig(); x.set('marketapp_markup', 35); x.set('marketapp_gas_som', 1000); await x.sync.sync(); const id = x.L().id, cost = (d: number, r = 10000) => (d + .1) * r;
+  const x = rig(); x.set('marketapp_markup', 35); x.set('marketapp_gas_som', 1000); await x.sync.sync(); const id = x.L().id, cost = (d: number, r = 10000) => (d + .06) * r; assert.equal(x.svc.gasTon(), .06, '0.1 ketadi, 0.04 qaytadi');
   assert.equal(x.L().price_per_day, 13500); assert.equal(x.svc.quote(2, id, 7).rent, 13500 * 7 + 1350);
   x.svc.setDiscount(id, 60); assert.equal(x.L().price_per_day, 10200); await x.sync.sync(); assert.equal(x.L().price_per_day, 10200);
   for (const u of [2, 3]) for (const d of [1, 7, 30]) { try { assert.ok(x.svc.quote(u, id, d).rent >= cost(d) * 1.02, `${u}/${d}`); } catch (e) { if (!/Muddat/.test(String(e))) throw e; } }

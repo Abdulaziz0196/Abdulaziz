@@ -120,7 +120,7 @@ setInterval(async () => {
 // Marketapp ijarasidagi gaz xarajati (TON) so'mga: kurs o'zgarsa har daqiqada yangilanadi, ijara narxiga qo'shiladi
 setInterval(async () => {
   if (!ma.enabled) return;
-  try { const r = costRate(svc, await tonRate()); const g = svc.setting('marketapp_gas_mton', 100) / 1000; if (r > 0) svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'marketapp_gas_som', String(Math.ceil(g * r / 100) * 100)); } catch { /* keyingi daqiqada */ }
+  try { const r = costRate(svc, await tonRate()); const g = svc.gasTon(); if (r > 0) svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'marketapp_gas_som', String(Math.ceil(g * r / 100) * 100)); } catch { /* keyingi daqiqada */ }
 }, 60_000).unref();
 // AI mijozga aniq narx aytishi uchun narxlar jadvali
 const priceTick = () => makePrices(svc, ma.enabled ? mk.pay : null, stars)().catch(e => { console.error('narxlar jadvali', (e as Error).message); });

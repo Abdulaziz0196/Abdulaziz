@@ -18,7 +18,7 @@ export function makeMargin(svc: Service, pay?: MarketPay, sg?: StarGifts, clock 
     if (market > 0 && S('ton_buy_add', 0) <= 0) tips.push({ st: 'warn', key: 'tonBuyAdd', text: `Narxlar bozor kursidan hisoblanyapti (1 TON = ${som(market)}). TON'ni bundan qimmat olsangiz, farqi sizdan ketadi. «TON'ni kursdan necha so'm qimmat olaman» ga farqini yozing` });
     if (!(market > 0)) tips.push({ st: 'bad', text: "TON kursi olinmadi, ijara narxini tekshirib bo'lmadi. Birozdan keyin qayta tekshiring" });
     // Ijara: 7 kunlik o'rtacha misol
-    const gas = Math.max(0, S('marketapp_gas_mton', 100)) / 1000 * rate, fee = svc.fees().serviceFee;
+    const gas = svc.gasTon() * rate, fee = svc.fees().serviceFee;
     for (const [k, n] of [['gifts', 'NFT gift ijarasi'], ['usernames', 'Username ijarasi'], ['numbers', '+888 raqam ijarasi']] as const) {
       const v = S(`marketapp_markup_${k}`, -1), pct = Math.max(0, v >= 0 ? v : S('marketapp_markup', 25)), c = 10_000 + gas;
       if (rate > 0) add(n, c, c * (1 + pct / 100) + fee, c * (1 + Math.min(pct, rentPct) / 100) + Math.round(fee / 2), `Misol: 10 000 so'mlik narsa, gaz va xizmat haqi bilan. Ustama ${pct}%, Pro ${Math.min(pct, rentPct)}%`);
