@@ -123,3 +123,12 @@ test('Raqam: barcha ilovalar qidiriladi, ro\'yxatda yo\'g\'iga «Boshqa ilova»,
   assert.equal(svc.get<any>('SELECT title t FROM orders WHERE id=?', n.id)?.t.includes('Yandex'), true);
   await assert.rejects(sp.info(6, 51), /yo'q/); await assert.rejects(sp.buy(6, 9, 99999, 51), /yo'q/);
 });
+
+test("Raqam: «Ishonchli» faqat o'zimizning natijadan, Telegram kodi bilan qo'llanma ketadi", async () => {
+  const { sp, o, svc, msgs } = rig(), n = await sp.buy(5, 9, 4000), good = async () => (await sp.info(6)).items.find(x => x.cid === 9)!.good;
+  Object.assign(o.orders[0], { status: 3, code: '12345' }); await sp.tick(); assert.equal(sp.status(5, n.id).state, 'done'); assert.match(msgs.map(m => m[1]).join(), /@SpamBot/);
+  assert.equal(await good(), false, 'bitta natija kam');
+  const add = (id: number, state: string) => svc.run('INSERT INTO sms_num(order_id,user_id,cid,cc,name,cost,max,idem,sp,state,created_at,exp) VALUES(?,7,9,?,?,1,1,?,?,?,1,1)', id, 'ID', 'I', 'x' + id, 's' + id, state);
+  for (let i = 0; i < 4; i++) add(900 + i, i < 2 ? 'done' : 'refunded'); assert.equal(await good(), true, '3/5');
+  add(910, 'refunded'); assert.equal(await good(), false, '3/6');
+});

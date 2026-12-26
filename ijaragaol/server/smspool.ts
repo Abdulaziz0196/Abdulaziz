@@ -107,7 +107,7 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
     const pro = isPro(uid), rate = svc.donatCostSom(1, 'USD'); if (!(rate > 0)) return [];
     const stat = new Map(svc.all<any>("SELECT cid, SUM(state='done') d, COUNT(*) n FROM sms_num WHERE sp<>'' AND svc=? AND state IN ('done','refunded') GROUP BY cid", sid).map(r => [r.cid, r]));
     return cat(sid).map(c => ({ c, cost: costOf(sid, c) })).filter(x => x.cost > 0)
-      .map(({ c, cost }) => { const s = stat.get(c.cid), rp = (x: boolean) => svc.regional(uid, price(cost, x)), p = rp(pro); return { cid: c.cid, flag: flag(c.cc), cc: c.cc, name: c.name, price: p, queue: poor(cost), pro: pro ? 0 : rp(true), full: pro ? rp(false) : 0, top: !c.name.includes('(virtual)') && TOP.includes(c.cc), rank: TOP.indexOf(c.cc), rate: s && s.n >= 5 ? Math.round(s.d / s.n * 100) : null }; })
+      .map(({ c, cost }) => { const s = stat.get(c.cid), rp = (x: boolean) => svc.regional(uid, price(cost, x)), p = rp(pro); return { cid: c.cid, flag: flag(c.cc), cc: c.cc, name: c.name, price: p, queue: poor(cost), pro: pro ? 0 : rp(true), full: pro ? rp(false) : 0, top: !c.name.includes('(virtual)') && TOP.includes(c.cc), rank: TOP.indexOf(c.cc), rate: s && s.n >= 5 ? Math.round(s.d / s.n * 100) : null, good: !!s && s.n >= 5 && s.d / s.n >= 0.6 }; })
       .sort((a, b) => a.price - b.price || a.name.localeCompare(b.name));
   };
   const on = () => enabled() && svc.setting('sp_on', 1) === 1;
@@ -136,7 +136,7 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
   function done(r: NumRow, code: string, full: string) {
     if (svc.get<any>('SELECT status FROM orders WHERE id=?', r.order_id)?.status === 'refunded') return refund(r); // admin pulni qaytargan: kod bepul ketmasin
     svc.run("UPDATE sms_num SET state='done', code=?, full=? WHERE order_id=?", code, full.slice(0, 300), r.order_id);
-    svc.notify(r.user_id, `🔑 ${appOf(r.svc).name} kodingiz: ${code}\nRaqam: ${r.phone}\n\nKirgan zahoti:\n${r.svc === TELEGRAM ? "1. Sozlamalar → Maxfiylik → Ikki bosqichli parol qo'ying" : "1. Parol va ikki bosqichli himoyani yoqing"}\n2. Tiklash uchun email yozing\nRaqam bir martalik: keyin unga kod olib bo'lmaydi. Kodni hech kimga bermang.`);
+    svc.notify(r.user_id, `🔑 ${appOf(r.svc).name} kodingiz: ${code}\nRaqam: ${r.phone}\n\nKirgan zahoti:\n${r.svc === TELEGRAM ? "1. Sozlamalar → Maxfiylik → Ikki bosqichli parol qo'ying" : "1. Parol va ikki bosqichli himoyani yoqing"}\n2. Tiklash uchun email yozing${r.svc === TELEGRAM ? `\n3. @SpamBot'ga /start yozing: akkda cheklov bor-yo'qligini aytadi\n4. Birinchi kunlari notanishlarga ko'p yozmang va birdan ko'p guruhga qo'shilmang: Telegram yangi akkni cheklashi mumkin` : ''}\nRaqam bir martalik: keyin unga kod olib bo'lmaydi. Kodni hech kimga bermang.`);
     if (pending(r.order_id)) svc.decideOrder(r.order_id, true);
   }
   const pick = (code: unknown, full: unknown) => { const c = String(code ?? '').replace(/[\s-]/g, '').replace(/^G(?=\d{6}$)/, ''), f = String(full ?? ''); return /^\w{4,10}$/.test(c) ? c : /\b(\d{3}[- ]?\d{2,3}|\d{4,8})\b/.exec(f)?.[1].replace(/[\s-]/g, '') ?? ''; };
