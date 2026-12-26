@@ -140,9 +140,10 @@ test('Raqam arzonlashsa: egaga darhol, mijozlarga har tushganda (kunlik chegara 
   o.low = '0.05'; o.bal = 0.1; assert.equal(await sp.deals(0), 0); assert.equal(hot(), 0, "omborda 10 ta: kam"); o.stock = 500;
   assert.equal(await sp.deals(0), 0); assert.equal(hot(), 1); assert.match(al.join(), /1000 so'm, Pro 800/); assert.match(al.join(), /balansi 0.1\$/);
   o.bal = 5; assert.equal(await sp.deals(0), 2); assert.equal(users(), 2); assert.equal(await sp.deals(0), 0); assert.equal(hot(), 1, 'takrorlanmaydi');
-  assert.match(msgs.map(m => m[1]).join(), /Indoneziya: 1000 so'm\n500 ta bor/); o.t += 5400; o.low = '0.20'; await sp.deals(0); assert.match(al.at(-1)!, /tugadi\n.*arzon narx 1 soat 30 daqiqa turdi/); o.low = '0.05'; assert.equal(await sp.deals(0), 2, 'qaytib tushdi: yana yozadi'); o.t += 600; o.low = '0.04'; assert.equal(await sp.deals(0), 0, 'orasi 30 daqiqa'); o.t += 1800; assert.equal(await sp.deals(0), 2, 'yana arzonlashdi'); o.t += 1800; assert.equal(await sp.deals(0), 0, "o'zgarmadi");
+  assert.match(msgs.map(m => m[1]).join(), /Indoneziya: 1000 so'm\n500 ta bor/); o.t += 5400; o.low = '0.20'; await sp.deals(0); assert.match(al.at(-1)!, /tugadi\n.*arzon narx 1 soat 30 daqiqa turdi/); o.low = '0.05'; assert.equal(await sp.deals(0), 2, 'qaytib tushdi: yana yozadi'); o.t += 600; o.low = '0.04'; assert.equal(await sp.deals(0), 2, 'yana arzonlashdi: darhol'); o.t += 1800; assert.equal(await sp.deals(0), 0, "o'zgarmadi");
   svc.run("INSERT INTO settings(key,value) VALUES('sp_deal_max','3')"); o.low = '0.02'; assert.equal(await sp.deals(0), 0, 'kunlik chegara'); o.low = '0.05'; await sp.deals(0); assert.equal(hot(), 2);
-  o.t = day + 86_400 + 20 * 3600; assert.equal(await sp.deals(0), 0, 'kechasi yozmaydi'); o.t += 9 * 3600; assert.equal(await sp.deals(0), 2);
+  o.t = day + 86_400 + 20 * 3600; assert.equal(await sp.deals(0), 0, 'tushmagan bo\'lsa kechasi yozmaydi'); o.t += 9 * 3600; assert.equal(await sp.deals(0), 2);
   assert.equal(await sp.deals(0), 0); o.t += 86_400; assert.equal(await sp.deals(0), 2, 'arzon turgan har kuni yozadi'); assert.equal(hot(), 2, 'egaga takrorlanmaydi');
+  o.t += 14 * 3600; o.low = '0.02'; assert.equal(await sp.deals(0), 2, 'kechasi ham tushsa darhol');
   svc.run("INSERT INTO settings(key,value) VALUES('sp_deal','0')"); o.t += 200_000; assert.equal(await sp.deals(0), 0);
 });
