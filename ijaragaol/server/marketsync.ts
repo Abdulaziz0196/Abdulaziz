@@ -53,6 +53,14 @@ export function makeMarketSync(svc: Service, ma: Marketapp, notify: (u: number, 
     return { fresh, all: null };
   }
 
+  /** Eng arzonlari har safar alohida o'qiladi: to'liq ro'yxat aylanib chiqishini kutmay, yangi arzon narsa ~1 daqiqada bozorda chiqadi */
+  async function cheapest(kind: RentKind): Promise<RentItem[]> {
+    const got = new Map<string, RentItem>();
+    try { for (let i = 0, cursor: string | undefined; i < 2; i++) { const p = await ma.list(kind, { cursor, limit: 100, sort_by: 'price_per_day' }); for (const x of p.items) got.set(x.nft_address, x); if (!p.cursor || !p.items.length) break; cursor = p.cursor; await new Promise(r => setTimeout(r, opts.pause ?? 1000)); } }
+    catch (e) { console.error('marketsync cheap', kind, (e as Error).message); }
+    return [...got.values()];
+  }
+
   async function sync(): Promise<SyncResult> {
     const res: SyncResult = { added: {}, updated: 0, hidden: 0, skipped: [] };
     if (!ma.enabled || running) return res;
@@ -67,6 +75,8 @@ export function makeMarketSync(svc: Service, ma: Marketapp, notify: (u: number, 
       for (const kind of KINDS) {
         let items: RentItem[], all: Map<string, RentItem> | null;
         try { ({ fresh: items, all } = await read(kind)); } catch (e) { res.skipped.push(kind); console.error('marketsync', kind, e); continue; }
+        const low = items.length ? await cheapest(kind) : [], seen = new Set(low.map(x => x.nft_address)); // hozirgina o'qilgani: narxi eng yangi
+        if (low.length) { items = [...items.filter(x => !seen.has(x.nft_address)), ...low]; for (const x of low) all?.set(x.nft_address, x); }
         const rows = svc.all<{ id: number; image_url: string | null; status: string; price_per_day: number; min_days: number; max_days: number; meta: string }>(
           "SELECT id,image_url,status,price_per_day,min_days,max_days,meta FROM listings WHERE kind=? AND meta LIKE '%\"marketapp\"%'", KIND[kind]);
         if (!items.length && rows.length > 5) { res.skipped.push(kind); continue; } // suspicious empty answer: don't wipe the market

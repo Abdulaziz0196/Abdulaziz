@@ -51,7 +51,7 @@ test('sync adds, updates, hides and notifies admins', async () => {
 test("uzun ro'yxat bo'lib-bo'lib oxirigacha o'qiladi; tugamaguncha hech narsa yashirilmaydi va «yangi» deb aytilmaydi", async () => {
   let list = Array.from({ length: 1230 }, (_, i) => ({ ...item(String(i), 1), attributes: [{ trait_type: 'Model', value: i % 2 ? 'Red' : 'Blue' }, { trait_type: 'Backdrop', value: i < 30 ? 'Onyx' : 'Sky' }] })), boom = false, calls = 0, rate = 10000;
   const svc = makeService(openDb(':memory:'), () => {}); svc.upsertUser({ id: 1, first_name: 'A' } as any);
-  const ma = makeMarketapp('tok', (async (u: string) => { calls++; if (boom) return new Response('x', { status: 429 }); if (!/gifts/.test(u)) return Response.json({ cursor: null, items: [] }); const at = Number(new URL(u).searchParams.get('cursor') || 0), n = at + 100; return Response.json({ cursor: n < list.length ? String(n) : null, items: list.slice(at, n) }); }) as any);
+  const ma = makeMarketapp('tok', (async (u: string) => { if (/sort_by=price_per_day/.test(u)) return Response.json({ cursor: null, items: [] }); calls++; if (boom) return new Response('x', { status: 429 }); if (!/gifts/.test(u)) return Response.json({ cursor: null, items: [] }); const at = Number(new URL(u).searchParams.get('cursor') || 0), n = at + 100; return Response.json({ cursor: n < list.length ? String(n) : null, items: list.slice(at, n) }); }) as any);
   const s = makeMarketSync(svc, ma, () => {}, { rate: async () => rate, pause: 0, pages: 5 }), n = (w = "status='active'") => svc.get<any>(`SELECT COUNT(*) n FROM listings WHERE ${w}`)!.n;
   await s.sync(); assert.equal(n(), 500); assert.equal(calls, 7); assert.equal(svc.setting('ma_new_n', 0), 0);
   boom = true; await s.sync(); boom = false; await s.sync(); assert.equal(n(), 800, '429 dan keyin sekinroq'); await s.sync(); assert.equal(n(), 1230, "xatodan keyin to'xtagan joyidan davom etadi");
@@ -60,6 +60,13 @@ test("uzun ro'yxat bo'lib-bo'lib oxirigacha o'qiladi; tugamaguncha hech narsa ya
   // Band bo'lgan narsa yashirilgan: eski ro'yxatdan qaytib chiqmaydi, lekin narxlar yangi kursda hammasida yangilanadi
   svc.run("UPDATE listings SET status='hidden', meta=json_set(meta,'$.marketapp.gone',1) WHERE title='Gift 1100'"); list = list.filter(x => !['Gift 1100', 'Gift 3', 'Gift 1229'].includes(x.nft_name)); rate = 20000;
   await s.sync(); assert.equal(n(), 1229); assert.equal(n("status='active' AND price_per_day=25000"), 1229); await s.sync(); await s.sync(); assert.equal(n(), 1227); assert.equal(n("title='Gift 1100' AND status='hidden'"), 1);
+});
+
+test('eng arzonlari ro\'yxat oxirini kutmay darhol qo\'shiladi', async () => {
+  const db = openDb(':memory:'), svc = makeService(db); const it = (i: number, p: number) => ({ nft_address: 'A' + i, nft_name: 'Gift #' + i, owner: 'o', attributes: [], min_duration: 86400, max_duration: 2592000, price_per_day: String(p) });
+  const ma = makeMarketapp('tok', (async (u: string) => { if (!/gifts/.test(u)) return Response.json({ cursor: null, items: [] }); if (/sort_by=price_per_day/.test(u)) return Response.json({ cursor: null, items: [it(9999, 5e6)] }); const at = Number(new URL(u).searchParams.get('cursor') || 0); return Response.json({ cursor: String(at + 1), items: [it(at, 1e9)] }); }) as any);
+  await makeMarketSync(svc, ma, () => {}, { rate: async () => 10000, pause: 0, pages: 2 }).sync();
+  assert.equal(svc.get<any>("SELECT price_per_day p FROM listings WHERE title='Gift #9999'")?.p, 100); assert.equal(svc.get<any>('SELECT COUNT(*) n FROM listings')!.n, 3);
 });
 
 test('failed fetch never hides anything', async () => {
