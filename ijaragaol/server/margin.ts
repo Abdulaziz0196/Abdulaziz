@@ -20,8 +20,8 @@ export function makeMargin(svc: Service, pay?: MarketPay, sg?: StarGifts, clock 
     // Ijara: 7 kunlik o'rtacha misol
     const gas = svc.gasTon() * rate, fee = svc.fees().serviceFee;
     for (const [k, n] of [['gifts', 'NFT gift ijarasi'], ['usernames', 'Username ijarasi'], ['numbers', '+888 raqam ijarasi']] as const) {
-      const v = S(`marketapp_markup_${k}`, -1), pct = Math.max(0, v >= 0 ? v : S('marketapp_markup', 25)), c = 10_000 + gas;
-      if (rate > 0) add(n, c, c * (1 + pct / 100) + fee, c * (1 + Math.min(pct, rentPct) / 100) + Math.round(fee / 2), `Misol: 10 000 so'mlik narsa, gaz va xizmat haqi bilan. Ustama ${pct}%, Pro ${Math.min(pct, rentPct)}%`);
+      const v = S(`marketapp_markup_${k}`, -1), pct = Math.max(0, v >= 0 ? v : S('marketapp_markup', 25)), c = 10_000 + gas, q = 10_000 + Math.max(0, S('marketapp_gas_mton', 100)) / 1000 * rate; // c: haqiqiy sarf, q: narx hisoblanadigan asos (to'liq gaz)
+      if (rate > 0) add(n, c, q * (1 + pct / 100) + fee, q * (1 + Math.min(pct, rentPct) / 100) + Math.round(fee / 2), `Misol: 10 000 so'mlik narsa, gaz va xizmat haqi bilan. Ustama ${pct}%, Pro ${Math.min(pct, rentPct)}%`);
     }
     if (pay) await Promise.all(([['stars', 50, '50 Stars'], ['stars', 500, '500 Stars'], ['premium', 3, 'Premium 3 oy'], ['premium', 12, 'Premium 12 oy']] as const).map(async ([k, n, name]) => { try { const [c, a, b] = await Promise.all([pay.fragCost(k, n), pay.fragSom(k, n, false), pay.fragSom(k, n, true)]); add(name, c, a, b); } catch { /* narx olinmadi */ } }));
     const c50 = rows.find(r => r.name === '50 Stars')?.cost ?? 0, p50 = S('stars50_pro', 9700);
