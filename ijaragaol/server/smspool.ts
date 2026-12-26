@@ -19,7 +19,10 @@ export const APPS: { id: number; k: string; name: string }[] = [
   { id: 329, k: 'facebook', name: 'Facebook' }, { id: 671, k: 'openai', name: 'ChatGPT' }, { id: 978, k: 'viber', name: 'Viber' }, { id: 447, k: 'imo', name: 'imo' }, { id: 948, k: 'x', name: 'X (Twitter)' }, { id: 868, k: 'steam', name: 'Steam' },
   { id: 985, k: 'vk', name: 'VK' }, { id: 846, k: 'snapchat', name: 'Snapchat' }, { id: 1072, k: 'microsoft', name: 'Microsoft' }, { id: 926, k: 'tinder', name: 'Tinder' },
 ];
-const appOf = (id: number) => APPS.find(a => a.id === id) ?? { id, k: '', name: 'Ilova' };
+/** Ro'yxatda yo'q ilova yoki sayt uchun umumiy raqam */
+const ANY = 817;
+/** Qimor, davlat va soliq kabinetlari sotilmaydi (firibgarlik xavfi) */
+const NOPE = /casino|poker|\bbet|bet\b|bet9|betting|id\.me|tax ?(usa|slayer)|turbotax|bank/i;
 const TOP = ['UZ', 'ID', 'CO', 'CA', 'KZ', 'PH', 'KG', 'US', 'RU', 'CL', 'GB', 'TR'];
 const iso = (s: string) => (/^[A-Z]{2}(_|$)/.test(s) ? s.slice(0, 2) : '');
 const flag = (c: string) => (c ? String.fromCodePoint(...[...c].map(x => 0x1f1a5 + x.charCodeAt(0))) : '🌍');
@@ -27,6 +30,7 @@ const flag = (c: string) => (c ? String.fromCodePoint(...[...c].map(x => 0x1f1a5
 export function makeSmspool(svc: Service, alert: (t: string) => void = () => {}, fetcher: typeof fetch = fetch, clock = () => Math.floor(Date.now() / 1000), base = 'https://api.smspool.net') {
   svc.run(`CREATE TABLE IF NOT EXISTS sms_num(order_id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, cid INTEGER NOT NULL, cc TEXT NOT NULL, name TEXT NOT NULL, cost REAL NOT NULL, max REAL NOT NULL, idem TEXT NOT NULL,
     sp TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', code TEXT NOT NULL DEFAULT '', full TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'buying', want_cancel INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, exp INTEGER NOT NULL)`);
+  svc.run('CREATE TABLE IF NOT EXISTS sms_svc(id INTEGER PRIMARY KEY, name TEXT NOT NULL)');
   for (const c of [`svc INTEGER NOT NULL DEFAULT ${TELEGRAM}`, 'queued INTEGER NOT NULL DEFAULT 0']) try { svc.run('ALTER TABLE sms_num ADD COLUMN ' + c); } catch { /* bor */ }
   svc.run("UPDATE sms_num SET state='queue', queued=1 WHERE state='manual' AND phone=''"); // eski "admin beradi" buyurtmalari endi avtomatik navbatda
   const put = (k: string, v: string) => svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, v);
@@ -49,6 +53,25 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
     return j;
   }
 
+  // ---------- barcha ilovalar (qidiruv uchun) ----------
+  let svcAt = 0, svcBusy: Promise<void> | null = null;
+  const loadSvcs = () => svcBusy ??= (async () => {
+    const r = await call('/service/retrieve_all', {}, { open: true }); if (!Array.isArray(r)) throw new SpError('FORMAT', "ilovalar ro'yxati noto'g'ri keldi");
+    const l = r.map((x: any) => ({ id: Number(x.ID), name: String(x.name || '').trim().slice(0, 50) })).filter(x => Number.isInteger(x.id) && x.id > 0 && x.name && !NOPE.test(x.name)); if (!l.length) return;
+    svc.run('DELETE FROM sms_svc'); for (const x of l) svc.run('INSERT OR REPLACE INTO sms_svc(id,name) VALUES(?,?)', x.id, x.id === ANY ? 'Boshqa ilova' : x.name); svcAt = clock();
+  })().finally(() => { svcBusy = null; });
+  const svcs = async () => { if (clock() - svcAt > 86_400) { const p = loadSvcs().catch(() => {}); if (!svc.get('SELECT 1 x FROM sms_svc LIMIT 1')) await p; } };
+  const known = (id: number) => { const a = APPS.find(x => x.id === id); if (a) return a; const s = svc.get<any>('SELECT name FROM sms_svc WHERE id=?', id); return s ? { id, k: '', name: s.name as string } : null; };
+  const appOf = (id: number) => known(id) ?? { id, k: '', name: 'Ilova' };
+  /** Qidiruv: nomi shu so'z bilan boshlanganlar oldin. Topilmasa «Boshqa ilova» taklif qilinadi */
+  async function apps(q = '') {
+    if (!on()) return { total: 0, items: [], any: null };
+    await svcs();
+    const s = q.trim().toLowerCase().slice(0, 40), pop = new Set(APPS.map(a => a.id)), rank = (n: string) => (n.toLowerCase() === s ? 0 : n.toLowerCase().startsWith(s) ? 1 : 2);
+    const all = [...APPS, ...svc.all<any>('SELECT id, name FROM sms_svc WHERE id<>? ORDER BY name COLLATE NOCASE', ANY).filter(x => !pop.has(x.id)).map(x => ({ id: x.id as number, k: '', name: x.name as string }))];
+    return { total: all.length, items: all.filter(x => !s || x.name.toLowerCase().includes(s)).sort((a, b) => (s ? rank(a.name) - rank(b.name) : 0)).slice(0, 60), any: known(ANY) };
+  }
+
   // ---------- katalog ----------
   const cats = new Map<number, { l: Country[]; at: number }>(), catBusy = new Map<number, Promise<void>>(), cat = (sid: number) => cats.get(sid)?.l ?? [];
   let bal: number | null = null, balAt = 0;
@@ -57,6 +80,8 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
     const r = await call('/request/success_rate', { service: String(sid) }, { open: true });
     if (!Array.isArray(r)) throw new SpError('FORMAT', "davlatlar ro'yxati noto'g'ri keldi");
     const l = r.map((x: any): Country => { const cc = iso(String(x.short_name || '')), low = Number(x.low_price) || Number(x.price), virt = String(x.short_name || '').includes('_'); return { cid: Number(x.country_id), cc, name: UZ[cc] ? UZ[cc] + (virt ? ' (virtual)' : '') : String(x.name || cc).slice(0, 40), low, high: Math.max(low, Number(x.price) || 0) }; }).filter((x, i) => x.cid > 0 && x.low > 0 && Number(r[i].stock ?? 1) > 0);
+    if (!l.length && !APPS.some(a => a.id === sid)) cats.set(sid, { l, at: clock() }); // kam uchraydigan ilovada raqam yo'q: har safar qayta so'ramaymiz
+    if (cats.size > 80) for (const [k, v] of cats) if (!APPS.some(a => a.id === k) && clock() - v.at > 600) cats.delete(k);
     if (l.length) { cats.set(sid, { l, at: clock() }); if (sid === TELEGRAM) { const m = Math.min(...l.map(c => c.low)); if (svc.donatCostSom(1, 'USD') > 0) put('sp_from', `${price(m, false)}|${price(m, true)}`); } } // AI narxini aytishi uchun
   })().finally(() => { catBusy.delete(sid); }); catBusy.set(sid, p); return p; };
   const fresh = async (sid: number) => { const age = () => clock() - (cats.get(sid)?.at ?? 0); if (age() > 600) { const p = refresh(sid).catch(() => {}); if (age() > 3600) await p; } if (age() > 3600) cats.delete(sid); };
@@ -89,13 +114,14 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
   const used = (uid: number) => svc.get<any>("SELECT COALESCE(SUM(state='done'),0) d, COUNT(*) n FROM sms_num WHERE user_id=? AND created_at>?", uid, clock() - 86_400)!;
   const view = (r: NumRow) => ({ id: r.order_id, app: appOf(r.svc), flag: flag(r.cc), name: r.name, phone: r.phone, code: r.code, state: r.state, cancelling: !!r.want_cancel, exp: r.exp, left: Math.max(0, r.exp - clock()), at: r.created_at, price: svc.get<any>('SELECT price FROM orders WHERE id=?', r.order_id)?.price ?? 0 });
   async function info(uid: number, sid = TELEGRAM) {
-    if (!APPS.some(a => a.id === sid)) throw new AppError('Bunday ilova yo\'q', 404);
+    const pop = APPS.some(a => a.id === sid); if (!pop) await svcs();
+    if (!known(sid)) throw new AppError('Bunday ilova yo\'q', 404);
     settle();
     const mine = svc.all<NumRow>('SELECT * FROM sms_num WHERE user_id=? ORDER BY order_id DESC LIMIT 8', uid).map(view);
     if (!on()) return { on: mine.some(m => ['wait', 'buying', 'queue', 'manual'].includes(m.state)), app: sid, apps: [], items: [], mine, limit: 0, left: 0 };
     await Promise.all([fresh(sid), balance().catch(() => {})]); void warm();
     const items = list(uid, sid), limit = svc.setting('sp_day', 2);
-    return { on: items.length > 0 || mine.length > 0, app: sid, apps: APPS.map(a => ({ ...a, from: from(uid, a.id) })), items, mine, limit, left: Math.max(0, limit - used(uid).d) };
+    return { on: !pop || items.length > 0 || mine.length > 0, app: sid, apps: [...(pop ? [] : [known(sid)!]), ...APPS].map(a => ({ ...a, from: from(uid, a.id) })), items, mine, limit, left: Math.max(0, limit - used(uid).d) };
   }
 
   // ---------- buyurtma holatlari ----------
@@ -175,7 +201,7 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
 
   async function buy(uid: number, cid: number, expect: number, sid = TELEGRAM) {
     if (!on()) throw new AppError("Raqam sotish hozir o'chirilgan", 503);
-    if (!APPS.some(a => a.id === sid)) throw new AppError('Bunday ilova yo\'q', 404);
+    if (!known(sid)) throw new AppError('Bunday ilova yo\'q', 404);
     await Promise.all([fresh(sid), balance().catch(() => {})]);
     settle();
     // Shu yerdan buyurtma yozilguncha await yo'q: ikki marta bosilsa ham bitta buyurtma bo'ladi
@@ -265,6 +291,6 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
     r.cfg = { spOn: svc.setting('sp_on', 1), spPct: svc.setting('sp_pct', 40), spPctPro: svc.setting('sp_pct_pro', 25), spDay: svc.setting('sp_day', 2), rateUSD: svc.setting('rate_USD', 0), rateNow: svc.donatCostSom(1, 'USD') };
     return r;
   }
-  return { info, buy, stop, status: (uid: number, id: number) => view(own(uid, id)), tick, watch, setKey, admin, price, enabled };
+  return { info, apps, buy, stop, status: (uid: number, id: number) => view(own(uid, id)), tick, watch, setKey, admin, price, enabled };
 }
 export type Smspool = ReturnType<typeof makeSmspool>;

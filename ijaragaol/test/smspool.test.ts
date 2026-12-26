@@ -10,10 +10,11 @@ function rig() {
   const msgs: [number, string][] = [], al: string[] = [], svc = makeService(openDb(':memory:'), (u, t) => msgs.push([u, t]));
   for (const id of [5, 6]) { svc.upsertUser({ id, first_name: 'U' + id }); svc.adjustBalance(id, 50_000, 'x'); }
   svc.run("INSERT INTO settings(key,value) VALUES('smspool_key',?),('rate_USD','10000'),('sp_pct','100'),('sp_pct_pro','50')", KEY);
-  const o = { t: Math.floor(Date.now() / 1000), bal: 5, mode: 'ok' as string, bought: new Map<string, any>(), orders: [] as any[], buys: [] as any[], cancelMode: 'ok', low: '0.20', noActive: false };
+  const o = { t: Math.floor(Date.now() / 1000), bal: 5, mode: 'ok' as string, bought: new Map<string, any>(), orders: [] as any[], buys: [] as any[], cancelMode: 'ok', low: '0.20', noActive: false, svcCalls: 0 };
   const J = (b: any, s = 200) => Response.json(b, { status: s });
   const f = (async (u: string, i: any) => {
     const p = new URL(u).pathname, q = Object.fromEntries(new URLSearchParams(i.body)), h = i.headers;
+    if (p === '/service/retrieve_all') { o.svcCalls++; return J([{ ID: 907, name: 'Telegram' }, { ID: 817, name: 'Not Listed / Other / Any' }, { ID: 1036, name: 'Yandex' }, { ID: 50, name: 'My Yandex Go' }, { ID: 51, name: 'Chumba Casino' }]); }
     if (p === '/request/success_rate') { assert.equal(h.Authorization, undefined); return J([{ country_id: 9, name: 'Indonesia', short_name: 'ID', price: '0.30', low_price: o.low, success_rate: 50, stock: 10 }, { country_id: 44, name: 'Uzbekistan', short_name: 'UZ', price: '1.45', low_price: '0.61', stock: 5 }, { country_id: 50, name: 'Nostock', short_name: 'XX', price: '1', low_price: '1', stock: 0 }]); }
     if (h.Authorization !== `Bearer ${KEY}`) return J({ success: 0, message: 'Invalid API key', type: 'INVALID_KEY' }, 403);
     if (p === '/request/balance') return J({ balance: o.bal.toFixed(2) });
@@ -110,5 +111,15 @@ test('Raqam: xarid paytida pul yetmasa navbatga tushadi va yangi kalit bilan oli
 test("Raqam: boshqa ilova o'z xizmati bilan olinadi, xabarda ilova nomi, noma'lum ilova rad", async () => {
   const { sp, o, msgs, svc } = rig(), i = await sp.info(5, 457); assert.equal(i.app, 457); assert.ok(i.apps.length >= 15); const n = await sp.buy(5, 9, 4000, 457); assert.equal(o.buys[0].service, '457'); assert.equal(n.app.name, 'Instagram');
   Object.assign(o.orders[0], { status: 3, code: 'G-123456' }); await sp.tick(); assert.match(msgs.map(m => m[1]).join(), /Instagram kodingiz: 123456/); assert.match(svc.get<any>('SELECT title t FROM orders WHERE id=?', n.id).t, /^Raqam: Instagram/);
-  await assert.rejects(sp.info(5, 817), /ilova/); await assert.rejects(sp.buy(5, 9, 4000, 1), /ilova/);
+  await assert.rejects(sp.info(5, 818), /ilova/); await assert.rejects(sp.buy(5, 9, 4000, 1), /ilova/);
+});
+
+test('Raqam: barcha ilovalar qidiriladi, ro\'yxatda yo\'g\'iga «Boshqa ilova», qimor saytlari yo\'q', async () => {
+  const { sp, o, svc, st } = rig(), a = await sp.apps();
+  assert.equal(a.total, 17); assert.equal(a.any!.name, 'Boshqa ilova');
+  assert.deepEqual((await sp.apps('yandex')).items.map(x => x.id), [1036, 50]); assert.equal((await sp.apps('casino')).items.length, 0); assert.equal(o.svcCalls, 1);
+  const i = await sp.info(5, 1036); assert.equal(i.apps[0].name, 'Yandex'); assert.ok(i.items.length > 0);
+  const it = i.items.find(x => x.cid === 9)!, n = await sp.buy(5, 9, it.price, 1036); assert.equal(n.app.name, 'Yandex'); assert.equal(o.buys[0].service, '1036'); assert.equal(st(n.id), 'pending');
+  assert.equal(svc.get<any>('SELECT title t FROM orders WHERE id=?', n.id)?.t.includes('Yandex'), true);
+  await assert.rejects(sp.info(6, 51), /yo'q/); await assert.rejects(sp.buy(6, 9, 99999, 51), /yo'q/);
 });

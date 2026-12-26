@@ -369,12 +369,14 @@ function VpnSheet({ me, onClose, onRefresh, onTopup, onPro }: { me: Me; onClose:
 
 type NumApp = { id: number; k: string; name: string; from?: number };
 const APP_BG: Record<string, string> = { telegram: '#2aabee', instagram: '#d6336c', whatsapp: '#1fa855', google: '#4285f4', tiktok: '#33353d', facebook: '#1877f2', openai: '#0f8f72', viber: '#7360f2', imo: '#0a84d6', x: '#3a3d45', steam: '#2a5b8c', vk: '#0077ff', snapchat: '#c9a800', microsoft: '#0078d4', tinder: '#fd3a5c' };
-const AppIco = ({ a }: { a: NumApp }) => <span className="nm-ico" style={{ background: APP_BG[a.k] || '#334' }}>{a.k && <img src={`/svc/app/${a.k}.svg`} alt="" />}</span>;
+const AppIco = ({ a }: { a: NumApp }) => <span className="nm-ico" style={{ background: APP_BG[a.k] || '#334' }}>{a.k && <img src={`/svc/app/${a.k}.svg`} alt="" />}{!a.k && <b>{a.name.slice(0, 1).toUpperCase()}</b>}</span>;
 type Num = { id: number; app: NumApp; flag: string; name: string; phone: string; code: string; state: 'buying' | 'wait' | 'queue' | 'manual' | 'done' | 'refunded'; cancelling: boolean; exp: number; left: number; at: number; price: number };
 type NumItem = { cid: number; flag: string; cc: string; name: string; price: number; pro: number; full: number; top: boolean; queue: boolean; rank: number; rate: number | null };
 function NumberSheet({ me, onClose, onTopup, onRefresh, onPro }: { onPro: () => void; me: Me; onClose: () => void; onTopup: (a: number) => void; onRefresh: () => void }) {
   const [d, setD] = useState<{ app: number; apps: NumApp[]; items: NumItem[]; mine: Num[]; limit: number; left: number } | null>(null), [err, setErr] = useState(''), [q, setQ] = useState(''), [seg, setSeg] = useState<'top' | 'cheap'>('cheap'), [app, setApp] = useState(907), want = useRef(907);
   const [pick, setPick] = useState<NumItem | null>(null), [cur, setCur] = useState<Num | null>(null), [end, setEnd] = useState(0), [now, setNow] = useState(Date.now()), [busy, setBusy] = useState(false);
+  const [allO, setAllO] = useState(false), [aq, setAq] = useState(''), [found, setFound] = useState<{ total: number; items: NumApp[]; any: NumApp | null } | null>(null);
+  useEffect(() => { if (!allO) return; let ok = true; const x = setTimeout(() => { api<any>('/numbers/apps?q=' + encodeURIComponent(aq.trim())).then(r => { if (ok) setFound(r); }).catch(e => { if (ok) fail(e); }); }, aq ? 250 : 0); return () => { ok = false; clearTimeout(x); }; }, [allO, aq]);
   const show = (n: Num) => { setCur(n); setEnd(Date.now() + n.left * 1000); setNow(Date.now()); };
   const load = () => { setErr(''); const a = want.current; return api<any>('/numbers?app=' + a).then(r => { if (a === want.current) setD(r); return r; }).catch(e => { if (a === want.current) setErr(e.message); }); };
   const choose = (a: number) => { if (a === app) return; want.current = a; setApp(a); setQ(''); load(); };
@@ -426,12 +428,20 @@ function NumberSheet({ me, onClose, onTopup, onRefresh, onPro }: { onPro: () => 
       <button className="btn full" disabled={busy} onClick={buy}>{busy ? 'Kuting…' : short > 0 ? `${t("Balansni to'ldirish")}: ${som(short)}` : `${pick.queue ? 'Navbatga turish' : 'Raqam olish'} · ${som(pick.price)}`}</button>
     </Sheet>);
   }
+  if (allO) { const to = (a: NumApp) => { setAllO(false); setAq(''); choose(a.id); }; return (<Sheet onClose={onClose}>{back(() => setAllO(false), 'Barcha ilovalar')}
+    <label className="search nm-q"><Icon n="search" size={18} /><input autoFocus placeholder="Ilova yoki sayt nomi" value={aq} onChange={e => setAq(e.target.value)} /></label>
+    {!found ? <div className="nm-list">{[0, 1, 2, 3, 4].map(i => <div key={i} className="nm-sk" />)}</div> : <div className="nm-list">
+      {found.items.map(a => <button key={a.id} onClick={() => to(a)}><AppIco a={a} /><p><b>{a.name}</b></p><Icon n="chev" size={16} /></button>)}
+      {aq.trim() && found.any && <button onClick={() => to(found.any!)}><AppIco a={found.any} /><p><b>{t('Boshqa ilova')}</b><small>Ro'yxatda yo'q ilova yoki sayt uchun</small></p><Icon n="chev" size={16} /></button>}
+      {found.items.length === 0 && !found.any && <p className="sub" style={{ textAlign: 'center', padding: 20 }}>Bunday ilova topilmadi</p>}</div>}
+  </Sheet>); }
   const s = q.trim().toLowerCase(), all = d?.items ?? [], vis = s ? all.filter(x => (x.name + ' ' + tr(x.name) + ' ' + x.cc).toLowerCase().includes(s)) : seg === 'top' ? all.filter(x => x.top).sort((a, b) => a.rank - b.rank || a.price - b.price) : all, best = all.filter(x => x.top && upsell(x)).sort((a, b) => a.rank - b.rank)[0] ?? all.find(upsell);
   return (<Sheet onClose={onClose}>
     <div className="nm-hero"><img src="/svc/numbers.svg" alt="" /><div><h2>Raqamlar</h2><p>Yangi akkaunt ochish uchun. Kod kelmasa pul qaytadi.</p></div></div>
     {err ? <div className="empty"><b>{err}</b><button className="btn sm" style={{ marginTop: 12 }} onClick={load}>Qayta urinish</button></div> : !d ? <div className="nm-list">{[0, 1, 2, 3, 4].map(i => <div key={i} className="nm-sk" />)}</div> : <>
       {d.mine.filter(m => ['wait', 'buying', 'queue', 'manual'].includes(m.state)).map(m => <button key={m.id} className="nm-open" onClick={() => show(m)}><AppIco a={m.app} /><p><b>{m.phone || (m.state === 'queue' ? 'Navbatda' : 'Raqam olinmoqda')}</b>{m.phone ? 'Kod kutilmoqda' : `${m.app.name}, ${m.name}`}</p><Icon n="chev" size={18} /></button>)}
-      {d.apps.length > 0 && <div className="nm-apps">{d.apps.map(a => <button key={a.id} className={a.id === app ? 'on' : ''} aria-pressed={a.id === app} onClick={() => choose(a.id)}><AppIco a={a} /><b>{a.name}</b><small>{a.from ? (isRub() ? 'от ' + inRub(a.from) : som(a.from).replace(" so'm", '') + ' dan') : ' '}</small></button>)}</div>}
+      {d.apps.length > 0 && <div className="nm-apps" key={d.apps[0].id}>{d.apps.map(a => <button key={a.id} className={a.id === app ? 'on' : ''} aria-pressed={a.id === app} onClick={() => choose(a.id)}><AppIco a={a} /><b>{a.name}</b><small>{a.from ? (isRub() ? 'от ' + inRub(a.from) : som(a.from).replace(" so'm", '') + ' dan') : ' '}</small></button>)}</div>}
+      {d.apps.length > 0 && <button className="nm-all" onClick={() => setAllO(true)}><Icon n="search" size={17} /> Boshqa ilovani qidirish <Icon n="chev" size={16} /></button>}
       {best && <button className="nm-up" onClick={onPro}><Icon n="crown" size={22} /><p><b>Pro bilan arzonroq</b>{best.name}: <s>{bare(best.price)}</s> {som(best.pro)}</p><i>Pro olish</i></button>}
       <label className="search nm-q"><Icon n="search" size={18} /><input placeholder="Davlat nomi" value={q} onChange={e => setQ(e.target.value)} /></label>
       {!s && <div className="seg nm-seg"><button className={seg === 'cheap' ? 'on' : ''} onClick={() => setSeg('cheap')}>Eng arzoni</button><button className={seg === 'top' ? 'on' : ''} onClick={() => setSeg('top')}>Ommabop davlatlar</button></div>}

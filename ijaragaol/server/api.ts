@@ -651,6 +651,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     api.get('/ton/:id', async req => { if (!tonSell) throw new AppError('Topilmadi', 404); return tonSell.one(req.uid, int((req.params as any).id)); });
     api.post('/ton', async req => { if (!tonSell) throw new AppError('Xizmat hozir mavjud emas', 503); await needSub(req.uid); return tonSell.order(req.uid, (req.body ?? {}) as any); });
     api.get('/numbers', async req => sp ? sp.info(req.uid, (req.query as any)?.app ? int((req.query as any).app) : undefined) : { on: false, items: [], mine: [], limit: 0, left: 0 });
+    api.get('/numbers/apps', async req => sp ? sp.apps(String((req.query as any)?.q ?? '')) : { total: 0, items: [], any: null });
     api.get('/numbers/:id', async req => { if (!sp) throw new AppError('Topilmadi', 404); return sp.status(req.uid, int((req.params as any).id)); });
     api.post('/numbers/buy', async req => { if (!sp) throw new AppError("Raqam sotish o'chirilgan", 503); const b = (req.body ?? {}) as any; return sp.buy(req.uid, int(b.cid), int(b.price), b.app ? int(b.app) : undefined); });
     api.post('/numbers/:id/cancel', async req => { if (!sp) throw new AppError('Topilmadi', 404); return sp.stop(req.uid, int((req.params as any).id)); });
