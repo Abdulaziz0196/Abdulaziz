@@ -1,4 +1,5 @@
 import type { Smspool } from './smspool.ts';
+import { makeBundle } from './bundle.ts';
 import { makeReceipts, type Seen } from './receipt.ts';
 import type { FragWatch } from './fragwatch.ts';
 import { makeMargin } from './margin.ts';
@@ -268,7 +269,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     api.get('/me', async req => {
       const u = svc.user(req.uid)!;
       const mine = svc.rentalsOf(req.uid, 'renter');
-      return { user: u, vpn: vpn.on(), rub: svc.rubRate(), fees: svc.fees(), activeRentals: mine.filter(r => ['pending', 'active', 'ended'].includes(r.status)).length, chatUnread: svc.get<{ n: number }>('SELECT COUNT(*) n FROM messages WHERE user_id=? AND from_admin=1 AND read=0', req.uid)!.n, stats: { listings: svc.get<{ n: number }>('SELECT COUNT(*) n FROM listings WHERE owner_id=?', req.uid)!.n, spent: svc.get<{ n: number }>("SELECT COALESCE(SUM(total),0) n FROM rentals WHERE renter_id=? AND status!='cancelled'", req.uid)!.n }, canWithdraw: svc.canWithdraw(req.uid), daily: svc.daily(req.uid), perk: svc.perkOf(req.uid), proStat: svc.proStat(req.uid), credit: svc.creditInfo(req.uid), sub: { ...svc.subInfo(req.uid), gifts: svc.subGifts(req.uid) }, hide: { sp: svc.setting('hide_sp', 0) === 1, pro: svc.setting('hide_pro', 0) === 1 }, ny: { on: svc.nyVisible(), gift: svc.nyVoucher(req.uid) }, isAdmin: config.adminIds.includes(req.uid), canList: config.adminIds.includes(req.uid) || (!!ton && svc.textSetting('p2p_on') === '1') };
+      return { user: u, vpn: vpn.on(), bundle: svc.setting('bundle_on', 1) === 1, rub: svc.rubRate(), fees: svc.fees(), activeRentals: mine.filter(r => ['pending', 'active', 'ended'].includes(r.status)).length, chatUnread: svc.get<{ n: number }>('SELECT COUNT(*) n FROM messages WHERE user_id=? AND from_admin=1 AND read=0', req.uid)!.n, stats: { listings: svc.get<{ n: number }>('SELECT COUNT(*) n FROM listings WHERE owner_id=?', req.uid)!.n, spent: svc.get<{ n: number }>("SELECT COALESCE(SUM(total),0) n FROM rentals WHERE renter_id=? AND status!='cancelled'", req.uid)!.n }, canWithdraw: svc.canWithdraw(req.uid), daily: svc.daily(req.uid), perk: svc.perkOf(req.uid), proStat: svc.proStat(req.uid), credit: svc.creditInfo(req.uid), sub: { ...svc.subInfo(req.uid), gifts: svc.subGifts(req.uid) }, hide: { sp: svc.setting('hide_sp', 0) === 1, pro: svc.setting('hide_pro', 0) === 1 }, ny: { on: svc.nyVisible(), gift: svc.nyVoucher(req.uid) }, isAdmin: config.adminIds.includes(req.uid), canList: config.adminIds.includes(req.uid) || (!!ton && svc.textSetting('p2p_on') === '1') };
     });
 
     api.post('/me/lang', async req => { const l = String((req.body as any)?.lang); if (!['uz', 'ru', 'en'].includes(l)) throw new AppError("So'rov noto'g'ri"); svc.run('UPDATE users SET lang=? WHERE id=?', l, req.uid); return { ok: true }; });
@@ -296,18 +297,17 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       return { ...qq, later: qq.shortfall > 0 && q.short !== '1' ? svc.laterQuote(req.uid, int(q.listing), qq.days) : null };
     });
 
-    api.post('/rent', async req => {
-      const b = req.body as { listing?: number; days?: number; short?: boolean; later?: boolean; total?: number };
-      await needSub(req.uid);
-      if (Number(b?.total) > 0 && svc.quote(req.uid, int(b?.listing), int(b?.days)).total > Number(b?.total)) throw new AppError("Narx o'zgardi. Oynani yopib, qayta oching", 409);
-      if (b?.later) { const r = svc.rentLater(req.uid, int(b?.listing), int(b?.days)); return r; }
+    api.post('/rent', async req => { await needSub(req.uid); return doRent(req.uid, req.body as any); });
+    async function doRent(uid: number, b: { listing?: number; days?: number; short?: boolean; later?: boolean; total?: number }) {
+      if (Number(b?.total) > 0 && svc.quote(uid, int(b?.listing), int(b?.days)).total > Number(b?.total)) throw new AppError("Narx o'zgardi. Oynani yopib, qayta oching", 409);
+      if (b?.later) { const r = svc.rentLater(uid, int(b?.listing), int(b?.days)); return r; }
       const l0 = svc.get<{ meta: string }>('SELECT meta FROM listings WHERE id=?', int(b?.listing));
       const isMa = !!safeJson(l0?.meta ?? '{}').marketapp;
       if (isMa && b?.short) throw new AppError('Bu e\'lon faqat kunlik ijaraga beriladi');
-      const rental = svc.rent(req.uid, int(b?.listing), int(b?.days), !!b?.short);
+      const rental = svc.rent(uid, int(b?.listing), int(b?.days), !!b?.short);
       if (isMa) await maFulfil(rental, l0!.meta);
       return rental;
-    });
+    }
     async function maFulfil(rental: { id: number; days: number }, meta: string) {
       const m = safeJson(meta).marketapp, rate = costRate(svc, await tonRateFn().catch(() => 0)) || Number(svc.textSetting('ton_cost_som')) || 0; // kurs olinmasa ham mijozning narsasi beriladi
       svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ma_cost_${rental.id}`, String(Math.round(Number(m.nano_per_day) * rental.days / 1e9 * rate)));
@@ -605,28 +605,28 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     });
     api.get('/fragment/price', async req => { const q = req.query as any, kind = fragKind(q.kind); const n = fragN(kind, q.n); const sub = svc.perkOf(req.uid) === 'sub', price = kind === 'stars' ? await starsFor(req.uid, n) : await fragFor(req.uid, kind, n, sub), other = svc.setting('hide_pro', 0) === 1 ? 0 : sub ? await fragFor(req.uid, kind, n, false) : kind === 'stars' ? await starsFor(req.uid, n, true) : await fragFor(req.uid, kind, n, true); return { price, pro: !sub && other < price ? other : 0, full: sub && other > price ? other : 0 }; });
     api.get('/fragment/recipient', async req => { const q = req.query as any, u = String(q.u ?? ''); if (!fragOn() || !/^@?[A-Za-z0-9_]{4,32}$/.test(u)) return null; return mk!.pay.fragRecipient(fragKind(q.kind), u); });
-    api.post('/fragment/order', async req => {
-      await needSub(req.uid);
+    api.post('/fragment/order', async req => { await needSub(req.uid); return doFrag(req.uid, req.body ?? {}); });
+    async function doFrag(uid: number, b: any) {
       if (!fragOn()) throw new AppError('Xizmat hozir mavjud emas', 503);
-      const b = (req.body ?? {}) as any, kind = fragKind(b.kind), n = fragN(kind, b.n), target = String(b.target ?? '').trim();
+      const kind = fragKind(b.kind), n = fragN(kind, b.n), target = String(b.target ?? '').trim();
       if (!/^@?[A-Za-z0-9_]{4,32}$/.test(target)) throw new AppError('Telegram username kiriting (masalan @ism)');
       const who = await mk!.pay.fragRecipient(kind, target);
       if (!who) throw new AppError("Bu username Telegram'da topilmadi");
       if (who.premium) throw new AppError("Bu foydalanuvchida Premium allaqachon bor");
-      const normal = await fragFor(req.uid, kind, n, svc.perkOf(req.uid) === 'sub'), now50 = kind === 'stars' && n === 50 ? await mk!.pay.fragCost(kind, n, true) : 0;
-      const price = now50 ? pro50(req.uid, n, normal, now50) : normal, promo = price < normal; // shu yerdan buyurtma yaratilguncha await yo'q: limitni ikki marta ishlatib bo'lmaydi
+      const normal = await fragFor(uid, kind, n, svc.perkOf(uid) === 'sub'), now50 = kind === 'stars' && n === 50 ? await mk!.pay.fragCost(kind, n, true) : 0;
+      const price = now50 ? pro50(uid, n, normal, now50) : normal, promo = price < normal; // shu yerdan buyurtma yaratilguncha await yo'q: limitni ikki marta ishlatib bo'lmaydi
       if (Number(b.price) > 0 && price > Number(b.price)) throw new AppError("Narx o'zgardi. Oynani yopib, qayta oching", 409);
       const title = kind === 'stars' ? `${n} Stars` : `Premium ${n} oy`;
-      const o = svc.createDirectOrder(req.uid, title, price, '@' + target.replace(/^@/, ''));
+      const o = svc.createDirectOrder(uid, title, price, '@' + target.replace(/^@/, ''));
       if (promo) svc.run("UPDATE orders SET meta='pro50' WHERE id=?", o.id);
-      if (svc.perkOf(req.uid) === 'sub') await fragFor(req.uid, kind, n, false).then(v => svc.proMiss(`o${o.id}`, req.uid, v - price), () => {});
-      else await (kind === 'stars' ? starsFor(req.uid, n, true) : fragFor(req.uid, kind, n, true)).then(v => svc.proMiss(`o${o.id}`, req.uid, price - v), () => {});
+      if (svc.perkOf(uid) === 'sub') await fragFor(uid, kind, n, false).then(v => svc.proMiss(`o${o.id}`, uid, v - price), () => {});
+      else await (kind === 'stars' ? starsFor(uid, n, true) : fragFor(uid, kind, n, true)).then(v => svc.proMiss(`o${o.id}`, uid, price - v), () => {});
       const manual = (why: string) => { try { svc.hooks.order?.(o); } catch { /* ignore */ } alertAdmins?.(why); return { ok: true, status: 'pending', order: o.id }; };
       if (mk!.pay.dry()) return manual(`🧪 SINOV: buyurtma #${o.id} (${title} → ${o.target}) avtomatik bajarilmadi: hamyon seed'i yo'q yoki dry-run yoqilgan. Qo'lda bering.`);
       try {
-        // Narx o'zgargan bo'lsa zarar ko'rmaslik uchun: eng yangi tannarx sotuv narxidan (3% zaxira bilan) oshsa — bajarmaymiz, pul qaytadi
+        // Narx o'zgargan bo'lsa zarar ko'rmaslik uchun: eng yangi tannarx mijoz to'lagan puldan oshsa — bajarmaymiz, pul qaytadi
         const cost = await mk!.pay.fragCost(kind, n, true);
-        if (promo ? cost - price > svc.setting('stars50_loss', 1500) : cost > price * 0.97) throw new AppError(`Narx o'zgardi (tannarx ${Math.round(cost)} so'm)`);
+        if (promo ? cost - o.price > svc.setting('stars50_loss', 1500) : cost > o.price) throw new AppError(`Narx o'zgardi (tannarx ${Math.round(cost)} so'm)`);
         svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ocost_${o.id}`, String(Math.round(cost)));
         const w = mk!.watch;
         await mk!.pay.fragBuy(kind, target, n, w && ((d, nano) => w.begin(o.id, d, nano)));
@@ -642,7 +642,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
         alertAdmins?.(`⚠️ Buyurtma #${o.id} (${title} → ${o.target}) bajarilmadi: ${msg}\nMijozga pul qaytarildi.`);
         throw new AppError("Hozir bajarib bo'lmadi, pul qaytarildi. Birozdan keyin urinib ko'ring", 503);
       }
-    });
+    }
     // Avtomatik narx bor joyda qo'lda yozilgan (eskirgan) Stars/Premium narxi ko'rinmaydi ham, sotilmaydi ham
     const stale = (p: any) => fragOn() && (p?.kind === 'stars' || (p?.kind === 'premium' && [3, 6, 12].includes(Number(/\d+/.exec(String(p.title))?.[0]))));
     api.get('/products', async () => svc.products().filter(p => !stale(p)));
@@ -664,13 +664,14 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       const c = srvCache.get(p.offer_id); if (c && Date.now() - c.at < 600_000) return c.v;
       try { const v = await gd.servers(p.offer_id); srvCache.set(p.offer_id, { at: Date.now(), v: v && typeof v === 'object' ? v : {} }); return srvCache.get(p.offer_id)!.v; } catch { return {}; }
     });
-    api.post('/donat/order', async req => {
-      const b = (req.body ?? {}) as any, packId = int(b.pack), uid = String(b.uid || '').trim(), server = String(b.server || '').trim();
+    api.post('/donat/order', async req => doDonat(req.uid, req.body ?? {}));
+    async function doDonat(me: number, b: any) {
+      const packId = int(b.pack), uid = String(b.uid || '').trim(), server = String(b.server || '').trim();
       const p = svc.get<any>('SELECT * FROM donat_packs WHERE id=? AND active=1', packId);
-      if (!p?.offer_id || !gd?.enabled()) return svc.donatOrder(req.uid, packId, uid, server, true, int(b.price));   // admin topshiradigan paket
+      if (!p?.offer_id || !gd?.enabled()) return svc.donatOrder(me, packId, uid, server, true, int(b.price));   // admin topshiradigan paket
       // 1) o'yin ID'sini oldindan tekshiramiz (xato bo'lsa pul yechilmaydi)
       if (p.needs_user !== 0) try { const c = await gd.check(p.offer_id, uid, server); if (!c.ok) throw new AppError("O'yin ID topilmadi yoki noto'g'ri. Tekshirib qayta kiriting"); } catch (e) { if (e instanceof AppError) throw e; /* tekshirib bo'lmadi: yakuniy tekshiruv buyurtmada */ }
-      const o = svc.donatOrder(req.uid, packId, uid, server, false), tx = `ijara-${o.id}`;
+      const o = svc.donatOrder(me, packId, uid, server, false), tx = `ijara-${o.id}`;
       svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `gdo_${o.id}`, tx);
       const refund = (why: string) => { try { svc.decideOrder(o.id, false); } catch { /* allaqachon */ } svc.run('DELETE FROM settings WHERE key=?', `gdo_${o.id}`); alertAdmins?.(`⚠️ Donat #${o.id} (${o.title} → ${o.target}) bajarilmadi: ${why}\nMijozga pul qaytarildi.`); };
       const manual = (why: string) => { try { svc.hooks.order?.(o); } catch { /* ignore */ } alertAdmins?.(why); return { ok: true, status: 'pending', order: o.id }; };
@@ -692,7 +693,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
         refund(String(e?.message || e).slice(0, 160));
         throw new AppError("Hozir bajarib bo'lmadi, pul qaytarildi. Birozdan keyin urinib ko'ring", 503);
       }
-    });
+    }
     api.get('/lookup', async req => {
       const u = String((req.query as any)?.u ?? '').replace(/^@/, '').trim().toLowerCase();
       if (u.length < 4) return null;
@@ -701,6 +702,11 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     });
     api.get('/vpn', async req => vpn.catalog(req.uid));
     api.post('/vpn/buy', async req => { const b = (req.body ?? {}) as any; await needSub(req.uid); return vpn.buy(req.uid, String(b.plan ?? ''), int(b.price), int(b.renew)); });
+    const bundle = makeBundle(svc, { run: { rent: doRent, frag: doFrag, donat: doDonat, vpn: (uid, b) => vpn.buy(uid, String(b.plan), int(b.price)) }, vpnPlans: uid => { const c = vpn.catalog(uid); return c.on ? c.plans : []; }, pay: mk?.pay, fragOn,
+      fragPrice: (uid, kind, n) => { n = fragN(kind, n); return kind === 'stars' ? starsFor(uid, n) : fragFor(uid, kind, n, svc.perkOf(uid) === 'sub'); }, alert: alertAdmins,
+      checkId: async (p, id, server) => { if (!p.offer_id || !gd?.enabled() || p.needs_user === 0) return; let c; try { c = await gd.check(p.offer_id, id, server); } catch { return; } if (!c.ok) throw new AppError("O'yin ID topilmadi yoki noto'g'ri. Tekshirib qayta kiriting"); } });
+    api.post('/bundle/quote', async req => bundle.quote(req.uid, (req.body as any)?.items));
+    api.post('/bundle', async req => { await needSub(req.uid); const b = (req.body ?? {}) as any; return bundle.buy(req.uid, b.items, int(b.total)); });
     api.get('/my/orders', async req => svc.all('SELECT * FROM orders WHERE user_id=? ORDER BY id DESC LIMIT 30', req.uid));
     api.post('/order', async req => { await needSub(req.uid); const b = req.body as any; if (stale(svc.products().find(p => p.id === int(b?.product_id)))) throw new AppError("Narx o'zgardi. Oynani yopib, qayta oching", 409); return svc.createOrder(req.uid, int(b?.product_id), String(b?.target ?? '')); });
     api.get('/topup/open', async req => {
@@ -1262,7 +1268,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     });
 
     const TEXT_KEYS = ['card_number', 'card_holder', 'cashier_ids', 'required_channels', 'p2p_on', 'admin_name', 'admin_avatar', 'streak_gift_link', 'streak_number_title'];
-    const allSettings = () => ({ ...svc.fees(), rubSom: svc.setting('rub_som', 110), tonBuyAdd: svc.setting('ton_buy_add', 0), tonNow: Math.round(lastTonRate()), tonUsed: Math.round(costRate(svc, lastTonRate())), tonPay: svc.setting('ton_pay', 1), tonPayPct: svc.setting('ton_pay_pct', 2), ...(() => { const c = svc.nyCfg(); return { nyOn: c.on ? 1 : 0, nyP1: c.cash[0], nyP2: c.cash[1], nyP3: c.cash[2], nyGifts: c.gifts, nyMin1: c.mins[0], nyMin2: c.mins[1], nyMin3: c.mins[2], nyJoin: c.join, nyJoinMax: c.joinMax, nyMinGift: c.minGift, nyGiftMax: c.giftMax, nyStarsPct: c.starsPct, nyFriend: c.friend, nyFriendMin: c.friendMin }; })(), prizePool: svc.prizeCfg().pool, prizeWinners: svc.prizeCfg().winners, prizeMin: svc.prizeCfg().min, prizePoolMonth: svc.prizeCfg('month').pool, prizeWinnersMonth: svc.prizeCfg('month').winners, prizeMinMonth: svc.prizeCfg('month').min, marketappFee: svc.setting('marketapp_fee', 0), subPrice: svc.setting('sub_price', 15000), subPromoPrice: svc.setting('sub_promo_price', 0), subPromoUntil: svc.setting('sub_promo_until', 0), laterOn: svc.setting('later_on', 1), laterPct: svc.setting('later_pct', 10), laterMinRentals: svc.setting('later_min_rentals', 2), laterStep: svc.setting('later_step', 5000), laterMax: svc.setting('later_max', 30000), laterGraceDays: svc.setting('later_grace_days', 14), hideSp: svc.setting('hide_sp', 0), hidePro: svc.setting('hide_pro', 0), loanOn: svc.setting('loan_on', 1), loanLtv: svc.setting('loan_ltv', 40), loanPct7: svc.setting('loan_pct_7', 10), loanPct14: svc.setting('loan_pct_14', 20), loanPct21: svc.setting('loan_pct_21', 25), loanPct31: svc.setting('loan_pct_31', 30), loanLatePct: svc.setting('loan_late_pct', 10), loanLateDays: svc.setting('loan_late_days', 2), loanForfeitDays: svc.setting('loan_forfeit_days', 5), loanMax: svc.setting('loan_max', 500000), loanMin: svc.setting('loan_min', 20000), subGiftUsernameId: svc.setting('subgift_username', 0), subGiftGiftId: svc.setting('subgift_gift', 0), marketappGasMton: svc.setting('marketapp_gas_mton', 100), starSom: svc.setting('star_som', 200), stars50Pro: svc.setting('stars50_pro', 9700), stars50Week: svc.setting('stars50_week', 1), giftHelp: svc.setting('gift_help', 5), ruPctGift: svc.setting('ru_pct_gift', 200), ruPct: svc.setting('ru_pct', 10), fragMarkup: svc.setting('frag_markup', 15), fragMarkupStars: svc.setting('frag_markup_stars', -1), fragProStars: svc.setting('frag_pro_stars', -1), fragMarkupPremium: svc.setting('frag_markup_premium', -1), marketappMarkupGifts: svc.setting('marketapp_markup_gifts', -1), marketappMarkupUsernames: svc.setting('marketapp_markup_usernames', -1), marketappMarkupNumbers: svc.setting('marketapp_markup_numbers', -1), coinSom: svc.setting('coin_som', 100), streakGiftCoins: svc.setting('streak_gift_coins', 15), giftMarkup: svc.setting('gift_markup', 25), marketappMarkup: svc.setting('marketapp_markup', 25), subMarkupRent: svc.setting('sub_markup_rent', 20), subMarkupPct: svc.setting('sub_markup_pct', 5), marketappNotifyUsers: svc.setting('marketapp_notify_users', 0), marketappNotifyAdmin: svc.setting('marketapp_notify_admin', 0), ...Object.fromEntries(TEXT_KEYS.map(k => [k, svc.textSetting(k)])) });
+    const allSettings = () => ({ ...svc.fees(), bundleOn: svc.setting('bundle_on', 1), bundle2: svc.setting('bundle_2', 20), bundle3: svc.setting('bundle_3', 30), bundle4: svc.setting('bundle_4', 40), rubSom: svc.setting('rub_som', 110), tonBuyAdd: svc.setting('ton_buy_add', 0), tonNow: Math.round(lastTonRate()), tonUsed: Math.round(costRate(svc, lastTonRate())), tonPay: svc.setting('ton_pay', 1), tonPayPct: svc.setting('ton_pay_pct', 2), ...(() => { const c = svc.nyCfg(); return { nyOn: c.on ? 1 : 0, nyP1: c.cash[0], nyP2: c.cash[1], nyP3: c.cash[2], nyGifts: c.gifts, nyMin1: c.mins[0], nyMin2: c.mins[1], nyMin3: c.mins[2], nyJoin: c.join, nyJoinMax: c.joinMax, nyMinGift: c.minGift, nyGiftMax: c.giftMax, nyStarsPct: c.starsPct, nyFriend: c.friend, nyFriendMin: c.friendMin }; })(), prizePool: svc.prizeCfg().pool, prizeWinners: svc.prizeCfg().winners, prizeMin: svc.prizeCfg().min, prizePoolMonth: svc.prizeCfg('month').pool, prizeWinnersMonth: svc.prizeCfg('month').winners, prizeMinMonth: svc.prizeCfg('month').min, marketappFee: svc.setting('marketapp_fee', 0), subPrice: svc.setting('sub_price', 15000), subPromoPrice: svc.setting('sub_promo_price', 0), subPromoUntil: svc.setting('sub_promo_until', 0), laterOn: svc.setting('later_on', 1), laterPct: svc.setting('later_pct', 10), laterMinRentals: svc.setting('later_min_rentals', 2), laterStep: svc.setting('later_step', 5000), laterMax: svc.setting('later_max', 30000), laterGraceDays: svc.setting('later_grace_days', 14), hideSp: svc.setting('hide_sp', 0), hidePro: svc.setting('hide_pro', 0), loanOn: svc.setting('loan_on', 1), loanLtv: svc.setting('loan_ltv', 40), loanPct7: svc.setting('loan_pct_7', 10), loanPct14: svc.setting('loan_pct_14', 20), loanPct21: svc.setting('loan_pct_21', 25), loanPct31: svc.setting('loan_pct_31', 30), loanLatePct: svc.setting('loan_late_pct', 10), loanLateDays: svc.setting('loan_late_days', 2), loanForfeitDays: svc.setting('loan_forfeit_days', 5), loanMax: svc.setting('loan_max', 500000), loanMin: svc.setting('loan_min', 20000), subGiftUsernameId: svc.setting('subgift_username', 0), subGiftGiftId: svc.setting('subgift_gift', 0), marketappGasMton: svc.setting('marketapp_gas_mton', 100), starSom: svc.setting('star_som', 200), stars50Pro: svc.setting('stars50_pro', 9700), stars50Week: svc.setting('stars50_week', 1), giftHelp: svc.setting('gift_help', 5), ruPctGift: svc.setting('ru_pct_gift', 200), ruPct: svc.setting('ru_pct', 10), fragMarkup: svc.setting('frag_markup', 15), fragMarkupStars: svc.setting('frag_markup_stars', -1), fragProStars: svc.setting('frag_pro_stars', -1), fragMarkupPremium: svc.setting('frag_markup_premium', -1), marketappMarkupGifts: svc.setting('marketapp_markup_gifts', -1), marketappMarkupUsernames: svc.setting('marketapp_markup_usernames', -1), marketappMarkupNumbers: svc.setting('marketapp_markup_numbers', -1), coinSom: svc.setting('coin_som', 100), streakGiftCoins: svc.setting('streak_gift_coins', 15), giftMarkup: svc.setting('gift_markup', 25), marketappMarkup: svc.setting('marketapp_markup', 25), subMarkupRent: svc.setting('sub_markup_rent', 20), subMarkupPct: svc.setting('sub_markup_pct', 5), marketappNotifyUsers: svc.setting('marketapp_notify_users', 0), marketappNotifyAdmin: svc.setting('marketapp_notify_admin', 0), ...Object.fromEntries(TEXT_KEYS.map(k => [k, svc.textSetting(k)])) });
 
     // ---- «Keyin to'laysiz» bo'limi ----
     adm.get('/later', async () => ({
@@ -1325,7 +1331,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     });
     adm.post('/settings', async req => {
       const b = req.body as Record<string, number>;
-      const map: Record<string, string> = { tsOn: 'ton_sell', tsAdd: 'ton_sell_add', tsMax: 'ton_sell_max', tsDay: 'ton_sell_day', tsKeep: 'ton_sell_keep', spOn: 'sp_on', spPct: 'sp_pct', spPctPro: 'sp_pct_pro', spDay: 'sp_day', spDeal: 'sp_deal', spDealAll: 'sp_deal_all', spDealMax: 'sp_deal_max', tonBuyAdd: 'ton_buy_add', stars50Pro: 'stars50_pro', stars50Week: 'stars50_week', giftHelp: 'gift_help', rubSom: 'rub_som', ruPct: 'ru_pct', ruPctGift: 'ru_pct_gift', tonPay: 'ton_pay', tonPayPct: 'ton_pay_pct', donatMarkup: 'donat_markup', donatFirstPct: 'donat_first_pct', donatFirstMax: 'donat_first_max', rateUSD: 'rate_USD', rateEUR: 'rate_EUR', rateRUB: 'rate_RUB', rateKZT: 'rate_KZT', hideSp: 'hide_sp', hidePro: 'hide_pro', serviceFee: 'service_fee', commissionPct: 'owner_commission_pct', nyOn: 'ny_on', nyP1: 'ny_p1', nyP2: 'ny_p2', nyP3: 'ny_p3', nyGifts: 'ny_gifts', nyMin1: 'ny_min1', nyMin2: 'ny_min2', nyMin3: 'ny_min3', nyJoin: 'ny_join', nyJoinMax: 'ny_join_max', nyMinGift: 'ny_min_gift', nyGiftMax: 'ny_gift_max', nyStarsPct: 'ny_stars_pct', nyFriend: 'ny_friend', nyFriendMin: 'ny_friend_min', p2pPct: 'p2p_pct', p2pPctPro: 'p2p_pct_pro', referralPct: 'referral_pct', referralMax: 'referral_max', vatPct: 'vat_pct', shortMinutes: 'short_minutes', shortPrice: 'short_price', prizePool: 'prize_pool', prizeWinners: 'prize_winners', prizeMin: 'prize_min', prizePoolMonth: 'prize_pool_month', prizeWinnersMonth: 'prize_winners_month', prizeMinMonth: 'prize_min_month', marketappFee: 'marketapp_fee', subPrice: 'sub_price', subPromoPrice: 'sub_promo_price', subPromoUntil: 'sub_promo_until', laterOn: 'later_on', laterPct: 'later_pct', laterMinRentals: 'later_min_rentals', laterStep: 'later_step', laterMax: 'later_max', laterGraceDays: 'later_grace_days', loanOn: 'loan_on', loanLtv: 'loan_ltv', loanPct7: 'loan_pct_7', loanPct14: 'loan_pct_14', loanPct21: 'loan_pct_21', loanPct31: 'loan_pct_31', loanLatePct: 'loan_late_pct', loanLateDays: 'loan_late_days', loanForfeitDays: 'loan_forfeit_days', loanMax: 'loan_max', loanMin: 'loan_min', subGiftUsernameId: 'subgift_username', subGiftGiftId: 'subgift_gift', marketappGasMton: 'marketapp_gas_mton', starSom: 'star_som', fragMarkup: 'frag_markup', fragMarkupStars: 'frag_markup_stars', fragProStars: 'frag_pro_stars', fragMarkupPremium: 'frag_markup_premium', marketappMarkupGifts: 'marketapp_markup_gifts', marketappMarkupUsernames: 'marketapp_markup_usernames', marketappMarkupNumbers: 'marketapp_markup_numbers', coinSom: 'coin_som', streakGiftCoins: 'streak_gift_coins', giftMarkup: 'gift_markup', marketappMarkup: 'marketapp_markup', subMarkupRent: 'sub_markup_rent', subMarkupPct: 'sub_markup_pct', marketappNotifyUsers: 'marketapp_notify_users', marketappNotifyAdmin: 'marketapp_notify_admin' };
+      const map: Record<string, string> = { bundleOn: 'bundle_on', bundle2: 'bundle_2', bundle3: 'bundle_3', bundle4: 'bundle_4', tsOn: 'ton_sell', tsAdd: 'ton_sell_add', tsMax: 'ton_sell_max', tsDay: 'ton_sell_day', tsKeep: 'ton_sell_keep', spOn: 'sp_on', spPct: 'sp_pct', spPctPro: 'sp_pct_pro', spDay: 'sp_day', spDeal: 'sp_deal', spDealAll: 'sp_deal_all', spDealMax: 'sp_deal_max', tonBuyAdd: 'ton_buy_add', stars50Pro: 'stars50_pro', stars50Week: 'stars50_week', giftHelp: 'gift_help', rubSom: 'rub_som', ruPct: 'ru_pct', ruPctGift: 'ru_pct_gift', tonPay: 'ton_pay', tonPayPct: 'ton_pay_pct', donatMarkup: 'donat_markup', donatFirstPct: 'donat_first_pct', donatFirstMax: 'donat_first_max', rateUSD: 'rate_USD', rateEUR: 'rate_EUR', rateRUB: 'rate_RUB', rateKZT: 'rate_KZT', hideSp: 'hide_sp', hidePro: 'hide_pro', serviceFee: 'service_fee', commissionPct: 'owner_commission_pct', nyOn: 'ny_on', nyP1: 'ny_p1', nyP2: 'ny_p2', nyP3: 'ny_p3', nyGifts: 'ny_gifts', nyMin1: 'ny_min1', nyMin2: 'ny_min2', nyMin3: 'ny_min3', nyJoin: 'ny_join', nyJoinMax: 'ny_join_max', nyMinGift: 'ny_min_gift', nyGiftMax: 'ny_gift_max', nyStarsPct: 'ny_stars_pct', nyFriend: 'ny_friend', nyFriendMin: 'ny_friend_min', p2pPct: 'p2p_pct', p2pPctPro: 'p2p_pct_pro', referralPct: 'referral_pct', referralMax: 'referral_max', vatPct: 'vat_pct', shortMinutes: 'short_minutes', shortPrice: 'short_price', prizePool: 'prize_pool', prizeWinners: 'prize_winners', prizeMin: 'prize_min', prizePoolMonth: 'prize_pool_month', prizeWinnersMonth: 'prize_winners_month', prizeMinMonth: 'prize_min_month', marketappFee: 'marketapp_fee', subPrice: 'sub_price', subPromoPrice: 'sub_promo_price', subPromoUntil: 'sub_promo_until', laterOn: 'later_on', laterPct: 'later_pct', laterMinRentals: 'later_min_rentals', laterStep: 'later_step', laterMax: 'later_max', laterGraceDays: 'later_grace_days', loanOn: 'loan_on', loanLtv: 'loan_ltv', loanPct7: 'loan_pct_7', loanPct14: 'loan_pct_14', loanPct21: 'loan_pct_21', loanPct31: 'loan_pct_31', loanLatePct: 'loan_late_pct', loanLateDays: 'loan_late_days', loanForfeitDays: 'loan_forfeit_days', loanMax: 'loan_max', loanMin: 'loan_min', subGiftUsernameId: 'subgift_username', subGiftGiftId: 'subgift_gift', marketappGasMton: 'marketapp_gas_mton', starSom: 'star_som', fragMarkup: 'frag_markup', fragMarkupStars: 'frag_markup_stars', fragProStars: 'frag_pro_stars', fragMarkupPremium: 'frag_markup_premium', marketappMarkupGifts: 'marketapp_markup_gifts', marketappMarkupUsernames: 'marketapp_markup_usernames', marketappMarkupNumbers: 'marketapp_markup_numbers', coinSom: 'coin_som', streakGiftCoins: 'streak_gift_coins', giftMarkup: 'gift_markup', marketappMarkup: 'marketapp_markup', subMarkupRent: 'sub_markup_rent', subMarkupPct: 'sub_markup_pct', marketappNotifyUsers: 'marketapp_notify_users', marketappNotifyAdmin: 'marketapp_notify_admin' };
       for (const [k, key] of Object.entries(map)) {
         if (b[k] === undefined) continue;
         const opt = /^(fragMarkup(Stars|Premium)|fragProStars|marketappMarkup(Gifts|Usernames|Numbers))$/.test(k); // bo'sh/manfiy = umumiy foiz ishlatiladi
@@ -1334,6 +1340,7 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
         if (k === 'tonBuyAdd' && v > 20_000) throw new AppError("Kursdan necha so'm qimmat olishingizni yozing (farqini), masalan 1500");
         if (k === 'tsAdd' && (v < 500 || v > 100_000)) throw new AppError("1 TON ustiga 500 dan 100 000 so'mgacha yozing, kam bo'lsa zarar bo'ladi");
         if (/^ts(Max|Day|Keep)$/.test(k) && v > 1000) throw new AppError('TON chegarasi 1000 dan oshmasin');
+        if (/^bundle\d/.test(k) && v > 60) throw new AppError("To'plam chegirmasi foydaning 60 foizidan oshmasin");
         if (/^ruPct/.test(k) && v > 300) throw new AppError("Rus tilidagilarga foiz ko'pi bilan 300 (narx 4 barobar)");
         if (!(v >= 0 || (opt && v === -1)) || ((/^(commissionPct|p2pPct|p2pPctPro|vatPct)$/.test(k)) && v > 100) || (k === 'tonPayPct' && v > 50)) throw new AppError(`${k} noto'g'ri`);
         svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, String(v));

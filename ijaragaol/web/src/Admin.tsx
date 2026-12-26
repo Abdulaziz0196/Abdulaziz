@@ -284,6 +284,12 @@ const SGROUPS: { id: string; ic: IconName; name: string; sub: string; f: SF[] }[
     ["subGiftGiftId", "Obuna sovg'asi: gift e'lon ID si", "Xuddi shunday, gift uchun. E'lonlar bo'limidagi # raqam. 0 = o'chiq"],
     ["hidePro", "PRO belgisi va «Obuna» qatorini yashirish", "Ko'k PRO belgisi va Profildagi Obuna qatori ko'rinmaydi", 1],
   ] },
+  { id: "bundle", ic: "grid", name: "To'plam chegirmasi", sub: "Bir nechta narsa birga olinsa", f: [
+    ["bundleOn", "To'plam yig'ish", "Mijoz 2 va undan ko'p narsani bitta to'lovda oladi. Chegirma faqat sizning FOYDANGIZDAN beriladi, tannarxga tegmaydi", 1],
+    ["bundle2", "2 ta narsa: foydangizning necha foizi", "Masalan foyda 2 000 so'm, 20 yozilsa mijozga 400 so'm chegirma. Standart 20"],
+    ["bundle3", "3 ta narsa: foydangizning necha foizi", "Standart 30"],
+    ["bundle4", "4 va undan ko'p: foydangizning necha foizi", "Standart 40, eng ko'pi 60"],
+  ] },
   { id: "p2p", ic: "users", name: "Odamlar e'loni", sub: "Bot ulushi, kim e'lon qo'ya oladi", f: [
     ["p2pPct", "Odamlar e'lonidan bot ulushi (%)", "Foydalanuvchi o'z narsasini ijaraga bersa, ijara pulidan bot oladi. 20 = egasiga 80, botga 20"],
     ["p2pPctPro", "Pro egadan bot ulushi (%)", "Egasi Pro obunachi bo'lsa shu past ulush. Standart 10"],

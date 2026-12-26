@@ -1,4 +1,5 @@
 import { config } from './config.ts';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { type DB, tx, now } from './db.ts';
 import type { TgUser } from './auth.ts';
 
@@ -26,6 +27,10 @@ const KINDS: Kind[] = ['gift', 'username', 'number', 'other'];
 
 export interface Deal { cat: string; rental: boolean; id: number; key: string; item: number; title: string; kind: string; user_id: number; created_at: number; days: number; total: number; vat: number; income: number; cost: number; unknown: boolean; free: boolean; profit: number }
 export function makeService(db: DB, notify: Notify = () => {}) {
+  /** To'plam ichidagi xarid: chegirma birinchi yaratilgan ijara/buyurtmaga bir marta qo'llanadi, imtiyoz (birinchi buyurtma) hamma narsaga bir xil */
+  const bundleCtx = new AsyncLocalStorage<{ uid: number; off: number; perk: 'sub' | 'first' | null }>();
+  const inBundle = <T>(c: { uid: number; off: number; perk: 'sub' | 'first' | null }, f: () => T): T => bundleCtx.run({ ...c }, f);
+  const takeOff = (userId: number) => { const c = bundleCtx.getStore(); if (c?.uid !== userId) return 0; const o = Math.max(0, Math.floor(c.off)); c.off = 0; return o; };
   const get = <T>(sql: string, ...p: any[]) => db.prepare(sql).get(...p) as T | undefined;
   const all = <T>(sql: string, ...p: any[]) => db.prepare(sql).all(...p) as T[];
   const run = (sql: string, ...p: any[]) => db.prepare(sql).run(...p);
@@ -249,6 +254,8 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       if (!u) throw new AppError('Foydalanuvchi topilmadi', 404);
       if (u.banned) throw new AppError('Hisobingiz bloklangan', 403);
       const q = quote(renterId, listingId, days, short), sub = isSub(renterId);
+      const off = Math.min(takeOff(renterId), q.rent + q.fee), feeOff = Math.min(off, q.fee); // avval xizmat haqidan, keyin ijaradan
+      if (off > 0) { q.fee -= feeOff; q.rent -= off - feeOff; q.total -= off; q.shortfall = Math.max(0, q.total - q.balance); }
       const l = get<Listing>('SELECT * FROM listings WHERE id=?', listingId)!;
       if (l.status !== 'active') throw new AppError('Bu e\'lon hozir ijarada');
       if (l.owner_id === renterId && !config.adminIds.includes(renterId)) throw new AppError('O\'z e\'loningizni ijaraga ololmaysiz');
@@ -430,6 +437,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     notify(m.user_id, `💡 Pro bo'lganingizda shu xaridda ${som(m.save)} tejardingiz.${s.n > 1 ? ` Oxirgi 30 kunda jami: ${som(s.s)}.` : ''}\nPro hozir ${som(price)}, ${SUB_DAYS} kunga${s.s >= price ? ": o'zini allaqachon oqlardi" : ''}. Olish: ilova → Profil → Pro.`);
   }
   const perkOf = (userId: number): 'sub' | 'first' | null => {
+    const c = bundleCtx.getStore(); if (c?.uid === userId) return c.perk;
     const u = get<{ sub_until: number }>('SELECT sub_until FROM users WHERE id=?', userId);
     if (u && u.sub_until > now()) return 'sub';
     return get<{ n: number }>("SELECT COUNT(*) n FROM rentals WHERE renter_id=? AND status!='cancelled'", userId)!.n === 0 ? 'first' : null;
@@ -818,6 +826,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     return tx(db, () => {
       const u = user(userId); if (!u) throw new AppError('Foydalanuvchi topilmadi', 404);
       if (u.banned) throw new AppError('Hisobingiz bloklangan', 403);
+      price = Math.max(0, price - takeOff(userId));
       if (u.balance < price) throw new AppError(`Balans yetmaydi: ${price - u.balance} so'm kerak`, 402);
       const r = run('INSERT INTO orders(user_id,product_id,title,price,target,created_at) VALUES(?,?,?,?,?,?)', userId, 0, title, price, target, now());
       const id = Number(r.lastInsertRowid);
@@ -851,7 +860,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     return { full: at(n), pro: at(Math.min(n, subMarkupPct())) };
   };
   /** Birinchi donatga chegirma: har mijoz va har o'yin ID'siga bir marta. Chegirma eng ko'pi bilan donat_first_max so'm (katta paketda minus bo'lmasin) */
-  const donatNew = (userId: number) => userId > 0 && setting('donat_first_pct', 10) > 0 && !get("SELECT 1 x FROM orders WHERE user_id=? AND meta<>'' AND status<>'refunded'", userId);
+  const donatNew = (userId: number) => userId > 0 && setting('donat_first_pct', 10) > 0 && !get("SELECT 1 x FROM orders WHERE user_id=? AND meta LIKE '{\"game\"%' AND status<>'refunded'", userId);
   const donatIdUsed = (game: string, uid: string) => !!get("SELECT 1 x FROM orders WHERE status<>'refunded' AND CASE WHEN meta<>'' THEN json_extract(meta,'$.game')=? AND json_extract(meta,'$.uid')=? ELSE 0 END", game, uid);
   const donatFirstPrice = (p: any, uid = 0) => p.offer_id ? 0 : regional(uid, Math.ceil(Math.max(p.cost > 0 && p.cur ? donatCostSom(p.cost, p.cur) : 0, p.price - Math.min(p.price * Math.min(50, setting('donat_first_pct', 10)) / 100, Math.max(0, setting('donat_first_max', 3000)))) / 100) * 100);
   /** «Yana olish»: oxirgi donatlar (o'sha paket hali sotuvda bo'lsa) */
@@ -913,6 +922,13 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     run('INSERT INTO donat_packs(game,title,price,price_pro,cost,cur,active,sort) VALUES(?,?,?,?,?,?,?,?)', game, title, price, pro, cost, cur, d.active === 0 ? 0 : 1, Math.round(Number(d.sort ?? 0))); return { ok: true };
   }
   function donatDelete(id: number) { run('DELETE FROM donat_packs WHERE id=?', id); return { ok: true }; }
+  /** To'plam uchun: donatOrder() aynan shu narxda sotadi. cost 0 = tannarx noma'lum */
+  function donatFor(userId: number, packId: number, uid: string) {
+    const p = get<any>('SELECT * FROM donat_packs WHERE id=? AND active=1', packId); if (!p) throw new AppError('Paket topilmadi', 404);
+    if (p.offer_id && (!p.stock || !(p.cost > 0))) throw new AppError('Bu paket hozir mavjud emas', 409);
+    const full = donatPrice(p, userId), first = donatNew(userId) ? donatFirstPrice(p, userId) : 0;
+    return { price: first > 0 && first < full && !donatIdUsed(p.game, uid) ? first : full, cost: p.cost > 0 && p.cur ? donatCostSom(p.cost, p.cur) : 0, title: `${DONAT_GAMES.find(x => x.slug === p.game)?.name ?? ''} — ${p.title}` };
+  }
   function donatOrder(userId: number, packId: number, uid: string, server = '', notifyAdmin = true, seen = 0): any {
     const p = get<any>('SELECT * FROM donat_packs WHERE id=? AND active=1', packId);
     if (!p) throw new AppError('Paket topilmadi', 404);
@@ -1509,7 +1525,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
     }
   }
 
-  return { gasTon, deals, given, undoOrder, undoRenewal, setMember, ruSplit, maCost, regional, regionalListing, setDiscount, nyJoined, nyGiftCap, nyCfg, nyContest, nyVisible, nyVoucher, nyGiftOk, claimNyGift, payNy, donatCostSom, donatPrice, donatBoth, donatSeed, donatAgain, rubRate, proMiss, proStat, reviewListing, donatAddAuto, donatCost, donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, proSave, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
+  return { inBundle, botStock, donatFor, gasTon, deals, given, undoOrder, undoRenewal, setMember, ruSplit, maCost, regional, regionalListing, setDiscount, nyJoined, nyGiftCap, nyCfg, nyContest, nyVisible, nyVoucher, nyGiftOk, claimNyGift, payNy, donatCostSom, donatPrice, donatBoth, donatSeed, donatAgain, rubRate, proMiss, proStat, reviewListing, donatAddAuto, donatCost, donatCatalog, donatSave, donatDelete, donatOrder, adChannels, adSave, adPay, adDelete, restoreRentals, loanRules, debtOverdue, loanDue, loanCfg, loanOffer, loanRequest, loanDecide, loanRepay, loanCancel, loanClose, myLoans, loanReminders, laterQuote, rentLater, creditInfo, creditLimit, debtOf, expiryReminders, subGifts, claimSubGift, waitSubGift, subGiftWaiters, perkOf, capFor, subInfo, buySub, setSubAuto, subRenewalsDue, setAutoRenew, renewQuote, applyRenewal, renewalsDue, tierCap, daily, checkin, coinShop, rentWithCoins, claimGiftVoucher, claimVoucher, products, saveProduct, createOrder, createDirectOrder, decideOrder, facets, hooks, cashiers, sales, priceHint, split, forfeitDeposit, reset, notify, analytics, userCard, userStats, giveGift, audience, get, all, run, fees, setting, textSetting, upsertUser, user, listListings, saveListing, quote, proSave, rent, confirmDelivered, confirmReturned, cancelRental, sweep, rentalsOf, top, createPromo, redeemPromo, contest, payPrizes, prizeCfg, requestTopup, decideTopup, requestWithdraw, decideWithdraw, withdrawable, canWithdraw, minWithdraw, adjustBalance, referralInfo, stats, ledger: (userId: number) => all('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', userId) };
 }
 
 export type Service = ReturnType<typeof makeService>;
