@@ -1,0 +1,17 @@
+import { test } from 'node:test'; import assert from 'node:assert/strict';
+import { openDb } from '../server/db.ts'; import { makeService } from '../server/service.ts'; import { buildApi } from '../server/api.ts'; import { config } from '../server/config.ts'; import { signInitData } from '../server/auth.ts';
+test("admin qo'yib bersin: so'rov, havola mijoz nomidan ulanadi, raqam xabarga chiqmaydi va tugagach o'chadi", async () => {
+  config.botToken ||= '1:T'; if (!config.adminIds.includes(1000)) config.adminIds.push(1000);
+  const msgs: [number, string][] = [], calls: any[] = [], svc = makeService(openDb(':memory:'), (u, t) => msgs.push([u, t])); for (const id of [1, 2, 1000]) svc.upsertUser({ id, first_name: 'U' + id });
+  const mk = (kind: string, meta: any) => { const l = Number(svc.run("INSERT INTO listings(owner_id,kind,title,price_per_day,meta,status,created_at) VALUES(1000,?,?,1000,?,'rented',1)", kind, 'Cake #1', JSON.stringify(meta)).lastInsertRowid); return Number(svc.run("INSERT INTO rentals(listing_id,renter_id,owner_id,days,rent,fee,total,status,created_at) VALUES(?,1,1000,7,1,1,2,'active',1)", l).lastInsertRowid); };
+  const g = mk('gift', { marketapp: 'x' }), n = mk('number', { marketapp: 'x' });
+  const app = buildApi(svc, '/nonexistent', undefined, undefined, null, undefined, { pay: { access: async (...a: any[]) => { calls.push(a); return {}; } } } as any);
+  const h = (id: number) => ({ 'x-init-data': signInitData({ id, first_name: 'U' }, config.botToken) }), post = (url: string, headers: any, payload: any) => app.inject({ method: 'POST', url, headers, payload }), P = { phone: '90 123-45-67' };
+  assert.equal((await post(`/api/rentals/${g}/help`, h(2), P)).statusCode, 404); assert.equal((await post(`/api/rentals/${n}/help`, h(1), P)).statusCode, 404); assert.equal((await post(`/api/rentals/${g}/help`, h(1), { phone: '12' })).statusCode, 400);
+  assert.equal((await post(`/api/rentals/${g}/help`, h(1), P)).statusCode, 200); await post(`/api/rentals/${g}/help`, h(1), P); assert.equal(msgs.filter(m => /qo'yib bersin/.test(m[1])).length, config.adminIds.length); assert.ok(!msgs.some(m => /1234567/.test(m[1])));
+  assert.equal((await app.inject({ url: '/api/rentals', headers: h(1) })).json().asRenter.find((r: any) => r.id === g).help, 'new');
+  (config as any).adminPassword ||= 'sinovparol1'; const A = { ...h(1000), authorization: 'Bearer ' + (await post('/api/admin/login', h(1000), { password: config.adminPassword })).json().token }; const list = (await app.inject({ url: '/api/admin/place-help', headers: A })).json(); assert.equal(list[0].phone, '+998901234567'); assert.equal((await app.inject({ url: '/api/admin/place-help', headers: h(1) })).statusCode, 401);
+  await post(`/api/admin/place-help/${g}`, A, { act: 'start' }); assert.match(msgs.at(-1)![1], /Confirm/); await post(`/api/admin/place-help/${g}`, A, { act: 'link', link: 'tc://abc' }); assert.deepEqual(calls[0], [1, g, { link: 'tc://abc' }]);
+  assert.equal((await post(`/api/admin/place-help/${g}`, A, { act: 'done' })).statusCode, 200); assert.equal(svc.all('SELECT * FROM place_help').length, 0); assert.match(msgs.at(-1)![1], /qo'yildi/);
+  await post(`/api/rentals/${g}/help`, h(1), P); svc.run("UPDATE rentals SET status='returned' WHERE id=?", g); assert.equal((await app.inject({ url: '/api/admin/place-help', headers: A })).json().length, 0); assert.equal(svc.all('SELECT * FROM place_help').length, 0);
+});

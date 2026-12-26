@@ -985,6 +985,16 @@ function MaAccess({ id, kind, auto, redo, onDone }: { id: number; kind: string; 
     {kind === 'username' && res && <p className="sub">✅ Yuborildi. Fragment sahifasini yangilab tekshiring.</p>}
   </div>);
 }
+/** Mijoz o'zi qo'yolmasa: raqamini qoldiradi, admin qo'yib beradi (kirishni mijozning o'zi Telegram'da tasdiqlaydi) */
+function AdminHelp({ id, on, onDone }: { id: number; on?: string | null; onDone: () => void }) {
+  const [open, setOpen] = useState(false), [ph, setPh] = useState(''), [busy, setBusy] = useState(false);
+  const send = async (b: any) => { setBusy(true); try { await api(`/rentals/${id}/help`, { body: b }); if (!b.cancel) toast("Adminga yuborildi"); setOpen(false); setPh(''); onDone(); } catch (e) { fail(e); } finally { setBusy(false); } };
+  if (on) return (<div className="conn"><h3>{on === 'work' ? "Admin hozir qo'yyapti" : "So'rovingiz adminda"}</h3><p className="sub">Telegram'ning o'zidan «Fragment» nomli kirish so'rovi keladi, «Confirm» ni bosing. Kod so'ralmaydi, kodni hech kimga bermang.</p><button className="btn sm alt" disabled={busy} onClick={() => send({ cancel: true })}>So'rovni bekor qilish</button></div>);
+  if (!open) return <button className="btn full alt" style={{ marginTop: 10 }} onClick={() => setOpen(true)}>Qo'yolmadingizmi? Admin qo'yib beradi</button>;
+  return (<div className="conn"><h3>Admin qo'yib beradi</h3><p className="sub">Qaysi akkauntga qo'yilsin? O'sha akkauntning raqamini yozing. Admin Fragment saytiga kiradi, siz esa Telegram'ga kelgan so'rovda «Confirm» ni bosasiz. Raqamingiz ish tugashi bilan o'chiriladi.</p>
+    <input className="field" type="tel" inputMode="tel" maxLength={22} value={ph} onChange={e => setPh(e.target.value)} placeholder="+998 90 123 45 67" />
+    <button className="btn full" disabled={busy || ph.replace(/\D/g, '').length < 9} onClick={() => send({ phone: ph })}>{busy ? 'Kuting…' : 'Adminga yuborish'}</button></div>);
+}
 const STEPS = ["To'lov", 'Tekshiruv', 'Ijara', 'Ulash', 'Faol'];
 function Steps({ status }: { status: string }) {
   const cur = status === 'pending' ? 3 : status === 'cancelled' ? 0 : 5; // 1-based step in progress (5 = all done)
@@ -1015,11 +1025,12 @@ function Rentals({ goMarket, canList, me, onOpen }: { goMarket: () => void; canL
     {list.length === 0 && data && <div className="empty"><div className="ic"><Icon n="gift" size={38} sw={1.6} /></div><b>{t("Hali ijara yo'q")}</b><p className="sub">{role === 'renter' ? "Bozordan tanlang — bir necha daqiqada sizniki bo'ladi." : ""}</p>{role === 'renter' && <button className="btn" onClick={goMarket}>Bozorga o'tish</button>}</div>}
     {list.map((r, i) => (<Fragment key={r.id}>{(i === 0 || GROUP(list[i - 1]) !== GROUP(r)) && <h3 className="grp">{t(GROUP_NAME[GROUP(r)])}</h3>}<div className="row" style={{ alignItems: 'flex-start', flexDirection: 'column' }}>
       <div style={{ display: 'flex', width: '100%', gap: 10, alignItems: 'center' }}><div className="mid"><b>{r.title}</b><small>#{r.id} · {r.days} kun · {som(role === 'renter' ? r.total : r.rent)} · {role === 'renter' ? 'Egasi' : 'Ijarachi'}: {r.other_name}</small></div><span className={'status s-' + r.status}>{STATUS[r.status]}</span></div>
-      {role === 'renter' && r.status === 'active' && /"marketapp"/.test(r.lmeta || '') && r.displayed && <span className="onprof">🟢 {(r.kind === 'gift' || r.lkind === 'gift') ? t('Profilda') : t('Ulangan')}</span>}
+      {role === 'renter' && r.status === 'active' && /"marketapp"/.test(r.lmeta || '') && r.displayed && <span className="onprof">🟢 {(r.kind === 'gift' || r.kind === 'gift') ? t('Profilda') : t('Ulangan')}</span>}
       {role === 'renter' && <Steps status={r.status} />}
       {r.status === 'active' && r.ends_at && <small style={{ color: 'var(--blue, #7aa7ff)', fontWeight: 700 }}>⏳ <Countdown secs={Math.max(0, r.ends_at - Math.floor(Date.now() / 1000))} /></small>}
+      {role === 'renter' && (r.status === 'pending' || r.status === 'active') && (r.kind === 'gift' || r.kind === 'username') && /"marketapp"|"auto":true/.test(r.lmeta || '') && (!r.displayed || r.help) && <AdminHelp key={'h' + r.id} id={r.id} on={r.help} onDone={load} />}
       {role === 'renter' && (r.status === 'pending' || r.status === 'active') && /"auto":true/.test(r.lmeta || '') && <ConnectPanel id={r.id} onDone={load} />}
-      {role === 'renter' && r.status === 'active' && /"marketapp"/.test(r.lmeta || '') && ((r.lkind === 'gift' || /"kind":"gifts"/.test(r.lmeta)) ? <GiftAccess id={r.id} title={r.title} on={!!r.displayed} onDone={load} /> : r.lkind !== 'number' && !/"kind":"numbers"/.test(r.lmeta) ? <UserAccess id={r.id} title={r.title} on={!!r.displayed} onDone={load} /> : <MaAccess id={r.id} kind="number" />)}
+      {role === 'renter' && r.status === 'active' && /"marketapp"/.test(r.lmeta || '') && ((r.kind === 'gift' || /"kind":"gifts"/.test(r.lmeta)) ? <GiftAccess id={r.id} title={r.title} on={!!r.displayed} onDone={load} /> : r.kind !== 'number' && !/"kind":"numbers"/.test(r.lmeta) ? <UserAccess id={r.id} title={r.title} on={!!r.displayed} onDone={load} /> : <MaAccess id={r.id} kind="number" />)}
       {r.deposit > 0 && (r.status === 'pending' || r.status === 'active' || r.status === 'ended') && <small style={{ color: 'var(--mute)' }}>Garov: {som(r.deposit)} {role === 'renter' ? '(narsa qaytsa sizga qaytariladi)' : '(narsa qaytmasa sizga beriladi)'}</small>}
       {r.starts_at && <small style={{ color: 'var(--mute)' }}>{t('Boshlandi:')} {fmtDate(r.starts_at)}</small>}
       {r.ends_at && <small style={{ color: 'var(--mute)' }}>{t('Tugaydi:')} {fmtDate(r.ends_at)}</small>}

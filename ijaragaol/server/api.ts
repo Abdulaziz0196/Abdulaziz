@@ -114,6 +114,30 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
   const withMeta = <T extends { meta: string }>(l: T) => ({ ...l, meta: safeJson(l.meta) });
   const safeJson = (s: string) => { try { return JSON.parse(s); } catch { return {}; } };
 
+  // Renter pastes the Fragment "Copy Link" (tc://...) so our TON wallet connects to their Fragment session.
+  const linking = new Set<number>();
+  const connectRental = async (uid: number, id: number, link: string) => {
+    if (!ton) throw new AppError('Avtomatik ulash hozircha yoqilmagan', 503);
+    const r = svc.get<any>('SELECT r.*, l.meta FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=?', id);
+    if (!r || r.renter_id !== uid) throw new AppError('Ijara topilmadi', 404);
+    if (!safeJson(r.meta).auto) throw new AppError('Bu e\'lon avtomatik ulanmaydi');
+    if (r.status !== 'pending' && r.status !== 'active') throw new AppError('Ijara holati mos emas');
+    const tm = Number(r.minutes) || Number(safeJson(r.meta).test_minutes) || 0;
+    if (linking.has(id)) throw new AppError('Ulanmoqda, biroz kuting', 409);
+    linking.add(id);
+    try {
+      await ton.connect(id, link, tm ? Math.max(1, Math.ceil(tm / 60) + 1) : Math.max(1, r.days * 24 + 24));
+      if (r.status === 'pending') try { svc.confirmDelivered(id, 'admin'); } catch (e) { ton.disconnect(id); throw e; } // shu orada bekor qilingan
+    } finally { linking.delete(id); }
+    return { ok: true };
+  };
+  // ---------- «Admin qo'yib bersin»: mijoz raqamini qoldiradi, admin Fragment'ga uning o'zi bergan ruxsat (Confirm) bilan kiradi. Raqam ish tugashi bilan o'chiriladi ----------
+  svc.run("CREATE TABLE IF NOT EXISTS place_help(rental_id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, phone TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'new', created_at INTEGER NOT NULL)");
+  const helpRows = () => {
+    svc.run("DELETE FROM place_help WHERE rental_id NOT IN (SELECT id FROM rentals WHERE status IN ('pending','active'))");
+    return svc.all<any>('SELECT h.*, l.title, l.kind, l.meta, u.first_name, u.username FROM place_help h JOIN rentals r ON r.id=h.rental_id JOIN listings l ON l.id=r.listing_id JOIN users u ON u.id=h.user_id ORDER BY h.created_at');
+  };
+
   // ---------- chat with admin (text, photo, voice, video) ----------
   let adminSeen = Number(svc.textSetting('admin_seen', '0')) * 1000, seenSaved = 0;
   const touchAdmin = () => {
@@ -404,28 +428,22 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
       return { messages: threadMsgs(req.uid), adminOnline: adminOnline(), admin: adminInfo(), ai: !!support?.enabled() };
     });
 
+    api.post('/rentals/:id/help', async req => {
+      const id = int((req.params as any).id), b = (req.body ?? {}) as any, r = svc.get<any>("SELECT r.id, l.title, l.kind, l.meta FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=? AND r.renter_id=? AND r.status IN ('pending','active')", id, req.uid);
+      if (!r || !['gift', 'username'].includes(r.kind) || !(safeJson(r.meta).marketapp || safeJson(r.meta).auto)) throw new AppError('Ijara topilmadi', 404);
+      if (b.cancel) { svc.run('DELETE FROM place_help WHERE rental_id=?', id); return { help: null }; }
+      let ph = String(b.phone ?? '').replace(/[\s()+-]/g, ''); if (/^\d{9}$/.test(ph)) ph = '998' + ph; if (!/^\d{10,15}$/.test(ph)) throw new AppError("Telefon raqam noto'g'ri. Masalan: +998 90 123 45 67");
+      const old = svc.get<any>('SELECT 1 FROM place_help WHERE rental_id=?', id);
+      svc.run("INSERT INTO place_help(rental_id,user_id,phone,created_at) VALUES(?,?,?,?) ON CONFLICT(rental_id) DO UPDATE SET phone=excluded.phone", id, req.uid, '+' + ph, Math.floor(Date.now() / 1000));
+      const u = svc.user(req.uid)!; if (!old) for (const a of config.adminIds) svc.notify(a, `🙋 «Admin qo'yib bersin» so'rovi\n${r.title}, ijara #${id}\nKim: ${u.first_name}${u.username ? ' @' + u.username : ''} (ID ${req.uid})\nAdmin panel → Ijaralar`); // raqam xabarga yozilmaydi, faqat panelda
+      return { help: 'new' };
+    });
     api.get('/rentals', async req => {
-      const mark = (rows: any[]) => rows.map(r => ({ ...r, displayed: svc.setting(`ma_disp_${r.id}`, 0) === 1 || svc.setting(`gift_on_${r.id}`, 0) === 1 || svc.setting(`un_on_${r.id}`, 0) === 1 }));
+      const mark = (rows: any[]) => rows.map(r => ({ ...r, displayed: svc.setting(`ma_disp_${r.id}`, 0) === 1 || svc.setting(`gift_on_${r.id}`, 0) === 1 || svc.setting(`un_on_${r.id}`, 0) === 1, help: svc.get<{ status: string }>('SELECT status FROM place_help WHERE rental_id=? AND user_id=?', r.id, req.uid)?.status ?? null }));
       return { asRenter: mark(svc.rentalsOf(req.uid, 'renter')), asOwner: svc.rentalsOf(req.uid, 'owner') };
     });
     api.post('/rentals/:id/auto', async req => { const r = svc.setAutoRenew(req.uid, int((req.params as any).id), !!(req.body as any)?.on); return { ok: true, auto_renew: (r as any).auto_renew, ext_days: (r as any).ext_days }; });
-    // Renter pastes the Fragment "Copy Link" (tc://...) so our TON wallet connects to their Fragment session.
-    const linking = new Set<number>();
-    api.post('/rentals/:id/connect', async req => {
-      if (!ton) throw new AppError('Avtomatik ulash hozircha yoqilmagan', 503);
-      const id = int((req.params as any).id), r = svc.get<any>('SELECT r.*, l.meta FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=?', id);
-      if (!r || r.renter_id !== req.uid) throw new AppError('Ijara topilmadi', 404);
-      if (!safeJson(r.meta).auto) throw new AppError('Bu e\'lon avtomatik ulanmaydi');
-      if (r.status !== 'pending' && r.status !== 'active') throw new AppError('Ijara holati mos emas');
-      const tm = Number(r.minutes) || Number(safeJson(r.meta).test_minutes) || 0;
-      if (linking.has(id)) throw new AppError('Ulanmoqda, biroz kuting', 409);
-      linking.add(id);
-      try {
-        await ton.connect(id, String((req.body as any)?.link ?? ''), tm ? Math.max(1, Math.ceil(tm / 60) + 1) : Math.max(1, r.days * 24 + 24));
-        if (r.status === 'pending') try { svc.confirmDelivered(id, 'admin'); } catch (e) { ton.disconnect(id); throw e; } // shu orada bekor qilingan
-      } finally { linking.delete(id); }
-      return { ok: true };
-    });
+    api.post('/rentals/:id/connect', async req => connectRental(req.uid, int((req.params as any).id), String((req.body as any)?.link ?? '')));
     /** Odamlar e'loni: narsa bot hamyonida turadi, uni bot yoki admin topshiradi. Egasi o'zi bosib, mijoz pulini oldindan ololmasin */
     const ownerAct = (req: FastifyRequest, back: boolean) => {
       const id = int((req.params as any).id), r = svc.get<any>('SELECT r.ends_at, r.owner_id, l.meta FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.id=?', id);
@@ -1292,6 +1310,15 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.post('/loans/:id/decide', async req => { const b = (req.body ?? {}) as any; return svc.loanDecide(int((req.params as any).id), !!b.approve, b.amount === undefined || b.amount === '' ? undefined : Number(b.amount), String(b.note || '')); });
     adm.post('/loans/:id/close', async req => svc.loanClose(int((req.params as any).id), (req.body as any)?.how === 'forfeit' ? 'forfeit' : 'returned'));
     adm.post('/users/:id/credit', async req => { const v = Number((req.body as any)?.limit); const id = int((req.params as any).id); svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `credit_${id}`, String(v >= 0 ? Math.round(v) : -1)); return { ok: true }; });
+    adm.get('/place-help', async () => helpRows().map(({ meta: _m, ...h }) => h));
+    adm.post('/place-help/:id', async req => {
+      const id = int((req.params as any).id), b = (req.body ?? {}) as any, h = helpRows().find(x => x.rental_id === id); if (!h) throw new AppError('Topilmadi', 404);
+      if (b.act === 'start') { svc.run("UPDATE place_help SET status='work' WHERE rental_id=?", id); svc.notify(h.user_id, `🙋 Admin hozir «${h.title}» ni profilingizga qo'yyapti.\nTelegram'ning o'zidan «Fragment» nomli kirish so'rovi keladi: «Confirm» ni bosing.\n⚠️ Kod so'ralmaydi. Kodni hech kimga bermang.`); }
+      else if (b.act === 'link') { if (safeJson(h.meta).marketapp) { if (!mk) throw new AppError('Avtomatik berish yoqilmagan', 503); await mk.pay.access(h.user_id, id, { link: String(b.link ?? '') } as any); } else await connectRental(h.user_id, id, String(b.link ?? '')); }
+      else if (b.act === 'done' || b.act === 'no') { svc.run('DELETE FROM place_help WHERE rental_id=?', id); svc.notify(h.user_id, b.act === 'done' ? `✅ «${h.title}» profilingizga qo'yildi. Ko'rinmasa, Telegram'ni yopib qayta oching.` : `«${h.title}» ni qo'yib bo'lmadi. Ilovadagi Chat bo'limiga yozing, birga hal qilamiz.`); }
+      else throw new AppError("So'rov noto'g'ri");
+      return { ok: true };
+    });
     adm.get('/draws', async () => ({ list: draw?.adminList() ?? [], channel: channels()[0] ?? '' }));
     adm.post('/draws', async req => { if (!draw) throw new AppError('Topilmadi', 404); return draw.create(req.body); });
     adm.post('/draws/:id', async req => { if (!draw) throw new AppError('Topilmadi', 404); const b = req.body as any; return draw.act(int((req.params as any).id), String(b?.act ?? ''), int(b?.uid)); });

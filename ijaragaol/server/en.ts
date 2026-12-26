@@ -1,6 +1,20 @@
 /** Inglizcha lug'at: qoidalar ru.ts bilan bir xil (o'zbekcha => inglizcha) */
 import { makeDict } from './dict.ts';
 const DICT = String.raw`
+Adminga yuborildi => Sent to the admin
+Admin hozir qo'yyapti => The admin is placing it now
+So'rovingiz adminda => The admin has your request
+Telegram'ning o'zidan «Fragment» nomli kirish so'rovi keladi, «Confirm» ni bosing. Kod so'ralmaydi, kodni hech kimga bermang. => Telegram itself will send a "Fragment" login request; tap "Confirm". No code is needed, never share it with anyone.
+So'rovni bekor qilish => Cancel the request
+Qo'yolmadingizmi? Admin qo'yib beradi => Can't place it? The admin will do it for you
+Admin qo'yib beradi => The admin will do it for you
+Qaysi akkauntga qo'yilsin? O'sha akkauntning raqamini yozing. Admin Fragment saytiga kiradi, siz esa Telegram'ga kelgan so'rovda «Confirm» ni bosasiz. Raqamingiz ish tugashi bilan o'chiriladi. => Which account should it go to? Enter that account's phone number. The admin opens Fragment and you tap "Confirm" in the request from Telegram. Your number is deleted as soon as it's done.
+Telefon raqam noto'g'ri. Masalan: +998 90 123 45 67 => Wrong phone number. For example: +998 90 123 45 67
+🙋 Admin hozir «{}» ni profilingizga qo'yyapti. => 🙋 The admin is placing "{}" on your profile now.
+Telegram'ning o'zidan «Fragment» nomli kirish so'rovi keladi: «Confirm» ni bosing. => Telegram itself will send a "Fragment" login request: tap "Confirm".
+⚠️ Kod so'ralmaydi. Kodni hech kimga bermang. => ⚠️ No code is needed. Never share it with anyone.
+✅ «{}» profilingizga qo'yildi. Ko'rinmasa, Telegram'ni yopib qayta oching. => ✅ "{}" is on your profile. If you don't see it, restart Telegram.
+«{}» ni qo'yib bo'lmadi. Ilovadagi Chat bo'limiga yozing, birga hal qilamiz. => Could not place "{}". Write in the Chat section of the app and we'll sort it out.
 Sizga sovg'a bor => You have a gift
 Qutini oching => Open the box
 Qutini ochish => Open the box

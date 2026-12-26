@@ -4,6 +4,20 @@
 import { makeDict } from './dict.ts';
 import { enText } from './en.ts';
 const DICT = String.raw`
+Adminga yuborildi => Отправлено админу
+Admin hozir qo'yyapti => Админ сейчас ставит
+So'rovingiz adminda => Ваш запрос у админа
+Telegram'ning o'zidan «Fragment» nomli kirish so'rovi keladi, «Confirm» ni bosing. Kod so'ralmaydi, kodni hech kimga bermang. => От самого Telegram придёт запрос на вход «Fragment», нажмите «Confirm». Код не нужен, никому его не сообщайте.
+So'rovni bekor qilish => Отменить запрос
+Qo'yolmadingizmi? Admin qo'yib beradi => Не получилось? Админ поставит за вас
+Admin qo'yib beradi => Админ поставит за вас
+Qaysi akkauntga qo'yilsin? O'sha akkauntning raqamini yozing. Admin Fragment saytiga kiradi, siz esa Telegram'ga kelgan so'rovda «Confirm» ni bosasiz. Raqamingiz ish tugashi bilan o'chiriladi. => На какой аккаунт поставить? Напишите номер этого аккаунта. Админ зайдёт на сайт Fragment, а вы нажмёте «Confirm» в запросе от Telegram. Номер удалим сразу после работы.
+Telefon raqam noto'g'ri. Masalan: +998 90 123 45 67 => Неверный номер телефона. Например: +998 90 123 45 67
+🙋 Admin hozir «{}» ni profilingizga qo'yyapti. => 🙋 Админ сейчас ставит «{}» в ваш профиль.
+Telegram'ning o'zidan «Fragment» nomli kirish so'rovi keladi: «Confirm» ni bosing. => От самого Telegram придёт запрос на вход «Fragment»: нажмите «Confirm».
+⚠️ Kod so'ralmaydi. Kodni hech kimga bermang. => ⚠️ Код не нужен. Никому его не сообщайте.
+✅ «{}» profilingizga qo'yildi. Ko'rinmasa, Telegram'ni yopib qayta oching. => ✅ «{}» стоит в вашем профиле. Если не видно, перезапустите Telegram.
+«{}» ni qo'yib bo'lmadi. Ilovadagi Chat bo'limiga yozing, birga hal qilamiz. => Не удалось поставить «{}». Напишите в раздел «Чат» в приложении, решим вместе.
 Sizga sovg'a bor => Для вас подарок
 Qutini oching => Откройте коробку
 Qutini ochish => Открыть коробку

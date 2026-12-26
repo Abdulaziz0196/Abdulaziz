@@ -604,6 +604,29 @@ function JournalBox() {
     {m && <p className="muted" style={{ margin: '8px 0 0' }}>{m}</p>}
   </div>);
 }
+/** «Admin qo'yib bersin» so'rovlari: mijoz o'rniga Fragment orqali qo'yish */
+function PlaceHelpBox() {
+  const [l, setL] = useState<any[]>([]), [link, setLink] = useState<Record<number, string>>({}), [m, setM] = useState(''), [busy, setBusy] = useState(false);
+  const load = () => ad('/place-help').then(setL).catch(e => setM(e.message));
+  useEffect(() => { load(); const t = setInterval(load, 20_000); return () => clearInterval(t); }, []);
+  const act = async (id: number, b: any, ok: string) => { setBusy(true); setM(''); try { await ad(`/place-help/${id}`, b); setM(ok); if (b.act === 'link') setLink(o => ({ ...o, [id]: '' })); } catch (e: any) { setM(e.message); } finally { setBusy(false); load(); } };
+  if (!l.length) return m ? <p className="muted">{m}</p> : null;
+  return (<div className="card-a" style={{ marginBottom: 14 }}><h4>🙋 Admin qo'yib bersin ({l.length})</h4>
+    {l.map(h => <div key={h.rental_id} style={{ padding: '10px 0', borderTop: '1px solid #ffffff14' }}><b>{h.title}</b><p className="muted" style={{ margin: '4px 0' }}>Ijara #{h.rental_id} · {h.first_name}{h.username ? ' @' + h.username : ''} (ID {h.user_id})</p>
+      <ol style={{ margin: '8px 0', paddingLeft: 20, lineHeight: 1.55 }}>
+        <li>Mijozga yozib, telefoni yonida ekanini bilib oling, keyin «Boshladim»ni bosing.</li>
+        <li><a style={{ color: '#9db4ff' }} href="https://fragment.com" target="_blank" rel="noreferrer noopener">fragment.com</a> → Log in → <b style={{ userSelect: 'all' }}>{h.phone}</b>. Mijoz Telegram'da «Confirm» ni bosadi.</li>
+        <li>«Connect TON» → «Copy Link». Havolani shu yerga qo'yib, «Ulash»ni bosing.</li>
+        <li>{h.kind === 'gift' ? 'My Assets → Gifts → gift yonidagi ⋮ → «Display on Telegram»' : 'My Assets → Usernames → username → «Assign to Telegram»'}, mijoz akkauntini tanlang.</li>
+        <li>Fragment'dan «Log out» qiling, keyin «Tayyor»ni bosing.</li></ol>
+      <input className="inp" placeholder="tc://…" value={link[h.rental_id] ?? ''} onChange={e => setLink({ ...link, [h.rental_id]: e.target.value })} />
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+        {h.status === 'new' && <button className="b sm" disabled={busy} onClick={() => act(h.rental_id, { act: 'start' }, 'Mijozga xabar ketdi')}>Boshladim</button>}
+        <button className="b sm" disabled={busy || (link[h.rental_id] ?? '').length < 20} onClick={() => act(h.rental_id, { act: 'link', link: link[h.rental_id].trim() }, 'Ulandi. Fragment sahifasini yangilang')}>Ulash</button>
+        <button className="b sm g" disabled={busy} onClick={() => confirm("Mijoz profilida ko'rinyaptimi?") && act(h.rental_id, { act: 'done' }, 'Yakunlandi, mijozga xabar ketdi')}>Tayyor</button>
+        <button className="b sm g" disabled={busy} onClick={() => confirm("Bo'lmadi deb yopilsinmi?") && act(h.rental_id, { act: 'no' }, 'Yopildi')}>Bo'lmadi</button></div></div>)}
+    {m && <p className="muted">{m}</p>}</div>);
+}
 /** Konkurs tugashi, Toshkent vaqti: dekabrda 1-yanvar 00:00, boshqa payt 5 kundan keyin 20:00 */
 const drawEnd = () => { const n = new Date(Date.now() + 5 * 3600_000), y = n.getUTCFullYear(); return n.getUTCMonth() === 11 ? `${y + 1}-01-01T00:00` : new Date(Date.UTC(y, n.getUTCMonth(), n.getUTCDate() + 5, 20)).toISOString().slice(0, 16); };
 function DrawBox() {
@@ -1103,6 +1126,7 @@ export default function Admin() {
       {tab === 'withdrawals' && <Table rows={data} empty="Yechish so'rovlari yo'q" cols={[['#', r => r.id], ['Kim', r => <>{r.first_name} {r.username && <span className="muted">@{r.username}</span>}</>], ['Summa', r => <b>{som(r.amount)}</b>], ['Karta', r => <b className="copy" onClick={() => { navigator.clipboard?.writeText(r.card); setMsg('Karta nusxalandi'); }}>{r.card.replace(/(.{4})/g, '$1 ').trim()}</b>], ['Holat', r => <Badge s={r.status} />], ['Vaqt', r => dt(r.created_at)],
         ['', r => r.status === 'pending' && <div className="acts"><B onClick={act(`/withdrawals/${r.id}/paid`, {}, `${som(r.amount)} ni kartaga qo'lda o'tkazdingizmi?`)}><Icon n="check" size={14} sw={2.4} /> To'landi</B><B cls="r" onClick={act(`/withdrawals/${r.id}/reject`, {}, "Rad etilsa pul foydalanuvchi balansiga qaytadi. Davom etasizmi?")}>Rad</B></div>]]} />}
 
+      {tab === 'rentals' && <PlaceHelpBox />}
       {tab === 'rentals' && <>
         <RestoreBox reload={load} />
         <div className="bar"><label className="sbox"><Icon n="search" size={16} /><input placeholder="Narsa yoki ism" value={rq} onChange={e => setRq(e.target.value)} /></label><button className="b sm g" onClick={() => downloadCsv('ijaralar', ['ID', 'Narsa', 'Ijarachi', 'Egasi', 'Kun', 'Jami', 'Holat', 'Yaratilgan'], data.map(r => [r.id, r.title, r.renter_name, r.owner_name, r.days, r.total, RENTAL_LABEL[r.status], dt(r.created_at)]))}>CSV</button></div>
