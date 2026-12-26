@@ -13,7 +13,7 @@ import { makeAvtotolov } from './avtotolov.ts';
 import { makeProfileSender } from './profile.ts';
 import { makeStarGifts } from './stargifts.ts';
 import { makeGamesDrop, gdPoll, gdRefresh } from './gamesdrop.ts';
-import { makeAdAlert, makeAdSender, makeBot, makeNotifier, makeMediaSender, makeTopupAlert, makeOrderAlert, makeListingAlert, makeClaimAlert, makeRing, makeVoiceSender } from './bot.ts';
+import { makeDrawAlert, makeDrawIo, makeAdAlert, makeAdSender, makeBot, makeNotifier, makeMediaSender, makeTopupAlert, makeOrderAlert, makeListingAlert, makeClaimAlert, makeRing, makeVoiceSender } from './bot.ts';
 import { callOwner, giftSender, makeHub } from './account.ts';
 import { watch, makeSupport, makeVoicelab, type Support } from './ai.ts';
 import { makeTon } from './ton.ts';
@@ -30,6 +30,7 @@ import { makePrices } from './prices.ts';
 import { makeTonpay } from './tonpay.ts';
 import { makeTonSell } from './tonsell.ts';
 import { makeAdSell } from './adsell.ts';
+import { makeDraw } from './draw.ts';
 import { makeJournal, type Journal } from './journal.ts';
 import { InputFile } from 'grammy';
 import { inLang } from './ru.ts';
@@ -99,9 +100,12 @@ setInterval(() => { sp.deals().catch(e => console.error('arzon raqam', (e as Err
 const stars = makeStarGifts(realBot, config.botToken, svc);
 const isMember = realBot ? async (uid: number, chat: string) => { const m = await realBot.api.getChatMember(chat, uid); return !['left', 'kicked'].includes(m.status) && !(m.status === 'restricted' && (m as any).is_member === false); } : undefined;
 if (isMember) { const memTick = makeMembers(svc, isMember); setInterval(() => { memTick().catch(e => console.error('a\'zolar', (e as Error).message)); }, 10_000).unref(); }
+const draw = makeDraw(svc, makeDrawIo(realBot, uploads, join(root, 'web', 'public', 'draw.jpg'), isMember), { picked: makeDrawAlert(realBot) });
+Object.assign(svc.hooks, { drawVisit: draw.visit, drawAct: draw.act, drawReview: draw.review });
+setInterval(() => { draw.tick().catch(e => console.error('konkurs', (e as Error).message)); }, 30_000).unref();
 const app = buildApi(svc, join(root, 'web', 'dist'), join(dirname(config.dbFile), 'uploads'),
   isMember, ton, makeMediaSender(realBot), mk, at, { ...stars, send: giftSender(svc, hub, stars.send, t => config.adminIds.forEach(a => notify(a, t))) }, t => config.adminIds.forEach(a => notify(a, t)), gd,
-  realBot ? async (uid, result) => (await realBot.api.savePreparedInlineMessage(uid, result, { allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true })).id : undefined, support, hub, tonpay, realBot ? makeProfileSender(realBot, svc, config.adminIds) : undefined, sp, journal ?? undefined, tonSell, adsell);
+  realBot ? async (uid, result) => (await realBot.api.savePreparedInlineMessage(uid, result, { allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true })).id : undefined, support, hub, tonpay, realBot ? makeProfileSender(realBot, svc, config.adminIds) : undefined, sp, journal ?? undefined, tonSell, adsell, draw);
 // Kurslar: TON har daqiqada, dollar/yevro/rubl/tenge Markaziy bankdan (u kuniga bir marta o'zgaradi, 10 daqiqada tekshiriladi)
 const stale = rateWatch(t => config.adminIds.forEach(a => notify(a, t))), started = Date.now();
 svc.run("INSERT OR IGNORE INTO settings(key,value) VALUES('ton_buy_add','1500')"); // ega TON'ni kursdan 1 500 so'm qimmatga oladi (Sozlamalarda o'zgaradi)

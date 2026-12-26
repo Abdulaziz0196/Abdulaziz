@@ -346,6 +346,7 @@ const SGROUPS: { id: string; ic: IconName; name: string; sub: string; f: SF[] }[
   ] },
 ];
 const SLINKS: [string, IconName, string, string][] = [
+  ['services', 'gift', 'Kanal konkursi (Premium)', 'konkurs premium golib tasodifiy random kanal'],
   ['services', 'gift', 'Raqamlar (SMSPool) foizi va kaliti', 'raqam nomer smspool foiz kunlik limit'], ['services', 'lock', 'VPN narxi va manzili', 'vpn tarif kalit'], ['donat', 'gift', "Donat narxlari, dollar va rubl kursi", 'donat uc kurs usd dollar rubl birinchi chegirma gamesdrop'], ['chat', 'chat', 'AI yordamchi, support akkaunt, ovoz', 'ai kalit voicelab guruh reklama telefon'], ['later', 'wallet', 'Garov evaziga qarz foizlari', 'garov loan qarz foiz'], ['marketapp', 'market', 'Marketapp API kaliti', 'token kalit api'], ['banners', 'banner', 'Bannerlar', 'rasm banner'], ['promos', 'gift', 'Promokodlar', 'promokod bonus'], ['margin', 'trend', 'Foyda tekshiruvi', 'minus foyda zarar tannarx'], ['ton', 'lock', 'TON hamyon', 'hamyon ton'],
 ];
 const setFind = (x: string) => x.toLowerCase().replace(/[ʻ’‘`']/g, '');
@@ -603,6 +604,27 @@ function JournalBox() {
     {m && <p className="muted" style={{ margin: '8px 0 0' }}>{m}</p>}
   </div>);
 }
+function DrawBox() {
+  const [l, setL] = useState<any[]>([]), [m, setM] = useState(''), [busy, setBusy] = useState(false), [f, setF] = useState({ prize: '1 oylik Telegram Premium', winners: '5', days: '5', channel: '' }), [img, setImg] = useState<string | null>(null);
+  const load = () => ad('/draws').then(r => { setL(r.list); setF(o => ({ ...o, channel: o.channel || r.channel })); }).catch(e => setM(e.message));
+  useEffect(() => { load(); }, []);
+  const run = async (q: string, url: string, body: any, ok: string) => { if (q && !confirm(q)) return; setBusy(true); setM(''); try { await ad(url, body); setM(ok); } catch (e: any) { setM(e.message); } finally { setBusy(false); load(); } };
+  const st: Record<string, string> = { open: '🟢 Ketyapti', picked: "🟡 G'oliblar tanlandi, e'lon qilishingizni kutyapti", done: "✅ E'lon qilingan", cancelled: '❌ Bekor qilingan' }, nm = (w: any) => `${w.first_name}${w.username ? ' @' + w.username : ''} (ID ${w.user_id})`, live = l.some(x => x.status === 'open' || x.status === 'picked');
+  const inp = (k: 'prize' | 'winners' | 'days' | 'channel', label: string, hint?: string) => <Field label={label} hint={hint}><input className="inp" value={f[k]} inputMode={k === 'winners' || k === 'days' ? 'numeric' : undefined} onChange={e => setF({ ...f, [k]: e.target.value })} /></Field>;
+  return (<div className="card-a" style={{ marginBottom: 14 }}><h4>🎁 Kanal konkursi</h4>
+    {!live && <>{inp('prize', "Sovg'a")}{inp('winners', "Nechta g'olib")}{inp('days', 'Necha kun', 'Oxirgi kuni soat 20:00 da (Toshkent) tugaydi')}{inp('channel', 'Kanal', "Bot shu kanalda admin bo'lishi kerak")}<Field label="Rasm" hint="Qo'ymasangiz tayyor afisha chiqadi"><ImageField value={img} onChange={setImg} /></Field>
+      <button className="b" disabled={busy} onClick={() => run(`${f.channel} kanaliga konkurs posti chiqadi. Boshlaymizmi?`, '/draws', { ...f, image: img ?? '' }, 'Post kanalga chiqdi')}>{busy ? 'Kuting…' : 'Boshlash'}</button></>}
+    {l.map(x => <div key={x.id} style={{ padding: '10px 0', borderTop: '1px solid #ffffff14', marginTop: 10 }}><b>#{x.id} {x.prize}, {x.winners} ta g'olib</b><p className="muted" style={{ margin: '4px 0' }}>{st[x.status]} · {x.count} qatnashchi · {new Date(x.end_at * 1000).toLocaleString('uz', { timeZone: 'Asia/Tashkent', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} gacha</p>
+      {x.wins.map((w: any, i: number) => <div key={w.user_id} style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between', margin: '6px 0' }}><span style={{ overflowWrap: 'anywhere' }}>{i + 1}. {nm(w)}</span><button className="b sm g" disabled={busy} onClick={() => run(`${w.first_name} o'rniga tasodifiy boshqa odam tanlansinmi?${x.status === 'done' ? ' Kanalga ham yoziladi.' : ''}`, `/draws/${x.id}`, { act: 'redraw', uid: w.user_id }, 'Boshqa odam tanlandi')}>Almashtirish</button></div>)}
+      {x.out.length > 0 && <p className="muted" style={{ margin: '4px 0' }}>Chiqarilganlar: {x.out.map((w: any) => `${w.first_name} (${w.st === 3 ? "o'chirilgan, bloklagan yoki kanaldan chiqqan" : 'almashtirilgan'})`).join(', ')}</p>}
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        {x.status === 'picked' && x.wins.length > 0 && <button className="b sm" disabled={busy} onClick={() => run("G'oliblar kanalda e'lon qilinadi va ularga xabar boradi. Davom etamizmi?", `/draws/${x.id}`, { act: 'approve' }, "E'lon qilindi")}>Kanalda e'lon qilish</button>}
+        {(x.status === 'picked' || x.status === 'done') && <button className="b sm g" disabled={busy} onClick={() => run(`Yana 1 ta tasodifiy g'olib qo'shilsinmi? Unga ham sovg'a berasiz.`, `/draws/${x.id}`, { act: 'more' }, "G'olib qo'shildi")}>+1 g'olib</button>}
+        {x.status === 'open' && <button className="b sm" disabled={busy} onClick={() => run("Konkurs hozir tugatilib, g'oliblar tanlansinmi?", `/draws/${x.id}`, { act: 'finish' }, "G'oliblar tanlandi")}>Hozir tugatish</button>}
+        {(x.status === 'open' || x.status === 'picked') && <button className="b sm g" disabled={busy} onClick={() => run('Konkurs bekor qilinib, kanalga yozilsinmi?', `/draws/${x.id}`, { act: 'cancel' }, 'Bekor qilindi')}>Bekor qilish</button>}
+      </div></div>)}
+    {m && <p className="muted">{m}</p>}</div>);
+}
 function AdSellBox() {
   const [l, setL] = useState<any[]>([]), [m, setM] = useState('');
   const load = () => { ad('/adsell').then(setL).catch(e => setM(e.message)); };
@@ -625,6 +647,7 @@ function ServicesTab() {
   const fix = async (o: any, how: 'resend' | 'undo') => { if (!confirm(how === 'undo' ? `${o.price} so'm mijoz balansiga qaytsinmi?` : `${o.title} → ${o.target}: hamyondan TON to'lab, qayta yuborilsinmi?`)) return; setBusy(o.id); try { await ad(`/orders/${o.id}/${how}`, {}); setMsg(how === 'undo' ? 'Pul qaytarildi' : "Yuborildi, 1-2 daqiqada tekshiriladi"); load(); } catch (e: any) { alert(e.message); } finally { setBusy(0); } };
   const decide = async (id: number, ok: boolean) => { try { await ad(`/orders/${id}/decide`, { ok }); load(); } catch (e: any) { setMsg(e.message); } };
   return (<div style={{ maxWidth: 560 }}>
+    <DrawBox />
     <AdSellBox />
     <FragBox />
     <TonSellBox /><VpnBox /><NumbersBox />

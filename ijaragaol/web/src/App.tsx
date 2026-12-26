@@ -95,7 +95,7 @@ function beep() {
     setTimeout(() => c.close?.(), 800);
   } catch { /* ignore */ }
 }
-function Market({ onOpen, onService, avail, onDaily, dailyDone, onNy, onBundle, kind0 }: { kind0?: string; onBundle?: () => void; onNy?: () => void; onDaily: () => void; dailyDone: boolean; onOpen: (l: Listing) => void; onService: (k: 'stars' | 'premium' | 'gifts' | 'donat' | 'numbers' | 'vpn' | 'ton' | 'ads') => void; avail: { stars: boolean; premium: boolean; gifts: boolean } }) {
+function Market({ onOpen, onService, avail, onDaily, dailyDone, onNy, onBundle, kind0 }: { kind0?: string; onBundle?: () => void; onNy?: () => void; onDaily: () => void; dailyDone: boolean; onOpen: (l: Listing) => void; onService: (k: 'stars' | 'premium' | 'gifts' | 'donat' | 'numbers' | 'vpn' | 'ton' | 'ads' | 'draw') => void; avail: { stars: boolean; premium: boolean; gifts: boolean } }) {
   const inCart = useCart().length; const [kind, setKind] = useState(kind0 || 'all'), [search, setSearch] = useState(''), [sort, setSort] = useState('cheap');
   const [sortOpen, setSortOpen] = useState(false);
   const [attr, setAttr] = useState({ model: '', backdrop: '', symbol: '' });
@@ -145,7 +145,7 @@ function Market({ onOpen, onService, avail, onDaily, dailyDone, onNy, onBundle, 
   }, [items]);
   return (<>
     {pop && createPortal(<div className="newtop" onClick={() => { setPop(null); setSort('new'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}><span className="nti"><Icon n="sparkles" size={20} sw={2} /></span><div><b>{t("Bozorga yangi narsalar qo'shildi!")}</b><small>{pop.txt.split(', ').map(tr).join(', ')}</small></div><span className="ntgo"><Icon n="chev" size={16} sw={2.4} /></span><button aria-label="x" onClick={e => { e.stopPropagation(); setPop(null); }}><Icon n="x" size={14} sw={2.4} /></button></div>, document.body)}
-    <Carousel items={[{ title: 'Kunlik coin', subtitle: '', image_url: '/daily-banner.jpg', color: 'blue', link_kind: 'daily' } as BannerT, ...banners]} onPick={b => b.ad ? void api<{ link: string }>(`/adsell/${b.ad}/click`, { body: {} }).then(r => goLink(r.link)).catch(fail) : b.link_kind === 'daily' ? onDaily() : b.link_kind && setKind(b.link_kind)} />
+    <Carousel items={[{ title: 'Kunlik coin', subtitle: '', image_url: '/daily-banner.jpg', color: 'blue', link_kind: 'daily' } as BannerT, ...banners]} onPick={b => b.link_kind === 'draw' ? onService('draw') : b.ad ? void api<{ link: string }>(`/adsell/${b.ad}/click`, { body: {} }).then(r => goLink(r.link)).catch(fail) : b.link_kind === 'daily' ? onDaily() : b.link_kind && setKind(b.link_kind)} />
     {onNy && <button className="earn ny" onClick={onNy}><span className="ei"><Icon n="trophy" size={22} sw={1.8} /></span><span className="et"><b>{t('Yangi yil konkursi')}</b><small>{t("Ijara qiling, ball yig'ing, sovrin oling")}</small></span><Icon n="chev" size={18} sw={2.4} /></button>}
     {onBundle && !inCart && <button className="earn bd" onClick={onBundle}><span className="ei"><Icon n="grid" size={22} sw={1.8} /></span><span className="et"><b>To'plam yig'ing</b><small>Birga olsangiz, hammasi arzonroq</small></span><Icon n="chev" size={18} sw={2.4} /></button>}
     <div className="cats">{Object.keys(KIND_LABEL).map(k => (<button key={k} className={'cat' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}><span><Icon n={KIND_ICON[k]} size={24} /></span>{k === 'other' ? (avail.stars || avail.premium || (avail as any).donat || (avail as any).numbers || (avail as any).vpn || (avail as any).ton || (avail as any).ads ? t('Xizmatlar') : t('Boshqa')) : t(KIND_LABEL[k])}</button>))}
@@ -406,6 +406,25 @@ function DonatSheet({ games, me, onClose, onTopup, onDone, onPro }: { games: any
 }
 
 const goLink = (u: string) => /^https:\/\/t\.me\//.test(u) && tg?.openTelegramLink ? tg.openTelegramLink(u) : tg?.openLink ? tg.openLink(u) : void window.open(u);
+type DrawInfo = { id: number; prize: string; winners: number; end_at: number; channel: string; live: boolean; count: number; joined: boolean; friends: number; tickets: number; cap: number; link: string; list: { name: string; me: boolean }[] };
+function DrawSheet({ onClose }: { onClose: () => void }) {
+  const [d, setD] = useState<DrawInfo | null | undefined>(undefined), [busy, setBusy] = useState(false), [sub, setSub] = useState(false);
+  useEffect(() => { api<DrawInfo | null>('/draw').then(setD).catch(e => { fail(e); setD(null); }); }, []);
+  const join = async () => { setBusy(true); try { setD(await api<DrawInfo>('/draw/join', { body: { id: d!.id } })); toast('Qatnashyapsiz, omad!'); } catch (e: any) { if (/obuna|подпи|subscri/i.test(e.message)) setSub(true); fail(e); } finally { setBusy(false); } };
+  const left = d ? Math.max(0, d.end_at - Math.floor(Date.now() / 1000)) : 0, dd = Math.floor(left / 86400), hh = Math.floor(left % 86400 / 3600), mm = Math.floor(left % 3600 / 60);
+  return (<Sheet onClose={onClose}>
+    <div className="nm-hero" style={{ background: 'radial-gradient(120% 160% at 0 0,#7c3aed,#2a1466 55%,#0d1020)' }}><img src="/svc/draw.svg" alt="" /><div><h2>{d ? d.prize : t('Konkurs')}</h2><p>Bepul konkurs, g'oliblar tasodifiy tanlanadi.</p></div></div>
+    {d === undefined ? <div className="nm-sk" /> : !d ? <p className="sub">Hozir konkurs yo'q.</p> : <>
+      <div className="dw-st"><div><b>{d.winners}</b><small>g'olib</small></div><div><b>{d.count}</b><small>qatnashchi</small></div><div><b>{!d.live ? '—' : dd > 0 ? `${dd} kun` : `${hh}:${String(mm).padStart(2, '0')}`}</b><small>qoldi</small></div></div>
+      {!d.live ? (d.list.length ? <><h3 className="nm-h">G'oliblar</h3>{d.list.map((w, i) => <div key={i} className="row"><div className="mid"><b>{i + 1}. {w.name}</b></div>{w.me && <b>Bu siz! 🎉</b>}</div>)}{d.list.some(w => w.me) && <p className="sub">Sovg'ani olish uchun Chat bo'limiga yozing. Telegram kodi va parolingizni hech kimga bermang.</p>}</> : <p className="sub">Konkurs tugadi. G'oliblar tez orada kanalda e'lon qilinadi.</p>)
+        : d.joined ? <><div className="dw-in"><b>Qatnashyapsiz ✅</b><span>{`${d.tickets} ta imkoniyat · ${d.friends} do'st qo'shildi`}</span></div>
+          <p className="sub">{`Har bir yangi do'st yana 1 ta imkoniyat beradi (${d.cap} tagacha). Do'stingiz kanalga obuna bo'lib, o'zi ham qatnashishi kerak.`}</p>
+          <button className="btn full" onClick={() => goLink(`https://t.me/share/url?url=${encodeURIComponent(d.link)}&text=${encodeURIComponent('🎁 ' + d.prize + ': ' + t('bepul konkurs, sen ham qatnash!'))}`)}>Do'stlarni chaqirish</button>
+          <p className="sub" style={{ marginTop: 10 }}>Konkurs tugaguncha kanaldan chiqmang va botni bloklamang.</p></>
+          : <><p className="sub">{`Shart bitta: ${d.channel} kanaliga obuna bo'lish.`}</p>{sub && <button className="btn full alt" style={{ marginBottom: 10 }} onClick={() => goLink('https://t.me/' + d.channel.slice(1))}>Kanalga o'tish</button>}<button className="btn full" disabled={busy} onClick={join}>{busy ? 'Kuting…' : sub ? 'Obuna bo\'ldim, qatnashaman' : 'Qatnashish'}</button></>}
+    </>}
+  </Sheet>);
+}
 type AdInfo = { on: boolean; bot: { unit: number; n: number } | null; banner: { unit: number } | null; mine: { id: number; kind: string; text: string; status: string; price: number; days: number; end_at: number; reached: number; clicks: number }[] };
 const AD_ST: Record<string, string> = { review: 'Tekshirilmoqda', queued: 'Navbatda', running: 'Ketyapti', done: 'Tugadi', rejected: 'Rad etildi, pul qaytdi' };
 function AdsSheet({ me, onClose, onTopup, onRefresh }: { me: Me; onClose: () => void; onTopup: (a: number) => void; onRefresh: () => void }) {
@@ -1310,7 +1329,7 @@ export default function App() {
   const [proOpen, setProOpen] = useState(false);
   const [bd, setBd] = useState(false), [kind0, setKind0] = useState('');
   const [rev, setRev] = useState(0), [gate, setGate] = useState<{ ok: boolean; channels: { name: string; url: string }[] } | null>(null), [gateBusy, setGateBusy] = useState(false);
-  const [prods, setProds] = useState<any[]>([]), [svc, setSvc] = useState<null | 'stars' | 'premium' | 'gifts' | 'donat' | 'numbers' | 'vpn' | 'ton' | 'ads'>(null), [nm, setNm] = useState(false), [tn, setTn] = useState(false), [sgN, setSgN] = useState(0), [dn, setDn] = useState<any[]>([]), [cat, setCat] = useState<any>(null), [dailyOpen, setDailyOpen] = useState(false);
+  const [prods, setProds] = useState<any[]>([]), [svc, setSvc] = useState<null | 'stars' | 'premium' | 'gifts' | 'donat' | 'numbers' | 'vpn' | 'ton' | 'ads' | 'draw'>(() => new URLSearchParams(location.search).has('gv') ? 'draw' : null), [nm, setNm] = useState(false), [tn, setTn] = useState(false), [sgN, setSgN] = useState(0), [dn, setDn] = useState<any[]>([]), [cat, setCat] = useState<any>(null), [dailyOpen, setDailyOpen] = useState(false);
   const loadDn = () => { api<any[]>('/donat').then(setDn).catch(() => {}); }; // Pro olingach narxlar yangilanadi
   const loadShop = () => { api<any[]>('/products').then(setProds).catch(() => {}); api<any[]>('/stargifts').then(r => setSgN(r.length)).catch(() => {}); loadDn(); api<any>('/ton').then(r => setTn(!!r.on)).catch(() => {}); api<any>('/numbers').then(r => setNm(!!r.on)).catch(() => {}); api<any>('/fragment/catalog').then(setCat).catch(() => {}); };
   useEffect(loadShop, []);
@@ -1351,6 +1370,7 @@ export default function App() {
     </div>
     {svc === 'numbers' && <NumberSheet onPro={() => { setSvc(null); setProOpen(true); }} me={me} onClose={() => { setSvc(null); loadMe(); }} onRefresh={loadMe} onTopup={a => { setSvc(null); setTopup(a); }} />}
     {svc === 'vpn' && <VpnSheet me={me} onPro={() => { setSvc(null); setProOpen(true); }} onClose={() => { setSvc(null); loadMe(); }} onRefresh={loadMe} onTopup={a => { setSvc(null); setTopup(a); }} />}
+    {svc === 'draw' && <DrawSheet onClose={() => setSvc(null)} />}
     {svc === 'ads' && <AdsSheet me={me} onClose={() => { setSvc(null); loadMe(); }} onRefresh={loadMe} onTopup={a => { setSvc(null); setTopup(a); }} />}
     {svc === 'ton' && <TonSheet onClose={() => { setSvc(null); loadMe(); }} onTopup={a => { setSvc(null); setTopup(a); }} onRefresh={loadMe} />}
     {svc === 'donat' && <DonatSheet onPro={() => setProOpen(true)} games={dn} me={me} onClose={() => setSvc(null)} onTopup={a => { setSvc(null); setTopup(a); }} onDone={() => { setSvc(null); loadMe(); }} />}

@@ -790,7 +790,7 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   }
 
   // ---------- balance ----------
-  const hooks: { topup?: (t: any) => void; order?: (o: any) => void; listing?: (l: any) => void; claim?: (t: any, media: string) => void; adDecide?: (id: number, ok: boolean) => { id: number; status: string } } = {};
+  const hooks: { topup?: (t: any) => void; order?: (o: any) => void; listing?: (l: any) => void; claim?: (t: any, media: string) => void; adDecide?: (id: number, ok: boolean) => { id: number; status: string }; drawVisit?: (id: number, uid: number, ref: number) => { prize: string } | null; drawAct?: (id: number, a: string, uid?: number) => Promise<unknown>; drawReview?: (id: number) => void } = {};
 
   // ---------- xizmatlar: Stars / Premium (admin qo'lda beradi) ----------
   const products = (all0 = false) => all<any>(`SELECT * FROM products ${all0 ? '' : 'WHERE active=1'} ORDER BY sort, price`);

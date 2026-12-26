@@ -1,6 +1,7 @@
 import type { Smspool } from './smspool.ts';
 import { makeBundle } from './bundle.ts';
 import type { AdSell } from './adsell.ts';
+import type { DrawSvc } from './draw.ts';
 import { makeReceipts, type Seen } from './receipt.ts';
 import type { FragWatch } from './fragwatch.ts';
 import { makeMargin } from './margin.ts';
@@ -46,7 +47,7 @@ import { createHash } from 'node:crypto';
 
 declare module 'fastify' { interface FastifyRequest { uid: number } }
 
-export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>, ton?: Ton | null, sendMedia?: (userId: number, kind: string, file: string, caption: string) => Promise<void>, mk?: { pay: MarketPay; sync: MarketSync; watch?: FragWatch }, avt?: Avtotolov, sg?: StarGifts, alertAdmins?: (t: string) => void, gd?: GamesDrop, prepShare?: (userId: number, result: any) => Promise<string>, support?: Support, hub?: Hub, tonpay?: Tonpay, sendProfile?: (uid: number) => Promise<ProfileInfo>, sp?: Smspool, journal?: Journal, tonSell?: TonSell, adsell?: AdSell) {
+export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMember?: (userId: number, chat: string) => Promise<boolean>, ton?: Ton | null, sendMedia?: (userId: number, kind: string, file: string, caption: string) => Promise<void>, mk?: { pay: MarketPay; sync: MarketSync; watch?: FragWatch }, avt?: Avtotolov, sg?: StarGifts, alertAdmins?: (t: string) => void, gd?: GamesDrop, prepShare?: (userId: number, result: any) => Promise<string>, support?: Support, hub?: Hub, tonpay?: Tonpay, sendProfile?: (uid: number) => Promise<ProfileInfo>, sp?: Smspool, journal?: Journal, tonSell?: TonSell, adsell?: AdSell, draw?: DrawSvc) {
   const at = avt ?? makeAvtotolov(process.env, fetch, () => svc.textSetting('avtotolov_key'));
   const app = Fastify({ logger: false, bodyLimit: 64 * 1024, trustProxy: (_a: string, hop: number) => hop === 0 });
 
@@ -285,7 +286,9 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     api.post('/coins/rent', async req => { await needSub(req.uid); return svc.rentWithCoins(req.uid, int((req.body as any)?.listing)); });
     api.get('/gate', async req => { const m = await missing(req.uid); if (!m.length) svc.nyJoined(req.uid); return { ok: m.length === 0, channels: m.map(c => ({ name: c, url: 'https://t.me/' + c.slice(1) })) }; });
 
-    api.get('/banners', async req => [...(adsell?.banners(req.uid) ?? []), ...svc.all('SELECT id,title,subtitle,image_url,color,link_kind FROM banners WHERE active=1 ORDER BY sort, id')]);
+    api.get('/banners', async req => [...(draw?.banner() ?? []), ...(adsell?.banners(req.uid) ?? []), ...svc.all('SELECT id,title,subtitle,image_url,color,link_kind FROM banners WHERE active=1 ORDER BY sort, id')]);
+    api.get('/draw', async req => draw?.info(req.uid) ?? null);
+    api.post('/draw/join', async req => { if (!draw) throw new AppError('Topilmadi', 404); return draw.join(req.uid, int((req.body as any)?.id)); });
     api.get('/adsell', async req => adsell ? adsell.info(req.uid) : { on: false, mine: [] });
     api.post('/adsell', { bodyLimit: 6 * 1024 * 1024 }, async req => {
       if (!adsell) throw new AppError('Xizmat hozir mavjud emas', 503);
@@ -1288,6 +1291,9 @@ export function buildApi(svc: Service, webDir: string, uploadsDir?: string, isMe
     adm.post('/loans/:id/decide', async req => { const b = (req.body ?? {}) as any; return svc.loanDecide(int((req.params as any).id), !!b.approve, b.amount === undefined || b.amount === '' ? undefined : Number(b.amount), String(b.note || '')); });
     adm.post('/loans/:id/close', async req => svc.loanClose(int((req.params as any).id), (req.body as any)?.how === 'forfeit' ? 'forfeit' : 'returned'));
     adm.post('/users/:id/credit', async req => { const v = Number((req.body as any)?.limit); const id = int((req.params as any).id); svc.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `credit_${id}`, String(v >= 0 ? Math.round(v) : -1)); return { ok: true }; });
+    adm.get('/draws', async () => ({ list: draw?.adminList() ?? [], channel: channels()[0] ?? '' }));
+    adm.post('/draws', async req => { if (!draw) throw new AppError('Topilmadi', 404); return draw.create(req.body); });
+    adm.post('/draws/:id', async req => { if (!draw) throw new AppError('Topilmadi', 404); const b = req.body as any; return draw.act(int((req.params as any).id), String(b?.act ?? ''), int(b?.uid)); });
     adm.get('/adsell', async () => adsell?.adminList() ?? []);
     adm.post('/adsell/:id', async req => { if (!adsell) throw new AppError('Topilmadi', 404); return adsell.decide(int((req.params as any).id), !!(req.body as any)?.ok); });
     adm.get('/ads', async () => svc.adChannels());

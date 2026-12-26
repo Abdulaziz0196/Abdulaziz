@@ -4,6 +4,37 @@
 import { makeDict } from './dict.ts';
 import { enText } from './en.ts';
 const DICT = String.raw`
+Konkurs => Конкурс
+Bepul konkurs, g'oliblar tasodifiy tanlanadi. => Бесплатный конкурс, победителей выбираем случайно.
+Konkurs: bepul qatnashing => Конкурс: участвуйте бесплатно
+Hozir konkurs yo'q. => Сейчас конкурса нет.
+g'olib => победителей
+qatnashchi => участников
+qoldi => осталось
+G'oliblar => Победители
+Bu siz! 🎉 => Это вы! 🎉
+Sovg'ani olish uchun Chat bo'limiga yozing. Telegram kodi va parolingizni hech kimga bermang. => Чтобы получить приз, напишите в раздел «Чат». Никому не сообщайте код и пароль Telegram.
+Konkurs tugadi. G'oliblar tez orada kanalda e'lon qilinadi. => Конкурс завершён. Победителей скоро объявим в канале.
+Qatnashyapsiz ✅ => Вы участвуете ✅
+{n} ta imkoniyat · {n} do'st qo'shildi => шансов: {} · друзей: {}
+Har bir yangi do'st yana 1 ta imkoniyat beradi ({n} tagacha). Do'stingiz kanalga obuna bo'lib, o'zi ham qatnashishi kerak. => Каждый новый друг даёт ещё 1 шанс (до {}). Друг должен подписаться на канал и тоже участвовать.
+bepul konkurs, sen ham qatnash! => бесплатный конкурс, участвуй и ты!
+Do'stlarni chaqirish => Пригласить друзей
+Konkurs tugaguncha kanaldan chiqmang va botni bloklamang. => До конца конкурса не выходите из канала и не блокируйте бота.
+Shart bitta: {} kanaliga obuna bo'lish. => Условие одно: подписаться на канал {}.
+Kanalga o'tish => Перейти в канал
+Obuna bo'ldim, qatnashaman => Подписался, участвую
+Qatnashish => Участвовать
+Qatnashyapsiz, omad! => Вы участвуете, удачи!
+Konkurs tugagan => Конкурс уже завершён
+Bu konkurs tugagan. => Этот конкурс уже завершён.
+🎁 Qatnashish => 🎁 Участвовать
+🎁 Konkurs: {} => 🎁 Конкурс: {}
+Qatnashish uchun tugmani bosing. => Чтобы участвовать, нажмите кнопку.
+1 oylik Telegram Premium => Telegram Premium на 1 месяц
+🎉 Tabriklaymiz! Siz konkursda yutdingiz: {}. => 🎉 Поздравляем! Вы выиграли в конкурсе: {}.
+Sovg'ani olish uchun 3 kun ichida ilovadagi Chat bo'limiga yozing. => Чтобы получить приз, в течение 3 дней напишите в раздел «Чат» в приложении.
+⚠️ Telegram kodi va parolingizni hech kimga bermang. => ⚠️ Никому не сообщайте код и пароль Telegram.
 Reklama => Реклама
 Kanal, bot yoki do'koningizni tanitish => Расскажите о канале, боте или магазине
 Faqat ilovani haqiqatan ochadigan odamlar uchun to'laysiz. => Платите только за людей, которые реально открывают приложение.

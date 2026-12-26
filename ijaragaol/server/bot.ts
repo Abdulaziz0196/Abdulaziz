@@ -4,6 +4,9 @@ import { existsSync } from 'node:fs';
 import { config } from './config.ts';
 import type { Service } from './service.ts';
 import type { Support } from './ai.ts';
+import type { DrawIo, Draw, Win } from './draw.ts';
+import { inLang } from './ru.ts';
+import { notThere } from './members.ts';
 import { execFile } from 'node:child_process';
 
 const esc = (s: string) => s.replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]!));
@@ -18,6 +21,12 @@ export function makeBot(svc: Service, root: string, support: () => Support | nul
     const m = /^ref_(\d+)$/.exec(String(ctx.match || ''));
     const sm = /^src_([A-Za-z0-9_]{1,32})$/.exec(String(ctx.match || ''));
     svc.upsertUser(ctx.from, m ? Number(m[1]) : undefined, sm ? sm[1] : '');
+    const gv = /^gv_(\d{1,9})(?:_(\d{1,15}))?$/.exec(String(ctx.match || '')), dr = gv && svc.hooks.drawVisit?.(Number(gv[1]), ctx.from.id, Number(gv[2] || 0));
+    if (gv) {
+      const lg = svc.user(ctx.from.id)?.lang || (ctx.from.language_code === 'ru' ? 'ru' : undefined), L = (t: string) => inLang(lg, t, svc.rubRate());
+      if (dr) return void await ctx.reply(L(`🎁 Konkurs: ${dr.prize}\nQatnashish uchun tugmani bosing.`), { reply_markup: new InlineKeyboard().webApp(L('🎁 Qatnashish'), `${config.baseUrl.replace(/\/$/, '')}/?gv=${gv[1]}`) });
+      await ctx.reply(L('Bu konkurs tugagan.'));
+    }
     const own = svc.user(ctx.from.id)?.lang, rus = own === 'ru' || (!own && ctx.from.language_code === 'ru');
     const ruCap = `Здравствуйте, <b>${esc(ctx.from.first_name)}</b>!\n\n<b>IjaragaOl</b>: аренда Telegram username, NFT-гифтов и анонимных номеров +888, а также Stars, Premium и донат в игры.\n\n⚡ Быстро · 🛡 Безопасно · 💳 Оплата из России картой или TON`;
     const uzCap = `Salom, <b>${esc(ctx.from.first_name)}</b>!\n\n<b>IjaragaOl</b> — Telegram username, NFT gift va anonim +888 raqamlar ijarasi, Stars, Premium, sovg'alar va o'yinlarga donat.\n\n⚡ Tez · 🛡 Xavfsiz · 🎭 Anonim · 🤝 Ishonchli`;
@@ -66,6 +75,15 @@ export function makeBot(svc: Service, root: string, support: () => Support | nul
     } catch (e: any) { await ctx.answerCallbackQuery({ text: String(e.message || e).slice(0, 150), show_alert: true }); }
   });
 
+  bot.callbackQuery(/^dr:(ok|re):(\d+)(?::(\d+))?$/, async ctx => {
+    if (!config.adminIds.includes(ctx.from.id)) return ctx.answerCallbackQuery({ text: 'Ruxsat yo\'q', show_alert: true });
+    const [, a, id, uid] = ctx.match as RegExpMatchArray;
+    try {
+      await svc.hooks.drawAct!(Number(id), a === 'ok' ? 'approve' : 'redraw', Number(uid || 0));
+      await ctx.answerCallbackQuery({ text: a === 'ok' ? "Kanalda e'lon qilindi" : 'Boshqa odam tanlandi' }); await ctx.editMessageReplyMarkup().catch(() => {});
+      if (a === 're') svc.hooks.drawReview?.(Number(id));
+    } catch (e: any) { await ctx.answerCallbackQuery({ text: String(e.message || e).slice(0, 150), show_alert: true }).catch(() => {}); }
+  });
   bot.callbackQuery(/^rk:(ok|no):(\d+)$/, async ctx => {
     if (!config.adminIds.includes(ctx.from.id)) return ctx.answerCallbackQuery({ text: 'Ruxsat yo\'q', show_alert: true });
     const [, act, id] = ctx.match as RegExpMatchArray;
@@ -196,6 +214,30 @@ export function makeListingAlert(bot: Bot | null, admins: number[]) {
     if (!bot) return;
     const kb = new InlineKeyboard().text('✅ Shu odamniki', `nl:ok:${l.id}`).text('❌ Rad etish', `nl:no:${l.id}`).row().url('🔎 NFT tarixi', `https://tonviewer.com/${l.nft}`);
     for (const id of admins) bot.api.sendMessage(id, `📥 Yangi e'lon #${l.id}: «${l.title}» (${l.kind})\nQo'ygan odam ID: ${l.owner_id}\n\nNFT bot hamyonida turibdi. Uni aynan shu odam yuborganmi? «NFT tarixi» da kimdan kelganini ko'ring.\n⚠️ NFT o'zingizniki bo'lsa, «Rad etish» ni bosing: tasdiqlasangiz, u odam NFT'ni o'z hamyoniga olib keta oladi.`, { reply_markup: kb }).catch(() => {});
+  };
+}
+/** Konkurs uchun Telegram amallari. Rasm: ega yuklagani yoki standart afisha */
+export function makeDrawIo(bot: Bot | null, uploads: string, poster: string, isMember?: (uid: number, chat: string) => Promise<boolean>): DrawIo {
+  if (!bot) return { post: async () => 1, count: async () => {}, alive: async () => true, member: async () => true };
+  const kb = (b?: { text: string; url: string }) => (b ? new InlineKeyboard().url(b.text, b.url) : undefined);
+  return {
+    async post(chat, html, o) {
+      const x = { parse_mode: 'HTML' as const, reply_markup: kb(o.btn), ...(o.reply ? { reply_parameters: { message_id: o.reply, allow_sending_without_reply: true } } : {}) };
+      const file = o.image ? join(uploads, o.image.slice('/uploads/'.length)) : poster;
+      return (o.btn && existsSync(file) ? await bot.api.sendPhoto(chat, new InputFile(file), { ...x, caption: html }) : await bot.api.sendMessage(chat, html, { ...x, link_preview_options: { is_disabled: true } })).message_id;
+    },
+    async count(chat, msg, b) { await bot.api.editMessageReplyMarkup(chat, msg, { reply_markup: kb(b) }); },
+    async alive(uid) { try { await bot.api.sendChatAction(uid, 'typing'); return true; } catch (e: any) { if (e?.error_code === 403 || (e?.error_code === 400 && /chat not found|deactivated|PEER_ID_INVALID/i.test(e.description))) return false; throw e; } },
+    async member(uid, chat) { try { return await isMember!(uid, chat); } catch (e) { if (notThere(e)) return false; throw e; } },
+  };
+}
+/** Konkurs tugadi: ega ro'yxatni ko'radi, xohlaganini almashtiradi, keyin e'lon qiladi */
+export function makeDrawAlert(bot: Bot | null) {
+  return (x: Draw, w: Win[]) => {
+    if (!bot) return; const kb = new InlineKeyboard(); if (w.length) kb.text("✅ Kanalda e'lon qilish", `dr:ok:${x.id}`).row();
+    w.slice(0, 20).forEach((k, i) => kb.text(`🔄 ${i + 1}-g'olibni almashtirish`, `dr:re:${x.id}:${k.user_id}`).row());
+    const t = `🎁 Konkurs tugadi: ${x.prize}\n\n${w.length ? w.map((k, i) => `${i + 1}. ${k.first_name.slice(0, 40)}${k.username ? ' @' + k.username : ''} (ID ${k.user_id}), ${k.tickets} ta imkoniyat`).join('\n') : "Hech kim qatnashmadi yoki hammasi kanaldan chiqib ketgan."}\n\nE'lon qilmaguningizcha hech kim bilmaydi. Shubhali akkaunt bo'lsa almashtiring, necha marta bo'lsa ham mumkin.`;
+    for (const id of config.adminIds) bot.api.sendMessage(id, t.slice(0, 4000), { reply_markup: kb }).catch(() => {});
   };
 }
 /** Mijoz reklama berdi: ega to'liq ko'rib, ruxsat beradi yoki rad etadi */
