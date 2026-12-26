@@ -1,0 +1,29 @@
+# Variant for a VPS that already runs nginx on 80/443:
+# the app listens only on 127.0.0.1:3010, nginx proxies the domain to it.
+#   docker compose -f deploy/docker-compose.nginx.yml up -d --build
+services:
+  app:
+    build: ..
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      DB_FILE: /data/ijaragaol.db
+      UA_DIR: /support
+    volumes:
+      - data:/data
+      - support:/support
+    ports:
+      - "127.0.0.1:3010:3000"
+  # Support akkaunti (oddiy Telegram akkaunt). Kirish: bash deploy/akkaunt.sh. Baza va hamyonga kira olmaydi.
+  support:
+    profiles: [support]
+    build: ../support
+    restart: unless-stopped
+    environment:
+      APP_URL: http://app:3000
+    volumes:
+      - support:/support
+    depends_on: [app]
+volumes:
+  data:
+  support:
