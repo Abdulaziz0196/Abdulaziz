@@ -273,18 +273,19 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
   // ---------- «raqam juda arzonlashdi» xabari ----------
   let dealing = false;
   const span = (s: number) => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? `${m} daqiqa` : m < 2880 ? `${Math.floor(m / 60)} soat${m % 60 ? ` ${m % 60} daqiqa` : ''}` : `${Math.round(m / 1440)} kun`; };
-  /** Telegram raqami belgilangan narxga tushsa: egaga darhol, mijozlarga arzon turgan har kuni bir marta (Toshkent 9:00–22:00).
+  /** Telegram raqami belgilangan narxga tushsa: egaga darhol, mijozlarga narx har tushganda (yana 10% arzonlashsa ham) va arzon turgan har kuni kamida bir marta.
+   *  Kuniga ko'pi bilan sp_deal_max marta (25), orasi kamida 30 daqiqa, Toshkent 9:00–22:00.
    *  Egaga bir davlat haqida bir marta aytiladi, narx chegaradan 20% oshib qaytib tushsa yana aytiladi. */
   async function deals(gap = 60): Promise<number> {
     const max = svc.setting('sp_deal', 1000); if (dealing || !on() || max <= 0) return 0; dealing = true;
     try {
       try { await refresh(TELEGRAM); } catch { return 0; } // eski narx bilan xabar bermaymiz
       if (!(svc.donatCostSom(1, 'USD') > 0)) return 0;
-      const seen = (cid: number) => svc.setting(`sp_deal_a${cid}`, 0) > 0, day = (t: number) => Math.floor((t + 5 * 3600) / 86_400), over: string[] = [], good: { c: Country; cost: number; p: number }[] = [];
+      const seen = (cid: number) => svc.setting(`sp_deal_a${cid}`, 0) > 0, told = (cid: number) => svc.setting(`sp_deal_u${cid}`, 0), day = (t: number) => Math.floor((t + 5 * 3600) / 86_400), over: string[] = [], good: { c: Country; cost: number; p: number }[] = [];
       for (const c of cat(TELEGRAM)) {
         const cost = costOf(TELEGRAM, c); if (!cost) continue;
         const p = price(cost, false);
-        if (p > max * 1.2) { const t0 = svc.setting(`sp_deal_a${c.cid}`, 0); if (t0 > 0) over.push(`${flag(c.cc)} ${c.name}: ${p} so'm bo'ldi, arzon narx ${span(clock() - t0)} turdi`); if (t0 > 0) svc.run('DELETE FROM settings WHERE key=?', `sp_deal_a${c.cid}`); } else if (p <= max && c.stock >= 50) good.push({ c, cost, p });
+        if (p > max * 1.2) { const t0 = svc.setting(`sp_deal_a${c.cid}`, 0); if (t0 > 0) over.push(`${flag(c.cc)} ${c.name}: ${p} so'm bo'ldi, arzon narx ${span(clock() - t0)} turdi`); if (t0 > 0 || told(c.cid)) svc.run('DELETE FROM settings WHERE key IN (?,?)', `sp_deal_a${c.cid}`, `sp_deal_u${c.cid}`); } else if (p <= max && c.stock >= 50) good.push({ c, cost, p });
       }
       if (over.length) alert(`⏱ Raqamning arzon narxi tugadi\n${over.join('\n')}`);
       good.sort((a, b) => a.p - b.p);
@@ -293,11 +294,14 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
         for (const x of fresh1) put(`sp_deal_a${x.c.cid}`, String(clock()));
         alert(`🔥 Telegram raqami arzonlashdi!\n${fresh1.slice(0, 8).map(x => `${flag(x.c.cc)} ${x.c.name}: oddiy ${x.p} so'm, Pro ${price(x.cost, true)} so'm (tannarx ${x.cost}$, ${x.c.stock} ta bor)`).join('\n')}`);
       }
-      const news = good, h = new Date((clock() + 5 * 3600) * 1000).getUTCHours();
-      if (!all || !news.length || h < 9 || h >= 22 || day(clock()) <= day(svc.setting('sp_deal_at', 0))) return 0;
+      for (const x of good) if (told(x.c.cid) && x.p > told(x.c.cid)) put(`sp_deal_u${x.c.cid}`, String(x.p)); // biroz ko'tarildi: keyingi tushishi yana yangilik
+      const at = svc.setting('sp_deal_at', 0), today = day(at) === day(clock()) ? svc.setting('sp_deal_n', 0) : 0;
+      const news = today ? good.filter(x => !told(x.c.cid) || x.p <= told(x.c.cid) * 0.9) : good, h = new Date((clock() + 5 * 3600) * 1000).getUTCHours();
+      if (!all || !news.length || h < 9 || h >= 22 || today >= svc.setting('sp_deal_max', 25) || clock() - at < 1800) return 0;
       const b = await balance(true).catch(() => 0), need = Math.ceil(news[0].cost * 500) / 100;
       if (b < need) { once('sp_a_deal', `💵 Arzon raqam haqida mijozlarga hali yozmadim: SMSPool balansi ${b}$, kamida ${need}$ kerak. To'ldirsangiz, narx hali arzon bo'lsa, o'zim yuboraman.`, 43_200); return 0; }
-      put('sp_deal_at', String(clock())); // avval belgi: qayta ishga tushsa ham ikki marta ketmaydi
+      for (const x of good) put(`sp_deal_u${x.c.cid}`, String(x.p));
+      put('sp_deal_at', String(clock())); put('sp_deal_n', String(today + 1)); // avval belgi: qayta ishga tushsa ham ikki marta ketmaydi
       let n = 0;
       for (const uid of svc.audience('all')) {
         const it = list(uid, TELEGRAM).filter(i => news.some(x => x.c.cid === i.cid)).slice(0, 3); if (!it.length) continue;
@@ -305,7 +309,7 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
         try { svc.notify(uid, `🔥 Telegram raqamlari arzonlashdi!\n\n${it.map(i => `${i.flag} ${inLang(lang, i.name, 0)}: ${i.price} so'm\n${i.stock} ta bor`).join('\n')}${it[0].pro && it[0].pro < it[0].price ? `\n👑 Pro bilan: ${it[0].pro} so'm` : ''}\n\nKod kelmasa, pul qaytadi. Narx istalgan payt oshishi mumkin.\nIlovada: Xizmatlar → Raqamlar`); n++; } catch { /* botni bloklagan */ }
         if (gap) await new Promise(r => setTimeout(r, gap));
       }
-      alert(`📣 Arzon raqam haqida ${n} ta mijozga xabar yuborildi.`);
+      alert(`📣 Arzon raqam haqida ${n} ta mijozga xabar yuborildi (bugun ${today + 1}-marta).`);
       return n;
     } finally { dealing = false; }
   }
@@ -328,7 +332,7 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
     r.sample = cat(TELEGRAM).filter(c => TOP.includes(c.cc) && !c.name.includes('(')).map(c => line(`${flag(c.cc)} ${c.name}`, c.low)).sort((a, b) => a.cost - b.cost);
     const s = svc.get<any>("SELECT COUNT(*) n, COALESCE(SUM(m.state='done'),0) d, COALESCE(SUM(m.state='refunded'),0) b, COALESCE(SUM(CASE WHEN m.state='done' THEN o.price END),0) t, COALESCE(SUM(CASE WHEN m.state='done' THEN m.cost END),0) c FROM sms_num m JOIN orders o ON o.id=m.order_id")!;
     r.stats = { n: s.n, done: s.d, back: s.b, total: s.t, profit: s.t - svc.donatCostSom(s.c, 'USD') };
-    r.cfg = { spOn: svc.setting('sp_on', 1), spPct: svc.setting('sp_pct', 40), spPctPro: svc.setting('sp_pct_pro', 25), spDay: svc.setting('sp_day', 2), spDeal: svc.setting('sp_deal', 1000), spDealAll: svc.setting('sp_deal_all', 1), rateUSD: svc.setting('rate_USD', 0), rateNow: svc.donatCostSom(1, 'USD') };
+    r.cfg = { spOn: svc.setting('sp_on', 1), spPct: svc.setting('sp_pct', 40), spPctPro: svc.setting('sp_pct_pro', 25), spDay: svc.setting('sp_day', 2), spDeal: svc.setting('sp_deal', 1000), spDealAll: svc.setting('sp_deal_all', 1), spDealMax: svc.setting('sp_deal_max', 25), rateUSD: svc.setting('rate_USD', 0), rateNow: svc.donatCostSom(1, 'USD') };
     return r;
   }
   return { info, apps, buy, stop, status: (uid: number, id: number) => view(own(uid, id)), tick, watch, deals, setKey, admin, price, enabled };
