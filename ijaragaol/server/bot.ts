@@ -20,13 +20,7 @@ export function makeBot(svc: Service, root: string, support: () => Support | nul
     if (!ctx.from || ctx.chat.type !== 'private') return;
     const m = /^ref_(\d+)$/.exec(String(ctx.match || ''));
     const sm = /^src_([A-Za-z0-9_]{1,32})$/.exec(String(ctx.match || ''));
-    const pn = /^pn_([a-f0-9]{12})$/.exec(String(ctx.match || '')), pnHost = pn ? svc.hooks.gameHost?.(pn[1]) || 0 : 0; // o'yinga chaqirgan do'st yangi odam uchun referal ham bo'ladi
-    svc.upsertUser(ctx.from, m ? Number(m[1]) : pnHost && pnHost !== ctx.from.id ? pnHost : undefined, sm ? sm[1] : '');
-    if (pn) {
-      const lg = svc.user(ctx.from.id)?.lang || (ctx.from.language_code === 'ru' ? 'ru' : undefined), L = (t: string) => inLang(lg, t, svc.rubRate());
-      if (pnHost) return void await ctx.reply(L(`⚽ ${svc.user(pnHost)?.first_name || 'Mijoz'} sizni «Penalti 3D» ga chaqiryapti. O'yin bepul.`), { reply_markup: new InlineKeyboard().webApp(L("⚽ O'ynash"), `${config.baseUrl.replace(/\/$/, '')}/?pn=${pn[1]}`) });
-      await ctx.reply(L("Taklif eskirgan. Ilovada «Penalti 3D» ni oching: robot bilan ham o'ynasa bo'ladi."));
-    }
+    svc.upsertUser(ctx.from, m ? Number(m[1]) : undefined, sm ? sm[1] : '');
     const gv = /^gv_(\d{1,9})(?:_(\d{1,15}))?$/.exec(String(ctx.match || '')), dr = gv && svc.hooks.drawVisit?.(Number(gv[1]), ctx.from.id, Number(gv[2] || 0));
     if (gv) {
       const lg = svc.user(ctx.from.id)?.lang || (ctx.from.language_code === 'ru' ? 'ru' : undefined), L = (t: string) => inLang(lg, t, svc.rubRate());
