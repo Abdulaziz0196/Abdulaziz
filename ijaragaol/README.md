@@ -38,6 +38,16 @@ Frontend ustida ishlash: `npm run dev:server` + `npm run dev:web`.
 3. `docker compose -f deploy/docker-compose.yml --env-file .env up -d --build`
 4. BotFather → Bot Settings → Configure Mini App / Menu Button → URL = `BASE_URL`.
 
+**Bitta buyruq bilan (nginx bor VPS, root sifatida):**
+```
+git clone -b claude/nginx-deploy-1797397061 https://github.com/Abdulaziz0196/Abdulaziz.git /opt/ijaragaol-src || git -C /opt/ijaragaol-src pull; bash /opt/ijaragaol-src/ijaragaol/deploy/install.sh
+```
+`DOMAIN=boshqa.uz bash .../install.sh` bilan boshqa domen beriladi (standart `nft.gegonet.uz`). Skript Docker, `.env`, nginx va HTTPS ni o'zi sozlaydi; qayta ishga tushirsangiz yangilaydi.
+
+**VPS'da nginx allaqachon bo'lsa** (qo'lda) (80/443 band): Caddy o'rniga
+`docker compose -f deploy/docker-compose.nginx.yml up -d --build` ishlating (ilova faqat `127.0.0.1:3010`),
+`deploy/nginx-nft.conf` ni nginx'ga qo'shing va `certbot --nginx -d domen` bilan HTTPS oling.
+
 Zaxira: baza `data` volume ichidagi bitta fayl (`/data/ijaragaol.db`) — uni nusxalang.
 
 ## To'lov (hozircha qo'lda)

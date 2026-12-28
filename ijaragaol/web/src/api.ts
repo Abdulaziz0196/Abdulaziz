@@ -3,8 +3,8 @@ export const tg = window.Telegram?.WebApp;
 
 export class ApiError extends Error { constructor(m: string, public status: number) { super(m); } }
 
-let adminToken = sessionStorage.getItem('adminToken') || '';
-export const setAdminToken = (t: string) => { adminToken = t; t ? sessionStorage.setItem('adminToken', t) : sessionStorage.removeItem('adminToken'); };
+let adminToken = localStorage.getItem('adminToken') || '';
+export const setAdminToken = (t: string) => { adminToken = t; t ? localStorage.setItem('adminToken', t) : localStorage.removeItem('adminToken'); };
 export const hasAdminToken = () => !!adminToken;
 
 export async function api<T = any>(path: string, opts: { method?: string; body?: unknown; admin?: boolean } = {}): Promise<T> {

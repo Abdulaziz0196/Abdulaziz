@@ -1,0 +1,4 @@
+telethon==1.46.0
+py-tgcalls==3.0.1
+ntgcalls==3.0.7
+numpy==2.5.5
