@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="uz"><head><meta charset="utf-8">
+<title>SHIFT 09: Kvant Bunker</title>
+<meta name="claude:search" content="Playable 3D sci-fi bunker escape puzzle game prototype in Uzbek, Russian and English for phones and desktop. Walk a realistic concrete bunker with a virtual joystick, solve five sectors of frequency, laser, power, code-breaking, truth-teller and hidden-path puzzles before the timer shifts the rules, and decide whether to trust your partner at the escape capsule. Escape room, co-op puzzle, social deduction.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b1418"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/jsm/"}}</script>
+</head><body>
+<canvas id="c"></canvas>
+<div id="vig"></div><div id="flash"></div>
+
+<div id="hud" hidden>
+  <header>
+    <div class="left"><b class="logo">SHIFT <i>09</i></b><p id="obj"></p><div id="crew"></div></div>
+    <div class="mid"><div id="timer"><span id="tlabel">SHIFT</span><strong id="time">3:00</strong></div><p id="mut"></p><div id="noise"><i></i></div></div>
+    <div class="right"><button id="mic" aria-label="Mikrofon" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3M6 11a6 6 0 0 0 12 0M12 17v4"/></svg></button><button id="bHelp">Yordam</button><button id="bSound" aria-label="Ovoz"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6M18.500 6.500a8 8 0 0 1 0 11"/></svg></button><button id="bPause" aria-label="Pauza"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button></div>
+  </header>
+  <div id="toast" role="status"></div>
+  <div id="bubble"></div>
+  <div id="marker"><b></b></div>
+  <div id="joy"><i></i></div>
+  <div id="inv"></div>
+  <div id="comms" hidden></div>
+  <button id="bComm">Aloqa</button>
+  <div id="coach" hidden><p></p><button id="coX">O'tkazib yuborish</button></div>
+  <button id="bAct" disabled><span id="actT">—</span></button>
+</div>
+
+<section id="freq" class="ov" hidden><div class="panel">
+  <h2>Chastota skaneri</h2><p id="fH" role="status"></p>
+  <canvas id="wave"></canvas>
+  <label><span>To'lqinlar soni</span> <output id="oF"></output><input id="sF" type="range" min="1" max="9" step="0.05"></label>
+  <label><span>Balandligi</span> <output id="oA"></output><input id="sA" type="range" min="0.2" max="1" step="0.01"></label>
+  <div class="bar"><i id="lock"></i></div><button class="x">Yopish</button></div></section>
+
+<section id="door" class="ov" hidden><div class="panel dp">
+  <h2>Kvant qulfi</h2><p>4 belgini to'g'ri tartibda tering. Xato vaqtni kamaytiradi.</p>
+  <div id="ring"></div><div class="row"><button id="clr">O'chirish</button><button class="x">Yopish</button></div></div></section>
+
+<section id="safe" class="ov" hidden><div class="panel two"><div><h2>Seyf kodi</h2><p>3 xil raqam. Xato vaqtni kamaytiradi.</p><h3>Daftar</h3><ul id="sB" class="book"></ul></div><div><output id="dig"></output><div id="pad"></div><button class="x">Yopish</button></div></div></section>
+<section id="wire" class="ov" hidden><div class="panel two"><div><h2>Qaysi simni kesamiz?</h2><p>Faqat bittasi xavfsiz. Xato bo'lsa, guvohlar gapini o'zgartiradi.</p><h3>Daftar</h3><ul id="wB" class="book"></ul></div><div><div id="wL"></div><button class="x">Yopish</button></div></div></section>
+<section id="power" class="ov" hidden><div class="panel two"><div><h2>Quvvat paneli</h2><p>Yoqilgan richaglar yig'indisi aynan shu songa teng bo'lsin.</p><h3>Daftar</h3><ul id="pB" class="book"></ul></div><div><output id="pT"></output><div id="pL"></div><button id="pG" class="big">Quvvat berish</button><button class="x">Yopish</button></div></div></section>
+<section id="map" class="ov" hidden><div class="panel wide"><h2>Xavfsiz yo'l</h2><p>Chapdan o'ngga. Pastki qator devorga yaqin. Raqamlar qadam tartibini ko'rsatadi.</p><div id="mG"></div><button class="x big">Yodladim</button></div></section>
+<section id="card" class="ov" hidden><div class="panel"><h2 id="cT"></h2><ul id="cL" class="steps"></ul><button id="cB" class="big">Tushundim</button></div></section>
+<section id="help" class="ov" hidden><div class="panel wide"><h2 id="hT"></h2><ul id="hL" class="steps"></ul><h3>Daftar</h3><ul id="hB" class="book"></ul><h3>Maslahatlar</h3><ul id="hH" class="book"></ul><div class="row"><button id="hN"></button><button class="x">Yopish</button></div></div></section>
+
+<section id="menu" class="ov"><div class="start">
+  <h1>SHIFT <i>09</i></h1><div class="top"><button id="bHow">Qanday o'ynaladi?</button><button id="bLang" aria-label="Til"></button></div><p class="lead">5 ta sektor, bitta kapsula. Jumboqlarni birga yeching va kim aldayotganini toping.</p>
+  <div id="roles"></div><div class="seg" id="diff"></div>
+  <div class="row"><button id="go" class="big" disabled>Yuklanmoqda</button><button id="online" disabled>Do'stlar bilan</button><button id="world" disabled>Dunyo bo'ylab</button><button id="go2" hidden></button></div>
+  <p class="how">Chap barmoq: yurish. O'ng barmoq: qarash. Kompyuterda: WASD, sichqoncha, E.</p></div></section>
+
+<section id="lobby" class="ov" hidden><div class="panel"><h2>Do'stlar bilan o'yin</h2><p id="lM" role="status"></p>
+  <div id="lIn"><label>Ismingiz<input id="nm" type="text" maxlength="14" autocomplete="off"></label><button id="mk" class="big">Xona ochish</button><label>Xona kodi<input id="cd" type="text" maxlength="5" autocomplete="off" autocapitalize="characters"></label><button id="jn">Xonaga kirish</button></div>
+  <div id="lRoom" hidden><div id="lC"></div><ul id="lP"></ul><p id="lW"></p><div class="row"><button id="lMic">Mikrofonni yoqish</button><button id="lChat">Chat</button><button id="lS">Havola yuborish</button></div><div class="row" id="lAI"><button id="aiAdd">Sun'iy intellekt qo'shish</button><button id="aiDel">Sun'iy intellektni olish</button></div><button id="lGo" class="big">Boshlash</button></div>
+  <button id="lB">Orqaga</button></div></section>
+
+<section id="chat" class="ov" hidden><div class="panel wide"><div class="row head"><h2>Chat</h2><button id="chT" aria-pressed="true"></button><button id="chX">Yopish</button></div>
+  <form id="chF" class="row"><input id="chI" type="text" maxlength="160" autocomplete="off" enterkeyhint="send" placeholder="Xabar yozing" aria-label="Xabar yozing"><button id="chV" type="button"></button><button class="big">Yuborish</button></form>
+  <ul id="chL" class="book" aria-live="polite"></ul><p class="how">Har kim o'z tilida yozadi, siz o'z tilingizda o'qiysiz. Tarjima bepul: matn MyMemory xizmatiga yuboriladi, parol yoki telefon raqami yozmang. Kerak bo'lmasa, tarjimani o'chiring.</p></div></section>
+<section id="how" class="ov" hidden><div class="panel wide"><div class="row head"><h2>Qanday o'ynaladi?</h2><button class="x">Yopish</button></div><div class="seg wrap" id="hwT"></div><h3 id="hwH"></h3><ul id="hwL" class="steps"></ul><p id="hwE"></p><button id="hwG" class="big">Mashq bilan boshlash</button></div></section>
+
+<section id="pause" class="ov" hidden><div class="panel"><h2>Pauza</h2><p id="secret2"></p><h3>Grafika</h3><div class="seg" id="gfx"></div><p id="fps"></p><button id="res" class="big">Davom etish</button><button id="quit">Menyuga chiqish</button></div></section>
+
+<section id="end" class="ov" hidden><div class="panel ep"><h2 id="eT"></h2><p id="eD"></p><div id="eS"></div>
+  <h3>Oxirgi tahlil</h3><ol id="eL"></ol><div class="row"><button id="again" class="big">Yana bir raund</button><button id="home">Menyu</button></div></div></section>
+<section id="lang" class="ov"><div class="panel"><h2>Tilni tanlang</h2><p>Выберите язык · Choose your language</p><div id="langs"></div></div></section>
+<section id="rot" class="ov" hidden><div class="panel"><h2>Telefonni yotqizing</h2><p>Yonboshlatib o'ynasangiz, bunker kengroq ko'rinadi.</p><button id="rotB">Tik holatda o'ynayman</button></div></section>
+<noscript>O'yin uchun JavaScript kerak.</noscript>
+<script type="module" src="game.js"></script>
+</body></html>

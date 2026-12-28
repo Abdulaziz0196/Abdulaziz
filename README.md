@@ -1,5 +1,10 @@
 # Abdulaziz
 
+## SHIFT 09: Kvant Bunker — [`docs/shift09/`](docs/shift09/) · [`shift09-server/`](shift09-server/README.md)
+Brauzerda ishlaydigan 3D kvest: 5 sektor, xoin sherik, yakka yoki 2–4 kishilik onlayn (mikrofon, tarjimali chat, sun'iy intellekt o'yinchilar), uz · ru · en.
+Sayt: https://abdulaziz0196.github.io/Abdulaziz/shift09/ · O'z serveringizga qo'yish: [shift09-server/README.md](shift09-server/README.md)
+Jumboqlar testi: `node tools/shift09/puzzles.test.mjs` · Tarjimasiz matnlar: `python3 tools/shift09/strings.py`
+
 ## Hunter Hosting — [`hunter-hosting/`](hunter-hosting/)
 Mobile-first hosting / VPS / domain / billing platform (PHP 8 + MySQL, uz · ru · en).
 Static preview (GitHub Pages, `docs/`): https://abdulaziz0196.github.io/Abdulaziz/

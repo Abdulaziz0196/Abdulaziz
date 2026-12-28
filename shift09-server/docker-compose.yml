@@ -1,0 +1,21 @@
+name: shift09
+services:
+  app:
+    build: { context: .., dockerfile: shift09-server/Dockerfile }
+    restart: unless-stopped
+    environment: { TURN_HOST: "${DOMAIN}", TURN_SECRET: "${TURN_SECRET}", AZURE_TRANSLATOR_KEY: "${AZURE_TRANSLATOR_KEY:-}", AZURE_TRANSLATOR_REGION: "${AZURE_TRANSLATOR_REGION:-}" }
+    # VPS'da boshqa veb-server bo'lsa, u 127.0.0.1:${APP_PORT} ga proxy qiladi (README)
+    ports: ["127.0.0.1:${APP_PORT:-8099}:8080"]
+  caddy: # 80/443 bo'sh bo'lsa HTTPS'ni o'zi oladi: docker compose --profile https up -d
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN} --to app:8080
+    ports: ["80:80", "443:443"]
+    volumes: ["caddy:/data"]
+  turn: # mobil internetda to'g'ridan-to'g'ri ulanmasa, ovoz shu orqali o'tadi
+    image: coturn/coturn:4.6-alpine
+    restart: unless-stopped
+    network_mode: host
+    command: ["-n", "--listening-port=3478", "--min-port=49160", "--max-port=49300", "--realm=${DOMAIN}", "--use-auth-secret", "--static-auth-secret=${TURN_SECRET}", "--external-ip=${PUBLIC_IP}", "--no-cli", "--no-tls", "--no-dtls", "--no-multicast-peers", "--denied-peer-ip=10.0.0.0-10.255.255.255", "--denied-peer-ip=172.16.0.0-172.31.255.255", "--denied-peer-ip=192.168.0.0-192.168.255.255", "--denied-peer-ip=127.0.0.0-127.255.255.255", "--denied-peer-ip=169.254.0.0-169.254.255.255"]
+volumes: { caddy: {} }
