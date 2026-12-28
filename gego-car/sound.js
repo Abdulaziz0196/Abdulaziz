@@ -1,49 +1,43 @@
-// Ichki yonuv dvigateli ovozi: silindr zarbalari, glushitel rezonansi va "popkorn" (yonilg'i quvurda portlashi). Yozib olingan ovoz yo'q, hammasi sintez.
+// Dvigatel ovozi: haqiqiy mashina yozuvlari (snd/, manbalar snd/MANBA.md). Har aylanish uchun alohida halqa, gaz bor va gaz yo'q holatlari, haqiqiy glushitel portlashlari.
 const cl = (x, a, b) => Math.min(b, Math.max(a, x));
-// fire: bir ishchi siklda (720°) zarba vaqtlari; g: silindr kuchi; k: o'yin aylanishidan haqiqiy aylanishga; form: [Hz, Q, dB]
-const even = n => Array.from({ length: n }, (_, i) => i / n), cross = [0, 90, 180, 270, 360, 450, 540, 630].map(a => a / 720);
 export const VOICES = {
-  gego: { name: 'GEGO V8', fire: cross, g: [1, .55, .62, 1, .58, 1, .95, .5], k: .92, form: [[95, 1.6, 9], [260, 1.8, 7], [720, 2, 6], [2300, 2, 3]], w: .0026, noise: .5, drive: 2.6, pop: 1, tone: 1, vol: 1.05, turbo: 0 },
-  ferrari: { name: 'Ferrari uslubi', fire: even(12), g: [1, .86, .94, .82, .97, .88, 1, .84, .95, .9, .92, .86], k: 1.06, form: [[210, 1.4, 4], [620, 1.8, 7], [1350, 2.2, 10], [3100, 2, 7]], w: .0011, noise: .34, drive: 2.8, pop: .8, tone: 1.7, vol: 0.78, turbo: 0 },
-  bugatti: { name: 'Bugatti uslubi', fire: even(16).map((t, i) => t + (i % 2 ? .010 : 0)), g: Array.from({ length: 16 }, (_, i) => [1, .5, .8, .6][i % 4]), k: .74, form: [[70, 1.5, 11], [165, 1.6, 9], [430, 1.8, 5], [1500, 2, 2]], w: .0030, noise: .65, drive: 2.4, pop: .7, tone: .8, vol: 1.25, turbo: 1 },
-  bmw: { name: 'BMW uslubi', fire: even(6), g: [1, .84, .95, .88, .98, .82], k: .95, form: [[125, 1.6, 6], [390, 2.4, 10], [980, 2.4, 9], [2500, 2, 5]], w: .0019, noise: .55, drive: 3.4, pop: 1.35, tone: 1.25, vol: 0.58, turbo: .6 },
-  merc: { name: 'Mercedes uslubi', fire: cross, g: [1, .32, .40, 1, .36, 1, .9, .30], k: .80, form: [[72, 1.8, 12], [190, 2, 9], [520, 2, 6], [1700, 2, 2]], w: .0034, noise: .6, drive: 3, pop: 1.25, tone: .85, vol: 0.8, turbo: .25 },
-  lada: { name: 'Lada, to‘g‘ri truba', fire: [0, .262, .5, .742], g: [1, .72, .95, .66], k: .78, form: [[150, 2.4, 9], [470, 3, 12], [1150, 3, 9], [2700, 2, 4]], w: .0022, noise: .8, drive: 4.2, pop: 1.7, tone: 1.1, vol: 0.8, turbo: 0 },
+  bmw: { name: 'BMW', vol: 1, pop: 1.2, load: () => import('./snd/bmw.js') },
+  merc: { name: 'Mercedes S63 AMG', vol: 1, pop: 1.2, load: () => import('./snd/merc.js') },
+  ferrari: { name: 'Ferrari 360', vol: 1, pop: .8, load: () => import('./snd/ferrari.js') },
+  bmw320: { name: 'BMW 320 (1988)', vol: 1, pop: .9, load: () => import('./snd/bmw320.js') },
+  gego: { name: 'GEGO superkar', vol: 1, pop: 1, load: () => import('./snd/gego.js') },
 };
-export const getVoice = () => { try { return VOICES[localStorage.gegoSound] ? localStorage.gegoSound : 'gego'; } catch { return 'gego'; } };
-export const saveVoice = v => { try { localStorage.gegoSound = v; } catch { } };
+const KEY = 'gegoSound2';
+export const getVoice = () => { try { return VOICES[localStorage[KEY]] ? localStorage[KEY] : 'bmw'; } catch { return 'bmw'; } };
+export const saveVoice = v => { try { localStorage[KEY] = v; } catch { } };
+const raw = {}, get = (k, f) => raw[k] ??= f().then(m => { const s = atob(m.default.mp3), b = new Uint8Array(s.length); for (let i = 0; i < b.length; i++) b[i] = s.charCodeAt(i); return { ...m.default, b }; }).catch(e => { delete raw[k]; throw e; });
+const dec = (x, b) => new Promise((ok, no) => { const p = x.decodeAudioData(b.slice().buffer, ok, no); p?.catch?.(no); });
 
 export function makeEngine(x, dst, id = getVoice()) {
-  const sr = x.sampleRate, out = x.createGain(), pre = x.createGain(), sh = x.createWaveShaper(), post = x.createGain(), lp = x.createBiquadFilter(), hp = x.createBiquadFilter(), F = [0, 1, 2, 3].map(() => { const b = x.createBiquadFilter(); b.type = 'peaking'; return b; }), pb = x.createGain(), dl = x.createDelay(.5), dg = x.createGain();
-  hp.type = 'highpass'; hp.frequency.value = 38; lp.type = 'lowpass'; lp.Q.value = .5; { const c = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const v = i / 511.5 - 1; c[i] = Math.tanh(v * 1.6 + .18) - Math.tanh(.18); } sh.curve = c; sh.oversample = '2x'; }
-  pre.connect(sh).connect(F[0]).connect(F[1]).connect(F[2]).connect(F[3]).connect(hp).connect(lp).connect(post).connect(out).connect(dst); post.gain.value = .30; pb.connect(out); pb.connect(dl); dl.delayTime.value = .085; dg.gain.value = .16; dl.connect(dg).connect(out);
-  const set = (p, v, k = .035) => p.setTargetAtTime(v, x.currentTime, k), REF = [1100, 2700, 5200, 8200]; let V, L = [], dead = [];
-  // Bitta halqa: har zarba tik bosim to'lqini, manfiy qaytish va gaz shovqini; sikllar bir-biridan ozgina farq qiladi
-  const loop = rpm => { const cyc = 120 / rpm, nC = Math.max(10, Math.round(1.1 / cyc)), n = Math.round(cyc * nC * sr), b = x.createBuffer(1, n, sr), d = b.getChannelData(0), gap = cyc / V.fire.length, w = Math.min(V.w, gap * .42); for (let c = 0; c < nC; c++) { V.fire.forEach((f, i) => { const s0 = Math.round((c + f + (Math.random() - .5) * .006) * cyc * sr), a = V.g[i] * (.86 + Math.random() * .28), m = Math.round(sr * Math.min(.045, w * 11)); let ns = 0; for (let k = 0; k < m; k++) { const t = k / sr, q = t / w; ns += (Math.random() * 2 - 1 - ns) * .45; d[(s0 + k + n) % n] += a * ((q < .35 ? q / .35 : Math.exp(-(q - .35) * 1.15)) - .42 * Math.exp(-(((q - 3.1) / 1.2) ** 2)) + .16 * Math.exp(-(((q - 5.6) / 1.3) ** 2)) + ns * V.noise * Math.exp(-q * .5) * Math.min(1, q * 3)); } }); }
-    let av = 0; for (const v of d) av += v; av /= n; let e = 0; for (let i = 0; i < n; i++) { d[i] -= av; e += d[i] * d[i]; } e = .24 / Math.sqrt(e / n); for (let i = 0; i < n; i++) d[i] *= e; return b; };
-  const build = v => { for (const l of L) { l.s.stop(x.currentTime + .1); set(l.g.gain, 0, .02); } id = v; V = VOICES[v]; L = REF.map(r => { const s = x.createBufferSource(), g = x.createGain(); s.buffer = loop(r); s.loop = true; g.gain.value = 0; s.connect(g).connect(pre); s.start(); return { s, g, r }; }); V.form.forEach(([f, q, a], i) => { set(F[i].frequency, f); F[i].Q.value = q; set(F[i].gain, a); }); };
-  // Popkorn: bir necha xil "otish" oldindan tayyorlanadi
-  const PB = Array.from({ length: 7 }, (_, j) => { const n = sr * .22 | 0, b = x.createBuffer(1, n, sr), d = b.getChannelData(0), f1 = 90 + j * 13, f2 = 330 + j * 70, f3 = 1150 + j * 190; let a = 0, c = 0; for (let i = 0; i < n; i++) { const t = i / sr, w = Math.random() * 2 - 1; a += (w - a) * .5; c += (w - c) * .08; d[i] = Math.tanh(2.4 * Math.min(1, t * 5000) * (a * Math.exp(-t * 95) * 1.3 + c * Math.exp(-t * 34) * 1.6 + Math.sin(6.283 * (f1 * t + 1.1 * (1 - Math.exp(-t * 45)))) * Math.exp(-t * 32) * .9 + Math.sin(6.283 * f2 * t) * Math.exp(-t * 60) * .55 + Math.sin(6.283 * f3 * t) * Math.exp(-t * 120) * .3)) * Math.exp(-t * 9); } return b; });
-  const nb = x.createBuffer(1, sr, sr); { const d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
-  const src = (b, r, g, to, at = 0) => { const s = x.createBufferSource(), q = x.createGain(); s.buffer = b; s.playbackRate.value = r; q.gain.value = g; s.connect(q).connect(to); s.start(x.currentTime + at); };
-  const tw = x.createBufferSource(), tf = x.createBiquadFilter(), tg = x.createGain(); tw.buffer = nb; tw.loop = true; tf.type = 'bandpass'; tf.Q.value = 14; tg.gain.value = 0; tw.connect(tf).connect(tg).connect(out); tw.start();
-  const hiss = () => { const s = x.createBufferSource(), f = x.createBiquadFilter(), g = x.createGain(), t = x.currentTime; s.buffer = nb; f.type = 'bandpass'; f.Q.value = .9; f.frequency.setValueAtTime(4200, t); f.frequency.exponentialRampToValueAtTime(1300, t + .4); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(.26 * V.turbo, t + .02); g.gain.exponentialRampToValueAtTime(.001, t + .45); s.connect(f).connect(g).connect(out); s.start(t); s.stop(t + .5); };
-  let heat = 0, run = 0, nxt = 0, last = 0, low = 0, spool = 0, stab = 0, inside = false; const api = { id, onPop: null, pops: 0,
-    pop(a, at = 0) { api.pops++; const s = (V.pop > 1.5 ? 1.18 : V.tone < .9 ? .8 : 1) * (.85 + Math.random() * .34); src(PB[Math.random() * PB.length | 0], s, a * (inside ? .5 : .95), pb, at); setTimeout(() => api.onPop?.(a), at * 1000); },
-    voice(v) { if (v !== id || !L.length) build(v); api.id = v; }, mute(v) { set(out.gain, v ? 0 : 1, .05); },
-    // o: {shift: uzatma almashdi, hold: tormoz bilan gaz, ins: salon ichida}
+  const sr = x.sampleRate, G = () => x.createGain(), out = G(), post = G(), lp = x.createBiquadFilter(), low = x.createBiquadFilter(), pb = G(), dl = x.createDelay(.5), dg = G(), set = (p, v, k = .03) => p.setTargetAtTime(v, x.currentTime, k);
+  lp.type = 'lowpass'; lp.Q.value = .4; lp.frequency.value = 6000; low.type = 'lowshelf'; low.frequency.value = 140; low.gain.value = 3; post.gain.value = 0; post.connect(low).connect(lp).connect(out).connect(dst);
+  pb.connect(out); pb.connect(dl); dl.delayTime.value = .085; dg.gain.value = .15; dl.connect(dg).connect(out);
+  let L = [], D = null, V = VOICES[id], want = 0, pops = null;
+  const build = v => { id = v; V = VOICES[v]; const n = ++want; return get(v, V.load).then(async d => { const b = await dec(x, d.b); if (n !== want) return; for (const l of L) { set(l.g.gain, 0, .02); l.s.stop(x.currentTime + .15); } D = d;
+    L = d.loops.map(([r, at, len, on]) => { const s = x.createBufferSource(), g = G(); s.buffer = b; s.loop = true; s.loopStart = at; s.loopEnd = at + len; g.gain.value = 0; s.connect(g).connect(post); s.start(0, at + Math.random() * len); return { s, g, r, on }; }); L.on = L.filter(l => l.on); L.off = L.filter(l => !l.on); }).catch(e => console.warn('ovoz', e)); };
+  const ready = Promise.all([build(id), get('pops', () => import('./snd/pops.js')).then(async d => { pops = { b: await dec(x, d.b), m: d.pops }; }).catch(e => console.warn('ovoz', e))]);
+  const hit = (a, r, at) => { if (!pops) return; const [t, n] = pops.m[Math.random() * pops.m.length | 0], s = x.createBufferSource(), g = G(); s.buffer = pops.b; s.playbackRate.value = r; g.gain.value = a; s.connect(g).connect(pb); s.start(x.currentTime + at, t, n); };
+  let heat = 0, run = 0, nxt = 0, last = 0, load = 0, stab = 0, inside = false; const api = { id, ready, onPop: null, pops: 0,
+    pop(a, at = 0) { api.pops++; const r = .85 + Math.random() * .3; a *= inside ? .5 : 1; hit(a, r, at); hit(a * .8, r * .55, at); setTimeout(() => api.onPop?.(a), at * 1000); },
+    voice(v) { if (v !== id) build(v); api.id = v; }, mute(v) { set(out.gain, v ? 0 : 1, .05); },
+    // o: {shift: uzatma almashdi, cut: gaz uzildi, hold: tormoz bilan gaz, ins: salon ichida}
     tick(dt, rpm, thr, o = {}) {
-      const r = rpm * V.k, RED = 8500; inside = !!o.ins; const wob = rpm < 1500 && thr < .1 ? 1 + Math.sin(x.currentTime * 7) * .012 + (Math.random() - .5) * .02 : 1; let i = 0; while (i < 2 && r > REF[i + 1]) i++; const k = cl((Math.log(r) - Math.log(REF[i])) / Math.log(REF[i + 1] / REF[i]), 0, 1); L.forEach((l, j) => { set(l.s.playbackRate, cl(r * wob / l.r, .2, 3)); set(l.g.gain, j === i ? Math.cos(k * 1.5708) : j === i + 1 ? Math.sin(k * 1.5708) : 0); });
-      const u = cl(rpm / RED, 0, 1); set(pre.gain, V.drive * (.30 + .70 * thr) * (o.cut ? .25 : 1), .025); set(post.gain, V.vol * (.17 + .16 * thr + .07 * u) * (inside ? .8 : 1)); set(lp.frequency, cl((inside ? 420 : 950) + (900 + 7000 * thr) * (.25 + u) * V.tone * (inside ? .32 : 1), 200, sr * .45));
-      // Turbina
-      const sp = spool; spool += (thr * cl((rpm - 1800) / 3500, 0, 1) - spool) * Math.min(1, dt * (thr > .3 ? 2.2 : 3)); set(tf.frequency, 2600 + spool * 5200); set(tg.gain, V.turbo * spool * spool * .5 * (inside ? 1.3 : .8)); if (V.turbo && last > .5 && thr < .3 && sp > .45) { hiss(); spool *= .4; }
-      heat = cl(heat + (thr > .55 ? dt * u * 2.2 : -dt * .3), 0, 1); low = thr < .15 ? low + dt : 0; stab -= dt;
-      if (last - thr > .02 && thr < .35 && heat > .15 && u > .34 && !run) { run = (.45 + heat * 1.1) * Math.min(1.5, V.pop); nxt = .04; heat *= .35; }
-      if (thr > .4 && !run && last < .4 && stab < 0 && u > .16) { stab = .7; const n = 1 + Math.round(Math.random() * 2 * V.pop); for (let j = 0; j < n; j++) api.pop((.28 + Math.random() * .3) * Math.min(1.2, V.pop), .02 + j * (.055 + Math.random() * .05)); }
-      if (run) { run = Math.max(0, run - dt); if (thr > .5 || u < .2) run = 0; nxt -= dt; if (nxt <= 0 && run) { const big = Math.random() < .22; api.pop((big ? .8 : .22 + Math.random() * .34) * Math.min(1.25, .55 + V.pop * .5) * Math.min(1, .5 + run)); nxt = Math.random() < .55 ? .035 + Math.random() * .035 : (.09 + Math.random() * .16) / Math.sqrt(V.pop); } }
-      if (o.shift && u > .5) { api.pop(.75 * Math.min(1.2, .4 + V.pop * .6)); if (V.pop > 1) api.pop(.4, .06); } if ((o.hold && thr > .7) || u > .992) { nxt -= dt; if (nxt <= 0) { api.pop(.4 + Math.random() * .35); nxt = .07 + Math.random() * .07; } }
+      inside = !!o.ins; const u = cl(rpm / 8500, 0, 1), k = cl((rpm - 900) / 7600, -.15, 1.05); load += ((o.cut ? 0 : thr) - load) * Math.min(1, dt * 14);
+      if (D) { const r = D.idle + (D.red - D.idle) * k, mix = (A, w) => { if (!A.length) return; let i = 0; while (i < A.length - 2 && r > A[i + 1].r) i++; const n = A[i + 1], q = n ? cl(Math.log(r / A[i].r) / Math.log(n.r / A[i].r), 0, 1) : 0; A.forEach((l, j) => { set(l.s.playbackRate, cl(r / l.r, .3, 3)); set(l.g.gain, w * (j === i ? Math.cos(q * 1.5708) : j === i + 1 ? Math.sin(q * 1.5708) : 0)); }); }, has = L.off.length;
+        mix(L.on, has ? Math.sin(load * 1.5708) : 1); mix(L.off, Math.cos(load * 1.5708)); }
+      set(post.gain, V.vol * (.42 + .75 * load + .35 * u) * (inside ? .75 : 1)); set(lp.frequency, cl(inside ? 700 + 1500 * load + 700 * u : 2600 + 9000 * load + 3500 * u, 200, sr * .45), .05);
+      heat = cl(heat + (thr > .55 ? dt * u * 2.2 : -dt * .3), 0, 1); stab -= dt;
+      if (last - thr > .02 && thr < .35 && heat > .15 && u > .34 && !run) { run = (.45 + heat * 1.1) * V.pop; nxt = .04; heat *= .35; }
+      if (thr > .4 && !run && last < .4 && stab < 0 && u > .16) { stab = .7; const n = 1 + Math.round(Math.random() * 2 * V.pop); for (let j = 0; j < n; j++) api.pop(.22 + Math.random() * .25, .02 + j * (.055 + Math.random() * .05)); }
+      if (run) { run = Math.max(0, run - dt); if (thr > .5 || u < .2) run = 0; nxt -= dt; if (nxt <= 0 && run) { api.pop((Math.random() < .22 ? .75 : .25 + Math.random() * .3) * Math.min(1, .5 + run)); nxt = Math.random() < .55 ? .04 + Math.random() * .04 : (.09 + Math.random() * .16) / V.pop; } }
+      if (o.shift && u > .5) { api.pop(.7); if (V.pop > 1) api.pop(.4, .06); } if ((o.hold && thr > .7) || u > .992) { nxt -= dt; if (nxt <= 0) { api.pop(.35 + Math.random() * .3); nxt = .08 + Math.random() * .08; } }
       last = thr > last ? thr : Math.max(thr, last - dt * 4);
-    } }; build(id); return api;
+    } }; return api;
 }
 // Turgan joyida gaz berish ssenariysi (zal uchun)
 export function blipper() { let t = 0, rpm = 900; return { reset() { t = 0; }, step(dt, hot) { t += dt; const P = hot ? [[.5, .9], [1.3, 1.55], [1.9, 2.15], [2.5, 3.9]] : [[.5, .85], [1.7, 2.25]], T = hot ? 6.2 : 6, q = t % T, thr = P.some(([a, b]) => q > a && q < b) ? 1 : 0; const to = thr ? 8450 : 900; rpm += (to - rpm) * (1 - Math.exp(-dt * (thr ? 4.2 : 1.9))); return { rpm: Math.max(900, rpm), thr }; } }; }

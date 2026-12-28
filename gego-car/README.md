@@ -26,7 +26,7 @@ Ishga tushirish: `python3 -m http.server` va brauzerda `http://localhost:8000`.
 
 - `aircraft.js`: VH-5 vertolyoti va B-5 raketa-samolyoti (qurolsiz, fuqaro ko'rinishida), kabinalari va asboblar ekrani bilan.
 - `fly.js`: uchish fizikasi, qo'nish, halokat, kameralar, boshqaruv (klaviatura, geympad, sensorli tugmalar), tovush.
-- `sound.js`: dvigatel ovozi sintezi: GEGO V8, Ferrari, Bugatti, BMW, Mercedes va Lada uslubida, gaz qo'yib yuborilganda "popkorn".
+- `sound.js`: dvigatel ovozi haqiqiy yozuvlardan (`snd/`): BMW, Mercedes S63 AMG, Ferrari 360, BMW 320 va superkar; glushitel portlashlari ham haqiqiy. Manbalar va litsenziya: `snd/MANBA.md`.
 - `people.js`: tribunadagi muxlislar va bayroqlar; mashina yaqinlashganda jonlanadi.
 - `ao.js`: burchaklardagi tabiiy soya (Yuqori va Maksimal sifat).
 - Migalka va sirena: maydonda "Migalka" tugmasi yoki M klavishi (chiroq, chiroq va sirena, o'chiq).
