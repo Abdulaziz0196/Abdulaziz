@@ -1,5 +1,5 @@
 // Bunker sahnasi: xona, yadro, eshik, kapsula, personajlar. O'yin qoidalari game.js da.
-import { ADS } from './ads.js';
+import { SPOTS } from './ads.js';
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -144,7 +144,7 @@ export function buildWorld(scene) {
   const panel = (w, h, x, y, z, ry, pw = 512) => { const t = canvasTex(pw, Math.round(pw * h / w)), g = new T.Group(); g.position.set(x, y, z); g.rotation.y = ry; g.add(mesh(box(w + .2, h + .2, .12), mats.dark, 0, 0, 0)); const p = new T.Mesh(new T.PlaneGeometry(w, h), glow(0xffffff, { map: t })); p.position.z = .07; g.add(p); scene.add(g); return t; };
   W.screen = panel(3.6, .95, 0, 4.4, -5.72, 0); W.rule = panel(1.9, 1.5, -4.4, 2.45, -5.85, 0); W.clueA = panel(2.6, 1.15, -7.8, 2.9, 0, Math.PI / 2); W.clueB = panel(2.6, 1.15, 7.8, 2.9, 0, -Math.PI / 2);
   // reklama plakatlari: xona yorug'ida turadi, qorong'ida zo'rg'a ko'rinadi
-  W.ads = ADS.map(({ p: [w, h, x, y, z, ry] }) => { const t = canvasTex(w > h ? 768 : 512, Math.round((w > h ? 768 : 512) * h / w)), f = new T.Group(); f.position.set(x, y, z); f.rotation.y = ry; f.add(mesh(box(w + .12, h + .12, .05), mats.dark, 0, 0, 0)); const q = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: .16, roughness: .62 })); q.position.z = .03; f.add(q); scene.add(f); return t; });
+  W.ads = SPOTS.map(([w, h, x, y, z, ry]) => { const t = canvasTex(w > h ? 768 : 512, Math.round((w > h ? 768 : 512) * h / w)), f = new T.Group(); f.position.set(x, y, z); f.rotation.y = ry; f.add(mesh(box(w + .12, h + .12, .05), mats.dark, 0, 0, 0)); const q = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: .16, roughness: .62 })); q.position.z = .03; f.add(q); scene.add(f); return t; });
   W.echo = canvasTex(512, 256); const ec = new T.Mesh(new T.PlaneGeometry(2.6, 1.3), new T.MeshBasicMaterial({ map: W.echo, transparent: true, depthWrite: false })); ec.position.set(4.8, 2.3, -5.97); scene.add(ec);
 
   // qulf eshigi

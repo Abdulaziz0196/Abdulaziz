@@ -398,6 +398,10 @@ Eshikda 4 ta belgili qulf bor. Belgilar ham, ularning tartibi ham shu xonada yas
 Xonani kezing va hamma narsani sinab ko'ring. Devordagi lavhalar bejiz emas, reklamadan tashqari.¦Обойдите комнату и пробуйте всё. Таблички на стенах висят не просто так, кроме рекламы.¦Walk around and try everything. The signs on the walls are there for a reason, except the ads.
 Chiqish yo'lidan boshqa hamma narsa¦Всё, кроме выхода¦Everything but the way out
 Qochib chiqqan odam och bo'ladi¦После побега хочется есть¦Escaping makes you hungry
+Hatto bunkerga ham yetkazamiz¦Доставим даже в бункер¦We deliver even to a bunker
+Bugun yetkazib beramiz¦Доставим сегодня¦Delivered today
+Bu yerda sizning reklamangiz bo'lishi mumkin edi¦Здесь могла быть ваша реклама¦Your ad could have been here
+2-MAVSUM¦СЕЗОН 2¦SEASON 2
 Kapsulagacha yetkazmaymiz¦До капсулы не доставляем¦We do not deliver to the capsule
 Yo'l xaritasi shu xonada yashiringan.¦Карта пути спрятана в этой комнате.¦The map of the path is hidden in this room.
 Narigi tomonda tugma bor.¦На другой стороне есть кнопка.¦There is a button on the far side.
