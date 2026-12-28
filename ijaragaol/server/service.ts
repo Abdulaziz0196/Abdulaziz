@@ -580,10 +580,18 @@ export function makeService(db: DB, notify: Notify = () => {}) {
       }
       try { cancelRental(r.id, 'admin', '(topshirilmadi)'); cancelled++; } catch { /* already handled */ } }
     const due = all<Rental & { lmeta: string | null }>(
-      `SELECT r.*, l.meta AS lmeta FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.status='active' AND r.ends_at<=?`, t);
+      `SELECT r.*, l.meta AS lmeta FROM rentals r JOIN listings l ON l.id=r.listing_id WHERE r.ends_at<=? AND (r.status='active' OR (r.status='ended' AND l.meta LIKE '%"marketapp"%'))`, t); // oldin «Qaytdi» kutib qolgan Marketapp ijaralari ham yopiladi
     const endedIds: number[] = [];
     for (const r of due) {
       const auto = (() => { try { return !!JSON.parse(r.lmeta || '{}').auto; } catch { return false; } })();
+      if (/"marketapp"/.test(String(r.lmeta))) {
+        // Marketapp narsasi muddat tugashi bilan o'zi qaytadi: ega hech narsa bosmaydi. Bozorga esa keyingi sinxron uni Marketapp'da bo'sh ko'rgandagina (yangi narx bilan) chiqadi
+        try {
+          confirmReturned(r.id, 'admin'); endedIds.push(r.id); ended++;
+          run("UPDATE listings SET status='hidden', meta=json_set(meta,'$.marketapp.gone',1) WHERE id=? AND status='active'", r.listing_id);
+        } catch (e) { console.error('marketapp ijara yopish', r.id, (e as Error).message); }
+        continue;
+      }
       if (auto) {
         // Fragment-ulangan (username) ijaralar: fizik qaytarish yo'q, shuning uchun egasi tasdig'ini kutmasdan
         // darhol hisob-kitob qilib, e'lonni qaytadan sotuvga chiqaramiz (kimdir olguncha eski ijarachi foydalanishda davom etadi).

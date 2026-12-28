@@ -45,13 +45,14 @@ export function Carousel({ items, onPick }: { items: BannerT[]; onPick: (b: Bann
 export function BannerCard({ b, onClick }: { b: BannerT; onClick?: () => void }) {
   let own = b.link_kind === 'daily' && getLang() !== 'uz' && (getLang() === 'ru' ? ['Монеты каждый день', 'Заходите и копите на бесплатный гифт'] : ['Daily coins', 'Come every day and save up for a free gift']); // rasmdagi o'zbekcha yozuv ustiga tarjimasi
   if (!own && b.image_url?.startsWith('/bn-') && getLang() !== 'uz') own = [b.title, b.subtitle];
-  const bg = own ? `linear-gradient(90deg,${DARK[b.image_url || ''] || '#031a4d'} 0 ${DARK[b.image_url || ''] ? '48%,transparent 60%' : '57%,transparent 68%'}), url("${b.image_url}") center/cover no-repeat` : b.image_url ? `url("${b.image_url}") center/cover no-repeat` : GRAD[b.color] || GRAD.blue;
+  const draw = b.link_kind === 'draw' && !b.image_url; if (draw) own = [b.title, b.subtitle]; // konkurs: rasm + jonli yozuv (sovrin nomi o'zgarsa ham to'g'ri chiqadi)
+  const bg = draw ? 'url("/bn-draw.jpg") center/cover no-repeat' : own ? `linear-gradient(90deg,${DARK[b.image_url || ''] || '#031a4d'} 0 ${DARK[b.image_url || ''] ? '48%,transparent 60%' : '57%,transparent 68%'}), url("${b.image_url}") center/cover no-repeat` : b.image_url ? `url("${b.image_url}") center/cover no-repeat` : GRAD[b.color] || GRAD.blue;
   return (
     <div className={'banner' + (onClick && b.link_kind ? ' tap' : '')} style={{ background: bg }} onClick={b.link_kind ? onClick : undefined}>
       {b.ad && <small className="bn-ad">Reklama</small>}
       {own && <div style={{ maxWidth: '58%' }}><h2 style={{ fontSize: 20, lineHeight: 1.15, maxWidth: 'none' }}>{own[0]}</h2><p style={{ maxWidth: 'none', fontSize: 13 }}>{own[1]}</p></div>}
-      {!b.image_url && b.title && <h2>{b.title}</h2>}{!b.image_url && b.subtitle && <p>{b.subtitle}</p>}
-      {!b.image_url && <span className="big"><Icon n={KIND_ICO[b.link_kind] || 'sparkles'} size={96} sw={1.2} /></span>}
+      {!b.image_url && !draw && b.title && <h2>{b.title}</h2>}{!b.image_url && !draw && b.subtitle && <p>{b.subtitle}</p>}
+      {!b.image_url && !draw && <span className="big"><Icon n={KIND_ICO[b.link_kind] || 'sparkles'} size={96} sw={1.2} /></span>}
     </div>
   );
 }
