@@ -15,3 +15,7 @@ SwiftUI chat app and IPA build workflow (separate project).
 Brauzer va iPhone'da ishlaydigan terminal: mahalliy qobiq va SSH orqali serverlarga ulanish (bridge orqali).
 Sayt: https://abdulaziz0196.github.io/Abdulaziz/terminal/ (iPhone: Safari → Ulashish → Bosh ekranga qo'shish).
 Serverlarga ulanish, uzilmaydigan sessiyalar va o'rnatish: [server/README.md](server/README.md).
+
+## ECHOBOUND — [`echobound/`](echobound/README.md)
+Telefon brauzerida ishlaydigan 3D sarguzasht o'yini: tadqiqot, ohang jumbog'i, mini poyga, 1–4 o'yinchi.
+Yolg'iz rejim: https://abdulaziz0196.github.io/Abdulaziz/echobound/
