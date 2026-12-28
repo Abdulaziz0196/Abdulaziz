@@ -1,10 +1,13 @@
 # GEGO Super Car 3D
 
-Chizma asosida kod bilan qurilgan 3D model va brauzer shourumi (three.js 0.160, CDN orqali).
+Chizma asosida kod bilan qurilgan 3D model, brauzer shourumi va haydash trassasi (three.js 0.160, `vendor/` ichida).
 
 Sahifa ishlatadigan fayllar:
 
 - `index.html`, `main.js`: sahna, zal, kamera, tugmalar.
+- `drive.js`: haydash rejimi: boshqaruv, kamera, tovush, tutun, to'qnashuv, asboblar.
+- `physics.js`: shina, dvigatel, uzatmalar fizikasi va trassa chizig'i.
+- `world.js`: osmon, yo'l, tribuna, daraxtlar, tog'lar.
 - `materials.js`, `textures.js`: bo'yoq, charm, karbon, ekran va belgi teksturalari.
 - `car-data.js`: tayyor model (gzip, base64). Soya va LED yog'dusi oldindan hisoblangan.
 

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="uz"><head><meta charset="utf-8"><title>GEGO Super Car 3D</title>
-<meta name="claude:search" content="Interactive 3D showroom of the GEGO Super Car concept, in Uzbek. Rotate the car 360 degrees, open its doors, engine cover and front boot, sit inside the cabin, and change paint and interior colours. A dark studio with blue light strips; a car configurator and 3D model viewer.">
+<meta name="claude:search" content="Interactive 3D showroom of the GEGO Super Car concept, in Uzbek. Rotate the car 360 degrees, open its doors, engine cover and front boot, sit inside the cabin, change paint and interior colours, and drive it on a race track with realistic handling, engine sound and lap times. A dark studio and a sunny circuit; a car configurator, 3D model viewer and driving simulator.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@400;500;600&display=swap">
 <style>
@@ -23,15 +23,27 @@ button:hover{border-color:#5b83a3}button:focus-visible{outline:2px solid #fff;ou
 #more{display:none}
 @media(max-width:820px){#app{grid-template:minmax(0,1fr) auto/minmax(0,1fr)}header{left:16px;top:14px}h1{font-size:26px}#more{display:block;position:absolute;right:12px;top:12px}
 #views{padding:10px 12px}#panel{display:none;position:fixed;left:0;right:0;bottom:65px;max-height:52dvh;border:0;border-top:1px solid var(--line);border-radius:16px 16px 0 0;padding:16px;z-index:2}#panel.open{display:block}}
+#load{align-content:center;gap:14px;background:#0c1620;color:#fff}#load p{margin:0}.bar{width:min(260px,70vw);height:6px;border-radius:9px;background:#2b4154;overflow:hidden}.bar i{display:block;height:100%;background:#2aa1f5;transform:scaleX(0);transform-origin:0 0}
+#drive{pointer-events:auto;margin-top:14px;font-size:18px;font-weight:600;min-height:52px;padding:0 28px;background:var(--on);border-color:var(--on);color:#fff}
+.driving #panel,.driving #views,.driving header,.driving #hint,.driving #more{display:none}.driving #app{grid-template:minmax(0,1fr)/minmax(0,1fr)}
+#hud{position:fixed;inset:0;pointer-events:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}#hud[hidden]{display:none}#hud button{pointer-events:auto;background:rgba(6,14,22,.72);touch-action:none}
+#hud .top{position:absolute;left:16px;right:16px;top:14px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px}#lap{text-align:center;padding:6px 16px;border-radius:10px;background:rgba(6,14,22,.72)}#lap b{display:block;font-size:26px;line-height:1.1;font-weight:600;font-variant-numeric:tabular-nums}#lap span{font-size:14px;color:var(--dim)}#map{width:150px;height:125px}
+#msg{position:absolute;top:24%;left:16px;right:16px;text-align:center;font-size:22px;font-weight:600;text-shadow:0 2px 10px #000,0 0 3px #000}
+#spd{position:absolute;right:24px;bottom:22px;width:230px;padding:12px 18px 14px;border-radius:14px;background:rgba(6,14,22,.72);display:grid;grid-template-columns:1fr auto;align-items:end}#spd b{font-size:64px;line-height:.95;font-weight:600;font-variant-numeric:tabular-nums}#spd span{grid-column:1;color:var(--dim)}#spd em{grid-column:2;grid-row:2/4;font-style:normal;font-size:44px;line-height:1;font-weight:600;color:#6cc8ff}#rpm{grid-column:1/-1;height:10px;border-radius:5px;background:#24323f;overflow:hidden;margin-bottom:10px}#rpm i{display:block;height:100%;background:#2aa1f5;transform-origin:0 0;transform:scaleX(0)}
+#hud .side{position:absolute;left:16px;top:86px;display:grid;gap:8px;justify-items:start}#wheel,#pedals{display:none}
+.touch #wheel{display:block;position:absolute;left:18px;bottom:22px;width:150px;height:150px;pointer-events:auto;touch-action:none}#wheel svg{display:block;width:100%;height:100%}.touch #pedals{display:flex;position:absolute;right:16px;bottom:22px;gap:10px;align-items:flex-end}#hud #pedals button{padding:0}#pedals button{width:76px;height:112px;font-weight:600}#pedals #t-gas{height:140px;background:rgba(17,135,216,.78)}#pedals #t-hand{height:64px;width:64px}#hud #pedals .dn{background:#fff;color:#08131d}
+.touch #spd{right:16px;bottom:auto;top:146px;width:150px;padding:8px 14px}.touch #spd b{font-size:44px}.touch #spd em{font-size:32px}
+@media(max-width:600px){#map{width:104px;height:87px}#lap b{font-size:20px}#lap{padding:6px 10px}#hud button{padding:0 10px}#pedals button{width:62px}#pedals #t-hand{width:54px}.touch #wheel{width:124px;height:124px;left:12px}#msg{top:36%;font-size:18px}.touch #spd{top:112px;width:132px}#hud .side{top:86px}#pedals button{font-size:14px}}
+@media(max-height:480px){#msg{top:34%}.touch #spd{top:12px;right:180px}.touch #wheel{width:132px;height:132px}#hud .side{top:70px;grid-auto-flow:column}}
 </style>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
 </head><body>
 <div id="app">
 <main id="stage"><canvas id="c" aria-label="GEGO Super Car 3D modeli"></canvas>
-<header><h1>GEGO Super Car</h1><p>Konsept, 3D model</p></header>
+<header><h1>GEGO Super Car</h1><p>Konsept, 3D model</p><button id="drive" type="button">Haydash</button></header>
 <button id="more" type="button" aria-expanded="false" aria-controls="panel">Sozlash</button>
-<div id="hint">Aylantirish uchun suring</div><div id="load">3D model yig‘ilmoqda…</div></main>
+<div id="hint">Aylantirish uchun suring</div><div id="load"><p>Mashina yuklanmoqda…</p><div class="bar"><i></i></div></div></main>
 <aside id="panel"><div><h2>Kuzov rangi</h2><div id="paints" class="dots"></div></div><div><h2>Salon rangi</h2><div id="cabins" class="dots"></div></div><div><h2>Ochish va yopish</h2><div id="parts"></div></div><div id="switches"></div></aside>
 <nav id="views" aria-label="Ko‘rinishlar"></nav></div>
-<script>addEventListener('error',e=>{const l=document.getElementById('load');if(l)l.textContent='3D ochilmadi. Sahifani yangilang yoki boshqa brauzerda oching.'},true)</script>
+<script>addEventListener('error',e=>{const l=document.getElementById('load')?.firstElementChild;if(l)l.textContent='3D ochilmadi. Sahifani yangilang yoki boshqa brauzerda oching.'},true);setTimeout(()=>{const l=document.getElementById('load')?.firstElementChild;if(l&&/yuklanmoqda…$/.test(l.textContent))l.textContent='Internet sekin, hali yuklanmoqda…'},9000)</script>
 <script type="module" src="main.js"></script></body></html>

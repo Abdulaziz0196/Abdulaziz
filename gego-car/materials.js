@@ -37,14 +37,14 @@ export const light = { glow: { value: new THREE.Color() }, cabin: { value: 1 } }
 export function baked(m) {
   if (m.isMeshBasicMaterial || m.transparent) return;
   m.onBeforeCompile = s => {
-    s.uniforms.uGlow = light.glow;
+    s.uniforms.uGlow = light.glow; s.uniforms.uCab = light.cabin;
     s.vertexShader = 'attribute vec2 bake;varying vec2 vBake;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBake=bake;');
-    s.fragmentShader = 'uniform vec3 uGlow;varying vec2 vBake;\n' + s.fragmentShader.replace('#include <aomap_fragment>', `
-      float ao=pow(vBake.x,.62); reflectedLight.indirectDiffuse*=ao; float dl=smoothstep(.12,.75,vBake.x); reflectedLight.directDiffuse*=dl; reflectedLight.directSpecular*=dl;
+    s.fragmentShader = 'uniform vec3 uGlow;uniform float uCab;varying vec2 vBake;\n' + s.fragmentShader.replace('#include <aomap_fragment>', `
+      vec2 bk=clamp(vBake,0.,1.); float ao=pow(bk.x,.62); reflectedLight.indirectDiffuse*=ao*mix(uCab,1.,smoothstep(.25,.8,bk.x)); float dl=smoothstep(.12,.75,bk.x); reflectedLight.directDiffuse*=dl; reflectedLight.directSpecular*=dl;
       float so=clamp(pow(clamp(dot(normal,normalize(vViewPosition)),0.,1.)+ao,2.)-1.+ao,0.,1.); reflectedLight.indirectSpecular*=so*mix(ao,1.,.3)*mix(dl,1.,.12);
       #ifdef USE_CLEARCOAT
         clearcoatSpecularIndirect*=mix(dl,1.,.16);
       #endif
-      reflectedLight.indirectDiffuse+=uGlow*(vBake.y/(1.+9.*vBake.y))*(diffuseColor.rgb+.035);`);
+      reflectedLight.indirectDiffuse+=uGlow*(bk.y/(1.+9.*bk.y))*(diffuseColor.rgb+.035);`).replace('#include <opaque_fragment>', 'if(!(dot(outgoingLight,vec3(1.))<200.))outgoingLight=vec3(0.);outgoingLight=clamp(outgoingLight,0.,40.);\n#include <opaque_fragment>'); // buzuq piksel butun ekranni qoraytirmasin
   };
 }

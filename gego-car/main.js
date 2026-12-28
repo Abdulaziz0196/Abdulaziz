@@ -8,35 +8,36 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { materials, baked, light } from './materials.js';
 import * as X from './textures.js';
 
-const $ = s => document.querySelector(s), stage = $('#stage'), small = Math.min(innerWidth, innerHeight) < 700, note = t => { const l = $('#load'); if (l) l.textContent = t; };
+const $ = s => document.querySelector(s), stage = $('#stage'), small = Math.min(innerWidth, innerHeight) < 700, note = (t, k) => { const l = $('#load'); if (l) { l.firstElementChild.textContent = t; if (k) l.lastElementChild.firstElementChild.style.transform = `scaleX(${Math.min(1, k)})`; } }, meta0 = { size: 10.4e6 };
+let lite = false; try { lite = !!localStorage.gegoLite; } catch { }
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches, V3 = (a, b, c) => new THREE.Vector3(a, b, c);
 
 /* ---------- MODELNI YUKLASH ---------- */
 async function download(url) {
   const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); const rd = r.body.getReader(), ch = []; let n = 0;
-  for (;;) { const { done, value } = await rd.read(); if (done) break; ch.push(value); n += value.length; note(`Model yuklanmoqda: ${(n / 1e6).toFixed(1)} MB`); }
+  for (;;) { const { done, value } = await rd.read(); if (done) break; ch.push(value); n += value.length; note(`Mashina yuklanmoqda: ${Math.min(99, Math.round(n / meta0.size * 100))}%`, n / meta0.size); }
   const o = new Uint8Array(n); let p = 0; for (const c of ch) { o.set(c, p); p += c.length; } return o.buffer;
 }
-await document.fonts?.load('600 40px Saira').catch(() => {});
+await Promise.race([document.fonts?.load('600 40px Saira').catch(() => {}), new Promise(r => setTimeout(r, 1500))]);
 const packed = Uint8Array.from(atob(new TextDecoder().decode(await download('car-data.js')).slice(2)), c => c.charCodeAt(0)); note('Model ochilmoqda…');
 const file = await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), hl = new DataView(file).getUint32(0, true), meta = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, hl))), D0 = 4 + hl;
 const M = materials(); for (const k in M) if (k !== 'mirror') baked(M[k]);
 // Salon ichida shift chiroqlari deyarli aks etmaydi
 const inner = {}; for (const [k, v] of [['carbon', .16], ['gloss', .3], ['steel', .5]]) { const m = inner[k] = M[k].clone(); m.envMapIntensity = v; baked(m); }
-const car = new THREE.Group(), rig = {};
-for (const k in meta.rigs) { rig[k] = new THREE.Group(); rig[k].position.fromArray(meta.rigs[k]); car.add(rig[k]); }
+const car = new THREE.Group(), body = new THREE.Group(), rig = {}; car.add(body);
+for (const k in meta.rigs) { rig[k] = new THREE.Group(); rig[k].position.fromArray(meta.rigs[k]); (/^[wc]\d$/.test(k) ? car : body).add(rig[k]); }
 for (const m of meta.meshes) {
-  const dimr = m.rig === 'cab' ? .75 : 1, g = new THREE.BufferGeometry(), P = new THREE.InterleavedBuffer(new Int16Array(file, D0 + m.P, m.n * 4), 4), N = new THREE.InterleavedBuffer(new Int16Array(file, D0 + m.N, m.n * 4), 4), pos = new Float32Array(m.n * 3), bk = new Int16Array(m.n * 2), uv = new Float32Array(m.n * 2), U = new Int16Array(file, D0 + m.U, m.n * 2);
+  const dimr = m.rig === 'cab' || m.rig === 'steer' ? .75 : 1, g = new THREE.BufferGeometry(), P = new THREE.InterleavedBuffer(new Int16Array(file, D0 + m.P, m.n * 4), 4), N = new THREE.InterleavedBuffer(new Int16Array(file, D0 + m.N, m.n * 4), 4), pos = new Float32Array(m.n * 3), bk = new Int16Array(m.n * 2), uv = new Float32Array(m.n * 2), U = new Int16Array(file, D0 + m.U, m.n * 2);
   for (let i = 0; i < m.n; i++) { for (let j = 0; j < 3; j++) pos[i * 3 + j] = P.array[i * 4 + j] / 32767 * m.s[j] + m.c[j]; bk[i * 2] = P.array[i * 4 + 3] * dimr; const q = N.array[i * 4 + 3] / 32767; bk[i * 2 + 1] = q * q * 32767; uv[i * 2] = U[i * 2] / 32767 * m.us; uv[i * 2 + 1] = U[i * 2 + 1] / 32767 * m.us; }
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.InterleavedBufferAttribute(N, 3, 0, true)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('bake', new THREE.BufferAttribute(bk, 2, true));
   g.setIndex(new THREE.BufferAttribute(m.n < 65536 ? new Uint16Array(file, D0 + m.I, m.i) : new Uint32Array(file, D0 + m.I, m.i), 1));
-  const mat = m.rig === 'cab' && inner[m.mat] || M[m.mat], o = new THREE.Mesh(g, mat); o.castShadow = !mat.transparent && !mat.isMeshBasicMaterial; o.receiveShadow = true; o.name = m.mat; rig[m.rig].add(o);
+  const mat = (m.rig === 'cab' || m.rig === 'steer') && inner[m.mat] || M[m.mat], o = new THREE.Mesh(g, mat); o.castShadow = !mat.transparent && !mat.isMeshBasicMaterial; o.receiveShadow = true; o.name = m.mat; rig[m.rig].add(o);
 }
 note('Zal tayyorlanmoqda…'); await new Promise(r => setTimeout(r, 20));
 
 /* ---------- KADR ---------- */
 const renderer = new THREE.WebGLRenderer({ canvas: $('#c'), powerPreference: 'high-performance' });
-let dpr = Math.min(devicePixelRatio, small ? 2.5 : 2); renderer.setPixelRatio(dpr); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+let dpr = Math.min(devicePixelRatio, lite ? 1.25 : 2); renderer.setPixelRatio(dpr); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x07090c); scene.add(car);
 const camera = new THREE.PerspectiveCamera(34, 1, .03, 70), ctl = new OrbitControls(camera, renderer.domElement); ctl.enableDamping = true; ctl.dampingFactor = .07; ctl.enablePan = false; ctl.rotateSpeed = .75;
@@ -91,12 +92,12 @@ const dims = new THREE.Group(); dims.visible = false; scene.add(dims); {
 const N = 90, air = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: 0x8fdcff, size: .007, transparent: true, opacity: .6, depthWrite: false })), ap = new Float32Array(N * 3), as = Array.from({ length: N }, (_, i) => [[-.60, -.155, .215, .60][i % 4], Math.random(), Math.random() - .5, Math.random() - .5]);
 air.geometry.setAttribute('position', new THREE.BufferAttribute(ap, 3)); air.frustumCulled = false; scene.add(air);
 
-const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }), comp = new EffectComposer(renderer, rt), bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .34, .5, .8);
-comp.addPass(new RenderPass(scene, camera)); comp.addPass(bloom); comp.addPass(new OutputPass());
-let fit = 1, inside = false;
+const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: small ? 2 : 4 }), comp = new EffectComposer(renderer, rt), bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .34, .5, .8);
+const rp = new RenderPass(scene, camera); comp.addPass(rp); comp.addPass(bloom); comp.addPass(new OutputPass());
+let fit = 1, inside = false, drive = null;
 function size() { const w = stage.clientWidth, h = stage.clientHeight; renderer.setPixelRatio(dpr); renderer.setSize(w, h, false); comp.setPixelRatio(dpr); comp.setSize(w, h); camera.aspect = w / h; fit = w < h ? 1.12 / camera.aspect : Math.max(1, 1.5 / camera.aspect); lens(); }
-function lens() { const a = camera.aspect; camera.fov = inside ? (a < 1 ? 86 : 64) : a < 1 ? 42 : 34; camera.updateProjectionMatrix(); }
-const ro = new ResizeObserver(() => { size(); if (!inside) go(view, true); });
+function lens() { if (drive?.on) { camera.updateProjectionMatrix(); return; } camera.near = .03; camera.far = 70; const a = camera.aspect; camera.fov = inside ? (a < 1 ? 86 : 64) : a < 1 ? 42 : 34; camera.updateProjectionMatrix(); }
+const ro = new ResizeObserver(() => { size(); if (!inside && !drive?.on) go(view, true); });
 
 /* ---------- KO'RINISHLAR ---------- */
 const Z = { doorR: 0, doorL: 0, hood: 0, clam: 0 };
@@ -150,18 +151,33 @@ let au; function audio() {
 ctl.addEventListener('start', () => { idle = Infinity; $('#hint').classList.add('gone'); }); ctl.addEventListener('end', () => idle = performance.now());
 renderer.domElement.addEventListener('pointerdown', () => { if (fly) { fly = null; ctl.enabled = true; } });
 document.addEventListener('visibilitychange', () => { if (document.hidden) au?.x.suspend(); else if (state.sound) au?.x.resume(); });
+// Haydash rejimi birinchi bosilganda yuklanadi
+async function startDrive() {
+  if (drive?.busy || drive?.on) return; const b = $('#drive'); drive ||= { busy: true }; b.textContent = 'Trassa tayyorlanmoqda…'; await new Promise(r => setTimeout(r, 60));
+  try {
+    if (drive.busy) { const { createDrive } = await import('./drive.js'); renderer.toneMapping = THREE.NoToneMapping; const d = createDrive({ renderer, camera, car, body, rig, M, small, canvas: renderer.domElement }); renderer.toneMapping = THREE.ACESFilmicToneMapping; d.onExit = stopDrive; drive = d; }
+    state.sound = state.turbo = state.air = state.dims = false; audio(); speed = 0; wheels.forEach(w => w.rotation.set(0, 0, 0)); Object.assign(goal, Z); Object.assign(pose, Z); apply(); sync(); fly = null; ctl.enabled = false; drive.on = true; drive.enter(); light.glow.value.multiplyScalar(.35); bloom.threshold = 1.6; bloom.strength = .16; size();
+  } catch (e) { console.error(e); if (!drive?.scene) drive = null; b.textContent = 'Trassa ochilmadi, qayta bosing'; return; } b.textContent = 'Haydash';
+}
+function stopDrive() { drive.exit(); drive.on = false; scene.add(car); bloom.threshold = .8; bloom.strength = .34; inside = false; size(); sync(); go('umumiy', true); }
+$('#drive').onclick = startDrive;
+// Ba'zi telefonlarda effektlar qora ekran beradi: shunda oddiy chizishga o'tiladi
+function draw(s, dt) { if (lite) return renderer.render(s, camera); rp.scene = s; comp.render(dt); }
+function isBlack() { const g = renderer.getContext(), w = g.drawingBufferWidth, h = g.drawingBufferHeight, p = new Uint8Array(4); let m = 0; for (let i = 1; i < 8; i++) for (let j = 1; j < 8; j++) { g.readPixels(w * i / 8 | 0, h * j / 8 | 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, p); m = Math.max(m, p[0], p[1], p[2]); } return m < 14; }
+renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); let again = false; try { again = !localStorage.gegoLite; localStorage.gegoLite = '1'; } catch { } if (again) location.reload(); else { const l = $('#load') || Object.assign(document.createElement('div'), { id: 'load' }); l.textContent = 'Telefon xotirasi yetmadi. Boshqa ilovalarni yopib, sahifani yangilang.'; stage.append(l); } });
 let last = 0, speed = 0, slow = 0, seen = 0; const ease = t => t < .5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
 function frame(now) {
   const raw = now - last, dt = Math.min(.05, raw / 1000); last = now;
   // Qurilma ulgurmasa aniqlikni bosqichma-bosqich pasaytiradi
   if (raw < 400 && ++seen > 30) { slow = slow * .95 + raw * .05; if (seen > 110 && slow > 34 && dpr > 1) { dpr = Math.max(1, dpr * .8); seen = 0; size(); } }
+  if (drive?.on) { drive.frame(now, dt); renderer.toneMappingExposure = drive.exposure(); renderer.shadowMap.needsUpdate = true; draw(drive.scene, dt); return; }
   if (fly) { const t = Math.min(1, (now - fly.s) / 1300), e = ease(t); camera.position.lerpVectors(fly.p0, fly.P, e); if (!inside) { const r = fly.p0.clone().sub(fly.t0).length() * (1 - e) + fly.P.clone().sub(fly.T).length() * e, c = V3().lerpVectors(fly.t0, fly.T, e), d = camera.position.clone().sub(c); if (d.length() > .05) camera.position.copy(c).add(d.setLength(Math.max(d.length(), r * .8))); camera.position.y = Math.max(camera.position.y, .3); } ctl.target.lerpVectors(fly.t0, fly.T, e); camera.lookAt(ctl.target); if (t === 1) { fly = null; ctl.enabled = true; idle = now; } }
   let mv = false; for (const k in goal) { const d = goal[k] - pose[k]; if (Math.abs(d) > .0005) { pose[k] += still ? d : Math.sign(d) * Math.min(Math.abs(d), dt * (.25 + 1.6 * Math.sqrt(Math.abs(d)))); mv = true; } } if (mv) { apply(); shadowDirty = 3; }
   ctl.autoRotate = state.spin && !still && !inside && !fly && now - idle > 3500; ctl.autoRotateSpeed = .7; if (!fly) ctl.update(); floor.visible = !inside;
   speed += ((state.turbo ? 26 : 0) - speed) * Math.min(1, dt * 1.6); if (speed > .02) wheels.forEach(w => w.rotation.z -= speed * dt);
   if (air.visible) { as.forEach((a, i) => { const t = (a[1] + now / 2600) % 1; ap.set([.77 - t * .75, .74 + Math.sin(t * 3 + a[2] * 6) * .05 * t + a[3] * .05, a[0] + a[2] * .22 * t], i * 3); }); air.geometry.attributes.position.needsUpdate = true; }
   if (dims.visible) for (const g of dims.children) { const { s, ax, v } = g.userData, k = Math.min(1.7, fit); g.visible = camera.position[ax] * v > 0; s.scale.set(.95 * k, .166 * k, 1); }
-  if (shadowDirty > 0) { renderer.shadowMap.needsUpdate = true; shadowDirty--; } comp.render(dt);
+  if (shadowDirty > 0) { renderer.shadowMap.needsUpdate = true; shadowDirty--; } draw(scene, dt);
 }
-size(); go('umumiy', true); ro.observe(stage); requestAnimationFrame(t => { last = t; frame(t); $('#load').remove(); idle = performance.now(); renderer.setAnimationLoop(frame); });
-if (location.hostname === 'localhost') window.__g = { scene, M, light, rig, go, state, sync, pose, apply, goal, camera, ctl, frame, renderer };
+size(); go('umumiy', true); ro.observe(stage); requestAnimationFrame(t => { last = t; frame(t); if (!lite && isBlack()) { lite = true; frame(t); } $('#load').remove(); idle = performance.now(); renderer.setAnimationLoop(frame); });
+if (location.hostname === 'localhost') window.__g = { get drive() { return drive; }, startDrive, stopDrive, isBlack, scene, M, light, rig, go, state, sync, pose, apply, goal, camera, ctl, frame, renderer };

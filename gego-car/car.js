@@ -218,7 +218,7 @@ export function buildCar(q = 1) {
     }
     spin.add(cyl(.056, .05, M.rim, 0, 0, h - .07, 'z'), cyl(.028, .035, M.accent, 0, 0, h - .045, 'z', .024));
     spin.add(cyl(.19, .026, M.disc, 0, 0, h - .13, 'z')); for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12, q = .12 + (i % 3) * .024; spin.add(cyl(.005, .028, M.dark, Math.cos(a) * q, Math.sin(a) * q, h - .13, 'z')); }
-    const cal = mesh(new THREE.ExtrudeGeometry(new THREE.Shape().absarc(0, 0, .205, -.55, .55).absarc(0, 0, .125, .55, -.55, true), { depth: .075, bevelEnabled: true, bevelSize: .005, bevelThickness: .005, bevelSegments: 2 }), M.caliper, 0, 0, h - .168); cal.rotation.z = x > 0 ? Math.PI : 0; cal.position.add(g.position.clone().multiply(v3(1, 1, s))); const cg = new THREE.Group(); cg.scale.z = s; cg.add(cal); fixed.add(cg);
+    const cal = mesh(new THREE.ExtrudeGeometry(new THREE.Shape().absarc(0, 0, .205, -.55, .55).absarc(0, 0, .125, .55, -.55, true), { depth: .075, bevelEnabled: true, bevelSize: .005, bevelThickness: .005, bevelSegments: 2 }), M.caliper, 0, 0, h - .168); cal.rotation.z = x > 0 ? Math.PI : 0; const cg = new THREE.Group(); cg.position.copy(g.position); cg.userData.rig = 'c' + (wheels.length - 1); cg.scale.z = s; cg.add(cal); fixed.add(cg);
   }
 
   /* ---------- DVIGATEL ---------- */

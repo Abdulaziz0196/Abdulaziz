@@ -112,7 +112,7 @@ export function interior(K) {
     const cup = mesh(new THREE.LatheGeometry([[0, -.05], [.031, -.05], [.034, 0], [.038, .004], [.040, 0]].map(p => new THREE.Vector2(...p)), 40), M.dark2, .205, top(.205) + .001, 0), ch = mesh(new THREE.TorusGeometry(.038, .0018, 8, 48), M.steel, .205, top(.205) + .004, 0); ch.rotation.x = Math.PI / 2; cab.add(cup, ch, cyl(.034, .001, M.dark, .205, top(.205) + .002, 0)); }
 
   /* ---------- RUL ---------- */
-  const sw = new THREE.Group(); sw.position.set(.605, .705, cz); sw.rotation.z = -.40; cab.add(sw); {
+  const sw = new THREE.Group(); sw.position.set(.605, .705, cz); sw.rotation.z = -.40; sw.userData.rig = 'steer'; cab.add(sw); {
     const n = 72, pt = i => { const a = i / n * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); let y = s * .172, z = c * .184; const f = ramp(-.55, -.78, s); y = y * (1 - f) + (-.128 - .004 * c * c) * f; return new THREE.Vector3(0, y, z); };
     const cv = new THREE.CatmullRomCurve3(Array.from({ length: n }, (_, i) => pt(i)), true), U = 130, R = 14, P = [];
     for (let i = 0; i <= U; i++) { const t = i / U, c = cv.getPointAt(t % 1), tg = cv.getTangentAt(t % 1), out = new THREE.Vector3(0, -tg.z, tg.y).normalize(); if (out.dot(c) < 0) out.negate(); const an = Math.atan2(c.y, c.z), grip = Math.max(g2(an - .52, .22), g2(an - Math.PI + .52, .22)), r0 = .0168 + .0035 * grip; const r = []; for (let j = 0; j <= R; j++) { const b = j / R * Math.PI * 2, q = r0 * (1 + .06 * Math.cos(2 * b)); r.push([c.x + Math.cos(b) * q * 1.08, c.y + out.y * Math.sin(b) * q, c.z + out.z * Math.sin(b) * q]); } P.push(r); }
