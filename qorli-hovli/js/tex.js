@@ -93,7 +93,7 @@ function makeTextures() {
 }
 
 // Barcha shaderlar uchun umumiy uniformlar
-const U = {
+const U = { uRX: { value: 146 },
   uTime: { value: 0 }, uCover: { value: 0 }, uSnowH: { value: 0 }, uN: { value: null }, uHB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHR: { value: new THREE.Vector4(0, 0, 0, 0) }, // eaveY, tan, halfD, roofOn
   uGrass: { value: new THREE.Color() }, uGrass2: { value: new THREE.Color() }, uLeafA: { value: new THREE.Color() }, uLeafB: { value: new THREE.Color() }, uLeaf: { value: 1 }, uBloom: { value: 0 }, uWind: { value: .3 }, uGlow: { value: 0 }, uWet: { value: 0 }, uTgrass: { value: null }, uTrock: { value: null }, uTasphalt: { value: null }, uTgravel: { value: null }, uPath: { value: new THREE.Vector4(0, 1.1, 0, 21) }, uSnowline: { value: 200 },
 };
@@ -139,6 +139,7 @@ function makeMaterials() {
   S('brick', 'brick'); S('stone', 'stone'); S('wood', 'wood', { roughness: .7 }); S('log', 'log', { roughness: .8 }); S('plaster', 'plaster', { roughness: .92 }); S('conc', 'conc', { roughness: .95 });
   S('roof', 'roof', { roughness: .38, metalness: .35 }); S('bark', 'bark', { roughness: 1 }); S('fabric', 'fabric', { roughness: .95 }, { lo: '.72', hi: '1.' }, .7); S('cloth', 'fabric', { roughness: .95 }, { snow: false }, .8);
   S('metal', null, { roughness: .35, metalness: .85 }); S('paint', null, { roughness: .22, metalness: .3 }); S('snow', 'snow', { roughness: .8 }, { snow: false });
+  S('paint2', null, { roughness: .48, metalness: .12 }); S('metal2', null, { roughness: .5, metalness: .25 }); S('tar', 'asphalt', { roughness: .92 }, { frag: 'diffuseColor.rgb*=.34;' });
   S('steel', null, { roughness: .35, metalness: .8 }, { snow: false }); MAT.skin.roughness = .6;
   MAT.carpet = patch(new THREE.MeshStandardMaterial({ map: TX.carpet, normalMap: TX.fabric.n, roughness: 1, vertexColors: true }), { snow: false });
   MAT.glass = new THREE.MeshPhysicalMaterial({ color: 0xbfd6e2, roughness: .04, metalness: 0, transparent: true, opacity: .22, envMapIntensity: 1.6, depthWrite: false });
@@ -189,4 +190,4 @@ class Builder {
     return G;
   }
 }
-function disposeGroup(g) { if (!g) return; g.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); g.removeFromParent(); }
+function disposeGroup(g) { if (!g) return; g.traverse(o => { if (o.isMesh && !o.geometry.userData.shared) o.geometry.dispose(); }); g.removeFromParent(); }

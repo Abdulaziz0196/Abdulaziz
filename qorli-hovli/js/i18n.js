@@ -1,3 +1,4 @@
+const PANELS = {};
 // Tillar: [o'zbekcha, ruscha, inglizcha]
 const L10N = {
   title: ["Qorli hovli", "Снежный двор", "Snowy Yard"],

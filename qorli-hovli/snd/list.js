@@ -99,5 +99,49 @@ window.SOUNDS = {
  "@night": [
   "snd/loop_night.mp3",
   8.0851
+ ],
+ "carstart": [
+  "snd/carstart1.mp3"
+ ],
+ "boom": [
+  "snd/boom1.mp3"
+ ],
+ "shot": [
+  "snd/shot1.mp3"
+ ],
+ "sheep": [
+  "snd/sheep1.mp3"
+ ],
+ "cow": [
+  "snd/cow1.mp3"
+ ],
+ "gun": [
+  "snd/gun1.mp3"
+ ],
+ "cash": [
+  "snd/cash1.mp3"
+ ],
+ "@heli": [
+  "snd/loop_heli.mp3",
+  3.1
+ ],
+ "@boat": [
+  "snd/loop_boat.mp3",
+  3.6
+ ],
+ "@gego": [
+  "snd/loop_gego.wav"
+ ],
+ "@motor": [
+  "snd/loop_motor.mp3",
+  2.6
+ ],
+ "@sea": [
+  "snd/loop_sea.mp3",
+  8.5
+ ],
+ "@hens": [
+  "snd/loop_hens.mp3",
+  7.3
  ]
 };

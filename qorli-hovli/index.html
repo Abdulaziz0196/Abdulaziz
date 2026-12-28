@@ -8,7 +8,7 @@
 <div id="load"><p id="lt">Dunyo tayyorlanmoqda</p><div class="track"><i id="bar"></i></div></div>
 <main id="menu" hidden>
   <div id="langs"></div>
-  <h1 id="title">Qorli hovli</h1><p id="sub"></p>
+  <h1 id="title">Qorli hovli</h1><p id="sub"></p><p id="acc" class="help"></p>
   <label id="lname" for="nick"></label><input id="nick" maxlength="14" autocomplete="off">
   <label id="lplan"></label><div id="plans"></div>
   <div class="row"><button id="go" type="button"></button><button id="onl" type="button"></button><button id="new" type="button"></button></div>
@@ -20,9 +20,10 @@
   <div id="chatbox"><div id="log"></div><form id="chat" hidden><input id="say" maxlength="120" autocomplete="off"></form></div>
   <button id="ctx" type="button" hidden></button><div id="prog"></div><div id="tname"></div>
   <div id="tools"></div><div id="placebar" hidden></div>
-  <div id="stick"><i id="knob"></i></div><button id="jump" type="button"></button><button id="use" type="button"></button>
+  <div id="stick"><i id="knob"></i></div><button id="jump" type="button"></button><button id="down" type="button" hidden></button><div id="mk" hidden><i></i><b></b></div><div id="speed" hidden></div><div id="hp" hidden></div><button id="use" type="button"></button>
 </div>
+<div id="map" hidden role="dialog" aria-label="Xarita"><canvas id="mapc"></canvas><button id="mapx" type="button" aria-label="×">×</button><div id="mapz"><button type="button" id="mz1">+</button><button type="button" id="mz2">−</button><button type="button" id="mz0"></button></div><div id="mapb"></div></div>
 <div id="panel" hidden role="dialog" aria-labelledby="ptitle"><header><h2 id="ptitle"></h2><button id="pclose" type="button" aria-label="×">×</button></header><div id="pbody"></div></div>
-<script src="lib/three.min.js"></script><script src="tex/list.js"></script><script src="snd/list.js"></script><script src="js/i18n.js"></script><script src="js/tex.js"></script><script src="js/world.js"></script><script src="js/house.js"></script><script src="js/items.js"></script><script src="js/people.js"></script><script src="js/human.js"></script><script src="js/net.js"></script><script src="js/game.js"></script><script src="js/ui.js"></script>
+<script src="lib/three.min.js"></script><script src="tex/list.js"></script><script src="snd/list.js"></script><script src="js/i18n.js"></script><script src="js/tex.js"></script><script src="js/world.js"></script><script src="js/open.js"></script><script src="js/house.js"></script><script src="js/items.js"></script><script src="js/people.js"></script><script src="js/human.js"></script><script src="js/gltf.js"></script><script src="js/ride.js"></script><script src="js/gego.js"></script><script src="js/map.js"></script><script src="js/net.js"></script><script src="js/war.js"></script><script src="js/game.js"></script><script src="js/ui.js"></script>
 <script>{ const h = window.claude && claude.hot; if (h && h.ready) h.ready(d => boot(d)); else boot(h && h.data || {}); }</script>
 </body></html>
