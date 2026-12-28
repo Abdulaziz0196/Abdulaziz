@@ -1334,10 +1334,12 @@ const Ic = ({ k }: { k: string }) => <Icon n={NAVI[k]} size={22} sw={1.8} />;
 
 /** Til tanlovi serverda ham turadi: bot xabarlari shu tilda keladi, yangi telefonda qayta so'ralmaydi */
 let asked = false;
-function syncLang(srv: string) {
+/** true = serverdagi til boshqa edi va endi tuzatildi: narxlar tilga bog'liq, shuning uchun qayta olinadi */
+async function syncLang(srv: string): Promise<boolean> {
   let own = ''; try { own = localStorage.getItem('lang') || ''; } catch { /* ignore */ }
   if (!own && srv) setLang(srv as Lang);
-  else if (own && own !== srv) api('/me/lang', { body: { lang: own } }).catch(() => {});
+  else if (own && own !== srv) return api('/me/lang', { body: { lang: own } }).then(() => true, () => false);
+  return false;
 }
 const needLang = (srv: string) => { let own = ''; try { own = localStorage.getItem('lang') || ''; } catch { /* ignore */ } return !asked && !own && !srv && /^(ru|be|kk|ky|tg|uk)/.test(String(tg?.initDataUnsafe?.user?.language_code || new URLSearchParams(location.search).get('lc') || '')); };
 
@@ -1352,11 +1354,11 @@ export default function App() {
   const loadShop = () => { api<any[]>('/products').then(setProds).catch(() => {}); api<any[]>('/stargifts').then(r => setSgN(r.length)).catch(() => {}); loadDn(); api<any>('/ton').then(r => setTn(!!r.on)).catch(() => {}); api<any>('/numbers').then(r => setNm(!!r.on)).catch(() => {}); api<any>('/fragment/catalog').then(setCat).catch(() => {}); };
   useEffect(loadShop, []);
   /** Til almashsa: avval serverga yoziladi, keyin narxlar va matnlar yangidan olinadi */
-  const pickLang = async (l: Lang) => { setLang(l); setRev(v => v + 1); await api('/me/lang', { body: { lang: l } }).catch(() => {}); loadShop(); loadMe(); setRev(v => v + 1); };
+  const pickLang = async (l: Lang) => { setLang(l); setRev(v => v + 1); const put = () => api('/me/lang', { body: { lang: l } }); await put().catch(() => new Promise(r => setTimeout(r, 1500)).then(put)).catch(() => {}); loadShop(); loadMe(); setRev(v => v + 1); };
   HIDE_PRO = !!me?.hide?.pro; BUNDLE_ON = !!(me as any)?.bundle;
   const loadGate = useCallback(() => api<any>('/gate').then(setGate).catch(() => setGate({ ok: true, channels: [] })), []);
   useEffect(() => { loadGate(); }, [loadGate]);
-  const loadMe = useCallback(() => api<Me>('/me').then(m => { setRate((m as any).rub); syncLang((m.user as any).lang || ''); setMe(m); }).catch(e => setFail401(e.message)), []);
+  const loadMe = useCallback(() => api<Me>('/me').then(m => { setRate((m as any).rub); setMe(m); void syncLang((m.user as any).lang || '').then(ok => { if (ok) { loadShop(); setRev(v => v + 1); } }); }).catch(e => setFail401(e.message)), []);
   useEffect(() => { loadMe(); const t = setTimeout(() => setSplash(false), 450); return () => clearTimeout(t); }, [loadMe]);
   if (fail401) return <div className="wrap"><div className="empty"><div className="ic"><Icon n="lock" size={38} sw={1.6} /></div><b>{fail401}</b><p className="sub">Bu ilova Telegram ichida, @IjaragaOl_bot orqali ochiladi.</p></div></div>;
   if (!me) return <div className="splash"><img src="/logo.png" alt="IjaragaOl" /></div>;
