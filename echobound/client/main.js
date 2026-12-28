@@ -72,7 +72,7 @@ st = freshState();
 
 function resetRun(pos) {
   Object.assign(p, { x: pos?.[0] ?? SPAWN.x, y: pos?.[1] ?? 0, z: pos?.[2] ?? SPAWN.z, vx: 0, vy: 0, vz: 0, ground: true, jumped: false }); Object.assign(safe, { x: p.x, y: p.y, z: p.z });
-  revealed.clear(); hint = null; race = null; waves.length = 0; wave.uWave.value.w = -1; yaw = 0; pitch = .16; for (const g of W.ghosts) g.k = 0;
+  revealed.clear(); hint = null; seek = null; wrongs = 0; race = null; waves.length = 0; wave.uWave.value.w = -1; yaw = 0; pitch = .16; for (const g of W.ghosts) g.k = 0;
 }
 function start(g) {
   sound.start(); game = g; mode = 'play'; $('menu').hidden = true; $('hud').hidden = false; closeDlg(); input.enabled = true; hero.setColor(me.color);
@@ -114,7 +114,7 @@ function onEvent(e) {
       if (slot >= 0) setTimeout(() => sound.note(st.notes[slot] ?? 0), 350); toast(who(e.id) ? `${who(e.id)} iz topdi` : slot >= 0 ? `${slot + 1}-nota yozib olindi` : 'Iz yozib olindi'); break;
     }
     case 'pylon': W.pylons[e.i].pulse = 1; sound.note(e.i, { pos: { ...PYLONS[e.i], y: 2 } }); break;
-    case 'wrong': sound.wrong(); toast('Ohang mos kelmadi. Qaytadan.'); break;
+    case 'wrong': wrongs++; sound.wrong(); toast('Ohang mos kelmadi. Qaytadan.'); break;
     case 'door': sound.door(); toast('Laboratoriya ochildi', 3000); break;
     case 'raceStart': race = { t0: time, next: 0 }; sound.gate(); toast('Yuguring!', 1200); break;
     case 'gate': if (race) race.next = e.next; sound.gate(); break;
@@ -161,7 +161,7 @@ function play(dt) {
   if (input.take('scan') && free) game.act({ type: 'scan' });
   if (input.take('emote') && !dlg) { $('wheel').hidden = !$('wheel').hidden; if (!$('wheel').hidden) document.exitPointerLock?.(); }
   if (input.take('journal')) dlg ? closeDlg() : journalDlg();
-  target = free ? findTarget() : null; if (input.take('use') && target) game.act(target.act);
+  seekUpdate(dt); target = free ? findTarget() : null; if (input.take('use') && target) game.act(target.act);
   if (tut != null && !st.done) { while (tut != null && TUT[tut][2]()) { tut++; if (tut >= TUT.length) { tut = null; me.tutorial = true; save(); } else sound.tone(880, { dur: .2, gain: .08 }); } }
   if (race && time - race.t0 > RACE_LIMIT + 3) race = null;
   sound.listen(p, yaw); sound.inside(insideLab(p.x, p.z));
@@ -177,6 +177,18 @@ function wavesUpdate(dt) {
     if (w.r > 62) { waves.splice(waves.indexOf(w), 1); if (!waves.length) wave.uWave.value.w = -1; if (w.own) { // eng yaqin izning aks-sadosi yo'nalishni beradi
       const c = TRACES.map((t, i) => ({ i, d: Math.hypot(t.x - p.x, t.z - p.z) + (t.note ? 0 : 60) })).filter(q => !st.traces.includes(q.i)).sort((a, b) => a.d - b.d)[0]; if (c) { hint = c.i; const t = TRACES[c.i]; sound.ping({ x: t.x, y: 1.5, z: t.z }, 0); } } }
   }
+}
+
+// Navbatdagi nota: eng yaqini tanlanadi va topilguncha almashmaydi. Yashil ustun va belgi doim yo'l ko'rsatadi
+let seek = null, seekPing = 0, wrongs = 0;
+const beam = new THREE.Mesh(new THREE.CylinderGeometry(.22, .5, 60, 12, 1, true).translate(0, 30, 0), new THREE.MeshBasicMaterial({ color: 0x1fe8a0, transparent: true, opacity: 0, depthWrite: false, toneMapped: false, fog: false })); scene.add(beam);
+function seekUpdate(dt) {
+  const left = tut != null || st.door ? [] : NOTE_TRACES.filter(i => !st.traces.includes(i)), far = i => Math.hypot(TRACES[i].x - p.x, TRACES[i].z - p.z);
+  if (!left.includes(seek)) seek = left.length ? left.reduce((a, b) => far(b) < far(a) ? b : a) : null;
+  beam.visible = seek != null; if (seek == null) return;
+  const t = TRACES[seek], d = far(seek); beam.position.set(t.x, height(t.x, t.z), t.z); beam.material.opacity = clamp((d - 3) / 12) * (.5 + .12 * Math.sin(time * 2.5));
+  if (d < 14 && !revealed.has(seek)) { revealed.add(seek); W.ghosts[seek].k = 1; }
+  seekPing -= dt; if (seekPing <= 0 && d < 45) { seekPing = clamp(d / 12, .9, 3.2); sound.ping({ x: t.x, y: 1.5, z: t.z }, 0); }
 }
 
 function findTarget() {
@@ -195,16 +207,16 @@ function goal() {
   if (st.done) return ['Yadro uyg‘ondi', '', []];
   if (race) return ['Darvozalardan o‘ting', race.next === 2 || race.next === 3 ? 'Yoriq ustidan yugurib sakrang.' : '', [[GATES[race.next], `${race.next + 1}/${GATES.length}`]]];
   if (tut != null) return [TUT[tut][0], TUT[tut][1](), tut >= 4 && (revealed.has(0)) ? [[TRACES[0], 'ECHO', 1]] : []];
-  const marks = hint != null && !st.traces.includes(hint) ? [[TRACES[hint], 'ECHO', 1]] : [], n = st.notes.filter(x => x != null).length;
-  if (!st.door && n < 4) return [`Ohang notalarini toping: ${n}/4`, 'Skaner yo‘nalishni ko‘rsatadi.', marks];
-  if (!st.door) return ['Ohangni rezonatorlarda chaling', 'Belgilarni chapdan o‘ngga tartibda bosing.', [[{ x: 0, z: -13 }, 'Rezonatorlar']]];
+  const n = st.notes.filter(x => x != null).length, marks = seek != null ? [[TRACES[seek], `${n + 1}-nota`, 1]] : hint != null && !st.traces.includes(hint) ? [[TRACES[hint], 'ECHO', 1]] : [];
+  if (!st.door && n < 4) return [`Ohang notalarini toping: ${n}/4`, 'Yashil nur tomon yuring.', marks];
+  if (!st.door) return ['Ohangni rezonatorlarda chaling', wrongs ? 'Belgi ko‘rsatgan ustunni chaling.' : 'Yuqoridagi belgilarni chapdan o‘ngga tartibda chaling.', [wrongs ? [PYLONS[st.notes[st.progress.length]], `${st.progress.length + 1}-belgi`] : [{ x: 0, z: -13 }, 'Rezonatorlar']]];
   if (!st.cell) return ['Signal estafetasini yetkazing', `Quvvatni ${RACE_LIMIT} soniyada olib keling.`, [[RELAY, 'Estafeta'], ...marks]];
   return ['Yadroni uyg‘oting', 'Laboratoriya ichida.', [[CORE, 'Yadro']]];
 }
 const cache = {}; const put = (k, v, f) => { if (cache[k] !== v) { cache[k] = v; f(v); } };
 function hud() {
   const [t, s, marks] = goal(); put('t', t, v => { $('goalT').textContent = v; }); put('s', s, v => { $('goalS').textContent = v; });
-  put('n', JSON.stringify([st.notes, st.progress, st.door, tut]), () => { $('notes').hidden = st.door || tut != null; $('notes').innerHTML = st.notes.map((x, i) => `<i class="${i < st.progress.length ? 'hit' : ''}">${x == null ? '?' : icon(x)}</i>`).join(''); });
+  put('n', JSON.stringify([st.notes, st.progress, st.door, tut]), () => { $('notes').hidden = st.door || tut != null; $('notes').innerHTML = st.notes.map((x, i) => `<i class="${i < st.progress.length ? 'hit' : i === st.progress.length && st.notes.every(q => q != null) ? 'next' : ''}">${x == null ? '?' : icon(x)}</i>`).join(''); });
   put('u', target?.text ?? '', v => { $('use').hidden = !v; $('use').lastElementChild.textContent = v; });
   $('race').hidden = !race; if (race) { $('raceT').textContent = (time - race.t0).toFixed(1); put('r', race.next, v => { $('raceS').textContent = `Darvoza ${v + 1}/${GATES.length}`; }); }
   put('net', game instanceof Online ? `${game.room ?? ''} · ${others.size + 1}/4${game.live ? ` · ${game.ping} ms` : ' · qayta ulanmoqda…'}` : '', v => { $('net').textContent = v; });
