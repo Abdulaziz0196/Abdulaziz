@@ -2,9 +2,18 @@
 
 Chizma asosida kod bilan qurilgan 3D model va brauzer shourumi (three.js 0.160, CDN orqali).
 
-- `car.js`: model. `BODY` jadvali kuzovning nazorat nuqtalari (metrda).
+Sahifa ishlatadigan fayllar:
+
+- `index.html`, `main.js`: sahna, zal, kamera, tugmalar.
+- `materials.js`, `textures.js`: bo'yoq, charm, karbon, ekran va belgi teksturalari.
+- `car.bin`: tayyor model (gzip). Soya va LED yog'dusi oldindan hisoblangan.
+
+Modelni quruvchi fayllar (o'zgartirilsa `car.bin` qayta yasaladi):
+
+- `car.js`: kuzov, g'ildirak, dvigatel. `BODY` jadvali kuzovning nazorat nuqtalari (metrda).
+- `interior.js`: o'rindiq, torpedo, rul, konsol, eshik ichi.
 - `surface.js`: sirtni silliqlash va panellarga kesish.
-- `textures.js`: belgi, ekran va karbon teksturalari.
-- `main.js`: sahna, kamera, tugmalar.
+- `bake.js`, `build.cjs`: hammasini yig'ib `car.bin` yozadi:
+  `npm i --no-save three@0.160.0 three-mesh-bvh@0.7.3 playwright && node build.cjs 28`
 
 Ishga tushirish: `python3 -m http.server` va brauzerda `http://localhost:8000`.

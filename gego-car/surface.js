@@ -28,7 +28,7 @@ export function curve(pairs) {
 }
 
 // Nazorat nuqtalari to'ridan [qator][ustun] = [x,y,z] silliq to'r
-export function loft(rows, nu, nv) {
+export function loft(rows, nu, nv, sym = true) {
   const R = rows.length, C = rows[0].length, d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   const ku = [0], kv = [0];
   for (let i = 1; i < R; i++) { let s = 0; for (let k = 0; k < C; k++) s += d(rows[i][k], rows[i - 1][k]); ku.push(ku[i - 1] + Math.max(s / C, .04)); }
@@ -40,22 +40,23 @@ export function loft(rows, nu, nv) {
   }
   return cols.map(q => Array.from({ length: nv + 1 }, (_, j) => {
     const t = kv[C - 1] * j / nv;
-    return [0, 1, 2].map(c => hermite(kv, q.map(p => p[c]), t, c === 2 ? undefined : 0));
+    return [0, 1, 2].map(c => hermite(kv, q.map(p => p[c]), t, c === 2 || !sym ? undefined : 0));
   }));
 }
 
 // Nuqtalar to'ridan uchburchaklar
-export function mesh(P) {
+// ref berilsa: erkin sirt, tashqi tomoni ref nuqtaga qaraydi. Berilmasa: o'ng yarim (z>=0)
+export function mesh(P, ref) {
   const I = P.length, J = P[0].length, sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
   const G = P.map((r, i) => r.map((p, j) => {
     const u = sub(P[Math.min(i + 1, I - 1)][j], P[Math.max(i - 1, 0)][j]), v = sub(r[Math.min(j + 1, J - 1)], r[Math.max(j - 1, 0)]);
     let n = [v[1] * u[2] - v[2] * u[1], v[2] * u[0] - v[0] * u[2], v[0] * u[1] - v[1] * u[0]];
-    if (p[2] < 1e-6) n[2] = 0;
+    if (!ref && p[2] < 1e-6) n[2] = 0;
     const l = Math.hypot(...n) || 1;
-    return V(p[0], p[1], Math.max(p[2], 0), n[0] / l, n[1] / l, n[2] / l);
+    return V(p[0], p[1], ref ? p[2] : Math.max(p[2], 0), n[0] / l, n[1] / l, n[2] / l);
   }));
   // O'ng yarim kuzovda normallar tashqariga (+z) qarashi kerak
-  let out = 0; for (const r of G) for (const v of r) out += v.c;
+  let out = 0; for (const r of G) for (const v of r) out += ref ? v.a * (ref[0] - v.x) + v.b * (ref[1] - v.y) + v.c * (ref[2] - v.z) : v.c;
   if (out < 0) for (const r of G) for (const v of r) { v.a = -v.a; v.b = -v.b; v.c = -v.c; }
   const T = [];
   for (let i = 0; i < I - 1; i++) for (let j = 0; j < J - 1; j++) {
@@ -164,8 +165,7 @@ export function panel(T, mat, inner, depth = .025) {
 export function recess(T, mat, wall, depth) {
   const g = new THREE.Group(); if (!T.length) return g;
   g.add(new THREE.Mesh(build(shift(T, -depth)), mat));
-  const w = wall.clone(); w.side = THREE.DoubleSide;
-  g.add(new THREE.Mesh(build(rim(T, depth)), w)); return g;
+  g.add(new THREE.Mesh(build(rim(T, depth)), wall)); return g;
 }
 // Sirtga tushirish: (y,z) yoki (x,y) yoki (x,z) bo'yicha eng tashqi nuqta
 export function project(T, axis, sign, a, b, lift = .004) {
