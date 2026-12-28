@@ -1,0 +1,14 @@
+{
+  "name": "echobound",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node server/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": { "ws": "^8.18.0" },
+  "devDependencies": { "esbuild": "^0.28.0", "three": "^0.180.0" }
+}

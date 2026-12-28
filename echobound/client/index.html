@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<title>ECHOBOUND — OUTPOST 09</title>
+<meta name="claude:search" content="ECHOBOUND, brauzerda va telefonda o‘ynaladigan 3D sarguzasht o‘yini. O‘yinchi qorli OUTPOST 09 bazasida ECHO skaneri bilan tovush izlarini topadi, rezonator jumbog‘ini yechadi, vaqtga qarshi poygadan o‘tadi va yadroni uyg‘otadi. Third-person snow exploration puzzle game with aurora sky, touch joystick and keyboard controls.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1b2342">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Semi+Condensed:wght@400;600;700&display=swap">
+<style>/*CSS*/</style>
+</head>
+<body>
+<canvas id="c" aria-label="O‘yin maydoni"></canvas>
+
+<div id="hud" hidden>
+  <div id="goal"><b id="goalT"></b><span id="goalS"></span><div id="notes" aria-label="Topilgan ohang"></div></div>
+  <div id="top"><span id="net"></span><button data-act="journal" aria-label="Kundalik va menyu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div>
+  <div id="race" hidden><b id="raceT">0.0</b><span id="raceS"></span><button id="raceX">To‘xtatish</button></div>
+  <div id="marks"></div>
+  <div id="toast" role="status"></div>
+  <div id="sub" aria-live="polite"></div>
+  <button id="use" data-act="use" hidden><kbd>E</kbd><span></span></button>
+  <div id="joy"><i></i></div>
+  <div id="btns">
+    <button data-act="emote" aria-label="Imo-ishora"><svg viewBox="0 0 24 24"><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V11m0-6a1.5 1.5 0 0 1 3 0v6m0-4a1.5 1.5 0 0 1 3 0v7c0 4-2.5 6-5.5 6S7 18 5.5 14.5 7 11 8 13"/></svg></button>
+    <button data-act="scan" class="scan" aria-label="ECHO skaner"><svg viewBox="0 0 24 24"><circle cx="12" cy="17" r="1.6"/><path d="M8 13.5a5.5 5.5 0 0 1 8 0M5 10a10 10 0 0 1 14 0"/></svg></button>
+    <button data-act="sprint" aria-label="Yugurish" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m5 6 6 6-6 6m8-12 6 6-6 6"/></svg></button>
+    <button data-act="jump" class="big" aria-label="Sakrash"><svg viewBox="0 0 24 24"><path d="m5 13 7-7 7 7M12 6v13"/></svg></button>
+  </div>
+  <div id="help"><span><kbd>W A S D</kbd> yurish</span><span><kbd>Shift</kbd> yugurish</span><span><kbd>Space</kbd> sakrash</span><span><kbd>Q</kbd> skaner</span><span><kbd>E</kbd> ishlatish</span><span><kbd>T</kbd> imo</span><span><kbd>J</kbd> menyu</span></div>
+  <div id="wheel" hidden></div>
+</div>
+
+<main id="menu" class="screen">
+  <section class="title">
+    <h1>ECHOBOUND</h1>
+    <p>OUTPOST 09. Qor ostida qolgan ovozlarni toping, eshikni oching, yadroni uyg‘oting.</p>
+    <button id="solo" class="go">Yolg‘iz boshlash</button>
+    <div class="row"><button id="coop">Do‘stlar bilan</button><button id="opt">Sozlamalar</button></div>
+  </section>
+  <section class="me">
+    <label for="name">Ismingiz</label><input id="name" maxlength="14" autocomplete="off" spellcheck="false">
+    <div id="body" role="radiogroup" aria-label="Qahramon"></div>
+    <div id="cols" role="radiogroup" aria-label="Kurtka rangi"></div>
+    <div id="stats"></div>
+  </section>
+</main>
+
+<div id="load" class="screen"><b>ECHOBOUND</b><span>Hudud tayyorlanmoqda…</span></div>
+
+<div id="dlg" hidden><div class="panel" role="dialog" aria-modal="true"><button class="x" id="dlgX" aria-label="Yopish"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button><div id="dlgB"></div></div></div>
+<script>/*JS*/</script>
+</body>
+</html>

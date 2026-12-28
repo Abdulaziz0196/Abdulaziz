@@ -1,0 +1,1 @@
+{ "name": "ECHOBOUND", "short_name": "ECHOBOUND", "start_url": "./", "display": "fullscreen", "orientation": "landscape", "background_color": "#1b2342", "theme_color": "#1b2342", "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
