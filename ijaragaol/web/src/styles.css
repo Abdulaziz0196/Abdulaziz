@@ -582,3 +582,6 @@ textarea.field.ad-t{font-size:16px;font-weight:500;font-family:inherit;height:au
 .dw-in{display:flex;flex-direction:column;gap:3px;padding:14px 16px;margin-bottom:12px;border-radius:16px;background:#123b32}.dw-in b{font-size:17px}.dw-in span{font-size:14px;color:#a7e3cd}
 .dw-pz{display:grid;gap:8px;margin-bottom:16px}.dw-pz p{display:flex;justify-content:space-between;gap:12px;margin:0;padding:12px 14px;border-radius:14px;background:#181d33;font-size:15px}.dw-pz span{color:#9aa3c7;white-space:nowrap}.dw-pz b{text-align:right}
 .dw-box{display:flex;flex-direction:column;align-items:center;gap:4px;padding:18px 16px;margin-bottom:16px;border-radius:20px;background:radial-gradient(90% 120% at 50% 0,#4c2aa8,#181d33);text-align:center}.dw-box img{width:92px}.dw-box b{font-size:24px}.dw-box span{color:#cfc6f5;font-size:14.5px}.dw-box .btn{margin-top:12px}
+
+.earn2{display:flex;gap:10px;margin:12px 0}.earn2:empty{display:none}.earn2 .earn{flex:1 1 0;min-width:0;margin:0;padding:11px 12px;gap:10px;border-radius:18px}
+.earn2 .earn:not(:only-child) small,.earn2 .earn:not(:only-child)>.ico,.earn2 .earn:not(:only-child)>svg{display:none}.earn2 .earn:not(:only-child) .ei{width:36px;height:36px;border-radius:12px}.earn2 .earn:not(:only-child) b{font-size:14.5px;line-height:1.2;white-space:normal;overflow-wrap:anywhere}

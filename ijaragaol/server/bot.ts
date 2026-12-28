@@ -140,8 +140,19 @@ export function makeBot(svc: Service, root: string, support: () => Support | nul
 }
 
 /** Sends messages to users; failures (blocked bot etc.) are ignored. */
-export function makeNotifier(bot: Bot | null) {
-  return (userId: number, text: string) => { bot?.api.sendMessage(userId, text).catch(() => {}); };
+/** Telegram «biroz kuting» (429) desa, uning o'zi ishlamay tursa (5xx) yoki aloqa uzilsa xabar yo'qolmaydi: kutib qayta yuboriladi. Bloklagan odamga (403) qayta yozilmaydi */
+export function makeNotifier(bot: { api: { sendMessage: (id: number, text: string) => Promise<unknown> } } | null, sleep = (ms: number) => new Promise<void>(r => { setTimeout(r, ms).unref(); })) {
+  return async (userId: number, text: string): Promise<void> => {
+    if (!bot) return;
+    for (let i = 0; ; i++) {
+      try { await bot.api.sendMessage(userId, text); return; }
+      catch (e: any) {
+        const code = Number(e?.error_code) || 0, w = Number(e?.parameters?.retry_after) || 0;
+        if (i >= 5 || (code && code !== 429 && code < 500) || w > 900) { if (config.adminIds.includes(userId)) console.error('egaga xabar ketmadi', code, String(e?.description || e?.message || e).slice(0, 200)); return; }
+        await sleep(w > 0 ? (w + 1) * 1000 : 2000 * 2 ** i);
+      }
+    }
+  };
 }
 
 /** Sends a stored chat file to a Telegram user as a real photo / voice / video message (documents as fallback). */

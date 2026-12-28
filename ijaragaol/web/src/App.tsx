@@ -2,7 +2,7 @@ import { createPortal } from 'react-dom';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, fmtDate, som, tg } from './api';
 import { Icon, IconName, giftIcon } from './Icon';
-import { Carousel, BannerT, fillBanners } from './Banner';
+import { Carousel, BannerT, fillBanners, saveBanners, savedBanners } from './Banner';
 import { ChatView, ChatData, shrink } from './Chat';
 import { t, tr, getLang, setLang, setRate, setRub, isRub, inRub, rubRest, rubToSom, LANGS, type Lang } from './i18n';
 
@@ -99,7 +99,7 @@ function Market({ onOpen, onService, avail, onDaily, dailyDone, onNy, onBundle, 
   const inCart = useCart().length; const [kind, setKind] = useState(kind0 || 'all'), [search, setSearch] = useState(''), [sort, setSort] = useState('cheap');
   const [sortOpen, setSortOpen] = useState(false);
   const [attr, setAttr] = useState({ model: '', backdrop: '', symbol: '' });
-  const [items, setItems] = useState<Listing[] | null>(null), [banners, setBanners] = useState<BannerT[]>(fillBanners([]));
+  const [items, setItems] = useState<Listing[] | null>(null), [banners, setBanners] = useState<BannerT[]>(() => fillBanners(savedBanners()));
   type Fv = { name: string; n: number; img?: string | null };
   const [fac, setFac] = useState<{ models: Fv[]; backdrops: Fv[]; symbols: Fv[]; total: number }>({ models: [], backdrops: [], symbols: [], total: 0 });
   const [pick, setPick] = useState<null | 'model' | 'backdrop' | 'symbol'>(null);
@@ -107,7 +107,11 @@ function Market({ onOpen, onService, avail, onDaily, dailyDone, onNy, onBundle, 
   const lq = () => new URLSearchParams({ sort, limit: '40', ...(kind !== 'all' && { kind }), ...(search && { search }), ...(attr.model && { model: attr.model }), ...(attr.backdrop && { backdrop: attr.backdrop }), ...(attr.symbol && { symbol: attr.symbol }) });
   useEffect(() => { setAttr(a => a.model || a.backdrop || a.symbol ? { model: '', backdrop: '', symbol: '' } : a); }, [kind]);
   useEffect(() => { let on = true; api<typeof fac>('/listings/facets?' + new URLSearchParams({ kind: kind === 'all' ? 'gift' : kind, ...attr })).then(r => on && setFac(r)).catch(() => {}); return () => { on = false; }; }, [kind, attr]);
-  useEffect(() => { api<BannerT[]>('/banners').then(b => setBanners(fillBanners(b))).catch(() => {}); }, []);
+  useEffect(() => { // bir marta xato bo'lsa zaxira bannerda qolib ketmasin: qayta so'raydi
+    let on = true, h: ReturnType<typeof setTimeout>;
+    const go = (i: number) => { api<BannerT[]>('/banners').then(b => { if (!on) return; setBanners(fillBanners(b)); saveBanners(b); }).catch(() => { if (on && i < 6) h = setTimeout(() => go(i + 1), 2000 * 2 ** i); }); };
+    go(0); return () => { on = false; clearTimeout(h); };
+  }, []);
   useEffect(() => {
     const t = setTimeout(() => {
       api<Listing[]>('/listings?' + lq()).then(r => { setItems(r); setMore(r.length >= 40); }).catch(fail);
@@ -146,8 +150,8 @@ function Market({ onOpen, onService, avail, onDaily, dailyDone, onNy, onBundle, 
   return (<>
     {pop && createPortal(<div className="newtop" onClick={() => { setPop(null); setSort('new'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}><span className="nti"><Icon n="sparkles" size={20} sw={2} /></span><div><b>{t("Bozorga yangi narsalar qo'shildi!")}</b><small>{pop.txt.split(', ').map(tr).join(', ')}</small></div><span className="ntgo"><Icon n="chev" size={16} sw={2.4} /></span><button aria-label="x" onClick={e => { e.stopPropagation(); setPop(null); }}><Icon n="x" size={14} sw={2.4} /></button></div>, document.body)}
     <Carousel items={[{ title: 'Kunlik coin', subtitle: '', image_url: '/daily-banner.jpg', color: 'blue', link_kind: 'daily' } as BannerT, ...banners]} onPick={b => b.link_kind === 'draw' ? onService('draw') : b.ad ? void api<{ link: string }>(`/adsell/${b.ad}/click`, { body: {} }).then(r => goLink(r.link)).catch(fail) : b.link_kind === 'daily' ? onDaily() : b.link_kind && setKind(b.link_kind)} />
-    {onNy && <button className="earn ny" onClick={onNy}><span className="ei"><Icon n="trophy" size={22} sw={1.8} /></span><span className="et"><b>{t('Yangi yil konkursi')}</b><small>{t("Ijara qiling, ball yig'ing, sovrin oling")}</small></span><Icon n="chev" size={18} sw={2.4} /></button>}
-    {onBundle && !inCart && <button className="earn bd" onClick={onBundle}><span className="ei"><Icon n="grid" size={22} sw={1.8} /></span><span className="et"><b>To'plam yig'ing</b><small>Birga olsangiz, hammasi arzonroq</small></span><Icon n="chev" size={18} sw={2.4} /></button>}
+    <div className="earn2">{onNy && <button className="earn ny" onClick={onNy}><span className="ei"><Icon n="trophy" size={22} sw={1.8} /></span><span className="et"><b>{t('Yangi yil konkursi')}</b><small>{t("Ijara qiling, ball yig'ing, sovrin oling")}</small></span><Icon n="chev" size={18} sw={2.4} /></button>}
+    {onBundle && !inCart && <button className="earn bd" onClick={onBundle}><span className="ei"><Icon n="grid" size={22} sw={1.8} /></span><span className="et"><b>To'plam yig'ing</b><small>Birga olsangiz, hammasi arzonroq</small></span><Icon n="chev" size={18} sw={2.4} /></button>}</div>
     <div className="cats">{Object.keys(KIND_LABEL).map(k => (<button key={k} className={'cat' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}><span><Icon n={KIND_ICON[k]} size={24} /></span>{k === 'other' ? (avail.stars || avail.premium || (avail as any).donat || (avail as any).numbers || (avail as any).vpn || (avail as any).ton || (avail as any).ads ? t('Xizmatlar') : t('Boshqa')) : t(KIND_LABEL[k])}</button>))}
     </div>
     {kind === 'other' && (avail.stars || avail.premium || avail.gifts || (avail as any).donat || (avail as any).numbers || (avail as any).vpn || (avail as any).ton || (avail as any).ads) && <div className="svcgrid">
