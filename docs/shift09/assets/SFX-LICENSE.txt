@@ -1,0 +1,4 @@
+sfx.mp3 is built by tools/shift09/sounds.py from recordings in the npm package
+"game-sound-effects" 0.2.6. Its sources (Kenney, OpenGameArt, Freesound / FSD50K)
+are listed there as CC0 1.0 (public domain): https://creativecommons.org/publicdomain/zero/1.0/
+The whistle in sfx.mp3 is synthesised by the script.
