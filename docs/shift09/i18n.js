@@ -17,10 +17,8 @@ Chastota¦Частота¦Frequency
 Kuch¦Сила¦Strength
 Yopish¦Закрыть¦Close
 Kvant qulfi¦Квантовый замок¦Quantum lock
-4 belgini to'g'ri tartibda tering. Xato vaqtni kamaytiradi.¦Введите 4 символа в верном порядке. Ошибка отнимает время.¦Enter the 4 symbols in the right order. A mistake costs time.
 O'chirish¦Стереть¦Clear
 Seyf kodi¦Код сейфа¦Safe code
-3 xil raqam. Xato vaqtni kamaytiradi.¦3 разные цифры. Ошибка отнимает время.¦3 different digits. A mistake costs time.
 Daftar¦Блокнот¦Notebook
 Qaysi simni kesamiz?¦Какой провод режем?¦Which wire do we cut?
 Faqat bittasi xavfsiz. Xato bo'lsa, guvohlar gapini o'zgartiradi.¦Безопасен только один. При ошибке свидетели сменят показания.¦Only one is safe. If you miss, the witnesses change their story.
@@ -66,11 +64,9 @@ Til¦Язык¦Language
 Operator¦Оператор¦Operator
 Signalni osonroq tutadi¦Легче ловит сигнал¦Locks signals more easily
 Tahlilchi¦Аналитик¦Analyst
-Har SHIFT +20 soniya¦+20 секунд каждый SHIFT¦+20 seconds every SHIFT
 Muhandis¦Инженер¦Engineer
 Nur tekkan oynani ko'radi¦Видит, куда попал луч¦Sees which mirrors the beam hits
 Kuzatuvchi¦Дешифровщик¦Decoder
-Birinchi xato jazosiz¦Первая ошибка без штрафа¦First mistake is free
 dalillar faqat qorong'ida ko'rinadi (richag o'ng devorda)¦улики видны только в темноте (рычаг у правой стены)¦clues show only in the dark (lever by the right wall)
 shovqin vaqtni yeydi, sekin yuring¦шум съедает время, идите медленно¦noise eats time, walk slowly
 ketma-ket ikki marta bossangiz tok o'chadi¦двойное нажатие отключает свет¦pressing something twice in a row cuts the power
@@ -176,6 +172,7 @@ Buni faqat {0} ko'radi. Undan so'rang!¦Это видит только {0}. Сп
 {0}-dalil¦Улика {0}¦Clue {0}
 Guvoh {0}¦Свидетель {0}¦Witness {0}
 Buni faqat {0} o'qiy oladi¦Это может прочитать только {0}¦Only {0} can read this
+{0}-sektor¦Сектор {0}¦Sector {0}
 {0}-sektor · SHIFT {1}/{2}¦Сектор {0} · SHIFT {1}/{2}¦Sector {0} · SHIFT {1}/{2}
 Menda beshinchi dalil bor. {0}.¦У меня пятая улика. {0}.¦I have the fifth clue. {0}.
 Hisoblab chiqdim: {0} simni kes.¦Я посчитал: режь провод ({0}).¦I worked it out: cut the {0} wire.
@@ -227,7 +224,6 @@ Yadro yonida Fusion kalit chiqdi¦У ядра появился ключ¦The fus
 Zo'r! Endi asbobni olib, oynalarni bur.¦Отлично! Теперь возьми инструмент и поверни зеркала.¦Great! Now grab the toolkit and turn the mirrors.
 Lazer tayyor. Endi signalni tut.¦Лазер готов. Теперь поймай сигнал.¦The laser is ready. Now catch the signal.
 (sherik aldagan edi)¦(напарник соврал)¦(your partner lied)
-Xato. Kuzatuvchi jazodan saqlab qoldi¦Ошибка. Дешифровщик спас от штрафа¦Wrong. The Decoder saved you from the penalty
 Xato!¦Ошибка!¦Wrong!
 Bunker qulayapti! Kapsulada faqat 1 joy bor¦Бункер рушится! В капсуле только 1 место¦The bunker is collapsing! The capsule has only 1 seat
 Men kapsulani tekshirib turaman...¦Я пока проверю капсулу...¦I will go and check the capsule...
@@ -302,7 +298,6 @@ Yo'l chap chetdan boshlanadi¦Путь начинается с левого кр
 3 ta raqam kerak¦Нужно 3 цифры¦Enter 3 digits
 Hali bo'sh. Terminallarni o'qing.¦Пока пусто. Прочитайте терминалы.¦Still empty. Read the terminals.
 Final: qutqaruv kapsulasi¦Финал: спасательная капсула¦Finale: the escape capsule
-Yechimni ko'rsat (vaqt kamayadi)¦Показать решение (отнимет время)¦Show the solution (costs time)
 Hammangiz qutuldingiz¦Вы все спаслись¦You all escaped
 Batareya yetmagan joyni ochdi. Bunker orqangizda quladi.¦Батарея открыла недостающее место. Бункер рухнул за вами.¦The battery opened the missing seat. The bunker fell behind you.
 Yolg'iz qutuldingiz¦Вы спаслись в одиночку¦You escaped alone
@@ -344,7 +339,6 @@ Xavfsiz simni toping va kesing¦Найдите безопасный провод
 Yig'indini toping va eshikda yoqing¦Найдите сумму и включите у двери¦Find the sum and switch it on at the door
 Tugmani bosing!¦Нажмите кнопку!¦Press the button!
 Xaritani yodlang, plitalardan o'ting¦Запомните карту и пройдите по плитам¦Memorise the map and cross the tiles
-Onlaynda vaqt to'xtamaydi¦Онлайн время не останавливается¦Time keeps running online
 Yakka o'yin¦Одиночная игра¦Play solo
 Bu oldindan ko'rish oynasida onlayn va mikrofon yopiq. Do'stlar bilan o'ynash uchun o'yinni o'z saytidan oching.¦В этом окне предпросмотра онлайн и микрофон недоступны. Чтобы играть вместе, откройте игру на её сайте.¦Online play and the microphone are blocked in this preview. Open the game on its own site to play together.
 Bunday xona topilmadi. Kodni tekshiring.¦Комната не найдена. Проверьте код.¦No such room. Check the code.
@@ -389,6 +383,55 @@ xost¦хост¦host
 Qanday o'ynaladi?¦Как играть?¦How to play
 Maqsad: 5 ta eshikni ochib, bunkerdan qochish¦Цель: открыть 5 дверей и сбежать из бункера¦Goal: open 5 doors and escape the bunker
 Internet sekin. Ulanish kutilmoqda...¦Медленный интернет. Ждём соединение...¦Slow internet. Waiting for the connection...
+3 ta har xil raqam tering.¦Введите 3 разные цифры.¦Enter 3 different digits.
+Qayerga borishni ko'rsat¦Показать, куда идти¦Show me where to go
+Har sektorda 1 ta maslahat ochiq¦1 подсказка открыта в каждом секторе¦1 hint is open in every sector
+Birinchi xatosi hisobga kirmaydi¦Первая ошибка не считается¦First mistake does not count
+vaqt cheksiz, shoshilmang¦время не ограничено, не спешите¦no time limit, take it easy
+Qulfning 4 ta belgisini va tartibini toping¦Найдите 4 символа замка и их порядок¦Find the 4 lock symbols and their order
+3 xonali kodni toping¦Найдите код из 3 цифр¦Find the 3-digit code
+Xavfsiz simni toping¦Найдите безопасный провод¦Find the safe wire
+Ko'rinmas yo'ldan o'ting¦Пройдите по невидимому пути¦Cross the invisible path
+Eshikka aynan kerakli quvvatni bering¦Дайте двери ровно нужную мощность¦Give the door the exact power it needs
+Qiynalsangiz, «Yordam»ni bosing: tushuntirish, maslahat va yo'l belgisi o'sha yerda.¦Если трудно, нажмите «Помощь»: там объяснение, подсказки и метка пути.¦If you get stuck, press Help: it has the explanation, hints and a waypoint.
+Eshikda 4 ta belgili qulf bor. Belgilar ham, ularning tartibi ham shu xonada yashiringan.¦На двери замок с 4 символами. И символы, и их порядок спрятаны в этой комнате.¦The door has a 4-symbol lock. Both the symbols and their order are hidden in this room.
+Xonani kezing va hamma narsani sinab ko'ring. Devordagi lavhalar bejiz emas, reklamadan tashqari.¦Обойдите комнату и пробуйте всё. Таблички на стенах висят не просто так, кроме рекламы.¦Walk around and try everything. The signs on the walls are there for a reason, except the ads.
+Chiqish yo'lidan boshqa hamma narsa¦Всё, кроме выхода¦Everything but the way out
+Qochib chiqqan odam och bo'ladi¦После побега хочется есть¦Escaping makes you hungry
+Kapsulagacha yetkazmaymiz¦До капсулы не доставляем¦We do not deliver to the capsule
+Yo'l xaritasi shu xonada yashiringan.¦Карта пути спрятана в этой комнате.¦The map of the path is hidden in this room.
+Narigi tomonda tugma bor.¦На другой стороне есть кнопка.¦There is a button on the far side.
+Qaysilarini yoqishni xonadagi asboblardan bilib oling.¦Какие включить, подскажут приборы в комнате.¦The gauges in the room tell you which ones to turn on.
+Xonani kezing. Biror narsaga yaqin borsangiz, to'q sariq tugma yonadi.¦Обойдите комнату. Рядом с предметом загорится оранжевая кнопка.¦Walk around the room. The orange button lights up when you are near something.
+Zo'r! Maqsad chap tepada yozilgan, yo'lini o'zingiz topasiz. Qiynalsangiz, «Yordam»ni bosing.¦Отлично! Цель написана слева вверху, а путь найдёте сами. Если трудно, нажмите «Помощь».¦Great! The goal is at the top left. How to reach it is up to you. If you get stuck, press Help.
+Nima qilishni o'zingiz topasiz. Faqat «Oson» darajada to'q sariq belgi yo'l ko'rsatadi.¦Что делать, вы находите сами. Только на уровне «Легко» оранжевая метка показывает путь.¦You work out what to do yourself. Only on Easy does an orange marker show the way.
+Vaqt cheksiz. «Qiyin»da har xato SHIFT qiladi: bunker qoidasi o'zgaradi. «Vaqtga»da vaqt tugasa ham SHIFT bo'ladi.¦Время не ограничено. На «Сложно» каждая ошибка вызывает SHIFT: правило бункера меняется. В режиме «На время» SHIFT наступает и по таймеру.¦There is no time limit. On Hard, every mistake causes a SHIFT: the bunker rule changes. In Timed mode, running out of time causes a SHIFT too.
+Tushunmay qolsangiz, «Yordam»ni bosing. U yerda tushuntirish, daftar, 3 ta maslahat va yo'l belgisi bor.¦Если непонятно, нажмите «Помощь». Там объяснение, блокнот, 3 подсказки и метка пути.¦If you are lost, press Help. It has the explanation, your notebook, 3 hints and a waypoint.
+Vaqtga¦На время¦Timed
+Skaner olindi. U signal tutadi¦Сканер взят. Он ловит сигналы¦Scanner picked up. It catches signals
+Asbob olindi. U bilan nimanidir burish mumkin¦Инструмент взят. Им можно что-то повернуть¦Toolkit picked up. It can turn something
+Fusion kalit olindi¦Ключ взят¦Fusion key picked up
+Signal ochildi! Bitta ekran yondi¦Сигнал раскрыт! Один экран загорелся¦Signal decoded! A screen lit up
+Lazer ulandi! Bitta ekran yondi¦Лазер подключён! Один экран загорелся¦Laser connected! A screen lit up
+Kapsula 90 soniyadan keyin yopiladi¦Капсула закроется через 90 секунд¦The capsule closes in 90 seconds
+Xonada yangi narsa paydo bo'ldi¦В комнате появилось что-то новое¦Something new appeared in the room
+Zo'r! Yarmi tayyor.¦Отлично! Половина готова.¦Great! Half done.
+Xato, lekin Kuzatuvchi buni hisobdan o'chirdi¦Ошибка, но Дешифровщик её списал¦Wrong, but the Decoder wiped it off the record
+Yozib ol¦Записать¦Note it down
+2 ta belgi daftaringizga yozildi¦2 символа записаны в блокнот¦2 symbols written in your notebook
+Yaqin¦Близко¦Close
+Uzoq¦Далеко¦Far
+Doiradagi 4 ta belgini kerakli tartibda bosing.¦Нажмите 4 символа на круге в нужном порядке.¦Press 4 symbols on the ring in the right order.
+Belgilar to'g'ri, lekin tartibi xato. Yadro oqimiga qarang.¦Символы верные, но порядок неправильный. Посмотрите на поток ядра.¦The symbols are right, but the order is wrong. Look at the core flow.
+4 tadan {0} ta belgi to'g'ri. Qolganini almashtiring.¦Верных символов: {0} из 4. Замените остальные.¦{0} of 4 symbols are right. Change the others.
+Hali topilmagan¦Ещё не найдены¦Not found yet
+Tartib¦Порядок¦Order
+Yadro zarralari tepaga oqsa 1 dan 4 ga, pastga oqsa 4 dan 1 ga bosing.¦Если частицы ядра текут вверх, нажимайте от 1 к 4, если вниз, от 4 к 1.¦If the core particles flow up, press 1 to 4. If they flow down, press 4 to 1.
+Eshik yonidagi lavhani yadro oqimi bilan solishtiring.¦Сравните табличку у двери с потоком ядра.¦Compare the sign by the door with the core flow.
+Yechimni ko'rsat¦Показать решение¦Show the solution
+Chiroqni o'chiring: dalillar qorong'ida ko'rinadi¦Выключите свет: улики видны в темноте¦Turn off the lights: clues show in the dark
+Yongan ekrandagi belgilarni yozib oling¦Запишите символы с загоревшегося экрана¦Note down the symbols on the lit screen
+Onlaynda o'yin to'xtamaydi¦Онлайн игра не останавливается¦The game keeps running online
 O'tkazib yuborish¦Пропустить¦Skip
 Chat¦Чат¦Chat
 Yuborish¦Отправить¦Send
@@ -410,17 +453,12 @@ Chap barmog'ingizni doiraga qo'yib suring. Shunday yurasiz.¦Поставьте 
 W A S D tugmalari bilan yuring.¦Ходите клавишами W A S D.¦Walk with the W A S D keys.
 O'ng tomonda barmog'ingizni suring. Shunday atrofga qaraysiz.¦Проведите пальцем по правой стороне. Так вы осматриваетесь.¦Drag a finger on the right side. That is how you look around.
 Sichqonchani bosib turib suring. Shunday atrofga qaraysiz.¦Зажмите мышь и двигайте. Так вы осматриваетесь.¦Hold the mouse button and drag. That is how you look around.
-To'q sariq belgi qayerga borishni ko'rsatadi. O'sha tomonga yuring.¦Оранжевая метка показывает, куда идти. Идите к ней.¦The orange marker shows where to go. Walk towards it.
 Yaqin keldingiz! Endi to'q sariq tugmani bosing.¦Вы рядом! Теперь нажмите оранжевую кнопку.¦You are close! Now press the orange button.
 Yaqin keldingiz! Endi E tugmasini bosing.¦Вы рядом! Теперь нажмите клавишу E.¦You are close! Now press E.
-Zo'r! Chap tepadagi yozuv keyingi ishni aytadi. Tushunmasangiz, «Yordam»ni bosing.¦Отлично! Надпись слева вверху подскажет следующий шаг. Если непонятно, нажмите «Помощь».¦Great! The text at the top left tells you what to do next. If you are stuck, press Help.
 Nima qilishni bilmasangiz, «Yordam»ni bosing¦Не знаете, что делать? Нажмите «Помощь»¦Not sure what to do? Press Help
 Chap barmoq: yurish. O'ng barmoq: atrofga qarash.¦Левый палец: ходьба. Правый палец: осмотр.¦Left thumb: walk. Right thumb: look around.
 W A S D: yurish. Sichqoncha: atrofga qarash. E: ishlatish.¦W A S D: ходьба. Мышь: осмотр. E: действие.¦W A S D: walk. Mouse: look around. E: use.
 Biror narsaga yaqin borsangiz, to'q sariq tugma yonadi va nima qilishini yozadi.¦Подойдите к предмету, и оранжевая кнопка загорится и напишет, что она сделает.¦Get close to something and the orange button lights up and says what it will do.
-To'q sariq belgi keyingi joyni ko'rsatadi. Yonidagi son necha metr qolganini aytadi.¦Оранжевая метка показывает следующее место. Число рядом показывает, сколько метров осталось.¦The orange marker shows the next place. The number beside it is how many metres are left.
-Vaqt tugasa, SHIFT bo'ladi: bunker qoidasi o'zgaradi. 3-SHIFTdan keyin bunker qulaydi.¦Когда время выходит, наступает SHIFT: правило бункера меняется. После третьего SHIFT бункер рушится.¦When time runs out, a SHIFT hits and the bunker's rule changes. After the third SHIFT the bunker collapses.
-Tushunmay qolsangiz, «Yordam»ni bosing. U yerda daftaringiz va 3 ta maslahat bor.¦Если непонятно, нажмите «Помощь». Там ваш блокнот и 3 подсказки.¦If you are stuck, press Help. Your notebook and 3 hints are there.
 Masalan: zarralar pastga oqyapti. Demak avval 4-belgini, keyin 3, 2 va 1-belgini bosing.¦Пример: частицы текут вниз. Значит, сначала нажмите символ 4, потом 3, 2 и 1.¦Example: the particles flow down. So press symbol 4 first, then 3, 2 and 1.
 Masalan: 60 kVt kerak. A = 30, D = 20, F = 10 bo'lsa, 30 + 20 + 10 = 60. A, D va F ni yoqing.¦Пример: нужно 60 кВт. Если A = 30, D = 20, F = 10, то 30 + 20 + 10 = 60. Включите A, D и F.¦Example: you need 60 kW. If A = 30, D = 20 and F = 10, then 30 + 20 + 10 = 60. Switch on A, D and F.
 Masalan: «5 7 2: hech biri to'g'ri emas» desa, kodda 5, 7 va 2 yo'q. Keyingi dalil «5 8 2: bitta raqam to'g'ri va o'z joyida» desa, o'rtadagi raqam 8.¦Пример: «5 7 2: ни одна не верна» значит, что в коде нет 5, 7 и 2. Если следующая улика «5 8 2: одна цифра верна и на своём месте», то в середине стоит 8.¦Example: "5 7 2: none is right" means 5, 7 and 2 are not in the code. If the next clue is "5 8 2: one digit is right and in its place", the middle digit is 8.

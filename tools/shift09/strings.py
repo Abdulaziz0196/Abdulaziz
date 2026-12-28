@@ -7,7 +7,7 @@ h=open(B+'index.html').read(); h=h[h.index('<body>'):]
 h=re.sub(r'<noscript>.*?</noscript>|<svg.*?</svg>|<script.*?</script>','',h,flags=re.S)
 for t in re.findall(r'>([^<>]+)<',h): add(html.unescape(t.strip()))
 for t in re.findall(r'aria-label="([^"]+)"',h): add(t)
-for f in ['text.js','puzzles.js','net.js','game.js']:
+for f in ['text.js','puzzles.js','ads.js','net.js','game.js']:
     s=re.sub(r'(?m)(^|\s)//.*$','',open(B+f).read())
     for t in re.findall(r"\bm`([^`]*)`",s):
         n=[-1]

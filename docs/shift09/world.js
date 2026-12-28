@@ -1,4 +1,5 @@
 // Bunker sahnasi: xona, yadro, eshik, kapsula, personajlar. O'yin qoidalari game.js da.
+import { ADS } from './ads.js';
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -100,7 +101,7 @@ export function buildWorld(scene) {
   for (const [x, z, a] of [[-6, 3.4, .5], [2.9, -3, .4], [3.4, 1.6, .7]]) cable([[x, 6, z], [x + .1, 5.3 - a, z + .4], [x + .4, 5.1 - a, z + 1.1], [x + .7, 5.9, z + 1.8]], .03);
   for (const [x, z, m] of [[7.1, 3.6, 'red'], [6.6, 4.1, 'crate'], [-7.1, -4, 'rust']]) { S(cyl(.3, .3, .88, 24), m, x, .44, z); for (const y of [.02, .3, .58, .87]) S(new T.TorusGeometry(.3, .018, 6, 24), m, x, y, z, Math.PI / 2); solid(x, z, .6, .6); }
   S(cyl(.09, .09, .5, 16), 'red', -7.45, 1.1, 2.6); S(cyl(.04, .05, .1, 10), 'dark', -7.45, 1.4, 2.6);
-  for (const [x, y, z] of [[-7.85, 1.5, -1.1], [7.85, 1.7, 1.2], [7.85, 1.3, -3], [-7.85, 1.8, 3.1]]) { B('steel', .18, .6, .45, x, y, z); cable([[x, y + .3, z], [x * .995, y + 1, z + .1], [x * .995, 3.9, z]], .02); }
+  for (const [x, y, z] of [[-7.85, 1.5, -1.1], [7.85, 1.7, 1.2], [7.85, 1.3, -4.75], [-7.85, 1.8, 4.75]]) { B('steel', .18, .6, .45, x, y, z); cable([[x, y + .3, z], [x * .995, y + 1, z + .1], [x * .995, 3.9, z]], .02); }
   for (const x of [-1.9, 1.9]) { B('dark', .5, .5, .1, x, 1.3, -5.93); B('steel', .34, .06, .12, x, 1.42, -5.9); B('steel', .34, .06, .12, x, 1.2, -5.9); }
   for (let i = 0; i < 7; i++) B('dark', 1.3, .03, .05, 0, .012, 4.2 + i * .14);
   for (const k in bins) { const g = mergeGeometries(bins[k].map(q => { for (const n in q.attributes) if (!['position', 'normal', 'uv'].includes(n)) q.deleteAttribute(n); return q; })), p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv, sc = k === 'haz' ? 1.6 : .25;
@@ -127,7 +128,9 @@ export function buildWorld(scene) {
   W.beamM = add(0x4fdcf0, .2); const bm = new T.Mesh(new T.CylinderGeometry(.42, .75, 5, 28, 1, true), W.beamM); bm.position.y = 3; core.add(bm); const bi = new T.Mesh(new T.CylinderGeometry(.1, .16, 5.2, 12, 1, true), add(0x9ff0fa, .3)); bi.position.y = 3; core.add(bi); W.beamI = bi;
   const dotT = canvasTex(32, 32, g => { const a = g.createRadialGradient(16, 16, 0, 16, 16, 16); a.addColorStop(0, '#fff'); a.addColorStop(.4, '#fffc'); a.addColorStop(1, '#fff0'); g.fillStyle = a; g.fillRect(0, 0, 32, 32); }); const N = 90, pp = new Float32Array(N * 3); for (let i = 0; i < N; i++) { const a = rnd() * 7, r = .2 + rnd() * .5; pp.set([Math.cos(a) * r, .5 + rnd() * 4.8, Math.sin(a) * r], i * 3); }
   const pg = new T.BufferGeometry(); pg.setAttribute('position', new T.BufferAttribute(pp, 3)); W.dots = new T.Points(pg, new T.PointsMaterial({ color: 0xd6fdff, size: .1, map: dotT, transparent: true, opacity: .9, depthWrite: false })); W.dots.frustumCulled = false; core.add(W.dots);
-  W.flow = (dir, dt) => { for (let i = 0; i < N; i++) { let y = pp[i * 3 + 1] + dir * dt * 1.7; if (y > 5.4) y = .5; if (y < .5) y = 5.4; pp[i * 3 + 1] = y; } pg.attributes.position.needsUpdate = true; };
+  // oqim yo'nalishini uzoqdan ham o'qisa bo'ladigan uchta uchli halqa
+  const am = add(0x9ff0fa, .55), arr = [0, 1, 2].map(i => { const a = new T.Mesh(new T.ConeGeometry(.6, .34, 28, 1, true), am); a.position.y = 2.3 + i; core.add(a); return a; });
+  W.flow = (dir, dt) => { for (const a of arr) { let y = a.position.y + dir * dt * .9; if (y > 5.1) y -= 3; if (y < 2.1) y += 3; a.position.y = y; a.rotation.x = dir > 0 ? 0 : Math.PI; const k = Math.min(1, (y - 2.1) * 3, (5.1 - y) * 3); a.scale.setScalar(Math.max(.01, k)); } for (let i = 0; i < N; i++) { let y = pp[i * 3 + 1] + dir * dt * 1.7; if (y > 5.4) y = .5; if (y < .5) y = 5.4; pp[i * 3 + 1] = y; } pg.attributes.position.needsUpdate = true; };
   W.cell = mesh(cyl(.16, .16, .5), glow(0x8dffcf), 0, .85, 1.02); W.cell.visible = false; core.add(W.cell);
   scene.add(mesh(cyl(1.1, 1.3, .5, 28), mats.dark, 0, 5.75, 0)); const top = mesh(new T.TorusGeometry(.85, .08, 8, 36), glow(0xbdf6ff), 0, 5.48, 0, false); top.rotation.x = Math.PI / 2; scene.add(top);
 
@@ -140,6 +143,8 @@ export function buildWorld(scene) {
   // devor ekranlari
   const panel = (w, h, x, y, z, ry, pw = 512) => { const t = canvasTex(pw, Math.round(pw * h / w)), g = new T.Group(); g.position.set(x, y, z); g.rotation.y = ry; g.add(mesh(box(w + .2, h + .2, .12), mats.dark, 0, 0, 0)); const p = new T.Mesh(new T.PlaneGeometry(w, h), glow(0xffffff, { map: t })); p.position.z = .07; g.add(p); scene.add(g); return t; };
   W.screen = panel(3.6, .95, 0, 4.4, -5.72, 0); W.rule = panel(1.9, 1.5, -4.4, 2.45, -5.85, 0); W.clueA = panel(2.6, 1.15, -7.8, 2.9, 0, Math.PI / 2); W.clueB = panel(2.6, 1.15, 7.8, 2.9, 0, -Math.PI / 2);
+  // reklama plakatlari: xona yorug'ida turadi, qorong'ida zo'rg'a ko'rinadi
+  W.ads = ADS.map(({ p: [w, h, x, y, z, ry] }) => { const t = canvasTex(w > h ? 768 : 512, Math.round((w > h ? 768 : 512) * h / w)), f = new T.Group(); f.position.set(x, y, z); f.rotation.y = ry; f.add(mesh(box(w + .12, h + .12, .05), mats.dark, 0, 0, 0)); const q = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: .16, roughness: .62 })); q.position.z = .03; f.add(q); scene.add(f); return t; });
   W.echo = canvasTex(512, 256); const ec = new T.Mesh(new T.PlaneGeometry(2.6, 1.3), new T.MeshBasicMaterial({ map: W.echo, transparent: true, depthWrite: false })); ec.position.set(4.8, 2.3, -5.97); scene.add(ec);
 
   // qulf eshigi
