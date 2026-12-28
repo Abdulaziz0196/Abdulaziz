@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="uz"><head><meta charset="utf-8"><title>Qorli hovli</title>
+<meta name="claude:search" content="Qorli hovli (Snowy Yard, Снежный двор) is a realistic 3D open-world house-building and snow-shoveling simulator game. The player builds a house from the foundation up, shovels the yard and roof, decorates inside and out, and plays through four seasons with helpers or friends online. Winter mountain village look; interface in Uzbek, Russian and English.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap"><link rel="stylesheet" href="style.css"></head>
+<body>
+<canvas id="c"></canvas><div id="fade"></div>
+<div id="load"><p id="lt">Dunyo tayyorlanmoqda</p><div class="track"><i id="bar"></i></div></div>
+<main id="menu" hidden>
+  <div id="langs"></div>
+  <h1 id="title">Qorli hovli</h1><p id="sub"></p>
+  <label id="lname" for="nick"></label><input id="nick" maxlength="14" autocomplete="off">
+  <label id="lplan"></label><div id="plans"></div>
+  <div class="row"><button id="go" type="button"></button><button id="onl" type="button"></button><button id="new" type="button"></button></div>
+</main>
+<div id="hud" hidden>
+  <div id="left"><div id="stat"><div><b id="st1"></b><b id="st2"></b></div><div id="st3"></div><div id="mon"></div><div class="wr"><span id="wl"></span><div class="track"><i id="wb"></i></div><span id="wd"></span></div></div>
+  <div id="task"><button id="thead" type="button"><span id="tt"></span></button><ul id="tlist"></ul></div></div>
+  <div id="top"></div><div id="toasts" role="status"></div>
+  <div id="chatbox"><div id="log"></div><form id="chat" hidden><input id="say" maxlength="120" autocomplete="off"></form></div>
+  <button id="ctx" type="button" hidden></button><div id="prog"></div><div id="tname"></div>
+  <div id="tools"></div><div id="placebar" hidden></div>
+  <div id="stick"><i id="knob"></i></div><button id="jump" type="button"></button><button id="use" type="button"></button>
+</div>
+<div id="panel" hidden role="dialog" aria-labelledby="ptitle"><header><h2 id="ptitle"></h2><button id="pclose" type="button" aria-label="×">×</button></header><div id="pbody"></div></div>
+<script src="lib/three.min.js"></script><script src="tex/list.js"></script><script src="snd/list.js"></script><script src="js/i18n.js"></script><script src="js/tex.js"></script><script src="js/world.js"></script><script src="js/house.js"></script><script src="js/items.js"></script><script src="js/people.js"></script><script src="js/human.js"></script><script src="js/net.js"></script><script src="js/game.js"></script><script src="js/ui.js"></script>
+<script>{ const h = window.claude && claude.hot; if (h && h.ready) h.ready(d => boot(d)); else boot(h && h.data || {}); }</script>
+</body></html>

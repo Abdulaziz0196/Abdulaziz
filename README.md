@@ -15,3 +15,6 @@ SwiftUI chat app and IPA build workflow (separate project).
 Brauzer va iPhone'da ishlaydigan terminal: mahalliy qobiq va SSH orqali serverlarga ulanish (bridge orqali).
 Sayt: https://abdulaziz0196.github.io/Abdulaziz/terminal/ (iPhone: Safari → Ulashish → Bosh ekranga qo'shish).
 Serverlarga ulanish, uzilmaydigan sessiyalar va o'rnatish: [server/README.md](server/README.md).
+
+## Qorli hovli — [`qorli-hovli/`](qorli-hovli/README.md)
+Brauzerda o‘ynaladigan realistik 3D o‘yin: uyni noldan qurish, qor kurash, to‘rt fasl, onlayn (uz · ru · en).
