@@ -12,24 +12,24 @@ export const SYM = [ // 24x24 belgilar: HTML (SVG) va 3D (canvas) uchun bitta ma
   'M12 3l9 17H3zM12 10v5', 'M2 9q5-7 10 0t10 0M2 17q5-7 10 0t10 0',
   'M2 12q10-12 20 0q-10 12-20 0M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6', 'M12 2l9 5v10l-9 5l-9-5V7zM12 7v10', 'M4 4l16 16M20 4L4 20M12 2v5M12 17v5'];
 
-const TL = new T.TextureLoader(), tex = (n, srgb) => { const t = TL.load(`./assets/${n}.jpg`); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 4; if (srgb) t.colorSpace = T.SRGBColorSpace; return t; };
+const TL = new T.TextureLoader(), tex = (n, srgb) => { const t = TL.load(`./assets/${n}.jpg`); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = T.SRGBColorSpace; return t; };
 const pbr = (n, o = {}) => { const r = tex(n + '_r'); return { map: tex(n + '_c', true), normalMap: tex(n + '_n'), roughnessMap: r, metalnessMap: r, roughness: 1, metalness: 1, ...o }; };
 const METAL = pbr('metal');
 export const paint = (color, o = {}) => new T.MeshStandardMaterial({ color, ...METAL, ...o }); // bo'yalgan metall
 const plain = (color, roughness = .5, metalness = 0) => new T.MeshStandardMaterial({ color, roughness, metalness });
-const glow = (color, o = {}) => new T.MeshBasicMaterial({ color, toneMapped: false, ...o });
-const add = (color, opacity) => glow(color, { transparent: true, opacity, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide });
+export const glow = (color, o = {}) => new T.MeshBasicMaterial({ color, toneMapped: false, ...o });
+export const add = (color, opacity) => glow(color, { transparent: true, opacity, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide });
 export function mesh(geo, mat, x = 0, y = 0, z = 0, line = true) {
   const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true;
   if (!line) m.castShadow = false; return m; }
-const slab = (w, h, d) => new T.BoxGeometry(w, h, d), box = (w, h, d) => { const m = Math.min(w, h, d); return m < .05 ? slab(w, h, d) : new RoundedBoxGeometry(w, h, d, 2, Math.min(.035, m * .16)); };
-const cyl = (a, b, h, n = 20) => new T.CylinderGeometry(a, b, h, n);
+const slab = (w, h, d) => new T.BoxGeometry(w, h, d); export const box = (w, h, d) => { const m = Math.min(w, h, d); return m < .05 ? slab(w, h, d) : new RoundedBoxGeometry(w, h, d, 2, Math.min(.035, m * .16)); };
+export const cyl = (a, b, h, n = 20) => new T.CylinderGeometry(a, b, h, n);
 
-function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
-  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; t.redraw = d => { d(g, w, h); t.needsUpdate = true; }; if (draw) t.redraw(draw); return t; }
+export function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; t.redraw = d => { d(g, w, h); t.needsUpdate = true; }; if (draw) t.redraw(draw); return t; }
 let seed = 9; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
-const hazard = () => { const t = canvasTex(64, 64, g => { g.fillStyle = '#d9a02b'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#1b2022'; for (const o of [-64, 0, 64]) { g.beginPath(); g.moveTo(o, 64); g.lineTo(o + 32, 64); g.lineTo(o + 96, 0); g.lineTo(o + 64, 0); g.fill(); } }); t.wrapS = t.wrapT = T.RepeatWrapping; return t; };
+export const hazard = () => { const t = canvasTex(64, 64, g => { g.fillStyle = '#d9a02b'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#1b2022'; for (const o of [-64, 0, 64]) { g.beginPath(); g.moveTo(o, 64); g.lineTo(o + 32, 64); g.lineTo(o + 96, 0); g.lineTo(o + 64, 0); g.fill(); } }); t.wrapS = t.wrapT = T.RepeatWrapping; return t; };
 
 function gearGeo(r, n, d) { const s = new T.Shape(), st = Math.PI * 2 / n;
   for (let i = 0; i < n; i++) for (const [f, q] of [[0, r], [.45, r], [.55, r * .86], [.95, r * .86]]) { const a = (i + f) * st; s[i || f ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q); }
@@ -40,6 +40,9 @@ function gearGeo(r, n, d) { const s = new T.Shape(), st = Math.PI * 2 / n;
 let base; export async function loadHumans(onProgress) { base = await new GLTFLoader().loadAsync('./assets/soldier.glb', e => onProgress(e.loaded / 2160468)); }
 const qa = new T.Quaternion(), qb = new T.Quaternion(), qc = new T.Quaternion(), UP = new T.Vector3(0, 1, 0), ax = new T.Vector3();
 function rotW(bone, axis, ang) { bone.parent.getWorldQuaternion(qa); qb.setFromAxisAngle(axis, ang); qc.copy(qa).invert().multiply(qb).multiply(qa); bone.quaternion.premultiply(qc); bone.updateMatrixWorld(true); }
+const wa = new T.Vector3(), wb = new T.Vector3(), wx = new T.Vector3();
+// suyakni nishonga qaratadi: child nuqtasi target tomonda bo'ladi
+function aimAt(bone, child, target) { bone.getWorldPosition(wx); child.getWorldPosition(wa).sub(wx).normalize(); wb.copy(target).sub(wx).normalize(); const c = T.MathUtils.clamp(wa.dot(wb), -1, 1); wx.crossVectors(wa, wb); if (wx.lengthSq() > 1e-8) rotW(bone, wx.normalize(), Math.acos(c)); }
 export function makeHero(color, ghost = false) {
   const g = new T.Group(), m = cloneSkin(base.scene); m.rotation.y = Math.PI; g.add(m); const tint = { value: new T.Color(color) }, B = {};
   const ghostM = ghost && new T.MeshBasicMaterial({ color: 0x4fd8ee, transparent: true, opacity: ghost === 2 ? .42 : .16, blending: T.AdditiveBlending, depthWrite: false });
@@ -49,15 +52,21 @@ export function makeHero(color, ghost = false) {
       { float l = dot(diffuseColor.rgb, vec3(.3, .6, .1)); float k = smoothstep(.2, .42, l) * smoothstep(-.02, .08, diffuseColor.r - diffuseColor.b); diffuseColor.rgb = mix(diffuseColor.rgb, uTint * l * 1.75, k); }`); }; });
   const mix = new T.AnimationMixer(m), act = {}; for (const n of ['Idle', 'Walk', 'Run']) { act[n] = mix.clipAction(T.AnimationClip.findByName(base.animations, n)); act[n].play(); act[n].setEffectiveWeight(n === 'Idle' ? 1 : 0); }
   const dW = act.Walk.getClip().duration, dR = act.Run.getClip().duration; let ph = 0, sp = 0, arm = 0, look = 0, lookY = 0, lean = 0, pry = 0, nod = 0;
-  const u = g.userData = { work: 0, lookAt: null, avert: 0, talk: false, setColor: c => tint.value.set(c) };
+  const u = g.userData = { work: 0, lookAt: null, avert: 0, talk: false, grip: null, kick: 0, step: null, ph: 0, sp: 0, hand: new T.Vector3(), setColor: c => tint.value.set(c) };
   // Qadam uzunligi tezlikka mos: oyoq polda sirpanmaydi. Yurish va yugurish fazasi bitta, shuning uchun o'tish silliq.
-  u.anim = (dt, v) => { sp += (v - sp) * Math.min(1, dt * 9); const run = T.MathUtils.smoothstep(sp, 2.1, 3.4), mv = T.MathUtils.smoothstep(sp, .05, .8); const stride = T.MathUtils.lerp(1.65 * dW, 4.1 * dR, run); ph = (ph + sp * dt / stride) % 1;
+  u.anim = (dt, v) => { sp += (v - sp) * Math.min(1, dt * 9); const run = T.MathUtils.smoothstep(sp, 2.1, 3.4), mv = T.MathUtils.smoothstep(sp, .05, .8); const stride = T.MathUtils.lerp(1.65 * dW, 4.1 * dR, run), p0 = ph; ph = (ph + sp * dt / stride) % 1; u.ph = ph; u.sp = sp;
+    // tovon polga tekkan faza (kliplardan o'lchangan): yurishda .285, yugurishda .39, ikkinchi oyoq yarim aylanish keyin
+    if (u.step && sp > .35) { const c = T.MathUtils.lerp(.285, .39, run), a = (p0 * 2 - c * 2 + 2) % 1, b = (ph * 2 - c * 2 + 2) % 1; if (b < a) u.step(sp); }
     act.Idle.setEffectiveWeight(1 - mv); act.Walk.setEffectiveWeight(mv * (1 - run)); act.Run.setEffectiveWeight(mv * run); act.Walk.time = ph * dW; act.Run.time = ph * dR; act.Walk.timeScale = act.Run.timeScale = 0; mix.update(dt); g.updateMatrixWorld(true);
     let dy = g.rotation.y - pry; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); pry = g.rotation.y; lean += (T.MathUtils.clamp(dy / Math.max(dt, .001) * sp * .018, -.16, .16) - lean) * Math.min(1, dt * 6); m.rotation.z = lean;
     if (ghost) return; u.work = Math.max(0, u.work - dt); arm += ((u.work > 0 ? 1 : 0) - arm) * Math.min(1, dt * 7); ax.set(1, 0, 0).applyAxisAngle(UP, g.rotation.y);
     if (arm > .01) { const w = Math.sin(performance.now() / 130) * .07 * arm; rotW(B.Spine1, ax, .16 * arm); rotW(B.RightArm, ax, -.85 * arm + w); rotW(B.RightForeArm, ax, -.55 * arm); rotW(B.LeftArm, ax, -.7 * arm - w); rotW(B.LeftForeArm, ax, -.6 * arm); }
     let ty = 0; if (u.lookAt) { ty = Math.atan2(u.lookAt.x - g.position.x, u.lookAt.z - g.position.z) - g.rotation.y; ty = Math.atan2(Math.sin(ty), Math.cos(ty)); ty = Math.abs(ty) > 2 ? 0 : T.MathUtils.clamp(ty, -1.1, 1.1); } if (u.avert) ty = u.avert * (.85 + .2 * Math.sin(performance.now() / 400));
-    look += (ty - look) * Math.min(1, dt * 5); rotW(B.Neck, UP, look * .4); rotW(B.Head, UP, look * .6); nod += ((u.talk ? 1 : 0) - nod) * Math.min(1, dt * 5); if (nod > .01) { ax.set(1, 0, 0).applyAxisAngle(UP, g.rotation.y + look); rotW(B.Head, ax, (u.avert ? .22 : 0) * nod + Math.sin(performance.now() / 170) * .07 * nod); rotW(B.RightForeArm, ax, -(.55 + .3 * Math.sin(performance.now() / 260)) * nod * (1 - arm)); } };
+    look += (ty - look) * Math.min(1, dt * 5); rotW(B.Neck, UP, look * .4); rotW(B.Head, UP, look * .6); nod += ((u.talk ? 1 : 0) - nod) * Math.min(1, dt * 5); if (nod > .01) { ax.set(1, 0, 0).applyAxisAngle(UP, g.rotation.y + look); rotW(B.Head, ax, (u.avert ? .22 : 0) * nod + Math.sin(performance.now() / 170) * .07 * nod); rotW(B.RightForeArm, ax, -(.55 + .3 * Math.sin(performance.now() / 260)) * nod * (1 - arm)); }
+    // qo'l kurashi: tana oldinga egiladi, tirsak stolda, panja robot panjasida
+    if (u.grip) { ax.set(1, 0, 0).applyAxisAngle(UP, g.rotation.y); rotW(B.Spine, ax, .3); rotW(B.Spine1, ax, .24); rotW(B.Neck, ax, -.36); aimAt(B.RightArm, B.RightForeArm, u.grip.e); aimAt(B.RightForeArm, B.RightHand, u.grip.h); aimAt(B.LeftArm, B.LeftForeArm, u.grip.e2); aimAt(B.LeftForeArm, B.LeftHand, u.grip.h2); B.RightHand.getWorldPosition(u.hand); B.RightForeArm.getWorldPosition(wa); u.hand.add(wa.sub(u.hand).normalize().multiplyScalar(-.09)); }
+    // to'p tepish: oyoq orqaga, keyin oldinga
+    if (u.kick > 0) { u.kick -= dt; const p = 1 - Math.max(0, u.kick) / .6, a = p < .22 ? p / .22 * .55 : p < .45 ? .55 - (p - .22) / .23 * 1.75 : -1.2 * (1 - (p - .45) / .55); ax.set(1, 0, 0).applyAxisAngle(UP, g.rotation.y); rotW(B.RightUpLeg, ax, a); rotW(B.RightLeg, ax, Math.max(0, a) * 1.1); rotW(B.Spine1, ax, -a * .22); rotW(B.LeftArm, ax, a * .7); rotW(B.RightArm, ax, -a * .5); } };
   return g; }
 
 export function buildWorld(scene) {
@@ -120,7 +129,7 @@ export function buildWorld(scene) {
   const gm = paint(0x5b6a6b), gr = paint(0x7c5e42); for (const [x, y, r, n, m, s] of [[-5, 4.9, 1, 20, gm, 1], [-3.55, 4.55, .52, 11, gr, -1.8], [5, 4.85, .95, 19, gr, -1], [3.7, 4.6, .45, 10, gm, 2]]) { const q = mesh(gearGeo(r, n, .16), m, x, y, -5.95); q.add(mesh(cyl(r * .2, r * .2, .34), mats.dark, 0, 0, .1)); q.children.at(-1).rotation.x = Math.PI / 2; q.userData.s = s; q.castShadow = false; scene.add(q); W.gears.push(q); }
 
   // yadro
-  const core = W.core = new T.Group(); scene.add(core); core.add(mesh(cyl(1.35, 1.5, .28, 32), mats.dark, 0, .14, 0), mesh(cyl(1.02, 1.15, .24, 32), mats.steel, 0, .38, 0)); W.solids.push({ x: 0, z: 0, r: 1.5 });
+  const core = W.core = new T.Group(); scene.add(core); core.add(mesh(cyl(1.35, 1.5, .28, 32), mats.dark, 0, .14, 0), mesh(cyl(1.02, 1.15, .24, 32), mats.steel, 0, .38, 0)); W.solids.push({ x: 0, z: 0, r: 1.5, no: 2 });
   W.coreRing = mesh(new T.TorusGeometry(1.08, .035, 8, 40), glow(0xffa64d), 0, .45, 0, false); W.coreRing.rotation.x = Math.PI / 2; core.add(W.coreRing);
   for (let i = 0; i < 4; i++) { const p = new T.Group(); p.rotation.y = i * Math.PI / 2 + Math.PI / 4; const q = mesh(box(.42, .85, .5), mats.steel, 0, .5, 1.25); q.rotation.x = -.28; q.add(mesh(box(.24, .1, .02), glow(0xffa64d), 0, .2, .26, false), mesh(box(.24, .1, .02), glow(0x5fe3f0), 0, 0, .26, false)); p.add(q); core.add(p); }
   const spin = W.spin = new T.Group(); spin.position.y = 1.75; core.add(spin); spin.add(mesh(cyl(.25, .62, .2, 28), mats.steel, 0, .1, 0), mesh(cyl(.85, .85, .07, 32), paint(0x6d8288), 0, 0, 0), mesh(cyl(.5, .2, .22, 28), mats.steel, 0, -.14, 0), mesh(cyl(.13, .2, .34), glow(0xa8f6ff), 0, .35, 0, false));
@@ -144,7 +153,7 @@ export function buildWorld(scene) {
   const panel = (w, h, x, y, z, ry, pw = 512) => { const t = canvasTex(pw, Math.round(pw * h / w)), g = new T.Group(); g.position.set(x, y, z); g.rotation.y = ry; g.add(mesh(box(w + .2, h + .2, .12), mats.dark, 0, 0, 0)); const p = new T.Mesh(new T.PlaneGeometry(w, h), glow(0xffffff, { map: t })); p.position.z = .07; g.add(p); scene.add(g); return t; };
   W.screen = panel(3.6, .95, 0, 4.4, -5.72, 0); W.rule = panel(1.9, 1.5, -4.4, 2.45, -5.85, 0); W.clueA = panel(2.6, 1.15, -7.8, 2.9, 0, Math.PI / 2); W.clueB = panel(2.6, 1.15, 7.8, 2.9, 0, -Math.PI / 2);
   // reklama plakatlari: xona yorug'ida turadi, qorong'ida zo'rg'a ko'rinadi
-  W.ads = SPOTS.map(([w, h, x, y, z, ry]) => { const t = canvasTex(w > h ? 768 : 512, Math.round((w > h ? 768 : 512) * h / w)), f = new T.Group(); f.position.set(x, y, z); f.rotation.y = ry; f.add(mesh(box(w + .12, h + .12, .05), mats.dark, 0, 0, 0)); const q = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: .16, roughness: .62 })); q.position.z = .03; f.add(q); scene.add(f); return t; });
+  W.ads = SPOTS.map(([w, h, x, y, z, ry]) => { const t = canvasTex(w > h ? 1024 : 768, Math.round((w > h ? 1024 : 768) * h / w)), f = new T.Group(); f.position.set(x, y, z); f.rotation.y = ry; f.add(mesh(box(w + .12, h + .12, .05), mats.dark, 0, 0, 0)); const q = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: .16, roughness: .62 })); q.position.z = .03; f.add(q); scene.add(f); return t; });
   W.echo = canvasTex(512, 256); const ec = new T.Mesh(new T.PlaneGeometry(2.6, 1.3), new T.MeshBasicMaterial({ map: W.echo, transparent: true, depthWrite: false })); ec.position.set(4.8, 2.3, -5.97); scene.add(ec);
 
   // qulf eshigi
@@ -170,14 +179,14 @@ export function buildWorld(scene) {
   const tk = W.toolkit = new T.Group(); tk.position.set(6.7, 1.02, 2.2); tk.add(mesh(box(.5, .26, .28), paint(0xc93f2f)), mesh(box(.26, .05, .05), mats.dark, 0, .19, 0)); scene.add(tk);
   const ky = W.key = new T.Group(); ky.position.set(0, 1, 1.55); ky.add(mesh(new T.TorusGeometry(.12, .035, 8, 18), paint(0xffc04d), 0, .1, 0), mesh(box(.06, .32, .05), paint(0xffc04d), 0, -.16, 0), mesh(box(.12, .05, .05), paint(0xffc04d), .06, -.28, 0)); ky.visible = false; scene.add(ky);
 
-  // 2–3-sektor: to'rtta terminal
-  W.terms = [[-4.5, 4], [-4.5, -4], [4.5, -4], [4.5, 4]].map(([x, z]) => { const g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = Math.atan2(-x, -z); g.add(mesh(box(.7, .14, .6), mats.dark, 0, .07, 0), mesh(box(.3, 1.1, .22), mats.steel, 0, .6, -.05), mesh(box(1.5, 1.05, .14), mats.dark, 0, 1.6, 0)); const tx = canvasTex(512, 344), p = new T.Mesh(new T.PlaneGeometry(1.36, .91), glow(0xffffff, { map: tx })); p.position.set(0, 1.6, .078); g.add(p); g.visible = false; scene.add(g); W.solids.push({ x, z, r: .55, s: [2, 3, 5] }); return { x, z, g, tx }; });
+  // guvohlar sektori: to'rtta terminal
+  W.terms = [[-4.5, 4], [-4.5, -4], [4.5, -4], [4.5, 4]].map(([x, z]) => { const g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = Math.atan2(-x, -z); g.add(mesh(box(.7, .14, .6), mats.dark, 0, .07, 0), mesh(box(.3, 1.1, .22), mats.steel, 0, .6, -.05), mesh(box(1.5, 1.05, .14), mats.dark, 0, 1.6, 0)); const tx = canvasTex(512, 344), p = new T.Mesh(new T.PlaneGeometry(1.36, .91), glow(0xffffff, { map: tx })); p.position.set(0, 1.6, .078); g.add(p); g.visible = false; scene.add(g); W.solids.push({ x, z, r: .55, s: [3] }); return { x, z, g, tx }; });
   W.pads = W.terms.slice(0, 3).map(t => { const m = mesh(cyl(.45, .5, .08, 28), glow(0x2f8c97), t.x * 1.28, .04, t.z * 1.2); m.visible = false; scene.add(m); return m; });
   // 4-sektor: ko'r yo'l plitalari va tugma
   const C = .87, X0 = -2.8, Z0 = 1.95; W.grid = new T.InstancedMesh(box(C - .06, .05, C - .06), new T.MeshStandardMaterial({ color: 0xffffff, roughness: .35, metalness: .6, emissive: 0xffffff, emissiveIntensity: 0 }), 40); W.grid.receiveShadow = true; const gm4 = new T.Matrix4(); for (let i = 0; i < 40; i++) { gm4.setPosition(X0 + ((i >> 2) + .5) * C, .015, Z0 + (i % 4 + .5) * C); W.grid.setMatrixAt(i, gm4); W.grid.setColorAt(i, new T.Color(0x44575e)); } W.grid.visible = false; scene.add(W.grid);
   W.cell4 = (x, z) => { const c = Math.floor((x - X0) / C), q = Math.floor((z - Z0) / C); return c >= 0 && c < 10 && q >= 0 && q < 4 ? c * 4 + q : -1; }; W.tile = (i, c) => { W.grid.setColorAt(i, new T.Color(c)); W.grid.instanceColor.needsUpdate = true; };
   const ped = W.ped = new T.Group(); ped.position.set(6.5, 0, 3.15); ped.add(mesh(cyl(.2, .28, .95), mats.steel, 0, .48, 0), mesh(cyl(.17, .17, .1), glow(0xff5148), 0, 1, 0)); ped.visible = false; scene.add(ped); W.solids.push({ x: 6.5, z: 3.15, r: .3, s: [4] });
-  W.show = (sec, inv = {}) => { for (const m of W.mirrors) m.g.visible = sec === 1; for (const o of [W.emit, W.recv]) o.visible = sec === 1; if (sec !== 1) W.laser.forEach(l => l.visible = false); W.scanner.visible = sec === 1 && !inv.scanner; W.toolkit.visible = sec === 1 && !inv.toolkit; W.terms.forEach(t => t.g.visible = sec === 2 || sec === 3 || sec === 5); W.pads.forEach(p => p.visible = sec === 3); W.grid.visible = W.ped.visible = sec === 4; };
+  W.show = (sec, inv = {}) => { for (const m of W.mirrors) m.g.visible = sec === 1; for (const o of [W.emit, W.recv]) o.visible = sec === 1; if (sec !== 1) W.laser.forEach(l => l.visible = false); W.scanner.visible = sec === 1 && !inv.scanner; W.toolkit.visible = sec === 1 && !inv.toolkit; W.terms.forEach(t => t.g.visible = sec === 3); W.pads.forEach(p => p.visible = sec === 3); W.grid.visible = W.ped.visible = sec === 4; };
 
   // SHIFT paytida poldan chiqadigan to'siqlar (balandligi lazerdan past)
   for (const [x, z, w, d, set] of [[-3.1, 1.6, .3, 2.4, 1], [3.1, -1.6, .3, 2.4, 1], [2.2, 3.2, 2.6, .3, 2], [-2.2, -3.1, 2.6, .3, 2]]) { const m = mesh(box(w, .85, d), mats.steel, x, -.5, z); m.add(mesh(box(w + .03, .12, d + .03), mats.haz, 0, .3, 0, false)); scene.add(m); W.barriers.push({ m, set, up: 0, box: [x - w / 2, x + w / 2, z - d / 2, z + d / 2] }); }

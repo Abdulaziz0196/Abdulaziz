@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="uz"><head><meta charset="utf-8">
 <title>SHIFT 09: Kvant Bunker</title>
-<meta name="claude:search" content="Playable 3D sci-fi bunker escape puzzle game prototype in Uzbek, Russian and English for phones and desktop. Walk a realistic concrete bunker with a virtual joystick, solve five sectors of frequency, laser, power, code-breaking, truth-teller and hidden-path puzzles before the timer shifts the rules, and decide whether to trust your partner at the escape capsule. Escape room, co-op puzzle, social deduction.">
+<meta name="claude:search" content="Playable 3D sci-fi bunker escape puzzle game prototype in Uzbek, Russian and English for phones and desktop. Walk a realistic concrete bunker with a virtual joystick, arm-wrestle guard robots, score penalties past a robot goalkeeper, tune a frequency and laser lock, question truth-tellers and cross a hidden path, and decide whether to trust your partner at the escape capsule. Escape room, co-op puzzle, social deduction.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0b1418"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="style.css">
@@ -11,6 +11,7 @@
 <div id="vig"></div><div id="flash"></div>
 
 <div id="hud" hidden>
+  <div id="duel" hidden><canvas id="swipe"></canvas><div id="dTop"><div id="dP"></div><div id="dB"><i id="dF"></i><b id="dK"></b></div></div><p id="dW"></p><div id="dGo"></div><p id="dT"></p><button id="dX">Chiqish</button></div>
   <header>
     <div class="left"><b class="logo">SHIFT <i>09</i></b><p id="obj"></p><div id="crew"></div></div>
     <div class="mid"><div id="timer"><span id="tlabel">SHIFT</span><strong id="time">3:00</strong></div><p id="mut"></p><div id="noise"><i></i></div></div>
@@ -35,23 +36,23 @@
 
 <section id="door" class="ov" hidden><div class="panel two"><div><h2>Kvant qulfi</h2><p id="dH" role="status"></p><h3>Daftar</h3><ul id="dB" class="book"></ul><div class="row"><button class="q">Yordam</button><button id="clr">O'chirish</button><button class="x">Yopish</button></div></div><div id="ring"></div></div></section>
 
-<section id="safe" class="ov" hidden><div class="panel two"><div><h2>Seyf kodi</h2><p>3 ta har xil raqam tering.</p><h3>Daftar</h3><ul id="sB" class="book"></ul></div><div><output id="dig"></output><div id="pad"></div><div class="row"><button class="q">Yordam</button><button class="x">Yopish</button></div></div></div></section>
 <section id="wire" class="ov" hidden><div class="panel two"><div><h2>Qaysi simni kesamiz?</h2><p>Faqat bittasi xavfsiz. Xato bo'lsa, guvohlar gapini o'zgartiradi.</p><h3>Daftar</h3><ul id="wB" class="book"></ul></div><div><div id="wL"></div><div class="row"><button class="q">Yordam</button><button class="x">Yopish</button></div></div></div></section>
-<section id="power" class="ov" hidden><div class="panel two"><div><h2>Quvvat paneli</h2><p>Yoqilgan richaglar yig'indisi aynan shu songa teng bo'lsin.</p><h3>Daftar</h3><ul id="pB" class="book"></ul></div><div><output id="pT"></output><div id="pL"></div><button id="pG" class="big">Quvvat berish</button><div class="row"><button class="q">Yordam</button><button class="x">Yopish</button></div></div></div></section>
 <section id="map" class="ov" hidden><div class="panel wide"><h2>Xavfsiz yo'l</h2><p>Chapdan o'ngga. Pastki qator devorga yaqin. Raqamlar qadam tartibini ko'rsatadi.</p><div id="mG"></div><button class="x big">Yodladim</button></div></section>
 <section id="card" class="ov" hidden><div class="panel"><h2 id="cT"></h2><ul id="cL" class="steps"></ul><button id="cB" class="big">Tushundim</button></div></section>
 <section id="help" class="ov" hidden><div class="panel two"><div><h2 id="hT"></h2><ul id="hL" class="steps"></ul></div><div><h3>Daftar</h3><ul id="hB" class="book"></ul><h3>Maslahatlar</h3><ul id="hH" class="book"></ul><div class="row"><button id="hN"></button><button id="hM">Qayerga borishni ko'rsat</button><button class="x">Yopish</button></div></div></div></section>
 
 <section id="menu" class="ov"><div class="start">
-  <h1>SHIFT <i>09</i></h1><div class="top"><button id="bHow">Qanday o'ynaladi?</button><button id="bLang" aria-label="Til"></button></div><p class="lead">5 ta sektor, bitta kapsula. Jumboqlarni birga yeching va kim aldayotganini toping.</p>
+  <h1>SHIFT <i>09</i></h1><div class="top"><button id="bHow">Qanday o'ynaladi?</button><button id="bLang" aria-label="Til"></button></div><p class="lead">5 ta sektor, bitta kapsula. Robotlarni yenging, jumboqlarni birga yeching va kim aldayotganini toping.</p>
   <div id="roles"></div><div class="seg" id="diff"></div>
-  <div class="row"><button id="go" class="big" disabled>Yuklanmoqda</button><button id="online" disabled>Do'stlar bilan</button><button id="world" disabled>Dunyo bo'ylab</button><button id="go2" hidden></button></div>
+  <div class="row"><button id="start" class="big" disabled>START</button><button id="go" disabled>Yakka o'yin</button><button id="online" disabled>Do'stlar bilan</button><button id="go2" hidden></button></div>
   <p class="how">Chap barmoq: yurish. O'ng barmoq: qarash. Kompyuterda: WASD, sichqoncha, E.</p></div></section>
 
 <section id="lobby" class="ov" hidden><div class="panel"><h2>Do'stlar bilan o'yin</h2><p id="lM" role="status"></p>
   <div id="lIn"><label>Ismingiz<input id="nm" type="text" maxlength="14" autocomplete="off"></label><button id="mk" class="big">Xona ochish</button><label>Xona kodi<input id="cd" type="text" maxlength="5" autocomplete="off" autocapitalize="characters"></label><button id="jn">Xonaga kirish</button></div>
   <div id="lRoom" hidden><div id="lC"></div><ul id="lP"></ul><p id="lW"></p><div class="row"><button id="lMic">Mikrofonni yoqish</button><button id="lChat">Chat</button><button id="lS">Havola yuborish</button></div><div class="row" id="lAI"><button id="aiAdd">Sun'iy intellekt qo'shish</button><button id="aiDel">Sun'iy intellektni olish</button></div><button id="lGo" class="big">Boshlash</button></div>
   <button id="lB">Orqaga</button></div></section>
+
+<section id="match" class="ov" hidden><div class="panel"><h2 id="mH"></h2><p id="mI" role="status"></p><ul id="mS"></ul><button id="mA" aria-pressed="true">Bo'sh joylarga sun'iy intellekt</button><div class="row"><button id="mGo" class="big">Hozir boshlash</button><button id="mX">Bekor qilish</button></div></div></section>
 
 <section id="chat" class="ov" hidden><div class="panel wide"><div class="row head"><h2>Chat</h2><button id="chT" aria-pressed="true"></button><button id="chX">Yopish</button></div>
   <form id="chF" class="row"><input id="chI" type="text" maxlength="160" autocomplete="off" enterkeyhint="send" placeholder="Xabar yozing" aria-label="Xabar yozing"><button id="chV" type="button"></button><button class="big">Yuborish</button></form>

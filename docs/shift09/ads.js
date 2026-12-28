@@ -39,6 +39,8 @@ const POSTER = {
 export const SPOTS = [[2.9, 1.45, 0, 2.45, 5.9, Math.PI], [1.55, 2.2, -7.9, 2.35, 3.55, Math.PI / 2], [1.55, 2.2, 7.9, 2.35, -3.55, -Math.PI / 2]];
 const PLAN = [['van', 'oq', 'box'], ['you', 'box', 'oq'], ['oq', 'you', 'van'], ['box', 'oq', 'you'], ['you', 'van', 'oq']];
 export const drawAd = (lv, i, ...a) => POSTER[PLAN[(lv - 1) % PLAN.length][i]](...a);
+// Darvoza yonidagi yorug' taxtalar: Uzum va Oqtepa
+export function drawBoard(i, g, w, h, px) { if (i) { bg(g, w, h, '#d9481f', '#8f1d14'); wrapRoll(g, w * .1, h * .52, h * .17); px(g, 'OQTEPA LAVASH', w * .56, h * .53, h * .6, '#fff4dc'); wrapRoll(g, w * .97, h * .52, h * .17); } else { bg(g, w, h, '#6a2fd8', '#3a1391'); arcs(g, w * .03, h * .25, h * .3, 14, 2, '#ffffff14'); mark(g, w * .2, h * .5, h * .27, '#ffffff'); uzum(g, w * .56, h * .5, h * .42, '#ffffff'); } }
 // Eskirgan qog'oz: dog', buklangan chiziq, yirtilgan burchak
 export function age(g, w, h, k) { let s = 7 + k * 13; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 26; i++) blob(g, r() * w, r() * h, r() * w * .12, r() * h * .07, r() * 3, `rgba(20,16,10,${.03 + r() * .06})`);
   g.lineWidth = 1.5; for (const [a, b, c, d] of [[0, .5, 1, .505], [.5, 0, .497, 1]]) { g.strokeStyle = '#0004'; g.beginPath(); g.moveTo(a * w, b * h); g.lineTo(c * w, d * h); g.stroke(); g.strokeStyle = '#fff2'; g.beginPath(); g.moveTo(a * w + 1.5, b * h + 1.5); g.lineTo(c * w + 1.5, d * h + 1.5); g.stroke(); }

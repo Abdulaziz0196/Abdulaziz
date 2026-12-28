@@ -48,6 +48,6 @@ g = .36 + big * .03 + mid * .032 + fine * .016; col = np.dstack([g * 1.01, g, g 
 col = mix(col, (.07, .07, .07), np.clip(seam + seamS * .3 + cr * .8, 0, 1))
 save('floor', col, (mid * .25 + fine * .14) * (1 - wet * .93) - seam * 3 - cr * 1.5, .74 + mid * .07 - wet * .64, np.zeros((n, n)), 1 - seamS * .5, 1.0)
 # bo'yalgan, qirilgan, zanglagan metall
-n = 512; big, mid, fine = noise(n, 3), noise(n, 2, 4), noise(n, .7, 30); chip = sm(mid + big * .5, 1.35, 1.6); edge = sm(mid + big * .5, 1.1, 1.4) - chip; rust = sm(noise(n, 2.4, 2), .3, 1.6); br = np.repeat(noise(n, .6)[:, :1], n, 1)
+n = 1024; big, mid, fine = noise(n, 3), noise(n, 2, 4), noise(n, .7, 30); chip = sm(mid + big * .5, 1.35, 1.6); edge = sm(mid + big * .5, 1.1, 1.4) - chip; rust = sm(noise(n, 2.4, 2), .3, 1.6); br = np.repeat(noise(n, .6)[:, :1], n, 1)
 g = .74 + big * .035 + mid * .035 + fine * .018 + br * .01; col = np.dstack([g, g, g]); col = mix(col, (.42, .23, .12), np.clip(chip * rust * 1.2 + edge * .5, 0, .92)); col = mix(col, (.62, .62, .62), chip * (1 - rust))
 save('metal', col, mid * .1 + fine * .1 - chip * .9, .47 + mid * .05 + chip * rust * .4 + fine * .03, np.clip(.35 + chip * (1 - rust) * .6 - chip * rust * .3, 0, 1), np.ones((n, n)), .9)
