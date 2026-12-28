@@ -21,3 +21,12 @@ Modelni quruvchi fayllar (o'zgartirilsa `car-data.js` qayta yasaladi):
   `npm i --no-save three@0.160.0 three-mesh-bvh@0.7.3 playwright && node build.cjs 28`
 
 Ishga tushirish: `python3 -m http.server` va brauzerda `http://localhost:8000`.
+
+## Kolleksiya, uchish, ovoz, muxlislar
+
+- `aircraft.js`: VH-5 vertolyoti va B-5 raketa-samolyoti (qurolsiz, fuqaro ko'rinishida), kabinalari va asboblar ekrani bilan.
+- `fly.js`: uchish fizikasi, qo'nish, halokat, kameralar, boshqaruv (klaviatura, geympad, sensorli tugmalar), tovush.
+- `sound.js`: dvigatel ovozi sintezi: GEGO V8, Ferrari, Bugatti, BMW, Mercedes va Lada uslubida, gaz qo'yib yuborilganda "popkorn".
+- `people.js`: tribunadagi muxlislar va bayroqlar; mashina yaqinlashganda jonlanadi.
+- `ao.js`: burchaklardagi tabiiy soya (Yuqori va Maksimal sifat).
+- Migalka va sirena: maydonda "Migalka" tugmasi yoki M klavishi (chiroq, chiroq va sirena, o'chiq).
