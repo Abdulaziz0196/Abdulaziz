@@ -37,6 +37,8 @@ npm test
 Server sozlamalari: `PORT` va `DATA_FILE` (profillar saqlanadigan JSON fayl). Diskni saqlamaydigan hostingda
 qayta ishga tushganda profillar yo‘qoladi, shuning uchun `DATA_FILE` doimiy diskda bo‘lishi kerak.
 
+Hozirgi server: https://echobound-wev7.onrender.com (Render, bepul tarif: 15 daqiqa jimlikdan keyin uxlaydi, profillar diskda qolmaydi).
+
 ## Tuzilishi
 
 - `shared/`: xarita, fizika va qoidalar. Klient ham, server ham aynan shu kodni ishlatadi.

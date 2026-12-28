@@ -245,15 +245,16 @@ function settingsDlg() {
 let pending = null;
 const IN_ARTIFACT = !!window.claude || self.origin === 'null' && location.protocol !== 'file:' || /claude/.test(location.hostname);
 const query = new URLSearchParams(location.search);
-const defaultServer = () => query.get('server') || store.get('server', { url: '' }).url;
+const HOST = 'echobound-wev7.onrender.com'; // rasmiy server
+const defaultServer = () => query.get('server') || store.get('server', { url: '' }).url || (sameOrigin ? '' : HOST);
 const toWs = u => { u = u.trim().replace(/\/+$/, ''); if (!u) return null; if (!/^\w+:\/\//.test(u)) u = 'https://' + u; try { const x = new URL(u); return `${/^(https|wss):$/.test(x.protocol) ? 'wss' : 'ws'}://${x.host}${x.pathname.replace(/\/(ws)?$/, '')}/ws`; } catch { return null; } };
 let sameOrigin = false; if (/^https?:$/.test(location.protocol)) fetch(new URL('health', location.href)).then(r => r.json()).then(j => { sameOrigin = j.game === 'echobound'; if (sameOrigin && query.get('room') && mode === 'menu') coopDlg(); }).catch(() => { });
 function coopDlg(msg = '') {
-  if (IN_ARTIFACT) return openDlg('Do‘stlar bilan', el('p', { textContent: 'Bu sahifada faqat yolg‘iz rejim ishlaydi: artefakt tashqi serverga ulana olmaydi. 1–4 kishilik rejim o‘yin serverida ochiladi.' }), row(btn('Yolg‘iz boshlash', () => $('solo').click(), 'go')));
-  const err = el('div', { className: 'err', role: 'alert', textContent: msg }), code = el('input', { id: 'code', maxLength: 4, placeholder: 'ABCD', autocomplete: 'off', style: 'text-transform:uppercase' }), srv = el('input', { id: 'srv', placeholder: 'masalan: echobound.onrender.com', value: defaultServer(), autocomplete: 'off' }); code.value = query.get('room') ?? '';
+  if (IN_ARTIFACT) return openDlg('Do‘stlar bilan', el('p', { textContent: 'Bu sahifada faqat yolg‘iz rejim ishlaydi: artefakt tashqi serverga ulana olmaydi. 1–4 kishilik rejim o‘yin serverida ochiladi:' }), el('p', {}, el('a', { href: 'https://' + HOST, target: '_blank', rel: 'noopener', textContent: HOST, style: 'color:inherit' })), row(btn('Yolg‘iz boshlash', () => $('solo').click(), 'go')));
+  const err = el('div', { className: 'err', role: 'alert', textContent: msg }), code = el('input', { id: 'code', maxLength: 4, placeholder: 'ABCD', autocomplete: 'off', style: 'text-transform:uppercase' }), srv = el('input', { id: 'srv', placeholder: HOST, value: defaultServer(), autocomplete: 'off' }); code.value = query.get('room') ?? '';
   const go = room => {
     const url = sameOrigin && !srv.value ? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws` : toWs(srv.value); if (!url) { err.textContent = 'Server manzilini yozing.'; return srv.focus(); }
-    sound.start(); store.set('server', { url: srv.value }); err.textContent = 'Ulanmoqda…'; pending?.close();
+    sound.start(); store.set('server', { url: srv.value }); err.textContent = 'Ulanmoqda… Server uxlab qolgan bo‘lsa, 1 daqiqagacha kuting.'; pending?.close();
     const g = pending = new Online(url, { token: me.token, name: me.name, color: me.color, room }, e => { if (game === g) onEvent(e); }, (s, x) => { if (s === 'ok') { if (pending === g) { pending = null; start(g); toast(`Xona: ${g.room}`, 4000); } } else if (s === 'fail') { if (game === g) quit(ERR[x] ?? ERR.net); else if (pending === g) { pending = null; err.textContent = ERR[x] ?? ERR.net; } } });
   };
   openDlg('Do‘stlar bilan', el('p', { textContent: 'Bitta xonada 4 kishigacha. Izlar, jumboq va yadro hammaga umumiy.' }), row(btn('Yangi xona ochish', () => go(''), code.value ? '' : 'go')), el('label', { htmlFor: 'code', textContent: 'Yoki do‘stingizning xona kodi', style: 'margin-top:16px' }), el('div', { className: 'joinr' }, code, btn('Qo‘shilish', () => code.value.trim().length === 4 ? go(code.value.trim().toUpperCase()) : (err.textContent = 'Kod 4 harfdan iborat.'), code.value ? 'go' : '')), ...(sameOrigin ? [] : [el('label', { htmlFor: 'srv', textContent: 'O‘yin serveri manzili', style: 'margin-top:14px' }), srv]), err);
