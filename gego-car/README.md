@@ -6,7 +6,8 @@ Sahifa ishlatadigan fayllar:
 
 - `index.html`, `main.js`: sahna, zal, kamera, tugmalar.
 - `drive.js`: haydash rejimi: boshqaruv, kamera, tovush, tutun, to'qnashuv, asboblar.
-- `physics.js`: shina, dvigatel, uzatmalar fizikasi va trassa chizig'i.
+- `physics.js`: olti erkinlik darajali kuzov, osma, shina, dvigatel, ezilish kuchlari va trassa chizig'i.
+- `damage.js`: kuzov ezilishi, uziladigan qismlar, oyna darzi, uchqun, ta'mirlash.
 - `world.js`: osmon, yo'l, tribuna, daraxtlar, tog'lar.
 - `materials.js`, `textures.js`: bo'yoq, charm, karbon, ekran va belgi teksturalari.
 - `car-data.js`: tayyor model (gzip, base64). Soya va LED yog'dusi oldindan hisoblangan.

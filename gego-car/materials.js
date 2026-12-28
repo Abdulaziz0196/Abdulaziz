@@ -34,6 +34,16 @@ export function materials() {
 }
 // Oldindan hisoblangan soya (ao) va LED yog'dusi (glow) ni materialga ulaydi
 export const light = { glow: { value: new THREE.Color() }, cabin: { value: 1 } };
+// Faralar, orqa chiroqlar va povorot: bitta LED materiali ichida tomon va joyga qarab boshqariladi. uTurn: 1 yonib turgan, -1 miltillash oralig'i
+export const lamp = { uTurn: { value: new THREE.Vector2() }, uBrk: { value: new THREE.Vector4(0, 0, 0, 0) }, uRev: { value: 0 } };
+export function lampify(m, rear) {
+  m.onBeforeCompile = s => { Object.assign(s.uniforms, lamp); s.vertexShader = 'varying vec3 vL;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvL=position;');
+    s.fragmentShader = 'varying vec3 vL;uniform vec2 uTurn;uniform vec4 uBrk;uniform float uRev;\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      bool lf=vL.z<0.;float tn=lf?uTurn.x:uTurn.y,bk=${rear ? 'lf?uBrk.z:uBrk.w' : 'lf?uBrk.x:uBrk.y'};bool zn=${rear ? 'abs(vL.z)>.50' : 'vL.y<.42&&vL.x>1.'};
+      if(zn&&tn>.5)diffuseColor.rgb=vec3(6.5,1.55,.02);else if(zn&&tn<-.5)diffuseColor.rgb*=.08;${rear ? 'if(abs(vL.z)<.05&&uRev>.5)diffuseColor.rgb=vec3(5.);' : ''}
+      if(bk>.5)diffuseColor.rgb*=.015;`); };
+  m.customProgramCacheKey = () => 'lamp' + rear;
+}
 export function baked(m) {
   if (m.isMeshBasicMaterial || m.transparent) return;
   m.onBeforeCompile = s => {

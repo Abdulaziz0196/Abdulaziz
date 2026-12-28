@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="uz"><head><meta charset="utf-8"><title>GEGO Super Car 3D</title>
-<meta name="claude:search" content="Interactive 3D showroom of the GEGO Super Car concept, in Uzbek. Rotate the car 360 degrees, open its doors, engine cover and front boot, sit inside the cabin, change paint and interior colours, and drive it on a race track with realistic handling, engine sound and lap times. A dark studio and a sunny circuit; a car configurator, 3D model viewer and driving simulator.">
+<meta name="claude:search" content="Interactive 3D showroom of the GEGO Super Car concept, in Uzbek. Rotate the car 360 degrees, open its doors, engine cover and front boot, sit inside the cabin, change paint and interior colours, and drive it on a race track by day or night with realistic handling, crash damage, headlights, turn signals, engine sound and lap times. A dark studio and a sunny circuit; a car configurator, 3D model viewer and driving simulator.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@400;500;600&display=swap">
 <style>
@@ -35,6 +35,12 @@ button:hover{border-color:#5b83a3}button:focus-visible{outline:2px solid #fff;ou
 .touch #spd{right:16px;bottom:auto;top:146px;width:150px;padding:8px 14px}.touch #spd b{font-size:44px}.touch #spd em{font-size:32px}
 @media(max-width:600px){#map{width:104px;height:87px}#lap b{font-size:20px}#lap{padding:6px 10px}#hud button{padding:0 10px}#pedals button{width:62px}#pedals #t-hand{width:54px}.touch #wheel{width:124px;height:124px;left:12px}#msg{top:36%;font-size:18px}.touch #spd{top:112px;width:132px}#hud .side{top:86px}#pedals button{font-size:14px}}
 @media(max-height:480px){#msg{top:34%}.touch #spd{top:12px;right:180px}.touch #wheel{width:132px;height:132px}#hud .side{top:70px;grid-auto-flow:column}}
+#d-set[aria-expanded=true]{background:var(--on)}.opt{display:flex;flex-wrap:wrap;gap:6px}#stalk{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);display:flex;gap:6px}#hud #stalk button{width:50px;height:50px;padding:0;position:relative;display:grid;place-items:center}#stalk svg{width:26px;height:26px;fill:currentColor;pointer-events:none}#stalk .ln{fill:none;stroke:currentColor;stroke-width:2}#stalk i{position:absolute;bottom:0;font:600 11px/1.2 Saira,sans-serif}#hud #stalk button:has(i:not(:empty)){padding-bottom:10px}
+#hud #stalk button[aria-pressed=true]{color:#fff;background:#1172b8}#hud #stalk #k-l[aria-pressed=true],#hud #stalk #k-r[aria-pressed=true],#hud #stalk #k-haz[aria-pressed=true]{background:#c46a00}#hud #stalk button.dn{background:#fff;color:#08131d}
+#fps{position:absolute;right:20px;top:146px;font-size:14px;color:#fff;text-shadow:0 1px 3px #000,0 0 6px #000;font-variant-numeric:tabular-nums}
+#set{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:18px;border-radius:16px;background:rgba(6,14,22,.95);border:1px solid var(--line);pointer-events:auto;z-index:3;display:grid;gap:10px}#set[hidden]{display:none}#set h2{margin:4px 0 0}#hud #set .sw{background:none;padding:0}#hud #set button{touch-action:manipulation}#hud #set [aria-pressed=true]{background:var(--on)}
+@media(max-width:600px){#fps{top:228px;right:18px}.touch #stalk{bottom:178px}}@media(min-width:601px){.touch #fps{top:246px}}
+@media(max-height:480px){#lap{padding:3px 14px}#lap b{font-size:19px}#lap span{font-size:12px}#hud .side{top:78px}.touch #stalk{bottom:14px;gap:4px;margin-left:-24px}#hud.touch #stalk button{width:46px;height:46px}.touch #fps,#fps{top:134px}.touch #pedals{bottom:14px}#hud #pedals #t-gas{height:128px}}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
 </head><body>
@@ -43,7 +49,7 @@ button:hover{border-color:#5b83a3}button:focus-visible{outline:2px solid #fff;ou
 <header><h1>GEGO Super Car</h1><p>Konsept, 3D model</p><button id="drive" type="button">Haydash</button></header>
 <button id="more" type="button" aria-expanded="false" aria-controls="panel">Sozlash</button>
 <div id="hint">Aylantirish uchun suring</div><div id="load"><p>Mashina yuklanmoqda…</p><div class="bar"><i></i></div></div></main>
-<aside id="panel"><div><h2>Kuzov rangi</h2><div id="paints" class="dots"></div></div><div><h2>Salon rangi</h2><div id="cabins" class="dots"></div></div><div><h2>Ochish va yopish</h2><div id="parts"></div></div><div id="switches"></div></aside>
+<aside id="panel"><div><h2>Kuzov rangi</h2><div id="paints" class="dots"></div></div><div><h2>Salon rangi</h2><div id="cabins" class="dots"></div></div><div><h2>Ochish va yopish</h2><div id="parts"></div></div><div id="switches"></div><div><h2>Grafika</h2><div id="gfx" class="opt"></div></div></aside>
 <nav id="views" aria-label="Ko‘rinishlar"></nav></div>
 <script>addEventListener('error',e=>{const l=document.getElementById('load')?.firstElementChild;if(l)l.textContent='3D ochilmadi. Sahifani yangilang yoki boshqa brauzerda oching.'},true);setTimeout(()=>{const l=document.getElementById('load')?.firstElementChild;if(l&&/yuklanmoqda…$/.test(l.textContent))l.textContent='Internet sekin, hali yuklanmoqda…'},9000)</script>
 <script type="module" src="main.js"></script></body></html>
