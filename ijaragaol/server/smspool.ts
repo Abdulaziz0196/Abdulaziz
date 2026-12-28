@@ -272,9 +272,10 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
   }
   // ---------- «raqam juda arzonlashdi» xabari ----------
   let dealing = false;
+  if (!svc.setting('sp_deal_inf', 0)) { svc.run("DELETE FROM settings WHERE key='sp_deal_max'"); put('sp_deal_inf', '1'); } // ega so'radi: eski kunlik 25 chegarasi bir marta olib tashlanadi
   const span = (s: number) => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? `${m} daqiqa` : m < 2880 ? `${Math.floor(m / 60)} soat${m % 60 ? ` ${m % 60} daqiqa` : ''}` : `${Math.round(m / 1440)} kun`; };
   /** Telegram raqami belgilangan narxga tushsa: egaga darhol, mijozlarga narx har tushganda (yana 10% arzonlashsa ham) va arzon turgan har kuni kamida bir marta.
-   *  Kuniga ko'pi bilan sp_deal_max marta (25). Tushganda soatga qaramay darhol; o'zgarmay arzon turgani haqidagi kunlik eslatma esa faqat 9:00–22:00 da.
+   *  Soni cheklanmagan; ega xohlasa sp_deal_max bilan kunlik chegara qo'yadi (0 = cheksiz). Tushganda soatga qaramay darhol; o'zgarmay arzon turgani haqidagi kunlik eslatma esa faqat 9:00–22:00 da.
    *  Egaga bir davlat haqida bir marta aytiladi, narx chegaradan 20% oshib qaytib tushsa yana aytiladi. */
   async function deals(gap = 60): Promise<number> {
     const max = svc.setting('sp_deal', 1000); if (dealing || !on() || max <= 0) return 0; dealing = true;
@@ -295,10 +296,10 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
         alert(`🔥 Telegram raqami arzonlashdi!\n${fresh1.slice(0, 8).map(x => `${flag(x.c.cc)} ${x.c.name}: oddiy ${x.p} so'm, Pro ${price(x.cost, true)} so'm (tannarx ${x.cost}$, ${x.c.stock} ta bor)`).join('\n')}`);
       }
       for (const x of good) if (told(x.c.cid) && x.p > told(x.c.cid)) put(`sp_deal_u${x.c.cid}`, String(x.p)); // biroz ko'tarildi: keyingi tushishi yana yangilik
-      const at = svc.setting('sp_deal_at', 0), today = day(at) === day(clock()) ? svc.setting('sp_deal_n', 0) : 0;
+      const cap = svc.setting('sp_deal_max', 0), at = svc.setting('sp_deal_at', 0), today = day(at) === day(clock()) ? svc.setting('sp_deal_n', 0) : 0;
       const h = new Date((clock() + 5 * 3600) * 1000).getUTCHours(), fell = good.filter(x => !told(x.c.cid) || x.p <= told(x.c.cid) * 0.9);
       const news = fell.length || today || h < 9 || h >= 22 ? fell : good;
-      if (!all || !news.length || today >= svc.setting('sp_deal_max', 25)) return 0;
+      if (!all || !news.length || (cap > 0 && today >= cap)) return 0;
       const b = await balance(true).catch(() => 0), need = Math.ceil(news[0].cost * 500) / 100;
       if (b < need) { once('sp_a_deal', `💵 Arzon raqam haqida mijozlarga hali yozmadim: SMSPool balansi ${b}$, kamida ${need}$ kerak. To'ldirsangiz, narx hali arzon bo'lsa, o'zim yuboraman.`, 43_200); return 0; }
       for (const x of good) put(`sp_deal_u${x.c.cid}`, String(x.p));
@@ -333,7 +334,7 @@ export function makeSmspool(svc: Service, alert: (t: string) => void = () => {},
     r.sample = cat(TELEGRAM).filter(c => TOP.includes(c.cc) && !c.name.includes('(')).map(c => line(`${flag(c.cc)} ${c.name}`, c.low)).sort((a, b) => a.cost - b.cost);
     const s = svc.get<any>("SELECT COUNT(*) n, COALESCE(SUM(m.state='done'),0) d, COALESCE(SUM(m.state='refunded'),0) b, COALESCE(SUM(CASE WHEN m.state='done' THEN o.price END),0) t, COALESCE(SUM(CASE WHEN m.state='done' THEN m.cost END),0) c FROM sms_num m JOIN orders o ON o.id=m.order_id")!;
     r.stats = { n: s.n, done: s.d, back: s.b, total: s.t, profit: s.t - svc.donatCostSom(s.c, 'USD') };
-    r.cfg = { spOn: svc.setting('sp_on', 1), spPct: svc.setting('sp_pct', 40), spPctPro: svc.setting('sp_pct_pro', 25), spDay: svc.setting('sp_day', 2), spDeal: svc.setting('sp_deal', 1000), spDealAll: svc.setting('sp_deal_all', 1), spDealMax: svc.setting('sp_deal_max', 25), rateUSD: svc.setting('rate_USD', 0), rateNow: svc.donatCostSom(1, 'USD') };
+    r.cfg = { spOn: svc.setting('sp_on', 1), spPct: svc.setting('sp_pct', 40), spPctPro: svc.setting('sp_pct_pro', 25), spDay: svc.setting('sp_day', 2), spDeal: svc.setting('sp_deal', 1000), spDealAll: svc.setting('sp_deal_all', 1), spDealMax: svc.setting('sp_deal_max', 0), rateUSD: svc.setting('rate_USD', 0), rateNow: svc.donatCostSom(1, 'USD') };
     return r;
   }
   return { info, apps, buy, stop, status: (uid: number, id: number) => view(own(uid, id)), tick, watch, deals, setKey, admin, price, enabled };
