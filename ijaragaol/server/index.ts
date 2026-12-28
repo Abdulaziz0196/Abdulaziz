@@ -44,13 +44,13 @@ if (config.adminPassword && config.adminPassword.length < 8) console.warn('OGOHL
 if (!config.botToken && !config.devMode) { console.error('BOT_TOKEN kerak (yoki lokal sinov uchun DEV_MODE=1)'); process.exit(1); }
 if (!config.devMode && (!config.adminPassword || config.sessionSecret === 'dev-secret-change-me')) console.warn('⚠ ADMIN_PASSWORD va SESSION_SECRET ni sozlang, aks holda admin panel yopiq/ishonchsiz.');
 
-let notify: (u: number, t: string) => void = () => {};
+let notify: (u: number, t: string) => void | Promise<boolean> = () => {};
 const svc = makeService(db, (u, t) => notify(u, t));
 let support: Support | null = null;
 const hub = makeHub();
 const realBot = config.botToken ? makeBot(svc, root, () => support) : null;
 let journal: Journal | null = null; // maxfiy kanal
-{ const send = makeNotifier(realBot); notify = (u, t) => { send(u, inLang(svc.user(u)?.lang, t, svc.rubRate())); if (u === config.adminIds[0] && !/^(🔐|🛒 Sotildi)/u.test(t)) journal?.note(t); }; }
+{ const send = makeNotifier(realBot); notify = (u, t) => { const sent = send(u, inLang(svc.user(u)?.lang, t, svc.rubRate())); if (u === config.adminIds[0] && !/^(🔐|🛒 Sotildi)/u.test(t)) journal?.note(t); return sent; }; }
 const botRing = makeRing(realBot);
 support = makeSupport(svc, makeVoicelab(() => svc.textSetting('vl_key'), fetch, undefined, () => { const url = svc.textSetting('llm_url'); return url ? { url, key: svc.textSetting('llm_key'), model: svc.textSetting('llm_model') } : null; }), { text: (u, t) => notify(u, t), voice: makeVoiceSender(realBot), fun: (uid, x) => { hub.push('fun', { uid, username: svc.user(uid)?.username ?? '', ...x }).catch(e => console.error('stiker', (e as Error).message)); }, acc: (uid, text, wav) => hub.push('send', { uid, text, wav: wav?.toString('base64') ?? null }).then(() => true, e => { console.error('akkaunt', (e as Error).message); return false; }),
   ring: (uid, text, n) => { botRing(uid, text); if (hub.online() && svc.setting('ua_ring', 1) === 1 && [1, 4, 8].includes(n) && config.adminIds[0]) callOwner(hub, config.adminIds[0], uid).catch(e => console.error('telefon', (e as Error).message)); } });
@@ -80,7 +80,7 @@ if (!svc.get('SELECT 1 FROM settings WHERE key=?', 'prize_v2')) {
 const mk = { sync: makeMarketSync(svc, ma, (u, t) => notify(u, t)), pay: makeMarketPay(svc, ma, (u, t) => notify(u, t), config.adminIds, process.env, fetch, tokenOf, realBot ? (u, t, url) => realBot!.api.sendMessage(u, inLang(svc.user(u)?.lang, t, svc.rubRate()), { reply_markup: { inline_keyboard: [[{ text: svc.user(u)?.lang === 'ru' ? '✅ Подтвердить' : '✅ Tasdiqlash', url }]] } }) : undefined) };
 const fragWatch = makeFragWatch(svc, () => mk.pay.address(), a => { try { return Address.parse(a).toRawString(); } catch { return a; } }, t => config.adminIds.forEach(a => notify(a, t)));
 Object.assign(mk, { watch: fragWatch });
-const saleTell = makeSaleTell(svc, t => config.adminIds.forEach(a => notify(a, t)));
+const saleTell = makeSaleTell(svc, async t => (await Promise.all(config.adminIds.map(a => notify(a, t)))).some(x => x !== false));
 setInterval(() => { try { saleTell.tick(); } catch (e) { console.error('savdo xabari', (e as Error).message); } }, 10_000).unref();
 setInterval(() => { fragWatch.tick().catch(e => console.error('stars tekshiruvi', (e as Error).message)); }, 3_000).unref();
 mk.pay.onRateShift(() => { mk.sync.sync().catch(() => {}); }); // kurs keskin o'zgarsa narxlar darhol yangilanadi

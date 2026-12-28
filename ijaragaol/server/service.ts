@@ -560,9 +560,12 @@ export function makeService(db: DB, notify: Notify = () => {}) {
   function fixDays() {
     run('UPDATE listings SET min_days=max_days WHERE min_days>max_days');
     // Bir marta: ilgari o'z username'lar majburan 7 kun qilib yozilgan edi, endi ular ham narx pog'onasida
-    if (!config.adminIds.length || setting('own_un_31', 0)) return;
-    run(`UPDATE listings SET max_days=31 WHERE kind='username' AND max_days=7 AND owner_id IN (${config.adminIds.map(() => '?').join(',')}) AND meta NOT LIKE '%"marketapp"%'`, ...config.adminIds);
-    setKey('own_un_31', '1');
+    if (!config.adminIds.length) return; const own = `owner_id IN (${config.adminIds.map(Number).join(',')}) AND meta NOT LIKE '%"marketapp"%'`;
+    if (!setting('own_un_31', 0)) {
+      run(`UPDATE listings SET max_days=31 WHERE kind='username' AND max_days=7 AND ${own}`); setKey('own_un_31', '1');
+    }
+    // Ega so'radi: @rais_toga hammaga (Pro'ga ham) ko'pi bilan 7 kun. Bir marta yoziladi, keyin e'londagi «Max kun» bilan o'zgaradi
+    if (!setting('rais_7', 0) && run(`UPDATE listings SET max_days=7, min_days=MIN(min_days,7) WHERE LOWER(LTRIM(title,'@'))='rais_toga' AND ${own}`).changes > 0) setKey('rais_7', '1');
   }
   function sweep(t = now()) {
     let cancelled = 0, ended = 0;
