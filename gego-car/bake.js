@@ -1,4 +1,4 @@
-// Modelni bitta car.bin fayliga yig'adi: panellar birlashtiriladi, soya (AO) va LED yog'dusi nurlar bilan hisoblanadi.
+// Modelni bitta car-data.js fayliga yig'adi: panellar birlashtiriladi, soya (AO) va LED yog'dusi nurlar bilan hisoblanadi.
 import * as THREE from 'three';
 import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh';
 import { buildCar } from './car.js';

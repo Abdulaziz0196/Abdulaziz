@@ -18,7 +18,7 @@ async function download(url) {
   const o = new Uint8Array(n); let p = 0; for (const c of ch) { o.set(c, p); p += c.length; } return o.buffer;
 }
 await document.fonts?.load('600 40px Saira').catch(() => {});
-const packed = await download('car.bin'); note('Model ochilmoqda…');
+const packed = Uint8Array.from(atob(new TextDecoder().decode(await download('car-data.js')).slice(2)), c => c.charCodeAt(0)); note('Model ochilmoqda…');
 const file = await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), hl = new DataView(file).getUint32(0, true), meta = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, hl))), D0 = 4 + hl;
 const M = materials(); for (const k in M) if (k !== 'mirror') baked(M[k]);
 // Salon ichida shift chiroqlari deyarli aks etmaydi

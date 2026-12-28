@@ -6,14 +6,14 @@ Sahifa ishlatadigan fayllar:
 
 - `index.html`, `main.js`: sahna, zal, kamera, tugmalar.
 - `materials.js`, `textures.js`: bo'yoq, charm, karbon, ekran va belgi teksturalari.
-- `car.bin`: tayyor model (gzip). Soya va LED yog'dusi oldindan hisoblangan.
+- `car-data.js`: tayyor model (gzip, base64). Soya va LED yog'dusi oldindan hisoblangan.
 
-Modelni quruvchi fayllar (o'zgartirilsa `car.bin` qayta yasaladi):
+Modelni quruvchi fayllar (o'zgartirilsa `car-data.js` qayta yasaladi):
 
 - `car.js`: kuzov, g'ildirak, dvigatel. `BODY` jadvali kuzovning nazorat nuqtalari (metrda).
 - `interior.js`: o'rindiq, torpedo, rul, konsol, eshik ichi.
 - `surface.js`: sirtni silliqlash va panellarga kesish.
-- `bake.js`, `build.cjs`: hammasini yig'ib `car.bin` yozadi:
+- `bake.js`, `build.cjs`: hammasini yig'ib `car-data.js` yozadi:
   `npm i --no-save three@0.160.0 three-mesh-bvh@0.7.3 playwright && node build.cjs 28`
 
 Ishga tushirish: `python3 -m http.server` va brauzerda `http://localhost:8000`.
